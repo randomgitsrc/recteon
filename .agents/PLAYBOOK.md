@@ -20,10 +20,11 @@
 - **运行模式守卫**：`RECTEON_MODE=cloud`（默认 `self-hosted`）强制关闭匿名写入（`allow_anonymous_create=False`）并拒绝未认证 `POST /api/v1/entries`（401），前端可通过 `GET /api/v1/config/mode` 读取模式。
 - **零旧名残留**：纯 `recteon` / `RECTEON_*` / `~/.recteon/` / `rc_live_`，不兼容历史 `peekview`/`pv_`。
 
-## 3. 沙盒零弹窗与多账号锁操作规范
+## 3. 沙盒零弹窗、多槽位错峰接力与无条件防冲突锁规范
 - **所有 `git` 命令必须单条独立执行**（`clone`/`fetch`/`checkout`/`add`/`commit`/`pull`/`push`），严禁 `&&`、`;`、`||`、管道或 heredoc 拼接。
-- **禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及终端调 GitHub 写 API。
-- **防僵尸覆盖校验**：最终业务提交与解锁前，必须先单独执行 `git fetch origin dev/auto-dev`，核对 `origin/dev/auto-dev:.agents/lock.json` 的 `fencing_token` 与 `owner` 未被新节点接管；解锁时保留 `fencing_token` 数值不归零。
+- **禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及终端调 GitHub 写 API；严禁在定时回合内创建子定时器。
+- **无条件防自冲突锁校验**：读 `.agents/lock.json` 若 `status == "locked"` 且当前 UTC 时间早于 `expire_at`，**无论 `owner` 是谁（含同账号不同槽位）均无条件 `SKIP` 退出**。
+- **防僵尸覆盖校验与优雅退场**：最终业务提交与解锁前，必须先单独执行 `git fetch origin dev/auto-dev`，核对远端 `lock.json` 的 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 数值不归零，推送后优雅退出，交由下一个 15 分钟错峰定时槽位自动接管。
 
 ## 4. 已验证环境踩坑与经验教训（持续追加）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
