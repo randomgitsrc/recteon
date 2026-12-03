@@ -29,7 +29,7 @@ jobs:
         run: |
           PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$PR_NUM" ]; then
-            PR_URL=$(gh pr create --repo "${{ github.repository }}" --base main --head "$HEAD_BRANCH" --fill)
+            PR_URL=$(gh pr create --repo "${{ github.repository }}" --base main --head "$HEAD_BRANCH" --title "$HEAD_BRANCH" --body "Automated PR from \`$HEAD_BRANCH\` (commit ${{ github.sha }}).")
             echo "Created PR: $PR_URL"
             PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number')
           else
