@@ -15,7 +15,7 @@ tasks:
   - id: "T001"
     milestone: "M1-Cloud-Security"
     title: "修复 DEBT0006：merge-restore schema 漂移与单元测试，并更新设计笔记状态"
-    status: "IN_REVIEW"
+    status: "DONE"
     depends_on: []
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_admin*.py tests/test_cli*.py -q --tb=short"
