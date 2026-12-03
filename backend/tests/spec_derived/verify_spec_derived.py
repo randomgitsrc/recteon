@@ -21,8 +21,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-TASK = Path("/home/kity/oclab/recteon/agate-workspace/tasks/"
-            "TPV0107-unified-auth-mcp-authorization")
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+AUTHZ_SPEC = REPO_ROOT / "docs" / "specs" / "authz-spec.yaml"
 DESIGN = TASK / "P2-design.md"
 P1 = TASK / "P1-requirements.md"
 

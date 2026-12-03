@@ -23,7 +23,7 @@ const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
 // 写相对 cwd 的路径会把证据落到 frontend/agate-workspace/...（P5/P6 各踩一次）。
 const EVIDENCE_DIR = path.resolve(
   fileURLToPath(new URL('.', import.meta.url)),
-  '../../agate-workspace/tasks/TPV0104-viewer-correctness-hardening/evidences',
+  'test-results/evidence',
 )
 
 const K8S_SLUG = 'k8s-deployment'

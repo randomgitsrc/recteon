@@ -1,0 +1,181 @@
+spec_version: tpv0107-authz-4
+
+# ── 动作词表（L3 的 USER_ACTIONS 由 user ⊕ account_only_no_scope 派生，不再手抄）──
+actions:
+  user: [read, download, write, share, delete, account]
+  anonymous_base: [read, download]
+  anonymous_config_augment: {write: "auth.allow_anonymous_create"}
+  account_only_no_scope: [account]
+
+# ── 动作 → scope（required_scope() 的定义；N5 的缺口在此闭合）──
+# 注：`forbidden` 是 endpoints[].scope 的禁授哨兵标记（仅供 Z1 的非 OAuth 端点），不入 action_to_scope 与 scope_set
+action_to_scope:
+  read: read
+  download: read
+  write: write
+  share: share
+  delete: delete
+  account: null
+scope_set: [read, write, share, delete]
+
+# ── 谓词词表（L4 只用这些；每个谓词的语义由 predicate_defs 唯一固定）──
+predicate_defs:
+  is_public: "resource.is_public is True"
+  owner: "authority.user_id is not None and authority.user_id == resource.owner_id"
+  team_member: "(resource.key if resource.kind == 'Team' else resource.team_id) is not None and authority.user_id in members_of(resource.key if resource.kind == 'Team' else resource.team_id)"
+  team_owner: "resource.team_id is not None and authority.user_id == owner_of_team(resource.team_id)"
+  admin_domain: "authority.scope == 'ALL' and resource.team_id is None"
+  grant: "credential.kind is grant-class and resource.key in credential.resource_keys"
+  live_star: "a live (tombstone_id IS NULL) star row exists for (resource.id, authority.user_id)"
+  self_owned: "authority.user_id is not None and resource.owner_id == authority.user_id and resource.team_id is None"
+  admin_unconditional: "authority.scope == 'ALL'"
+  public_container: "authority.user_id is None and container.is_public is True and container.team_id is None"
+
+# ── 资源形状 × 动作 → 授予谓词集（L4 档位；默认 status=active）──
+kind_tier:
+  Entry:
+    read: [is_public, owner, team_member, team_owner, admin_domain, grant]
+    download: [is_public, owner, team_member, team_owner, admin_domain, grant]
+    write: [owner, admin_domain]
+    delete: [owner, admin_domain]
+    share: [owner, admin_domain]
+  Team:
+    read: [owner, team_member]
+    write: [owner]
+    delete: [owner]
+    share: []
+  ApiKey:
+    read: [owner]
+    delete: [owner, admin_domain]
+  EntryReadStats:
+    read: [owner, admin_unconditional]
+  Container:
+    write: [self_owned, team_member, team_owner, public_container]
+
+# ── status=archived 时对 Entry 覆盖 kind_tier（其余 kind 无 status 概念）──
+status_tier:
+  Entry:
+    read: [admin_unconditional, owner, live_star]
+    download: [admin_unconditional, owner, live_star]
+    write: [admin_unconditional, owner]
+    delete: [admin_unconditional, owner]
+    share: [admin_unconditional, owner]
+    anonymous_guard: "authority.user_id is None => deny"
+
+# ── 资源规则通过后仍可能被业务前置拒（400）——不属授权拒绝，不得与 404 混用 ──
+business_preconditions:
+  share:
+    - "resource.status != 'archived'"
+    - "resource.expires_at is None or resource.expires_at > now"
+
+# ── expires_at 的作用域（实测：read 路径不生效，share 路径生效）──
+expires_at_policy:
+  read_paths: not_enforced
+  share_paths: enforced
+  entry_status_members: [active, archived, published]
+
+# ── 无资源路径（X4）：decide() 的第二形态 ──
+resource_none:
+  rule: "allow = Authority.ok and CredentialLimit(credential, scope_action)"
+  semantics: "资源不在场 => L4 无输入；只校账户门槛（L3）与凭证范围（L2）"
+  row_filter: "列表与批量的逐行可见性复用同一 kind_tier 谓词集（resource_policy 单实现），不构成第二个 L4 出口"
+  endpoints: ["GET /api/v1/entries", "GET /api/v1/teams", "GET /api/v1/stars", "DELETE /api/v1/stars"]
+
+# ── 按失败层映射 HTTP 状态码（Z2）；L4 失败再查 deny_status[resource.kind] ──
+layer_status:
+  L3: 401   # 未认证 / allow_anonymous_create=False / 禁用用户 / 无效 at_
+  L2: 403   # OAuth scope 缺失或不足 / forbidden 端点被 OAUTH_ACCESS_TOKEN 调用
+  L4: deny_status
+
+# ── L4 失败状态码映射（X3 / Z2）；decide() 返回 Decision(allow, failed_layer, reason) ──
+deny_status:
+  Entry: 404
+  Team: 404
+  ApiKey: 403
+  EntryReadStats: 404
+  Container: 422
+
+# ── decide() 之前的既有早退（不由 L4 决定，P4 见到一律不改，见 Q15/§7.1）──
+early_returns:
+  - id: allow_local_delete
+    at: backend/recteon/services/entry_service.py:993
+    when: "not config.server.api_key and credential.user is None"
+    effect: allow
+  - id: master_key_bypass
+    at: backend/recteon/services/entry_service.py:997
+    when: "credential.kind == MASTER_KEY"
+    effect: allow
+
+# ── 收敛点三要素：scope（L2/L3 用哪个动作；`forbidden` 仅阻断 OAuth） / tier（L4 用哪个档） / resource ──
+endpoints:
+  - {method: GET,    path: "/api/v1/entries/{slug}",                      scope: read,      tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/download",             scope: read,      tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/raw",                  scope: read,      tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/files/{file_id}",      scope: read,      tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/files/{file_id}/content", scope: read,   tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/files/{file_id}/render",  scope: read,   tier: read,   resource: Entry}
+  - {method: PATCH,  path: "/api/v1/entries/{slug}",                      scope: write,     tier: write,  resource: Entry}
+  - {method: DELETE, path: "/api/v1/entries/{slug}",                      scope: delete,    tier: delete, resource: Entry}
+  - {method: POST,   path: "/api/v1/entries/{slug}/shares",               scope: share,     tier: share,  resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/shares",               scope: share,     tier: share,  resource: Entry}
+  - {method: POST,   path: "/api/v1/entries/{slug}/shares/revoke",        scope: share,     tier: share,  resource: Entry}
+  - {method: POST,   path: "/api/v1/entries/{slug}/star",                 scope: write,     tier: read,   resource: Entry}
+  - {method: DELETE, path: "/api/v1/entries/{slug}/star",                 scope: write,     tier: read,   resource: Entry}
+  - {method: GET,    path: "/api/v1/entries/{slug}/reads",                scope: read,      tier: read,   resource: EntryReadStats}
+  - {method: GET,    path: "/api/v1/teams/{slug}",                        scope: read,      tier: read,   resource: Team}
+  - {method: PATCH,  path: "/api/v1/teams/{slug}",                        scope: write,     tier: write,  resource: Team}
+  - {method: DELETE, path: "/api/v1/teams/{slug}",                        scope: delete,    tier: delete, resource: Team}
+  - {method: POST,   path: "/api/v1/teams/{slug}/members",                scope: write,     tier: write,  resource: Team}
+  - {method: DELETE, path: "/api/v1/teams/{slug}/members/{user_id}",      scope: write,     tier: write,  resource: Team}
+  - {method: POST,   path: "/api/v1/teams/{slug}/leave",                  scope: write,     tier: read,   resource: Team}
+  - {method: DELETE, path: "/api/v1/apikeys/{key_id}",                    scope: forbidden, tier: delete, resource: ApiKey}
+  - {method: POST,   path: "/api/v1/entries",                             scope: write,     tier: write,  resource: Container}
+  - {method: POST,   path: "/api/v1/teams",                               scope: write,     tier: write,  resource: Container}
+  - {method: GET,    path: "/api/v1/entries",                             scope: read,      tier: null,   resource: null}
+  - {method: GET,    path: "/api/v1/teams",                               scope: read,      tier: null,   resource: null}
+  - {method: GET,    path: "/api/v1/stars",                               scope: read,      tier: null,   resource: null}
+  - {method: DELETE, path: "/api/v1/stars",                               scope: write,     tier: null,   resource: null}
+
+# ── 非 decide() 端点总账（Z3：27 endpoints + 2 account + 15 forbidden_for_oauth + 14 public_or_redirect = 58）──
+# 注：DELETE /api/v1/apikeys/{key_id} 已在 endpoints（scope: forbidden）并同受 forbidden_for_oauth 阻断，故既有 forbidden_for_oauth 总数 = 15 + 1 = 16
+non_decide_endpoints:
+  account:
+    - {method: POST,   path: "/api/v1/auth/logout"}
+    - {method: GET,    path: "/api/v1/auth/me"}
+  forbidden_for_oauth:
+    - {method: GET,    path: "/api/v1/apikeys"}
+    - {method: POST,   path: "/api/v1/apikeys"}
+    - {method: DELETE, path: "/api/v1/apikeys/expired"}
+    - {method: POST,   path: "/api/v1/auth/change-password"}
+    - {method: PATCH,  path: "/api/v1/auth/me"}
+    - {method: DELETE, path: "/api/v1/auth/me"}
+    - {method: GET,    path: "/api/v1/admin/stats"}
+    - {method: POST,   path: "/api/v1/admin/cleanup"}
+    - {method: GET,    path: "/api/v1/admin/users"}
+    - {method: DELETE, path: "/api/v1/admin/users/{user_id}"}
+    - {method: POST,   path: "/api/v1/admin/users/{user_id}/disable"}
+    - {method: POST,   path: "/api/v1/admin/users/{user_id}/enable"}
+    - {method: POST,   path: "/api/v1/admin/users/{user_id}/promote"}
+    - {method: POST,   path: "/api/v1/admin/users/{user_id}/demote"}
+    - {method: POST,   path: "/api/v1/admin/users/{user_id}/reset-password"}
+  public_or_redirect:
+    - {method: GET,    path: "/"}
+    - {method: POST,   path: "/api/v1/auth/login"}
+    - {method: POST,   path: "/api/v1/auth/register"}
+    - {method: POST,   path: "/api/v1/captcha/challenge"}
+    - {method: POST,   path: "/api/v1/captcha/redeem"}
+    - {method: POST,   path: "/api/v1/captcha/siteverify"}
+    - {method: GET,    path: "/api/v1/config/captcha"}
+    - {method: GET,    path: "/api/v1/config/diagram"}
+    - {method: GET,    path: "/api/v1/config/limits"}
+    - {method: GET,    path: "/health"}
+    - {method: GET,    path: "/llms.txt"}
+    - {method: GET,    path: "/metrics"}
+    - {method: GET,    path: "/{path}"}
+    - {method: GET,    path: "/{slug}/raw"}
+
+# ── OAuth 启用后新增的 3 个 admin client 管理端点（同受 require_admin 阻断 OAuth，不计入 58）──
+oauth_added_forbidden_for_oauth:
+  - {method: POST,   path: "/api/v1/admin/oauth/clients"}
+  - {method: GET,    path: "/api/v1/admin/oauth/clients"}
+  - {method: DELETE, path: "/api/v1/admin/oauth/clients/{client_id}"}

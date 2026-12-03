@@ -19,7 +19,7 @@
 import { test, expect } from '@playwright/test'
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
-const EVIDENCE_DIR = 'agate-workspace/tasks/TPV0104-viewer-correctness-hardening/evidences'
+const EVIDENCE_DIR = 'frontend/test-results/evidence'
 
 const MOBILE_BOTTOM_BAR = '[data-testid="mobile-bottom-bar"]'
 
