@@ -29,7 +29,7 @@ async def client_and_app():
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
+        async with AsyncClient(transport=transport, base_url="https://test") as c:
             c.cookies.clear()
             yield c, app
     finally:

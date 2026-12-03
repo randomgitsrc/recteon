@@ -13,8 +13,8 @@ from fastapi import Request
 
 from recteon.models import User
 from recteon.security.credential import (
-    SHARE_COOKIE_PREFIX,
     SESSION_FULL_SCOPES,
+    SHARE_COOKIE_PREFIX,
     Credential,
     CredentialKind,
     classify,

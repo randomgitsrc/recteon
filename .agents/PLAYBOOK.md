@@ -31,3 +31,4 @@
 - **沙盒 SQLite 版本**：Debian 沙盒自带 SQLite < 3.43，`TestFTS5ContentlessProbe.test_probe_true_on_modern_sqlite` 仅在本地失败，CI Ubuntu Python 3.12 正常通过。
 - **CI 防锁空跑**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/**"]` 与 `concurrency: cancel-in-progress`，修改 CI 时不可误删。
 - **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 59），新增非 OAuth 路由后需同步更新该基准值。
+- **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。

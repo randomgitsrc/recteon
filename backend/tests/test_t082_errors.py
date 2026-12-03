@@ -15,7 +15,7 @@ from httpx import ASGITransport, AsyncClient
 async def auth_client(app):
     """Client with an authenticated user session."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
         yield ac
 
 
@@ -49,7 +49,7 @@ async def test_bdd_8_status_validation_returns_recteonerror(client):
 async def test_bdd_9_auth_endpoint_returns_recteonerror(app):
     """BDD-9: PATCH /api/v1/auth/me 或 change-password 错误返回 RecteonError 格式."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
         # First register/login a user
         from sqlmodel import Session, select
 
@@ -96,7 +96,7 @@ async def test_bdd_9_auth_endpoint_returns_recteonerror(app):
 async def test_bdd_10_admin_endpoint_returns_recteonerror(app):
     """BDD-10: admin delete_user with ValueError returns RecteonError format."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
         # Create an admin user
         from sqlmodel import Session, select
 

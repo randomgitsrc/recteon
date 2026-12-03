@@ -31,7 +31,7 @@ tasks:
   - id: "T003"
     milestone: "M1-Cloud-Security"
     title: "全站 Cookie 强制 __Host- 前缀并补充单测验证"
-    status: "IN_REVIEW"
+    status: "DONE"
     depends_on: ["T002"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_auth.py tests/test_tpv0107_csrf.py -q --tb=short"
