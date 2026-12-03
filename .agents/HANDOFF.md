@@ -10,7 +10,7 @@
 - **本地环境差异**：沙盒 SQLite < 3.43，`TestFTS5ContentlessProbe` 仅在本地失败（CI Ubuntu Python 3.12 正常通过）。
 
 ## 3. 关键架构约定与踩坑
-- **虚拟环境隔离**：容器内若带全局 `PYTHONPATH=/opt/spark/...`，先 `unset PYTHONPATH` 再用 venv。
+- **虚拟环境隔离**：先 `unset PYTHONPATH`，再 `python3 -m venv .venv && .venv/bin/pip install -e './backend[test]'`（避免容器全局旧版 `typing_extensions` 冲突）。
 - **测试前提**：后端 32 个 SPA 测试依赖 `frontend/dist/index.html`，本地跑全量 pytest 前需先 `cd frontend && npm run build`。
 - **防弹窗 & 双评审**：所有 `git` 命令必须单条独立调用；任务做完先置 `IN_REVIEW` 并完成关联文档更新/归档，经独立评审通过后再置 `DONE`。
 

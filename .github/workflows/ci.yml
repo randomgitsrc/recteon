@@ -11,6 +11,8 @@ on:
       - "refactor/**"
       - "docs/**"
       - "dev/**"
+    paths-ignore:
+      - ".agents/**"
   pull_request:
     branches: [main, develop]
 

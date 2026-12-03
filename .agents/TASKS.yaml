@@ -42,7 +42,7 @@ tasks:
     status: "TODO"
     depends_on: []
     fail_count: 0
-    verify_cmd: "cd backend && python3 -m pytest tests/test_html_render*.py tests/test_shares*.py -q --tb=short"
+    verify_cmd: "cd backend && python3 -m pytest tests/test_html_render*.py tests/test_share_*.py -q --tb=short"
 
   - id: "T005"
     milestone: "M1-Cloud-Security"
@@ -58,7 +58,7 @@ tasks:
     status: "TODO"
     depends_on: ["T004"]
     fail_count: 0
-    verify_cmd: "cd backend && python3 -m pytest tests/test_entries*.py -q --tb=short"
+    verify_cmd: "cd backend && python3 -m pytest tests/test_entry_*.py tests/test_api.py -q --tb=short"
 
   - id: "T007"
     milestone: "M1-Cloud-Security"
@@ -74,7 +74,7 @@ tasks:
     status: "TODO"
     depends_on: ["T007"]
     fail_count: 0
-    verify_cmd: "cd backend && python3 -m pytest tests/test_files*.py tests/test_storage*.py -q --tb=short"
+    verify_cmd: "cd backend && python3 -m pytest tests/test_file_service.py tests/test_storage*.py -q --tb=short"
 
   - id: "T009"
     milestone: "M1-Cloud-Security"
@@ -90,7 +90,7 @@ tasks:
     status: "TODO"
     depends_on: ["T001", "T002", "T008"]
     fail_count: 0
-    verify_cmd: "cd backend && python3 -m pytest tests/test_admin*.py tests/test_entries*.py -q --tb=short"
+    verify_cmd: "cd backend && python3 -m pytest tests/test_admin*.py tests/test_entry_*.py tests/test_api.py -q --tb=short"
 
   - id: "T011"
     milestone: "M2-Brand-Activation"
@@ -130,7 +130,7 @@ tasks:
     status: "TODO"
     depends_on: ["T004"]
     fail_count: 0
-    verify_cmd: "cd packages/mcp-server && npm run build && npm test"
+    verify_cmd: "cd packages/mcp-server && npm run build && npm run test:unit"
 
   - id: "T016"
     milestone: "M3-Agent-Release"
