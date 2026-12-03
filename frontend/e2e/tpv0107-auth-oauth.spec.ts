@@ -11,7 +11,7 @@
 // 视口与作用域约定（P2-design.md §4.3 / §6 #8 / ## UI 设计）：
 //   - 桌面 1280×800 使用 `.desktop-only` 作用域定位 Settings 域元素
 //   - 移动 390×844（及 Pixel 5 393×727 / 下限 360px）使用 `.mobile-only` 作用域定位
-//   - 截图落盘 agate-workspace/tasks/TPV0107-unified-auth-mcp-authorization/evidences/
+//   - 截图落盘 frontend/test-results/evidence/
 //     - desktop_1280x800.png
 //     - mobile_390x844.png
 
@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
 const EVIDENCE_DIR = path.resolve(
   fileURLToPath(new URL('.', import.meta.url)),
-  '../../agate-workspace/tasks/TPV0107-unified-auth-mcp-authorization/evidences',
+  'test-results/evidence',
 )
 
 const ALICE_USER = 'alice'

@@ -11,7 +11,7 @@
 //   自建 entry 一律 `e2e-` 前缀，创建即注册清理队列，afterEach 无条件删除（接受 200/204/404）。
 // 双视口：playwright.config.ts 默认视口（1280x720 / 393x727）非 BDD 档位 →
 //   两条 describe 显式 `test.use({ viewport })` 钉定 1280x800 与 390x844；
-//   截图证据落 agate-workspace/tasks/TPV0100-web-publish/evidences/。
+//   截图证据落 frontend/test-results/evidence/。
 
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ const BOB = { username: 'bob', password: 'testpass123' }
 const EVIDENCE_DIR = resolve(
   process.cwd(),
   '..',
-  'agate-workspace/tasks/TPV0100-web-publish/evidences',
+  'frontend/test-results/evidence',
 )
 
 // ---------------------------------------------------------------------------

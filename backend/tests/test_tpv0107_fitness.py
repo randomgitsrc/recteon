@@ -18,13 +18,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BACKEND_PKG = REPO_ROOT / "backend" / "recteon"
-P2_DESIGN_PATH = (
-    REPO_ROOT
-    / "agate-workspace"
-    / "tasks"
-    / "TPV0107-unified-auth-mcp-authorization"
-    / "P2-design.md"
-)
+AUTHZ_SPEC_PATH = REPO_ROOT / "docs" / "specs" / "authz-spec.yaml"
 
 
 def _find_spec_safe(module_path: str):
@@ -57,15 +51,8 @@ def _count_def(func_name: str) -> tuple[int, list[str]]:
 
 
 def _load_authz_spec() -> dict:
-    assert P2_DESIGN_PATH.is_file(), f"missing P2-design.md: {P2_DESIGN_PATH}"
-    text = P2_DESIGN_PATH.read_text(encoding="utf-8")
-    m = re.search(
-        r"<!-- AUTHZ-SPEC-BEGIN -->\s*```yaml\n(.*?)\n```\s*<!-- AUTHZ-SPEC-END -->",
-        text,
-        re.DOTALL,
-    )
-    assert m is not None, "missing <AUTHZ-SPEC> block in P2-design.md"
-    return yaml.safe_load(m.group(1))
+    assert AUTHZ_SPEC_PATH.is_file(), f"missing authz-spec.yaml: {AUTHZ_SPEC_PATH}"
+    return yaml.safe_load(AUTHZ_SPEC_PATH.read_text(encoding="utf-8"))
 
 
 def test_bdd_26_auth_py_isolated_from_oauth_and_uses_classify():

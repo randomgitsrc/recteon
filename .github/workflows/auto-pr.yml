@@ -1,0 +1,63 @@
+name: Auto PR & Merge
+
+on:
+  push:
+    branches:
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "refactor/**"
+      - "docs/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auto-pr:
+    name: Create PR & Merge on Green CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create PR if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_BRANCH: ${{ github.ref_name }}
+        run: |
+          PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUM" ]; then
+            PR_URL=$(gh pr create --repo "${{ github.repository }}" --base main --head "$HEAD_BRANCH" --title "$HEAD_BRANCH" --body "Automated PR from \`$HEAD_BRANCH\` (commit ${{ github.sha }}).")
+            echo "Created PR: $PR_URL"
+            PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number')
+          else
+            echo "Found existing PR #$PR_NUM"
+          fi
+          echo "PR_NUM=$PR_NUM" >> "$GITHUB_ENV"
+
+      - name: Wait for push CI & merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 60); do
+            RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json status,conclusion --jq '.[0] // empty')
+            if [ -n "$RUN_JSON" ]; then
+              STATUS=$(echo "$RUN_JSON" | jq -r '.status')
+              CONCLUSION=$(echo "$RUN_JSON" | jq -r '.conclusion')
+              echo "CI status=$STATUS conclusion=$CONCLUSION"
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" != "success" ]; then
+                  echo "CI failed ($CONCLUSION), aborting merge."
+                  exit 1
+                fi
+                gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for CI."
+          exit 1
