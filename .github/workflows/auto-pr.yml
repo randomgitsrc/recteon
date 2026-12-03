@@ -1,0 +1,46 @@
+name: Auto PR & Merge
+
+on:
+  push:
+    branches:
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "refactor/**"
+      - "docs/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auto-pr:
+    name: Create PR & Merge on Green CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create PR if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_BRANCH: ${{ github.ref_name }}
+        run: |
+          PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUM" ]; then
+            PR_URL=$(gh pr create --repo "${{ github.repository }}" --base main --head "$HEAD_BRANCH" --fill)
+            echo "Created PR: $PR_URL"
+            PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --base main --state open --json number --jq '.[0].number')
+          else
+            echo "Found existing PR #$PR_NUM"
+          fi
+          echo "PR_NUM=$PR_NUM" >> "$GITHUB_ENV"
+
+      - name: Wait for CI checks & merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sleep 10
+          gh pr checks "$PR_NUM" --repo "${{ github.repository }}" --watch --interval 10
+          gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
