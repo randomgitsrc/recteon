@@ -163,6 +163,12 @@ async def create_entry(
     current_user: User | None = Depends(get_current_user),
 ):
     """Create a new entry. Returns 201 Created."""
+    cfg = request.app.state.config
+    if current_user is None and (
+        getattr(cfg, "mode", "self-hosted") == "cloud"
+        or not cfg.auth.allow_anonymous_create
+    ):
+        raise AuthenticationError("Authentication required to create entries")
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
     cred = _user_or_master_credential(request, current_user)

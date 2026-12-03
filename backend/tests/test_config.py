@@ -279,3 +279,59 @@ class TestConfigLimitsEndpoint:
             assert resp.status_code == 200
             data = resp.json()
             assert data["default_expires_in"] == "7d"
+
+
+class TestRecteonModeConfig:
+    """BDD/TDD for T002: RECTEON_MODE (self-hosted/cloud) and cloud write guard."""
+
+    def test_mode_defaults_to_self_hosted(self, monkeypatch):
+        """Given RECTEON_MODE is unset, When RecteonConfig loads, Then mode is 'self-hosted'."""
+        monkeypatch.delenv("RECTEON_MODE", raising=False)
+        from recteon.config import RecteonConfig
+
+        cfg = RecteonConfig()
+        assert cfg.mode == "self-hosted"
+        assert cfg.auth.allow_anonymous_create is True
+
+    def test_mode_cloud_disables_anonymous_create(self, monkeypatch):
+        """Given RECTEON_MODE=cloud, When RecteonConfig loads, Then mode='cloud' and allow_anonymous_create=False."""
+        monkeypatch.setenv("RECTEON_MODE", "CLOUD")
+        from recteon.config import RecteonConfig
+
+        cfg = RecteonConfig()
+        assert cfg.mode == "cloud"
+        assert cfg.auth.allow_anonymous_create is False
+
+    def test_mode_invalid_raises_error(self, monkeypatch):
+        """Given invalid RECTEON_MODE, When RecteonConfig loads, Then ValidationError is raised."""
+        from pydantic import ValidationError as PydanticValidationError
+        from recteon.config import RecteonConfig
+
+        monkeypatch.setenv("RECTEON_MODE", "enterprise")
+        with pytest.raises(PydanticValidationError):
+            RecteonConfig()
+
+    async def test_cloud_mode_rejects_anonymous_entry_create_and_exposes_mode(
+        self, monkeypatch, temp_data_dir, temp_db_path
+    ):
+        """Given RECTEON_MODE=cloud, When unauthenticated POST /api/v1/entries, Then 401; GET /api/v1/config/mode returns cloud."""
+        from httpx import ASGITransport, AsyncClient
+        from recteon.main import create_app
+
+        monkeypatch.setenv("RECTEON_MODE", "cloud")
+        app = create_app(data_dir=temp_data_dir, db_path=temp_db_path)
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            mode_resp = await ac.get("/api/v1/config/mode")
+            assert mode_resp.status_code == 200
+            assert mode_resp.json() == {
+                "mode": "cloud",
+                "allow_anonymous_create": False,
+            }
+
+            create_resp = await ac.post(
+                "/api/v1/entries",
+                json={"summary": "anon cloud test", "files": [{"filename": "a.md", "content": "hi"}]},
+            )
+            assert create_resp.status_code == 401

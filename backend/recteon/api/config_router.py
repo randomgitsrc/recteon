@@ -89,3 +89,19 @@ async def get_limits_config(request: Request) -> PublicLimitsConfig:
         max_slug_length=limits.max_slug_length,
         max_summary_length=limits.max_summary_length,
     )
+
+
+class PublicModeConfig(BaseModel):
+    """Public deployment mode config — safe to expose (no secrets)."""
+
+    mode: str
+    allow_anonymous_create: bool
+
+
+@router.get("/mode", response_model=PublicModeConfig)
+async def get_mode_config(request: Request) -> PublicModeConfig:
+    """Return deployment mode ('self-hosted' or 'cloud') and anonymous write policy."""
+    config = request.app.state.config
+    mode = getattr(config, "mode", "self-hosted")
+    allow_anon = False if mode == "cloud" else bool(config.auth.allow_anonymous_create)
+    return PublicModeConfig(mode=mode, allow_anonymous_create=allow_anon)

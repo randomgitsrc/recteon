@@ -471,10 +471,21 @@ class RecteonConfig(BaseSettings):
     diagram: RecteonDiagram = Field(default_factory=RecteonDiagram)
     metrics: RecteonMetrics = Field(default_factory=RecteonMetrics)
     oauth: RecteonOAuth = Field(default_factory=RecteonOAuth)
+    mode: Literal["self-hosted", "cloud"] = Field(
+        default="self-hosted",
+        description="Deployment mode: 'self-hosted' or 'cloud' (cloud disables anonymous writes)",
+    )
     debug_mode: bool = Field(
         default=False,
         description="Debug mode: isolates storage to /tmp/recteon-debug/ to protect production data",
     )
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
 
     def __init__(self, **kwargs: Any) -> None:
         """Initialize config with file overrides (env vars have highest priority)."""
@@ -531,6 +542,8 @@ class RecteonConfig(BaseSettings):
                 kwargs[key] = value
 
         super().__init__(**kwargs)
+        if self.mode == "cloud":
+            self.auth.allow_anonymous_create = False
 
     @property
     def data_dir(self) -> Path:

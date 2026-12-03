@@ -17,6 +17,7 @@
 ## 2. 安全与架构硬红线
 - **Cookie 防降级**：全站 Cookie（含 Session 与 OAuth `state`）强制 `__Host-` 前缀（无 `Domain`、`Secure; HttpOnly; SameSite=Lax; Path=/`）。
 - **私密与声誉隔离**：展示页强制 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`；HTML 渲染返回 HTTP `Content-Security-Policy: sandbox allow-scripts allow-forms; form-action 'none'; base-uri 'none'; object-src 'none';`；非公开条目 OG 脱敏。
+- **运行模式守卫**：`RECTEON_MODE=cloud`（默认 `self-hosted`）强制关闭匿名写入（`allow_anonymous_create=False`）并拒绝未认证 `POST /api/v1/entries`（401），前端可通过 `GET /api/v1/config/mode` 读取模式。
 - **零旧名残留**：纯 `recteon` / `RECTEON_*` / `~/.recteon/` / `rc_live_`，不兼容历史 `peekview`/`pv_`。
 
 ## 3. 沙盒零弹窗与多账号锁操作规范
