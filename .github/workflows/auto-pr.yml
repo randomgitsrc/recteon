@@ -37,10 +37,27 @@ jobs:
           fi
           echo "PR_NUM=$PR_NUM" >> "$GITHUB_ENV"
 
-      - name: Wait for CI checks & merge
+      - name: Wait for push CI & merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
         run: |
-          sleep 10
-          gh pr checks "$PR_NUM" --repo "${{ github.repository }}" --watch --interval 10
-          gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
+          for i in $(seq 1 60); do
+            RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json status,conclusion --jq '.[0] // empty')
+            if [ -n "$RUN_JSON" ]; then
+              STATUS=$(echo "$RUN_JSON" | jq -r '.status')
+              CONCLUSION=$(echo "$RUN_JSON" | jq -r '.conclusion')
+              echo "CI status=$STATUS conclusion=$CONCLUSION"
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" != "success" ]; then
+                  echo "CI failed ($CONCLUSION), aborting merge."
+                  exit 1
+                fi
+                gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for CI."
+          exit 1
