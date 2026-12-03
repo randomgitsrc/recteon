@@ -1,5 +1,5 @@
 /**
- * PeekView MCP Server Type Definitions
+ * Recteon MCP Server Type Definitions
  */
 
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -135,11 +135,11 @@ export function toSDKResult(result: ToolResult): CallToolResult {
   return result as CallToolResult;
 }
 
-export class PeekViewApiError extends Error {
+export class RecteonApiError extends Error {
   status: number;
 
   constructor(status: number, message: string) {
-    super(`PeekView API error ${status}: ${message}`);
+    super(`Recteon API error ${status}: ${message}`);
     this.status = status;
   }
 }

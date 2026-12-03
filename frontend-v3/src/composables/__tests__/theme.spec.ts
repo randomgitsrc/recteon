@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useThemeStore } from '../../stores/theme'
 
-const STORAGE_KEY = 'peekview-theme'
+const STORAGE_KEY = 'recteon-theme'
 
 function makeMatchMedia(matches: boolean) {
   return vi.fn().mockImplementation((query: string) => ({

@@ -782,7 +782,7 @@ test.describe('TPV0104 desktop 1280x800', () => {
 
     // 无 token 的匿名访问仍返回 404（私有 entry 不泄露存在性）
     // ⚠️ 不能用 `request`（同一个 APIRequestContext）：登录响应带
-    // `Set-Cookie: peekview_token=...`，Playwright 会自动保存并在后续请求携带，
+    // `Set-Cookie: recteon_token=...`，Playwright 会自动保存并在后续请求携带，
     // 于是「匿名」请求实际是带认证的（实测返回 200，把权限断言变成假红）。
     // 必须用一份全新的、未登录的 request context。
     const anonCtx = await pwRequest.newContext({ baseURL: BASE_URL })

@@ -22,7 +22,7 @@ from jose import jwt
 from sqlmodel import Session, select
 from starlette.requests import Request
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 def _find_spec_safe(module_path: str):
@@ -81,21 +81,21 @@ async def _register_user(client: AsyncClient, username: str, password: str = "te
 
 
 def _create_isolated_app(tmp_path: Path, *, server_api_key: str = "", oauth_enabled: bool = False):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
     cfg_kwargs: dict = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
-        "server": PeekServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(captcha_enabled=False),
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
+        "server": RecteonServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        assert hasattr(PeekConfig.model_fields, "__contains__")
-        peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
+        assert hasattr(RecteonConfig.model_fields, "__contains__")
+        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
         cfg_kwargs["oauth"] = peek_oauth_cls(enabled=True)
-    config = PeekConfig(**cfg_kwargs)
+    config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
 
@@ -104,17 +104,17 @@ def _issue_test_oauth_token(
     *,
     user_id: int,
     scopes: list[str] | None,
-    aud: str = "peekview-api",
+    aud: str = "recteon-api",
     iss: str | None = None,
     expires_delta: timedelta = timedelta(hours=1),
     sign_secret: str | None = None,
     store_tampered_hash: bool = False,
 ) -> str:
     """Create an OAuth client, grant, and token row for credential verification tests."""
-    oauth_client_cls = _require_attr("peekview.models", "OAuthClient")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
-    oauth_token_cls = _require_attr("peekview.models", "OAuthToken")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    oauth_client_cls = _require_attr("recteon.models", "OAuthClient")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
+    oauth_token_cls = _require_attr("recteon.models", "OAuthToken")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
 
     config = app.state.config
     real_secret = load_secret(config.auth.secret_key)
@@ -180,26 +180,26 @@ def _issue_test_oauth_token(
 
 
 def test_bdd_10_classify_module_and_four_credential_kinds(tmp_path):
-    """BDD-10: classify() distinguishes pv_, at_, JWT, master key, share, and None."""
-    classify = _require_attr("peekview.security.credential", "classify")
+    """BDD-10: classify() distinguishes rc_live_, at_, JWT, master key, share, and None."""
+    classify = _require_attr("recteon.security.credential", "classify")
     classify_auth_header = _require_attr(
-        "peekview.security.credential", "classify_authorization_header"
+        "recteon.security.credential", "classify_authorization_header"
     )
-    classify_cookie = _require_attr("peekview.security.credential", "classify_cookie")
-    classify_query = _require_attr("peekview.security.credential", "classify_query")
-    prefixes = _require_attr("peekview.security.credential", "CREDENTIAL_PREFIXES")
+    classify_cookie = _require_attr("recteon.security.credential", "classify_cookie")
+    classify_query = _require_attr("recteon.security.credential", "classify_query")
+    prefixes = _require_attr("recteon.security.credential", "CREDENTIAL_PREFIXES")
 
-    assert prefixes["API_KEY"] == "pv_"
+    assert prefixes["API_KEY"] == "rc_live_"
     assert prefixes["OAUTH_ACCESS_TOKEN"] == "at_"
 
     app = _create_isolated_app(tmp_path, server_api_key="master-key-xyz")
     sample_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl"
 
-    c_pv = classify(_make_fake_request(headers={"Authorization": "Bearer pv_abc123"}, app=app))
+    c_pv = classify(_make_fake_request(headers={"Authorization": "Bearer rc_live_abc123"}, app=app))
     assert c_pv is not None and str(c_pv.kind).endswith("API_KEY")
 
-    c_pv_hdr = classify(_make_fake_request(headers={"X-API-Key": "pv_abc123"}, app=app))
-    assert c_pv_hdr is not None and str(c_pv_hdr.kind).endswith("API_KEY")
+    c_rc_live_hdr = classify(_make_fake_request(headers={"X-API-Key": "rc_live_abc123"}, app=app))
+    assert c_rc_live_hdr is not None and str(c_rc_live_hdr.kind).endswith("API_KEY")
 
     c_at = classify(_make_fake_request(headers={"Authorization": "Bearer at_tok123"}, app=app))
     assert c_at is not None and str(c_at.kind).endswith("OAUTH_ACCESS_TOKEN")
@@ -216,7 +216,7 @@ def test_bdd_10_classify_module_and_four_credential_kinds(tmp_path):
     assert c_share_q is not None and str(c_share_q.kind).endswith("SHARE_TOKEN")
 
     c_share_cookie = classify_cookie(
-        _make_fake_request(cookies={"peekview_share_myslug": "12345678"}, app=app)
+        _make_fake_request(cookies={"recteon_share_myslug": "12345678"}, app=app)
     )
     assert c_share_cookie is not None and str(c_share_cookie.kind).endswith("SHARE_COOKIE")
 
@@ -226,19 +226,19 @@ def test_bdd_10_classify_module_and_four_credential_kinds(tmp_path):
 @pytest.mark.asyncio
 async def test_bdd_10_classify_failure_never_downgrades_cookie_and_headers(tmp_path):
     """BDD-10: Garbage tokens in cookie/Authorization/X-API-Key/share act as unauthenticated, never 5xx."""
-    classify = _require_attr("peekview.security.credential", "classify")
-    classify_cookie = _require_attr("peekview.security.credential", "classify_cookie")
+    classify = _require_attr("recteon.security.credential", "classify")
+    classify_cookie = _require_attr("recteon.security.credential", "classify_cookie")
 
     app = _create_isolated_app(tmp_path)
 
-    assert classify_cookie(_make_fake_request(cookies={"peekview_token": "totally-garbage"}, app=app)) is None
+    assert classify_cookie(_make_fake_request(cookies={"recteon_token": "totally-garbage"}, app=app)) is None
     assert classify(_make_fake_request(headers={"Authorization": "Bearer not.valid"}, app=app)) is None
     assert classify(_make_fake_request(headers={"X-API-Key": "unknown_prefix_123"}, app=app)) is None
     assert classify(_make_fake_request(query_string="share=" + ("x" * 65), app=app)) is None
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         for req_kwargs in [
-            {"cookies": {"peekview_token": "totally-garbage-not-a-jwt"}},
+            {"cookies": {"recteon_token": "totally-garbage-not-a-jwt"}},
             {"headers": {"Authorization": "Bearer totally-garbage"}},
             {"headers": {"Authorization": "Bearer a.b.c.d"}},
             {"headers": {"X-API-Key": "garbage-key"}},
@@ -255,8 +255,8 @@ async def test_bdd_10_classify_failure_never_downgrades_cookie_and_headers(tmp_p
 @pytest.mark.asyncio
 async def test_bdd_7_auth_required_endpoint_distinguishes_invalid_credentials(tmp_path):
     """BDD-7: Auth-required endpoint returns 401 UNAUTHORIZED for wrong-sig, expired, and malformed creds."""
-    _require_attr("peekview.security.credential", "classify")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    _require_attr("recteon.security.credential", "classify")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
 
     app = _create_isolated_app(tmp_path)
     secret = load_secret(app.state.config.auth.secret_key)
@@ -289,7 +289,7 @@ async def test_bdd_7_auth_required_endpoint_distinguishes_invalid_credentials(tm
 @pytest.mark.asyncio
 async def test_bdd_8_anonymous_endpoints_unchanged_with_invalid_credentials(tmp_path):
     """BDD-8: Anonymous endpoints return same status for anon vs invalid cred; private stays 404."""
-    _require_attr("peekview.security.credential", "classify")
+    _require_attr("recteon.security.credential", "classify")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -331,8 +331,8 @@ async def test_bdd_8_anonymous_endpoints_unchanged_with_invalid_credentials(tmp_
 @pytest.mark.asyncio
 async def test_bdd_9_invalid_oauth_token_never_downgrades_to_anonymous(tmp_path):
     """BDD-9: Invalid at_ token (bad sig, expired, bad aud, bad iss) fails 401 even on public entry."""
-    _require_attr("peekview.security.credential", "classify")
-    _require_attr("peekview.oauth.store", "resolve_access_token")
+    _require_attr("recteon.security.credential", "classify")
+    _require_attr("recteon.oauth.store", "resolve_access_token")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -385,8 +385,8 @@ async def test_bdd_9_invalid_oauth_token_never_downgrades_to_anonymous(tmp_path)
 @pytest.mark.asyncio
 async def test_bdd_6_cross_resource_audience_token_rejected_without_oracle(tmp_path):
     """BDD-6: Token issued for audience A cannot access resource B and leaks no existence oracle."""
-    _require_attr("peekview.security.credential", "classify")
-    _require_attr("peekview.oauth.store", "resolve_access_token")
+    _require_attr("recteon.security.credential", "classify")
+    _require_attr("recteon.oauth.store", "resolve_access_token")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -421,9 +421,9 @@ async def test_bdd_6_cross_resource_audience_token_rejected_without_oracle(tmp_p
 
 @pytest.mark.asyncio
 async def test_bdd_13_website_login_session_lifecycle_and_claims(tmp_path):
-    """BDD-13: Register/login sets cookie + typ='session', aud='peekview-api'; logout clears cookie."""
-    decode_token = _require_attr("peekview.auth", "decode_access_token")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    """BDD-13: Register/login sets cookie + typ='session', aud='recteon-api'; logout clears cookie."""
+    decode_token = _require_attr("recteon.auth", "decode_access_token")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
 
     app = _create_isolated_app(tmp_path)
     secret = load_secret(app.state.config.auth.secret_key)
@@ -439,10 +439,10 @@ async def test_bdd_13_website_login_session_lifecycle_and_claims(tmp_path):
         assert "audience" in inspect.signature(decode_token).parameters, (
             "decode_access_token missing audience parameter"
         )
-        payload = decode_token(tok, secret, audience="peekview-api")
+        payload = decode_token(tok, secret, audience="recteon-api")
         assert payload is not None
         assert payload.get("typ") == "session", f"expected typ='session', got {payload}"
-        assert payload.get("aud") == "peekview-api", f"expected aud='peekview-api', got {payload}"
+        assert payload.get("aud") == "recteon-api", f"expected aud='recteon-api', got {payload}"
 
         me = await ac.get("/api/v1/auth/me")
         assert me.status_code == 200
@@ -455,9 +455,9 @@ async def test_bdd_13_website_login_session_lifecycle_and_claims(tmp_path):
 
 @pytest.mark.asyncio
 async def test_bdd_14_disabled_user_session_and_apikey_rejected(tmp_path):
-    """BDD-14: Disabled user's session JWT and pv_ API key both return 401; re-login rejected."""
-    _require_attr("peekview.security.credential", "classify")
-    _require_attr("peekview.security.user_permission", "user_permission")
+    """BDD-14: Disabled user's session JWT and rc_live_ API key both return 401; re-login rejected."""
+    _require_attr("recteon.security.credential", "classify")
+    _require_attr("recteon.security.user_permission", "user_permission")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -510,11 +510,11 @@ async def test_bdd_15_logout_and_password_change_gap_documented(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_bdd_38_legacy_jwt_and_pv_carriers_under_both_master_key_configs(tmp_path):
-    """BDD-38: Legacy JWT (no typ/aud) stays valid; pv_ Bearer & X-API-Key work +/- master key."""
-    decode_token = _require_attr("peekview.auth", "decode_access_token")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
-    _require_attr("peekview.security.credential", "OAUTH_TOKEN_PREFIX")
+async def test_bdd_38_legacy_jwt_and_rc_live_carriers_under_both_master_key_configs(tmp_path):
+    """BDD-38: Legacy JWT (no typ/aud) stays valid; rc_live_ Bearer & X-API-Key work +/- master key."""
+    decode_token = _require_attr("recteon.auth", "decode_access_token")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
+    _require_attr("recteon.security.credential", "OAUTH_TOKEN_PREFIX")
 
     for idx, master_key in enumerate(["", "master-secret-38"]):
         sub_dir = tmp_path / f"cfg_{idx}"
@@ -533,7 +533,7 @@ async def test_bdd_38_legacy_jwt_and_pv_carriers_under_both_master_key_configs(t
                 secret,
                 algorithm="HS256",
             )
-            decoded = decode_token(legacy_jwt, secret, audience="peekview-api")
+            decoded = decode_token(legacy_jwt, secret, audience="recteon-api")
             assert decoded is not None and decoded["sub"] == str(uid)
 
             r_legacy = await ac.get(
@@ -547,17 +547,17 @@ async def test_bdd_38_legacy_jwt_and_pv_carriers_under_both_master_key_configs(t
                 headers={"Authorization": f"Bearer {reg['access_token']}"},
             )
             assert key_resp.status_code == 201
-            pv_key = key_resp.json()["key"]
+            rc_live_key = key_resp.json()["key"]
 
             r_bearer = await ac.post(
                 "/api/v1/entries",
                 json={"summary": "via bearer", "is_public": False},
-                headers={"Authorization": f"Bearer {pv_key}"},
+                headers={"Authorization": f"Bearer {rc_live_key}"},
             )
             r_xkey = await ac.post(
                 "/api/v1/entries",
                 json={"summary": "via x-api-key", "is_public": False},
-                headers={"X-API-Key": pv_key},
+                headers={"X-API-Key": rc_live_key},
             )
             assert r_bearer.status_code == 201
             assert r_xkey.status_code == 201

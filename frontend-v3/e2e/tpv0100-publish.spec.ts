@@ -42,7 +42,7 @@ async function loginToken(request: APIRequestContext, creds = ALICE): Promise<st
 
 async function setAuthCookie(page: Page, token: string): Promise<void> {
   await page.context().addCookies([{
-    name: 'peekview_token',
+    name: 'recteon_token',
     value: token,
     domain: '127.0.0.1',
     path: '/',

@@ -45,7 +45,7 @@ def scan_features():
         features["frontend"]["has_shiki"] = "shiki" in all_content.lower()
 
     # Backend features
-    backend_dir = Path("backend/peekview")
+    backend_dir = Path("backend/recteon")
     if backend_dir.exists():
         api_files = list((backend_dir / "api").glob("*.py")) if (backend_dir / "api").exists() else []
         features["backend"]["api_modules"] = [f.stem for f in api_files]
@@ -102,7 +102,7 @@ def generate_feature_matrix(features):
 
     lines.extend(["", "## CLI Commands", ""])
     for cmd in features["cli"].get("commands", []):
-        lines.append(f"- ✅ peekview {cmd}")
+        lines.append(f"- ✅ recteon {cmd}")
 
     lines.append("")
     return "\n".join(lines)

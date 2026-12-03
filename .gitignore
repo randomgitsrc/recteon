@@ -22,7 +22,7 @@ wheels/
 MANIFEST
 
 # Backend
-backend/peekview/static/
+backend/recteon/static/
 backend/dist/
 
 # Virtual environments
@@ -95,7 +95,7 @@ docs/reviews/.agate-*-trace-*.md
 .DS_Store
 .gate-result.json
 .gate-history.jsonl
-peekview-backup-*.tar.gz
+recteon-backup-*.tar.gz
 zip-*-test.zip
 .worktrees/
 frontend-v3/docs/

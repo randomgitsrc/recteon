@@ -1,6 +1,6 @@
 # Cap Captcha 集成与测试总结
 
-> 适用版本：PeekView v0.1.52+（内置 Cap-compatible 引擎）
+> 适用版本：Recteon v0.1.52+（内置 Cap-compatible 引擎）
 > 前端依赖：`@cap.js/widget`
 > 撰写日期：2026-06-11
 
@@ -11,7 +11,7 @@
 ```mermaid
 sequenceDiagram
     participant Browser as 用户浏览器
-    participant Backend as PeekView 后端
+    participant Backend as Recteon 后端
 
     Browser->>Backend: GET /api/v1/config/captcha
     Backend-->>Browser: enabled/site_key/endpoint/mode
@@ -43,24 +43,24 @@ sequenceDiagram
 
 | 文件 | 职责 |
 |------|------|
-| `backend/peekview/config.py` | `PeekAuth` 中 11 个 captcha 字段 |
-| `backend/peekview/captcha_engine.py` | 内置引擎：PoW 生成/验证、JWT 签发/校验 |
-| `backend/peekview/api/captcha.py` | 验证码校验逻辑（`enforce_captcha`, `_config_to_dataclass`） |
-| `backend/peekview/api/captcha_router.py` | 公开端点：`/challenge`, `/redeem`, `/siteverify` |
-| `backend/peekview/api/config_router.py` | 前端 bootstrap 端点：`GET /api/v1/config/captcha` |
-| `backend/peekview/api/auth.py` | `login/register` 中调用 `enforce_captcha()` |
-| `backend/peekview/api/rate_limit.py` | captcha 端点限速（`captcha_rate_limit` callable） |
+| `backend/recteon/config.py` | `RecteonAuth` 中 11 个 captcha 字段 |
+| `backend/recteon/captcha_engine.py` | 内置引擎：PoW 生成/验证、JWT 签发/校验 |
+| `backend/recteon/api/captcha.py` | 验证码校验逻辑（`enforce_captcha`, `_config_to_dataclass`） |
+| `backend/recteon/api/captcha_router.py` | 公开端点：`/challenge`, `/redeem`, `/siteverify` |
+| `backend/recteon/api/config_router.py` | 前端 bootstrap 端点：`GET /api/v1/config/captcha` |
+| `backend/recteon/api/auth.py` | `login/register` 中调用 `enforce_captcha()` |
+| `backend/recteon/api/rate_limit.py` | captcha 端点限速（`captcha_rate_limit` callable） |
 
-### 2.2 配置项（PeekAuth 类）
+### 2.2 配置项（RecteonAuth 类）
 
 ```python
 # 开关（默认关闭）
 captcha_enabled: bool = False
 
-# 公开标识（内置模式建议 "peekview-default"）
-captcha_site_key: str = "peekview-default"
+# 公开标识（内置模式建议 "recteon-default"）
+captcha_site_key: str = "recteon-default"
 
-# 密钥（为空时自动生成，存储于 ~/.peekview/.captcha_secret）
+# 密钥（为空时自动生成，存储于 ~/.recteon/.captcha_secret）
 captcha_secret_key: str = ""
 
 # 外部模式验证 URL（默认值 "http://localhost:3000" 走内置模式）
@@ -82,8 +82,8 @@ captcha_builtin_token_ttl_ms: int = 300_000     # redeem token 过期（5 分钟
 只开放两个（内部引擎参数用默认值）：`auth.captcha_enabled`, `auth.captcha_site_key`
 
 ```bash
-peekview config set auth.captcha_enabled true
-peekview service restart
+recteon config set auth.captcha_enabled true
+recteon service restart
 ```
 
 ### 2.4 关键代码路径
@@ -94,7 +94,7 @@ peekview service restart
 await enforce_captcha(token=data.captcha_token, auth_config=config.auth, is_first_user=is_first_user)
 
 # captcha.py → _config_to_dataclass
-# 1. 检查 secret_key：为空时回退读取 ~/.peekview/.captcha_secret
+# 1. 检查 secret_key：为空时回退读取 ~/.recteon/.captcha_secret
 # 2. 检查 verify_url：为默认值 "http://localhost:3000" 时清空 → 走内置模式
 # 3. 缺少必要字段 → raise CaptchaConfigError
 
@@ -195,7 +195,7 @@ await authStore.login(username, password, captchaToken.value || undefined)
 **启动方式**：
 ```bash
 # captcha 开启的 debug server
-PEEKVIEW_AUTH__CAPTCHA_ENABLED=true make debug-start
+RECTEON_AUTH__CAPTCHA_ENABLED=true make debug-start
 
 # 运行 captcha 专用测试
 cd frontend-v3
@@ -214,7 +214,7 @@ BASE_URL=http://127.0.0.1:8888 npx playwright test e2e/debug-captcha.spec.ts
 
 1. **速率限制**：captcha 测试和 auth 测试不能同时跑（共用 login/register 限速计数器）
 2. **首个用户豁免**：`captcha_exempt_first_user=true` 时第一个注册用户不需要验证码
-3. **密码长度**：PeekView 要求密码 ≥ 8 字符，短密码返回 422 而非 CAPTCHA 错误
+3. **密码长度**：Recteon 要求密码 ≥ 8 字符，短密码返回 422 而非 CAPTCHA 错误
 4. **并行 vs 串行**：captcha 测试建议 `--workers=1` 避免资源竞争
 
 ---
@@ -225,19 +225,19 @@ BASE_URL=http://127.0.0.1:8888 npx playwright test e2e/debug-captcha.spec.ts
 
 | 步骤 | 命令 | 预期 |
 |------|------|------|
-| 1. 是否启用 | `peekview config get auth.captcha_enabled` | `true` |
+| 1. 是否启用 | `recteon config get auth.captcha_enabled` | `true` |
 | 2. config 端点 | `curl /api/v1/config/captcha` | `enabled: true` |
 | 3. challenge | `POST /api/v1/captcha/challenge` | 返回 `{challenge, token}` |
 | 4. 浏览器控制台 | F12 → Console | 无 CSP 错误、无 WASM 加载失败 |
 | 5. 浏览器网络 | F12 → Network | `/wasm/cap_wasm_bg.wasm` 200 OK |
-| 6. 服务日志 | `journalctl -u peekview -n 20` | 无 `httpx.ConnectTimeout` |
+| 6. 服务日志 | `journalctl -u recteon -n 20` | 无 `httpx.ConnectTimeout` |
 
 **最常见的 3 个问题**：
 
 | 现象 | 根因 | 修复 |
 |------|------|------|
 | `cap wasm load failed` | CSP 缺少 `connect-src` CDN 或 WASM 路径错误 | 检查 `index.html` 中 `CAP_CUSTOM_WASM_URL` |
-| `Captcha is enabled but missing config: captcha_secret_key` | `secret_key` 为空且 `~/.peekview/.captcha_secret` 不存在 | 重启服务触发自动生成 |
+| `Captcha is enabled but missing config: captcha_secret_key` | `secret_key` 为空且 `~/.recteon/.captcha_secret` 不存在 | 重启服务触发自动生成 |
 | `INTERNAL_ERROR` / `ConnectTimeout` | `verify_url` 为 `localhost:3000` 走 external 模式 | 确认 `_config_to_dataclass` 中默认值清空逻辑 |
 | PoW 太慢（>20s） | `difficulty` 过大 | 修改 `captcha_builtin_difficulty` 和 `captcha_builtin_challenge_count` |
 
@@ -254,7 +254,7 @@ BASE_URL=http://127.0.0.1:8888 npx playwright test e2e/debug-captcha.spec.ts
 - [ ] `frontend-v3/public/wasm/cap_wasm_bg.wasm` 存在
 - [ ] `index.html` 中 `CAP_CUSTOM_WASM_URL` 已设置
 - [ ] 前端构建无错误（`npm run build`）
-- [ ] 生产环境升级后 `pipx install peekview` 能正常启动
+- [ ] 生产环境升级后 `pipx install recteon` 能正常启动
 - [ ] `config list` 能看到 `auth.captcha_enabled`
 
 ---

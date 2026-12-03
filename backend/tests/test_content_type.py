@@ -1,15 +1,15 @@
 """Tests for _determine_content_type and /content endpoint Content-Type behavior.
 
 TDD red phase: these tests MUST fail because _determine_content_type is not yet implemented.
-Expected failure: ImportError when importing _determine_content_type from peekview.api.files.
+Expected failure: ImportError when importing _determine_content_type from recteon.api.files.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from peekview.api.files import _determine_content_type
-from peekview.models import File
+from recteon.api.files import _determine_content_type
+from recteon.models import File
 
 
 def _make_file(
@@ -124,7 +124,7 @@ class TestContentEndpointContentType:
 
         from httpx import ASGITransport, AsyncClient
 
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         data_dir = tmp_path / "data"
         data_dir.mkdir(exist_ok=True)

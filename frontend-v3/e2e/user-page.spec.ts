@@ -17,7 +17,7 @@ async function waitForPageReady(page: any, timeout = 30000) {
 async function setupAuth(page: any, token: string) {
   const url = new URL(BASE_URL)
   await page.context().addCookies([{
-    name: 'peekview_token',
+    name: 'recteon_token',
     value: token,
     domain: url.hostname,
     path: '/',

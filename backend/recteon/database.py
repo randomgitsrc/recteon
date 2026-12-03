@@ -1,0 +1,956 @@
+"""Database initialization and management.
+
+Handles SQLite setup with WAL mode, FTS5 for search, and triggers.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Engine, event, text
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from recteon.exceptions import SchemaMismatchError
+
+if TYPE_CHECKING:
+    from recteon.config import RecteonConfig
+    from recteon.storage import StorageManager
+
+logger = logging.getLogger(__name__)
+
+FTS_CONTENT_TRUNCATE = 100_000
+FTS_CONTENT_MAX_PER_ENTRY = 1_000_000
+
+OAUTH_TABLES = frozenset(
+    {
+        "oauth_clients",
+        "oauth_grants",
+        "oauth_tokens",
+        "oauth_consent_pending",
+    }
+)
+
+
+# Default SQLite pragmas for performance and safety
+_BASE_PRAGMAS = {
+    "busy_timeout": 5000,  # 5 second busy timeout
+    "foreign_keys": "ON",  # Enforce foreign key constraints
+    "synchronous": "NORMAL",  # Balance safety and performance
+    "cache_size": -64000,  # 64MB cache (negative = pages)
+    "temp_store": "MEMORY",  # Store temp tables in memory
+    "mmap_size": 268435456,  # 256MB memory-mapped I/O
+}
+
+
+def _journal_mode() -> str:
+    """Journal mode with deployment override.
+
+    WAL requires shared memory + POSIX locks that are unreliable on network
+    filesystems (kernel-level hangs on NFS — PythonAnywhere deployment).
+    Such deployments set RECTEON_DATABASE__JOURNAL_MODE=DELETE.
+    """
+    import os
+
+    return os.environ.get("RECTEON_DATABASE__JOURNAL_MODE", "WAL").upper()
+
+
+def _default_pragmas() -> dict:
+    pragmas = dict(_BASE_PRAGMAS)
+    pragmas["journal_mode"] = _journal_mode()
+    return pragmas
+
+
+def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
+    """Run database migrations for schema evolution.
+
+    Adds new columns to existing tables without breaking existing data.
+    Must be called AFTER SQLModel.metadata.create_all() so that
+    referenced tables (e.g., users) already exist.
+
+    Note: SQLModel.metadata.create_all() handles CREATE TABLE (including
+    entry_shares, entry_reads). This function only handles ALTER TABLE
+    migrations for schema evolution on existing databases.
+    """
+    with engine.connect() as conn:
+        # Check existing columns in entries table
+        columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+
+        if "is_public" not in columns:
+            conn.execute(text("ALTER TABLE entries ADD COLUMN is_public BOOLEAN DEFAULT 1"))
+            conn.commit()
+            logger.info("Migration: added is_public column to entries")
+
+        if "owner_id" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE entries ADD COLUMN owner_id INTEGER "
+                    "REFERENCES users(id) ON DELETE CASCADE"
+                )
+            )
+            conn.commit()
+            logger.info("Migration: added owner_id column to entries")
+
+        if "archived_at" not in columns:
+            conn.execute(text("ALTER TABLE entries ADD COLUMN archived_at DATETIME DEFAULT NULL"))
+            conn.commit()
+            logger.info("Migration: added archived_at column to entries")
+
+        if "idempotency_key" not in columns:
+            conn.execute(
+                text("ALTER TABLE entries ADD COLUMN idempotency_key VARCHAR(128) DEFAULT NULL")
+            )
+            conn.commit()
+            logger.info("Migration: added idempotency_key column to entries")
+
+        if "archive_delete_at" not in columns:
+            conn.execute(
+                text("ALTER TABLE entries ADD COLUMN archive_delete_at DATETIME DEFAULT NULL")
+            )
+            conn.commit()
+            logger.info("Migration: added archive_delete_at column to entries")
+
+        # entry_stars / entry_tombstones tables (IF NOT EXISTS fallback for old DBs;
+        # new DBs are covered by create_all). entry_stars.entry_id is a plain integer
+        # (no FK) so stars survive entry deletion; user_id CASCADE removes stars on
+        # account deletion; tombstone_id is a plain integer binding (no FK).
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS entry_stars (
+                id INTEGER PRIMARY KEY,
+                entry_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                tombstone_id INTEGER,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entry_stars_entry_id ON entry_stars(entry_id)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entry_stars_user_id ON entry_stars(user_id)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entry_stars_tombstone_id ON entry_stars(tombstone_id)
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS entry_tombstones (
+                id INTEGER PRIMARY KEY,
+                entry_id INTEGER,
+                slug TEXT NOT NULL,
+                title TEXT NOT NULL,
+                cover TEXT,
+                deleted_by TEXT NOT NULL,
+                deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reason TEXT NOT NULL DEFAULT 'author_deleted'
+            )
+        """))
+        conn.commit()
+        logger.info("Migration: ensured entry_stars / entry_tombstones tables")
+
+        # Check existing columns in users table
+        user_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
+
+        if "is_admin" not in user_columns:
+            conn.execute(text("ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0"))
+            conn.commit()
+            logger.info("Migration: added is_admin column to users")
+
+            # Bootstrap: if no admin exists, make the first user admin
+            admin_count = conn.execute(
+                text("SELECT COUNT(*) FROM users WHERE is_admin = 1")
+            ).scalar()
+            if admin_count == 0:
+                conn.execute(
+                    text("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)")
+                )
+                conn.commit()
+                logger.info("Migration: promoted first user to admin")
+
+        for col, col_type in [
+            ("disabled_at", "DATETIME"),
+            ("disabled_by", "INTEGER"),
+            ("disabled_reason", "VARCHAR(500)"),
+        ]:
+            if col not in user_columns:
+                conn.execute(
+                    text(f"ALTER TABLE users ADD COLUMN {col} {col_type} DEFAULT NULL")
+                )
+                conn.commit()
+                logger.info(f"Migration: added {col} column to users")
+
+        # Check existing indexes
+        indexes = {
+            row[0]
+            for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='index'"))
+        }
+
+        if "idx_entries_is_public" not in indexes:
+            conn.execute(text("CREATE INDEX idx_entries_is_public ON entries(is_public)"))
+            conn.commit()
+            logger.info("Migration: added idx_entries_is_public index")
+
+        if "idx_entries_is_public_status_created" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE INDEX idx_entries_is_public_status_created "
+                    "ON entries(is_public, status, created_at DESC)"
+                )
+            )
+            conn.commit()
+            logger.info("Migration: added idx_entries_is_public_status_created index")
+
+        # FTS5 migration: check if entries_fts has 'content' column
+        try:
+            fts_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries_fts)"))}
+        except Exception:
+            fts_columns = set()
+
+        if "content" not in fts_columns:
+            conn.execute(text("DROP TABLE IF EXISTS entries_fts"))
+            conn.execute(text("DROP TRIGGER IF EXISTS entries_ai"))
+            conn.execute(text("DROP TRIGGER IF EXISTS entries_ad"))
+            conn.execute(text("DROP TRIGGER IF EXISTS entries_au"))
+            conn.commit()
+            logger.info("Migration: dropped old FTS5 table for content column expansion")
+
+        # FTS trigger migration: application layer now manages FTS writes via jieba tokenization
+        # Drop INSERT trigger (no longer needed) and UPDATE trigger (changed to DELETE-only)
+        conn.execute(text("DROP TRIGGER IF EXISTS entries_ai"))
+        conn.execute(text("DROP TRIGGER IF EXISTS entries_au"))
+
+        # Re-create UPDATE trigger as DELETE-only (no INSERT; app layer writes new FTS data)
+        conn.execute(text("""
+            CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE ON entries
+            BEGIN
+                DELETE FROM entries_fts WHERE rowid = OLD.id;
+            END
+        """))
+        conn.commit()
+        logger.info("Migration: dropped FTS INSERT/UPDATE triggers for jieba tokenization")
+
+        # entry_reads.source column migration
+        read_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entry_reads)"))}
+        if "source" not in read_columns:
+            conn.execute(
+                text("ALTER TABLE entry_reads ADD COLUMN source VARCHAR(20) DEFAULT NULL")
+            )
+            conn.commit()
+            logger.info("Migration: added source column to entry_reads")
+
+        # TPV0095 team visibility: teams / team_members fallback tables for old
+        # DBs (new DBs are covered by create_all since Team/TeamMember are in
+        # SQLModel.metadata), entries.team_id column, and the two lookup indexes.
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS teams (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                slug TEXT NOT NULL,
+                owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS team_members (
+                team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (team_id, user_id)
+            )
+        """))
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_teams_owner_name ON teams(owner_id, name)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_teams_owner_id ON teams(owner_id)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_team_members_user_id ON team_members(user_id)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_team_members_team_id ON team_members(team_id)
+        """))
+        entry_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+        if "team_id" not in entry_columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE entries ADD COLUMN team_id INTEGER "
+                    "REFERENCES teams(id) ON DELETE SET NULL"
+                )
+            )
+            conn.commit()
+            logger.info("Migration: added team_id column to entries")
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entries_team_id ON entries(team_id)
+        """))
+        conn.commit()
+        logger.info("Migration: ensured teams / team_members tables + team_id column")
+
+        # TPV0107: optional scopes column on api_keys (NULL = full privilege)
+        apikey_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(api_keys)"))}
+        if "scopes" not in apikey_columns:
+            conn.execute(text("ALTER TABLE api_keys ADD COLUMN scopes TEXT DEFAULT NULL"))
+            conn.commit()
+            logger.info("Migration: added scopes column to api_keys")
+
+        if oauth_enabled:
+            _ensure_oauth_tables(conn)
+
+
+def _ensure_oauth_tables(conn) -> None:
+    """Create OAuth AS tables and indexes without SQL foreign keys (D1/BDD-28)."""
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS oauth_clients (
+            id INTEGER PRIMARY KEY,
+            client_id VARCHAR(128) NOT NULL,
+            client_name VARCHAR(200) NOT NULL,
+            client_secret_hash VARCHAR(128),
+            redirect_uris JSON NOT NULL,
+            grant_types JSON NOT NULL,
+            response_types JSON NOT NULL,
+            token_endpoint_auth_method VARCHAR(64) NOT NULL DEFAULT 'none',
+            scope VARCHAR(500) NOT NULL DEFAULT 'read write',
+            user_id INTEGER,
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            revoked_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    conn.execute(text("""
+        CREATE UNIQUE INDEX IF NOT EXISTS ix_oauth_clients_client_id
+        ON oauth_clients(client_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_clients_user_id
+        ON oauth_clients(user_id)
+    """))
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS oauth_grants (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER,
+            client_id VARCHAR(128) NOT NULL,
+            scopes TEXT,
+            expires_at DATETIME,
+            revoked_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_grants_user_id ON oauth_grants(user_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_grants_client_id ON oauth_grants(client_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_oauth_grants_user_client
+        ON oauth_grants(user_id, client_id)
+    """))
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS oauth_tokens (
+            id INTEGER PRIMARY KEY,
+            grant_id INTEGER,
+            user_id INTEGER,
+            client_id VARCHAR(128),
+            token_hash VARCHAR(64) NOT NULL,
+            token_type VARCHAR(32) NOT NULL DEFAULT 'access',
+            scope TEXT,
+            parent_token_id INTEGER,
+            expires_at DATETIME,
+            revoked_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    conn.execute(text("""
+        CREATE UNIQUE INDEX IF NOT EXISTS ix_oauth_tokens_token_hash
+        ON oauth_tokens(token_hash)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_tokens_grant_id ON oauth_tokens(grant_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_tokens_user_id ON oauth_tokens(user_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_tokens_client_id ON oauth_tokens(client_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_tokens_parent_token_id
+        ON oauth_tokens(parent_token_id)
+    """))
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS oauth_consent_pending (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER,
+            client_id VARCHAR(128) NOT NULL,
+            redirect_uri VARCHAR(2000) NOT NULL,
+            scope VARCHAR(500) NOT NULL DEFAULT '',
+            state VARCHAR(500),
+            code_challenge VARCHAR(256),
+            code_challenge_method VARCHAR(16),
+            csrf_token_hash VARCHAR(64) NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT 'pending',
+            auth_code_hash VARCHAR(64),
+            grant_id INTEGER,
+            code_used_at DATETIME,
+            expires_at DATETIME NOT NULL,
+            consumed_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    conn.execute(text("""
+        CREATE UNIQUE INDEX IF NOT EXISTS ix_oauth_consent_pending_csrf_token_hash
+        ON oauth_consent_pending(csrf_token_hash)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_consent_pending_user_id
+        ON oauth_consent_pending(user_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_consent_pending_client_id
+        ON oauth_consent_pending(client_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_consent_pending_auth_code_hash
+        ON oauth_consent_pending(auth_code_hash)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_oauth_consent_pending_grant_id
+        ON oauth_consent_pending(grant_id)
+    """))
+    oauth_token_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(oauth_tokens)"))}
+    if "resource" not in oauth_token_cols:
+        conn.execute(text("ALTER TABLE oauth_tokens ADD COLUMN resource VARCHAR(2000) DEFAULT NULL"))
+    oauth_pending_cols = {
+        row[1] for row in conn.execute(text("PRAGMA table_info(oauth_consent_pending)"))
+    }
+    if "resource" not in oauth_pending_cols:
+        conn.execute(
+            text("ALTER TABLE oauth_consent_pending ADD COLUMN resource VARCHAR(2000) DEFAULT NULL")
+        )
+    conn.commit()
+    logger.info("Migration: ensured OAuth AS tables")
+
+
+FTS_VERSION = 2  # v1 = original (unicode61, no jieba), v2 = jieba tokenized
+
+
+def _get_user_version(conn) -> int:
+    result = conn.execute(text("PRAGMA user_version")).scalar()
+    return result or 0
+
+
+def _set_user_version(conn, version: int) -> None:
+    conn.execute(text(f"PRAGMA user_version = {version}"))
+
+
+def check_schema(engine: Engine) -> None:
+    """Compare actual DB columns against SQLModel metadata expectations.
+
+    Raises SchemaMismatchError if any expected columns are missing.
+
+    Implementation notes:
+    - Queries sqlite_master first to get existing table names
+    - Skips tables not yet created (handled by create_all)
+    - Skips virtual/FTS tables (not in SQLModel.metadata)
+    - For each existing table: PRAGMA table_info vs model columns
+    """
+    missing_columns: dict[str, list[str]] = {}
+
+    with engine.connect() as conn:
+        existing_tables = {
+            row[0]
+            for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))
+        }
+
+        for table_name, table in SQLModel.metadata.tables.items():
+            if table_name not in existing_tables:
+                continue
+
+            actual_columns = {
+                row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})"))
+            }
+            expected_columns = set(table.columns.keys())
+            missing = sorted(col for col in expected_columns if col not in actual_columns)
+            if missing:
+                missing_columns[table_name] = missing
+
+    if missing_columns:
+        raise SchemaMismatchError(missing_columns)
+
+
+def init_db(
+    db_path: Path | str,
+    run_migrations: bool = False,
+    oauth_enabled: bool = False,
+) -> Engine:
+    """Initialize the database with proper settings.
+
+    Creates tables if they don't exist and sets up FTS5 virtual table
+    for full-text search.
+
+    Args:
+        db_path: Path to SQLite database file
+        run_migrations: If True, run schema migrations (Server startup only)
+        oauth_enabled: If True, include OAuth AS tables during initialization
+
+    Returns:
+        Configured SQLAlchemy Engine
+    """
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Create engine with SQLite pragmas
+    engine = create_engine(
+        f"sqlite:///{db_path}",
+        connect_args={"check_same_thread": False},
+        echo=False,
+    )
+
+    # Apply pragmas
+    expected_journal = _journal_mode().lower()
+    with engine.connect() as conn:
+        for pragma, value in _default_pragmas().items():
+            conn.execute(text(f"PRAGMA {pragma} = {value}"))
+
+        # Verify journal mode matches configuration
+        result = conn.execute(text("PRAGMA journal_mode"))
+        journal_mode = result.scalar()
+        if journal_mode != expected_journal:
+            logger.warning(
+                "Journal mode not enabled (expected: %s, current: %s)",
+                expected_journal,
+                journal_mode,
+            )
+
+    # Ensure models are registered before create_all
+    from recteon import models as _models  # noqa: F401
+
+    # Create tables (skip OAuth AS tables when OAuth is disabled)
+    if oauth_enabled:
+        SQLModel.metadata.create_all(engine)
+    else:
+        non_oauth_tables = [
+            table
+            for name, table in SQLModel.metadata.tables.items()
+            if name not in OAUTH_TABLES
+        ]
+        SQLModel.metadata.create_all(engine, tables=non_oauth_tables)
+
+    # Run migrations (must be after create_all so users table exists)
+    if run_migrations:
+        _run_migrations(engine, oauth_enabled=oauth_enabled)
+
+    # Setup indexes (always run, idempotent)
+    _setup_indexes(engine)
+
+    # Setup FTS5
+    setup_fts5(engine)
+
+    logger.info(f"Database initialized: {db_path}")
+    return engine
+
+
+def _setup_indexes(engine: Engine) -> None:
+    """Setup indexes that must always exist, regardless of migration flag.
+
+    create_all() creates tables from SQLModel metadata but does not create
+    partial unique indexes. This function ensures they exist.
+    """
+    with engine.connect() as conn:
+        indexes = {
+            row[0]
+            for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='index'"))
+        }
+
+        if "idx_entries_idempotency_key" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX idx_entries_idempotency_key ON entries(idempotency_key) "
+                    "WHERE idempotency_key IS NOT NULL"
+                )
+            )
+            conn.commit()
+            logger.info("Setup: added unique index on entries.idempotency_key")
+
+        # Partial unique index: at most one live (non-tombstone-bound) star per
+        # (entry_id, user_id). Duplicate concurrent stars hit IntegrityError and
+        # are handled idempotently by StarService; tombstone-bound rows coexist.
+        if "ux_live_star" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX ux_live_star ON entry_stars(entry_id, user_id) "
+                    "WHERE tombstone_id IS NULL"
+                )
+            )
+            conn.commit()
+            logger.info("Setup: added partial unique index ux_live_star on entry_stars")
+
+
+def _fts5_supports_contentless_delete(conn) -> bool:
+    """Runtime-probe FTS5 for contentless_delete support.
+
+    sqlite_version_info alone is not reliable here: some hosts (e.g.
+    PythonAnywhere) report a modern SQLite version while shipping an FTS5
+    build that rejects the contentless_delete option, so we test it
+    empirically with a throwaway temp table on the same connection.
+    """
+    try:
+        conn.execute(
+            text(
+                "CREATE VIRTUAL TABLE temp.fts5_contentless_probe "
+                "USING fts5(x, content='', contentless_delete=1)"
+            )
+        )
+        conn.execute(text("DROP TABLE temp.fts5_contentless_probe"))
+        return True
+    except Exception:
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        return False
+
+
+def setup_fts5(engine: Engine) -> None:
+    """Setup FTS5 virtual table for full-text search.
+
+    Creates the entries_fts virtual table with summary, tags, and content
+    columns. Triggers only sync summary/tags; content is managed by the
+    application layer (entry_service).
+
+    Support for contentless_delete is probed at runtime (some hosts report a
+    modern SQLite version while shipping an FTS5 build without the option).
+    When unsupported, the table falls back to a plain (content-storing) FTS5
+    table, which supports the same DELETE/UPDATE trigger and app-layer write
+    paths.
+    """
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='entries_fts'")
+        )
+        if result.scalar():
+            logger.debug("FTS5 table already exists")
+            return
+
+        if _fts5_supports_contentless_delete(conn):
+            ddl = """
+                CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
+                    summary,
+                    tags,
+                    content,
+                    content='',
+                    contentless_delete=1
+                )
+            """
+            mode = "contentless mode, app-layer writes"
+        else:
+            ddl = """
+                CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
+                    summary,
+                    tags,
+                    content
+                )
+            """
+            mode = "plain mode (FTS5 without contentless_delete), app-layer writes"
+
+        conn.execute(text(ddl))
+
+        conn.execute(
+            text("""
+                CREATE TRIGGER IF NOT EXISTS entries_ad AFTER DELETE ON entries
+                BEGIN
+                    DELETE FROM entries_fts WHERE rowid = OLD.id;
+                END
+            """)
+        )
+
+        conn.execute(
+            text("""
+                CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE ON entries
+                BEGIN
+                    DELETE FROM entries_fts WHERE rowid = OLD.id;
+                END
+            """)
+        )
+
+        conn.commit()
+        logger.info("FTS5 virtual table and triggers created (%s)", mode)
+
+
+def get_engine(config_or_path: RecteonConfig | Path | str | None = None) -> Engine:
+    """Get or create a database engine.
+
+    This is a convenience function for use in the application.
+    For tests, use init_db() directly with a temporary path.
+
+    Args:
+        config_or_path: Path to SQLite database file, or RecteonConfig object
+
+    Returns:
+        Configured SQLAlchemy Engine
+    """
+    # Delayed import to avoid circular import
+    from recteon.config import RecteonConfig
+
+    if isinstance(config_or_path, RecteonConfig):
+        return init_db(config_or_path.db_path, oauth_enabled=config_or_path.oauth.enabled)
+    elif config_or_path:
+        return init_db(config_or_path)
+    else:
+        # Default path
+        return init_db(RecteonConfig().db_path)
+
+
+def close_engine(engine: Engine) -> None:
+    """Properly close a database engine.
+
+    Ensures all connections are closed and WAL is checkpointed.
+    """
+    try:
+        # Checkpoint WAL before closing
+        with engine.connect() as conn:
+            conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+    except Exception as e:
+        logger.warning(f"WAL checkpoint failed: {e}")
+    finally:
+        engine.dispose()
+        logger.debug("Database engine disposed")
+
+
+def search_entries(session: Session, query: str, limit: int = 100) -> list[int]:
+    """Search entries using FTS5.
+
+    Args:
+        session: Database session
+        query: Search query
+        limit: Maximum results
+
+    Returns:
+        List of entry IDs matching the query
+    """
+    from recteon.text_utils import tokenize_query
+
+    tokenized = tokenize_query(query)
+    if not tokenized:
+        return []
+
+    safe_query = tokenized.replace('"', '""').replace("'", "''")
+
+    result = session.exec(
+        text(
+            """
+            SELECT rowid FROM entries_fts
+            WHERE entries_fts MATCH :query
+            ORDER BY rank
+            LIMIT :limit
+        """
+        ).bindparams(query=safe_query, limit=limit)
+    )
+
+    return [row[0] for row in result]
+
+
+def rebuild_fts_index(engine: Engine, storage: StorageManager | None = None) -> None:
+    """Rebuild the FTS5 index from scratch.
+
+    Useful if the FTS index gets out of sync.
+    If storage is provided, file content is also indexed.
+    """
+    from recteon.text_utils import tokenize_for_fts
+
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='entries_fts'")
+        )
+        if not result.scalar():
+            logger.warning("FTS5 table does not exist, skipping rebuild")
+            return
+
+        try:
+            conn.execute(text("DELETE FROM entries_fts"))
+        except Exception as e:
+            logger.warning(f"Could not delete from entries_fts: {e}")
+
+        with Session(engine) as session:
+            from recteon.models import Entry
+
+            entries = session.exec(select(Entry)).all()
+            for entry in entries:
+                content = _aggregate_entry_content(entry.id, storage, session) if storage else ""
+                conn.execute(
+                    text(
+                        "INSERT INTO entries_fts(rowid, summary, tags, content) "
+                        "VALUES (:id, :summary, :tags, :content)"
+                    ).bindparams(
+                        id=entry.id,
+                        summary=tokenize_for_fts(entry.summary),
+                        tags=tokenize_for_fts(" ".join(entry.tags or [])),
+                        content=tokenize_for_fts(content) if content else "",
+                    )
+                )
+
+        conn.commit()
+        logger.info("FTS5 index rebuilt")
+
+
+def get_db_stats(engine: Engine) -> dict:
+    """Get database statistics.
+
+    Returns:
+        Dict with entry count, file count, FTS stats
+    """
+    with Session(engine) as session:
+        entry_count = session.exec(text("SELECT COUNT(*) FROM entries")).scalar()
+
+        file_count = session.exec(text("SELECT COUNT(*) FROM files")).scalar()
+
+        # Get FTS5 stats
+        try:
+            fts_doc_count = session.exec(text("SELECT COUNT(*) FROM entries_fts")).scalar()
+        except Exception:
+            fts_doc_count = 0
+
+        # Get database size
+        result = session.exec(text("PRAGMA page_count"))
+        page_count = result.scalar() or 0
+        result = session.exec(text("PRAGMA page_size"))
+        page_size = result.scalar() or 0
+        db_size = page_count * page_size
+
+        return {
+            "entry_count": entry_count,
+            "file_count": file_count,
+            "fts_doc_count": fts_doc_count,
+            "db_size_bytes": db_size,
+            "db_size_mb": round(db_size / (1024 * 1024), 2),
+        }
+
+
+def _aggregate_entry_content(entry_id: int, storage: StorageManager, session: Session) -> str:
+    """Aggregate text file content for an entry, with truncation."""
+    from recteon.models import File
+
+    files = session.exec(select(File).where(File.entry_id == entry_id, ~File.is_binary)).all()
+
+    content_parts: list[str] = []
+    total_len = 0
+
+    for f in files:
+        try:
+            disk_path = storage.get_disk_path(entry_id, f.filename, f.path)
+            if disk_path and disk_path.exists():
+                raw = disk_path.read_bytes()
+                text_content = raw.decode("utf-8", errors="replace")[:FTS_CONTENT_TRUNCATE]
+                if total_len + len(text_content) > FTS_CONTENT_MAX_PER_ENTRY:
+                    remaining = FTS_CONTENT_MAX_PER_ENTRY - total_len
+                    if remaining > 0:
+                        content_parts.append(text_content[:remaining])
+                    break
+                content_parts.append(text_content)
+                total_len += len(text_content)
+        except Exception:
+            continue
+
+    return " ".join(content_parts)
+
+
+def backfill_fts_content(engine: Engine, storage: StorageManager) -> None:
+    """Backfill FTS content column for existing entries (idempotent).
+
+    Called from application startup after StorageManager is available.
+    Uses PRAGMA user_version to track FTS format version — only rebuilds
+    when version mismatches or content is incomplete.
+    """
+    from recteon.text_utils import tokenize_for_fts
+
+    with Session(engine) as session:
+        from recteon.models import Entry
+
+        entry_count = session.exec(text("SELECT COUNT(*) FROM entries")).scalar()
+        if entry_count == 0:
+            return
+
+        current_version = _get_user_version(session)
+        content_count = session.exec(
+            text("SELECT COUNT(*) FROM entries_fts WHERE content IS NOT NULL AND content != ''")
+        ).scalar()
+
+        if current_version >= FTS_VERSION and content_count >= entry_count:
+            logger.debug("FTS content already backfilled (version %d)", current_version)
+            return
+
+        session.exec(text("DELETE FROM entries_fts"))
+        _set_user_version(session, FTS_VERSION)
+
+        entries = session.exec(select(Entry)).all()
+        for entry in entries:
+            content = _aggregate_entry_content(entry.id, storage, session)
+            session.exec(
+                text(
+                    "INSERT INTO entries_fts(rowid, summary, tags, content) "
+                    "VALUES (:id, :summary, :tags, :content)"
+                ).bindparams(
+                    id=entry.id,
+                    summary=tokenize_for_fts(entry.summary),
+                    tags=tokenize_for_fts(" ".join(entry.tags or [])),
+                    content=tokenize_for_fts(content),
+                )
+            )
+
+        session.commit()
+        logger.info(f"Backfilled FTS content for {len(entries)} entries (version {FTS_VERSION})")
+
+
+def backfill_archive_delete_at(engine: Engine, retention_days: int) -> None:
+    """Backfill archive_delete_at for legacy archived entries (idempotent).
+
+    Legacy archived entries (created before the star-lifecycle feature) get their
+    deletion deadline set from the launch date (first run), so they are not
+    deleted retroactively. Data-idempotent: re-running only touches rows where
+    archive_delete_at IS NULL, and never touches PRAGMA user_version (FTS owns it).
+    """
+    if retention_days <= 0:
+        return
+
+    from sqlalchemy import update as sa_update
+
+    from recteon.models import Entry, EntryStatus
+
+    launch_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    deadline = launch_naive + timedelta(days=retention_days)
+
+    with Session(engine) as session:
+        result = session.exec(
+            sa_update(Entry)
+            .where(Entry.status == EntryStatus.ARCHIVED, Entry.archive_delete_at.is_(None))
+            .values(archive_delete_at=deadline)
+        )
+        updated = result.rowcount or 0
+        session.commit()
+
+    if updated:
+        logger.info(
+            f"Backfilled archive_delete_at for {updated} legacy archived entries "
+            f"(deadline {deadline})"
+        )
+
+
+# Event listeners for debugging (optional)
+
+
+@event.listens_for(Engine, "connect")
+def set_sqlite_pragma(dbapi_conn, connection_record):
+    """Set SQLite pragmas on each new connection.
+
+    All connection-level pragmas (busy_timeout, synchronous, etc.) must be
+    applied here because NullPool creates a fresh connection per request.
+    journal_mode is file-level (persistent), but also set here for safety
+    and to honor RECTEON_DATABASE__JOURNAL_MODE overrides.
+    """
+    cursor = dbapi_conn.cursor()
+    for pragma, value in _default_pragmas().items():
+        cursor.execute(f"PRAGMA {pragma} = {value}")
+    cursor.close()

@@ -3,7 +3,7 @@
 ```mermaid
 graph TD
     A[用户编写内容] --> B{选择发布方式}
-    B -->|CLI| C[peekview create]
+    B -->|CLI| C[recteon create]
     B -->|MCP| D[publish_files 工具]
     B -->|Web API| E[POST /api/v1/entries]
     C --> F[后端接收]

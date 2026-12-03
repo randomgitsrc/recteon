@@ -69,7 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = updated
   }
 
-  window.addEventListener('peekview:auth-expired', () => {
+  window.addEventListener('recteon:auth-expired', () => {
     if (!initializing.value) {
       user.value = null
       const teamStore = useTeamStore()

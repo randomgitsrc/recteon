@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseEntryRef, EntryRefError } from '../src/lib/entryRef.js';
 
-const config = { peekviewUrl: 'http://localhost:8080' };
+const config = { recteonUrl: 'http://localhost:8080' };
 
 describe('parseEntryRef', () => {
   describe('BDD-1 页面链接', () => {
@@ -28,7 +28,7 @@ describe('parseEntryRef', () => {
   describe('BDD-4 裸 slug', () => {
     it('应解析为 slug 形态并用配置实例 host', () => {
       const parsed = parseEntryRef('my-slug', config);
-      expect(parsed).toEqual({ kind: 'slug', host: config.peekviewUrl, slug: 'my-slug' });
+      expect(parsed).toEqual({ kind: 'slug', host: config.recteonUrl, slug: 'my-slug' });
     });
   });
 

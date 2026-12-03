@@ -8,7 +8,7 @@ Note: share-token raw requests MUST be made by a fresh ANONYMOUS client — the
 owner client carries the JWT cookie and would direct-pass (owner access), which
 would mask the share-token behavior being tested.
 
-Test isolation mirrors test_raw_api.py (self-contained temp dir, no ~/.peekview).
+Test isolation mirrors test_raw_api.py (self-contained temp dir, no ~/.recteon).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 MARKDOWN_WITH_IMAGE = "![alt text](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE=)"
 

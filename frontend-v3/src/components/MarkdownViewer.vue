@@ -67,7 +67,7 @@ function handleLinkClick(e: MouseEvent) {
   const target = (e.target as Element).closest('a')
   if (!target) return
 
-  const fileId = target.getAttribute('data-peekview-file-id')
+  const fileId = target.getAttribute('data-recteon-file-id')
   if (fileId) {
     e.preventDefault()
     emit('navigate-file', parseInt(fileId, 10))

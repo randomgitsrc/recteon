@@ -10,18 +10,18 @@ function getHomeDir(): string {
   return process.env.HOME || process.env.USERPROFILE || '/tmp';
 }
 
-export const CONFIG_FILE_PATH = join(getHomeDir(), '.peekview', 'mcp-config.yaml');
+export const CONFIG_FILE_PATH = join(getHomeDir(), '.recteon', 'mcp-config.yaml');
 
 function getConfigFilePath(): string {
-  return join(getHomeDir(), '.peekview', 'mcp-config.yaml');
+  return join(getHomeDir(), '.recteon', 'mcp-config.yaml');
 }
 
 function getConfigDir(): string {
-  return join(getHomeDir(), '.peekview');
+  return join(getHomeDir(), '.recteon');
 }
 
 export interface ConfigFileData {
-  peekview?: {
+  recteon?: {
     url?: string;
     public_url?: string;
     api_key?: string;

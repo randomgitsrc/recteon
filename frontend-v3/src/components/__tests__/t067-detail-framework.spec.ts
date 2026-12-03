@@ -343,12 +343,12 @@ describe('T067 BDD-4: Brand wordmark on desktop', () => {
     mockUser.value = null
   })
 
-  it('desktop header shows PeekView brand text', async () => {
+  it('desktop header shows Recteon brand text', async () => {
     const wrapper = mountDesktop()
     await nextTick()
     const brandWord = wrapper.find('.detail-logo-word')
     expect(brandWord.exists()).toBe(true)
-    expect(brandWord.text()).toBe('PeekView')
+    expect(brandWord.text()).toBe('Recteon')
   })
 
   it('brand area total height does not exceed 36px', async () => {

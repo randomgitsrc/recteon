@@ -3,10 +3,10 @@ import { test, expect } from '@playwright/test'
 /**
  * Captcha E2E Tests - Enabled Mode
  * These tests require a backend with captcha enabled.
- * Run with: PEEKVIEW_AUTH__CAPTCHA_ENABLED=true make debug-start
+ * Run with: RECTEON_AUTH__CAPTCHA_ENABLED=true make debug-start
  *
  * NOTE: Requires a FRESH database (first user not yet registered).
- * If test data is polluted, restart: make debug-stop && rm -rf /tmp/peekview-debug && PEEKVIEW_AUTH__CAPTCHA_ENABLED=true make debug-start
+ * If test data is polluted, restart: make debug-stop && rm -rf /tmp/recteon-debug && RECTEON_AUTH__CAPTCHA_ENABLED=true make debug-start
  */
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'

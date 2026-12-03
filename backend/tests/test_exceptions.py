@@ -1,6 +1,6 @@
 """Tests for exception hierarchy."""
 
-from peekview.exceptions import (
+from recteon.exceptions import (
     ConflictError,
     DatabaseError,
     FileNotFoundError,

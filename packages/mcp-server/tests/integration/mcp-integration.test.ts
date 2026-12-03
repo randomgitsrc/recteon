@@ -1,32 +1,32 @@
 /**
  * MCP Server Integration Tests
  *
- * Tests MCP Server tools with REAL PeekView backend
- * Requires PeekView backend running and PEEKVIEW_API_KEY set
+ * Tests MCP Server tools with REAL Recteon backend
+ * Requires Recteon backend running and RECTEON_API_KEY set
  *
- * Run with: PEEKVIEW_URL=http://127.0.0.1:8888 PEEKVIEW_API_KEY=pv_xxx npm run test:integration
+ * Run with: RECTEON_URL=http://127.0.0.1:8888 RECTEON_API_KEY=rc_live_xxx npm run test:integration
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PeekViewClient } from '../../src/client.js';
+import { RecteonClient } from '../../src/client.js';
 import { createEntryTool } from '../../src/tools/createEntry.js';
 import { getEntryTool } from '../../src/tools/getEntry.js';
 import { listEntriesTool } from '../../src/tools/listEntries.js';
 import { deleteEntryTool } from '../../src/tools/deleteEntry.js';
 import type { SessionContext, ToolDefinition } from '../../src/types.js';
 
-const PEEKVIEW_URL = process.env.PEEKVIEW_URL || 'http://127.0.0.1:8888';
-const PEEKVIEW_PUBLIC_URL = process.env.PEEKVIEW_PUBLIC_URL || PEEKVIEW_URL;
-const PEEKVIEW_API_KEY = process.env.PEEKVIEW_API_KEY || '';
+const RECTEON_URL = process.env.RECTEON_URL || 'http://127.0.0.1:8888';
+const RECTEON_PUBLIC_URL = process.env.RECTEON_PUBLIC_URL || RECTEON_URL;
+const RECTEON_API_KEY = process.env.RECTEON_API_KEY || '';
 
 // Session context for tool calls (populated after auth check)
 const testContext: SessionContext = {
-  userToken: PEEKVIEW_API_KEY,
+  userToken: RECTEON_API_KEY,
   userId: 0,
   username: '',
 };
 
 // Shared client and tool instances — created once in beforeAll
-let client: PeekViewClient;
+let client: RecteonClient;
 let tools: Record<string, ToolDefinition>;
 let backendAvailable = false;
 const createdSlugs: string[] = [];
@@ -34,23 +34,23 @@ const createdSlugs: string[] = [];
 beforeAll(async () => {
   // Check backend availability
   try {
-    const response = await fetch(`${PEEKVIEW_URL}/health`);
+    const response = await fetch(`${RECTEON_URL}/health`);
     if (response.ok) {
       const data = await response.json();
-      console.log(`Connected to PeekView backend v${data.version} at ${PEEKVIEW_URL}`);
+      console.log(`Connected to Recteon backend v${data.version} at ${RECTEON_URL}`);
       backendAvailable = true;
     }
   } catch {
-    console.warn(`PeekView backend not available at ${PEEKVIEW_URL}`);
+    console.warn(`Recteon backend not available at ${RECTEON_URL}`);
     console.warn('Skipping integration tests. Run with: make debug-start');
   }
 
   // Create shared client once
-  client = new PeekViewClient({ peekviewUrl: PEEKVIEW_URL });
+  client = new RecteonClient({ recteonUrl: RECTEON_URL });
 
   // Validate API key and populate testContext
-  if (PEEKVIEW_API_KEY) {
-    const userInfo = await client.validateToken(PEEKVIEW_API_KEY);
+  if (RECTEON_API_KEY) {
+    const userInfo = await client.validateToken(RECTEON_API_KEY);
     if (userInfo) {
       testContext.userId = userInfo.id;
       testContext.username = userInfo.username;
@@ -59,12 +59,12 @@ beforeAll(async () => {
       console.warn('API key validation failed - some tests may fail');
     }
   } else {
-    console.warn('PEEKVIEW_API_KEY not set, skipping tests');
+    console.warn('RECTEON_API_KEY not set, skipping tests');
   }
 
   // Create shared tool instances once
   tools = {
-    create_entry: createEntryTool(client, PEEKVIEW_PUBLIC_URL),
+    create_entry: createEntryTool(client, RECTEON_PUBLIC_URL),
     get_entry: getEntryTool(client),
     list_entries: listEntriesTool(client),
     delete_entry: deleteEntryTool(client),
@@ -75,9 +75,9 @@ afterAll(async () => {
   console.log(`Cleaning up ${createdSlugs.length} test entries...`);
   for (const slug of createdSlugs) {
     try {
-      await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
+      await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
     } catch { /* ignore cleanup errors */ }
   }
@@ -85,7 +85,7 @@ afterAll(async () => {
 
 const itIfReady = (name: string, fn: () => Promise<void>) => {
   it(name, async () => {
-    if (!backendAvailable || !PEEKVIEW_API_KEY) {
+    if (!backendAvailable || !RECTEON_API_KEY) {
       console.warn(`Skipping "${name}" - backend or API key not available`);
       return;
     }
@@ -93,16 +93,16 @@ const itIfReady = (name: string, fn: () => Promise<void>) => {
   });
 };
 
-describe('Integration: MCP Server + PeekView Backend', () => {
+describe('Integration: MCP Server + Recteon Backend', () => {
   // Pre-flight
   describe('Pre-flight', () => {
-    it('should verify PeekView backend is accessible', async () => {
-      const response = await fetch(`${PEEKVIEW_URL}/health`);
+    it('should verify Recteon backend is accessible', async () => {
+      const response = await fetch(`${RECTEON_URL}/health`);
       expect(response.ok).toBe(true);
     });
 
     itIfReady('should validate API key and get user identity', async () => {
-      const userInfo = await client.validateToken(PEEKVIEW_API_KEY);
+      const userInfo = await client.validateToken(RECTEON_API_KEY);
       expect(userInfo).not.toBeNull();
       expect(userInfo!.id).toBeGreaterThan(0);
       expect(userInfo!.username).toBeTruthy();
@@ -130,8 +130,8 @@ describe('Integration: MCP Server + PeekView Backend', () => {
       expect(result.content[0].text).toContain(slug);
 
       // Verify entry exists and is owned by the correct user
-      const verifyResponse = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const verifyResponse = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       expect(verifyResponse.ok).toBe(true);
       const entry = await verifyResponse.json();
@@ -154,8 +154,8 @@ describe('Integration: MCP Server + PeekView Backend', () => {
 
       expect(result.content[0].text).toContain('Entry created successfully');
 
-      const verifyResponse = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const verifyResponse = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       const entry = await verifyResponse.json();
       expect(entry.is_public).toBe(false);
@@ -223,8 +223,8 @@ describe('Integration: MCP Server + PeekView Backend', () => {
       const result = await tools.delete_entry.handler({ slug, confirm: true }, testContext);
       expect(result.content[0].text).toContain('deleted successfully');
 
-      const verifyResponse = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const verifyResponse = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       expect(verifyResponse.status).toBe(404);
     });
@@ -232,9 +232,9 @@ describe('Integration: MCP Server + PeekView Backend', () => {
 
   // Multi-user isolation
   describe('Multi-user isolation', () => {
-    // Bob's API key for cross-user testing (must be set via PEEKVIEW_API_KEY_BOB env)
-    const BOB_API_KEY = process.env.PEEKVIEW_API_KEY_BOB;
-    const bobReady = backendAvailable && PEEKVIEW_API_KEY && BOB_API_KEY;
+    // Bob's API key for cross-user testing (must be set via RECTEON_API_KEY_BOB env)
+    const BOB_API_KEY = process.env.RECTEON_API_KEY_BOB;
+    const bobReady = backendAvailable && RECTEON_API_KEY && BOB_API_KEY;
 
     const bobContext: SessionContext = {
       userToken: BOB_API_KEY || '',
@@ -244,7 +244,7 @@ describe('Integration: MCP Server + PeekView Backend', () => {
 
     beforeAll(async () => {
       if (!BOB_API_KEY) {
-        console.warn('PEEKVIEW_API_KEY_BOB not set, skipping multi-user isolation tests');
+        console.warn('RECTEON_API_KEY_BOB not set, skipping multi-user isolation tests');
         return;
       }
       const bobInfo = await client.validateToken(BOB_API_KEY);
@@ -297,9 +297,9 @@ describe('Integration: MCP Server + PeekView Backend', () => {
       expect(result.content[0].text).toMatch(/权限不足|操作失败|not found|not exist/i);
     });
 
-    itIfReady('should note behavior with invalid API key (PeekView may allow anonymous creation)', async () => {
+    itIfReady('should note behavior with invalid API key (Recteon may allow anonymous creation)', async () => {
       const badContext: SessionContext = {
-        userToken: 'pv_invalid_key_that_does_not_exist',
+        userToken: 'rc_live_invalid_key_that_does_not_exist',
         userId: 999,
         username: 'nobody',
       };
@@ -309,7 +309,7 @@ describe('Integration: MCP Server + PeekView Backend', () => {
         files: [{ filename: 't.txt', content: 'x' }],
       }, badContext);
 
-      // Behavior depends on PeekView config:
+      // Behavior depends on Recteon config:
       // - ALLOW_ANONYMOUS_CREATE=true: invalid key still creates entry (owner_id=null)
       // - ALLOW_ANONYMOUS_CREATE=false: returns 401 error with "认证失败"
       // Both are valid behaviors - just verify it doesn't crash

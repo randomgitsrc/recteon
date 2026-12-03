@@ -4,7 +4,7 @@ import { setupServer } from 'msw/node';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { publishFilesTool } from '../src/tools/publishFiles.js';
 import type { ServerConfig } from '../src/config.js';
 import type { SessionContext } from '../src/types.js';
@@ -18,8 +18,8 @@ beforeEach(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterEach(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
-const ctx: SessionContext = { userToken: 'pv_test', userId: 1, username: 'alice' };
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
+const ctx: SessionContext = { userToken: 'rc_live_test', userId: 1, username: 'alice' };
 
 function makeConfig(
   mode: 'local' | 'remote',
@@ -28,7 +28,7 @@ function makeConfig(
   pathNamespaces: Record<string, Record<string, string>> = {}
 ): ServerConfigWithNamespaces {
   return {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',

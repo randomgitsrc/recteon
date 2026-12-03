@@ -1,4 +1,4 @@
-# PeekView Design System
+# Recteon Design System
 
 This document records **design decisions** — why we chose these rules and what they are. Implementation details (token values, pixel specs, CSS variable names) live in code. When a component's padding changes, this document should not.
 
@@ -9,7 +9,7 @@ This document records **design decisions** — why we chose these rules and what
 
 ## 1. Visual Theme & Atmosphere
 
-PeekView is a **developer-native, self-hosted rendering layer** for AI agent output. The interface should feel like a polished developer tool: precise, trustworthy, and slightly technical — not like a consumer app or a generic SaaS dashboard.
+Recteon is a **developer-native, self-hosted rendering layer** for AI agent output. The interface should feel like a polished developer tool: precise, trustworthy, and slightly technical — not like a consumer app or a generic SaaS dashboard.
 
 ### Key Attributes
 - **Clean**: No visual noise. Every element earns its place.

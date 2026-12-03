@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from peekview.exceptions import ForbiddenPathError
-from peekview.services.file_service import (
+from recteon.exceptions import ForbiddenPathError
+from recteon.services.file_service import (
     FileInfo,
     decode_base64_content,
     parse_expires_in,

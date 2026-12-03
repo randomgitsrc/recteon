@@ -1,11 +1,11 @@
 version: "3.9"
 services:
   app:
-    image: peekview/backend:1.2.0
+    image: recteon/backend:1.2.0
     ports:
       - "8080:8080"
     environment:
-      - PEEKVIEW_STORAGE__DATA_DIR=/data
+      - RECTEON_STORAGE__DATA_DIR=/data
     volumes:
       - ./data:/data
   redis:

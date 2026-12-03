@@ -52,7 +52,7 @@ async function waitForApiData(page: any, selector: string, timeout = 30000) {
 async function setupAuth(page: any, token: string) {
   const url = new URL(BASE_URL)
   await page.context().addCookies([{
-    name: 'peekview_token',
+    name: 'recteon_token',
     value: token,
     domain: url.hostname,
     path: '/',
@@ -640,7 +640,7 @@ test.describe('Debug Server - Auth', () => {
     await expect(page.locator('button', { hasText: /Sign in|Login/ })).toBeVisible()
     // Cookie should be cleared
     const cookies = await page.context().cookies()
-    const authCookie = cookies.find(c => c.name === 'peekview_token')
+    const authCookie = cookies.find(c => c.name === 'recteon_token')
     expect(authCookie).toBeUndefined()
 
     await page.screenshot({ path: '/tmp/e2e-results/25-logout.png' })
@@ -731,7 +731,7 @@ test.describe('Debug Server - API Keys', () => {
 
     // Set cookie and wait for auth
     await page.context().addCookies([{
-      name: 'peekview_token',
+      name: 'recteon_token',
       value: token,
       domain: 'localhost',
       path: '/',

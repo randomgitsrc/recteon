@@ -1,5 +1,5 @@
 export const CREDENTIAL_PREFIXES = {
-  API_KEY: 'pv_',
+  API_KEY: 'rc_live_',
   OAUTH_ACCESS_TOKEN: 'at_',
 } as const;
 

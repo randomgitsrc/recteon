@@ -1,5 +1,5 @@
 #!/bin/bash
-# PeekView E2E 测试脚本
+# Recteon E2E 测试脚本
 # 确保调试服务运行后再执行
 #
 # SAFETY: This script has multiple guards against production access
@@ -22,7 +22,7 @@ PORT="${PORT:-8888}"
 BASE_URL="http://127.0.0.1:$PORT"
 PRODUCTION_PORT=8080
 
-echo "=== PeekView E2E 测试 ==="
+echo "=== Recteon E2E 测试 ==="
 echo "✓ 安全守卫已启用 (E2E_GUARD_ENABLED)"
 
 # Safety Check 1: Verify we're not accidentally targeting production
@@ -46,15 +46,15 @@ echo "✓ 服务运行中: $BASE_URL"
 # Safety Check 3: Verify it's actually the debug server (check DB path)
 PID=$(lsof -t -i :$PORT 2>/dev/null || echo "")
 if [ -n "$PID" ]; then
-    DB_PATH=$(lsof -p $PID 2>/dev/null | grep "peekview.db" | head -1 | awk '{print $NF}')
+    DB_PATH=$(lsof -p $PID 2>/dev/null | grep "recteon.db" | head -1 | awk '{print $NF}')
     if [ -n "$DB_PATH" ]; then
-        if echo "$DB_PATH" | grep -q "\.peekview"; then
+        if echo "$DB_PATH" | grep -q "\.recteon"; then
             echo "✗ FATAL ERROR: Service on port $PORT is using production database!"
             echo "   DB_PATH: $DB_PATH"
-            echo "   Expected: /tmp/peekview-debug/peekview.db"
+            echo "   Expected: /tmp/recteon-debug/recteon.db"
             exit 1
         fi
-        if echo "$DB_PATH" | grep -q "/tmp/peekview-debug"; then
+        if echo "$DB_PATH" | grep -q "/tmp/recteon-debug"; then
             echo "✓ Service using debug database: $DB_PATH"
         fi
     fi

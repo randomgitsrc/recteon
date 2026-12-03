@@ -21,7 +21,7 @@ import { setupServer } from 'msw/node';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createEntryTool } from '../src/tools/createEntry.js';
 import { publishFilesTool } from '../src/tools/publishFiles.js';
 import { getEntryTool } from '../src/tools/getEntry.js';
@@ -34,16 +34,16 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
-const ctx: SessionContext = { userToken: 'pv_test_key', userId: 1, username: 'alice' };
+const ctx: SessionContext = { userToken: 'rc_live_test_key', userId: 1, username: 'alice' };
 
 function makeConfig(
   mode: 'local' | 'remote',
   allowedPaths: string[] = [],
 ): ServerConfig {
   return {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',
@@ -158,7 +158,7 @@ describe('BDD-35 MCP team_id 发布 + list_teams 两分区', () => {
     // 红灯：client.listTeams 方法不存在 → TypeError
     const res = await client.listTeams(ctx.userToken);
 
-    expect(capturedAuth).toBe('Bearer pv_test_key');
+    expect(capturedAuth).toBe('Bearer rc_live_test_key');
     expect(res.owned[0].slug).toBe('proj-a');
     expect(res.joined[0].slug).toBe('shared-b');
   });
@@ -198,7 +198,7 @@ describe('BDD-35 MCP team_id 发布 + list_teams 两分区', () => {
 
     expect(result.isError).toBeFalsy();
     expect(capturedUrl).not.toContain('?');
-    expect(capturedAuth).toBe('Bearer pv_test_key');
+    expect(capturedAuth).toBe('Bearer rc_live_test_key');
     const text = result.content[0].text;
     expect(text.toLowerCase()).toContain('owned');
     expect(text.toLowerCase()).toContain('joined');

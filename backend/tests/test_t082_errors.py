@@ -53,9 +53,9 @@ async def test_bdd_9_auth_endpoint_returns_peekerror(app):
         # First register/login a user
         from sqlmodel import Session, select
 
-        from peekview.auth import hash_password
-        from peekview.database import get_engine
-        from peekview.models import User
+        from recteon.auth import hash_password
+        from recteon.database import get_engine
+        from recteon.models import User
 
         config = app.state.config
         engine = get_engine(config.db_path)
@@ -100,9 +100,9 @@ async def test_bdd_10_admin_endpoint_returns_peekerror(app):
         # Create an admin user
         from sqlmodel import Session, select
 
-        from peekview.auth import hash_password
-        from peekview.database import get_engine
-        from peekview.models import User
+        from recteon.auth import hash_password
+        from recteon.database import get_engine
+        from recteon.models import User
 
         config = app.state.config
         engine = get_engine(config.db_path)

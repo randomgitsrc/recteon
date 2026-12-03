@@ -18,8 +18,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session
 
-from peekview.main import create_app
-from peekview.models import ApiKey, EntryShare
+from recteon.main import create_app
+from recteon.models import ApiKey, EntryShare
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -41,15 +41,15 @@ def _require_attr(module_path: str, attr: str):
 
 
 def _create_isolated_app(tmp_path: Path):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir, db_path=db_path),
-        server=PeekServer(rate_limit_enabled=False),
-        auth=PeekAuth(captcha_enabled=False),
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
+        server=RecteonServer(rate_limit_enabled=False),
+        auth=RecteonAuth(captcha_enabled=False),
     )
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
@@ -61,11 +61,11 @@ def _create_isolated_app(tmp_path: Path):
 
 def test_bdd_31_normalize_scopes_9_state_matrix():
     """BDD-31: 9-input normalize_scopes matrix separates legacy NULL from explicit empty & OAuth None."""
-    normalize_scopes = _require_attr("peekview.security.credential_limit", "normalize_scopes")
-    credential_limit = _require_attr("peekview.security.credential_limit", "credential_limit")
-    all_scopes = _require_attr("peekview.security.credential_limit", "ALL_SCOPES")
-    cred_cls = _require_attr("peekview.security.credential", "Credential")
-    kind_enum = _require_attr("peekview.security.credential", "CredentialKind")
+    normalize_scopes = _require_attr("recteon.security.credential_limit", "normalize_scopes")
+    credential_limit = _require_attr("recteon.security.credential_limit", "credential_limit")
+    all_scopes = _require_attr("recteon.security.credential_limit", "ALL_SCOPES")
+    cred_cls = _require_attr("recteon.security.credential", "Credential")
+    kind_enum = _require_attr("recteon.security.credential", "CredentialKind")
 
     assert all_scopes == frozenset({"read", "write", "share", "delete"})
 
@@ -149,9 +149,9 @@ def test_bdd_31_normalize_scopes_9_state_matrix():
 @pytest.mark.asyncio
 async def test_bdd_5_entry_share_adapter_grant_protocol_and_lifecycle(tmp_path):
     """BDD-5: EntryShare adapts to GrantProtocol with scopes={'read'} and unified GrantLifecycle."""
-    adapter_cls = _require_attr("peekview.security.grant_model", "EntryShareAdapter")
-    lifecycle_cls = _require_attr("peekview.security.grant_model", "GrantLifecycle")
-    grant_state = _require_attr("peekview.security.grant_model", "GrantState")
+    adapter_cls = _require_attr("recteon.security.grant_model", "EntryShareAdapter")
+    lifecycle_cls = _require_attr("recteon.security.grant_model", "GrantLifecycle")
+    grant_state = _require_attr("recteon.security.grant_model", "GrantState")
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -215,7 +215,7 @@ async def test_bdd_5_entry_share_adapter_grant_protocol_and_lifecycle(tmp_path):
 @pytest.mark.asyncio
 async def test_bdd_11_apikey_full_lifecycle_and_optional_scopes_column(tmp_path):
     """BDD-11: ApiKey supports create -> auth 200 -> list (no plaintext) -> revoke -> 401 + scopes col."""
-    _require_attr("peekview.security.credential_limit", "normalize_scopes")
+    _require_attr("recteon.security.credential_limit", "normalize_scopes")
 
     assert hasattr(ApiKey, "scopes"), "ApiKey model must define optional scopes column"
     app = _create_isolated_app(tmp_path)
@@ -231,37 +231,37 @@ async def test_bdd_11_apikey_full_lifecycle_and_optional_scopes_column(tmp_path)
         created = await ac.post("/api/v1/apikeys", json={"name": "cli-key"}, headers=jwt_hdr)
         assert created.status_code == 201
         key_data = created.json()
-        pv_key = key_data["key"]
+        rc_live_key = key_data["key"]
         key_id = key_data["id"]
 
         with Session(app.state.engine) as session:
             db_key = session.get(ApiKey, key_id)
             assert db_key is not None and db_key.scopes is None
 
-        me_ok = await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+        me_ok = await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
         assert me_ok.status_code == 200
 
         listed = await ac.get("/api/v1/apikeys", headers=jwt_hdr)
         assert listed.status_code == 200
         items = listed.json()["items"]
         assert len(items) == 1
-        assert pv_key not in str(items[0])
+        assert rc_live_key not in str(items[0])
 
         revoked = await ac.delete(f"/api/v1/apikeys/{key_id}", headers=jwt_hdr)
         assert revoked.status_code == 200
 
-        me_gone = await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+        me_gone = await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
         assert me_gone.status_code == 401
 
 
 @pytest.mark.asyncio
 async def test_bdd_12_apikey_admin_full_privilege_boundary_and_doc(tmp_path):
-    """BDD-12: Admin pv_ key (scopes=NULL) can call admin stats (accepted risk); bob pv_ cannot delete alice entry."""
-    _require_attr("peekview.security.credential_limit", "credential_limit")
+    """BDD-12: Admin rc_live_ key (scopes=NULL) can call admin stats (accepted risk); bob rc_live_ cannot delete alice entry."""
+    _require_attr("recteon.security.credential_limit", "credential_limit")
     doc_path = REPO_ROOT / "docs" / "architecture" / "authz-model.md"
     assert doc_path.is_file(), f"missing authz model doc: {doc_path}"
     doc_text = doc_path.read_text(encoding="utf-8")
-    assert "pv_" in doc_text
+    assert "rc_live_" in doc_text
     assert "ApiKey" in doc_text or "API Key" in doc_text
 
     app = _create_isolated_app(tmp_path)
@@ -356,5 +356,5 @@ def test_bdd_29_authz_model_doc_58_api_by_6_mcp_risk_table():
     ]:
         assert api_path in text, f"API path {api_path} missing from authz-model.md"
 
-    scope_set = _require_attr("peekview.security.credential_limit", "ALL_SCOPES")
+    scope_set = _require_attr("recteon.security.credential_limit", "ALL_SCOPES")
     assert scope_set == frozenset({"read", "write", "share", "delete"})

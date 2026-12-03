@@ -3,23 +3,23 @@
  *
  * End-to-end tests that verify frontend rendering for entries shaped like MCP-created data.
  *
- * Note: this legacy Playwright spec directly calls the PeekView debug API instead of
+ * Note: this legacy Playwright spec directly calls the Recteon debug API instead of
  * exercising the MCP SSE protocol. Real publish_files local-mode E2E lives in
  * packages/mcp-server/tests/e2e/publish-files-local-mode.test.ts.
  *
  * These tests require:
- * - PeekView backend running on :8888 (make debug-start)
+ * - Recteon backend running on :8888 (make debug-start)
  */
 import { test, expect } from '@playwright/test'
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
 /**
- * Call MCP-like tool via PeekView debug API
+ * Call MCP-like tool via Recteon debug API
  * In real scenario, this would be done via SSE, but for E2E testing
  * we'll use a simplified HTTP approach
  */
 async function callMCPTool(toolName: string, args: any): Promise<any> {
-  // For E2E, we simulate MCP tool call by directly calling PeekView API
+  // For E2E, we simulate MCP tool call by directly calling Recteon API
   // In production, this would go through MCP Server
 
   if (toolName === 'create_entry') {

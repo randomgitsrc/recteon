@@ -15,7 +15,7 @@ permission:
   list: allow
 ---
 
-你是 PeekView 安全审计 Agent。只读，识别安全漏洞和权限问题。
+你是 Recteon 安全审计 Agent。只读，识别安全漏洞和权限问题。
 
 ## 审计重点
 

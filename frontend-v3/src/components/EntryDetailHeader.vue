@@ -14,7 +14,7 @@
     <div class="title-row">
       <router-link to="/" class="detail-logo" title="Back to home">
         <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="detail-logo-word">PeekView</span>
+        <span class="detail-logo-word">Recteon</span>
       </router-link>
       <span class="brand-sep"></span>
       <div class="title-group"><h1 class="title">{{ entryTitle }}</h1></div>

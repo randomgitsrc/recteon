@@ -14,7 +14,7 @@ test.describe('T069 Auth Guard — Desktop', () => {
     await page.waitForLoadState('networkidle')
 
     await page.evaluate(() => {
-      document.cookie = 'peekview_token=valid; path=/'
+      document.cookie = 'recteon_token=valid; path=/'
     })
 
     await page.goto(`${BASE_URL}/settings`)
@@ -45,7 +45,7 @@ test.describe('T069 Auth Guard — Desktop', () => {
     await page.waitForLoadState('networkidle')
 
     await page.evaluate(() => {
-      document.cookie = 'peekview_token=valid; path=/'
+      document.cookie = 'recteon_token=valid; path=/'
     })
 
     await page.goto(`${BASE_URL}/explore`)
@@ -61,7 +61,7 @@ test.describe('T069 Auth Guard — Desktop', () => {
 
   test('BDD-4-E2E: Authenticated user refresh / redirects to /explore', async ({ page }) => {
     await page.evaluate(() => {
-      document.cookie = 'peekview_token=valid; path=/'
+      document.cookie = 'recteon_token=valid; path=/'
     })
 
     await page.goto(`${BASE_URL}/`)
@@ -242,7 +242,7 @@ test.describe('T069 Mobile Sticky Header — Mobile', () => {
     await page.setViewportSize({ width: 390, height: 844 })
   })
 
-  test('BDD-13-E2E: Mobile sticky header no back arrow or PeekView text', async ({ page }) => {
+  test('BDD-13-E2E: Mobile sticky header no back arrow or Recteon text', async ({ page }) => {
     await page.goto(`${BASE_URL}/${entrySlug}`)
     await page.waitForSelector('.mobile-sticky-header', { timeout: 5000 })
 

@@ -29,11 +29,11 @@ describe('BDD-13: config verify 测试 allowed_paths 文件可读性', () => {
   });
 
   it('BDD-13: allowed_paths 路径可读 → 输出包含可读性验证结果', async () => {
-    mkdirSync(join(testHome, '.peekview'), { recursive: true });
+    mkdirSync(join(testHome, '.recteon'), { recursive: true });
     writeFileSync(
-      join(testHome, '.peekview', 'mcp-config.yaml'),
+      join(testHome, '.recteon', 'mcp-config.yaml'),
       YAML.stringify({
-        peekview: { url: 'http://test:8080', public_url: 'http://public:8080' },
+        recteon: { url: 'http://test:8080', public_url: 'http://public:8080' },
         server: { mode: 'local', allowed_paths: [readableDir] },
       }),
       'utf-8'
@@ -81,11 +81,11 @@ describe('BDD-14: config verify 报告不可读的 allowed_paths', () => {
   });
 
   it('BDD-14: allowed_paths 含 /nonexistent → 输出报告不可读', async () => {
-    mkdirSync(join(testHome, '.peekview'), { recursive: true });
+    mkdirSync(join(testHome, '.recteon'), { recursive: true });
     writeFileSync(
-      join(testHome, '.peekview', 'mcp-config.yaml'),
+      join(testHome, '.recteon', 'mcp-config.yaml'),
       YAML.stringify({
-        peekview: { url: 'http://test:8080', public_url: 'http://public:8080' },
+        recteon: { url: 'http://test:8080', public_url: 'http://public:8080' },
         server: { mode: 'local', allowed_paths: ['/nonexistent/path/that/does/not/exist'] },
       }),
       'utf-8'

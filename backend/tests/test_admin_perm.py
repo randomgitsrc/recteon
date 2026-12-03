@@ -3,10 +3,10 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.auth import require_admin, require_auth
-from peekview.exceptions import AuthenticationError, ForbiddenError
-from peekview.main import create_app
-from peekview.models import User
+from recteon.auth import require_admin, require_auth
+from recteon.exceptions import AuthenticationError, ForbiddenError
+from recteon.main import create_app
+from recteon.models import User
 
 
 @pytest.fixture
@@ -24,8 +24,8 @@ async def file_client(tmp_path):
 
 @pytest.fixture
 async def api_key_client(tmp_path, monkeypatch):
-    """Async client with PEEKVIEW_SERVER__API_KEY configured."""
-    monkeypatch.setenv("PEEKVIEW_SERVER__API_KEY", "test-global-key")
+    """Async client with RECTEON_SERVER__API_KEY configured."""
+    monkeypatch.setenv("RECTEON_SERVER__API_KEY", "test-global-key")
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     db_path = tmp_path / "test.db"

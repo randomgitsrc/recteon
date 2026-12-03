@@ -18,7 +18,7 @@ def main():
 
     with zipfile.ZipFile(wheel_path, 'r') as whl:
         files = whl.namelist()
-        static_files = [f for f in files if 'peekview/static/' in f]
+        static_files = [f for f in files if 'recteon/static/' in f]
         index_files = [f for f in static_files if f.endswith('index.html')]
 
         if not static_files:
@@ -34,7 +34,7 @@ def main():
 
             missing = []
             for ref in js_refs[:10]:  # Check first 10
-                full_path = f"peekview/static/{ref}"
+                full_path = f"recteon/static/{ref}"
                 if full_path not in static_files:
                     missing.append(ref)
 

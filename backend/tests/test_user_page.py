@@ -7,11 +7,11 @@ Task: T025-user-page
 import pytest
 from sqlmodel import Session
 
-from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
-from peekview.database import init_db
-from peekview.models import User
-from peekview.services.entry_service import EntryService
-from peekview.storage import StorageManager
+from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
+from recteon.database import init_db
+from recteon.models import User
+from recteon.services.entry_service import EntryService
+from recteon.storage import StorageManager
 
 
 @pytest.fixture
@@ -22,16 +22,16 @@ def entry_service(tmp_path):
     data_dir.mkdir()
     engine = init_db(db_path)
 
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir),
-        limits=PeekLimits(
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir),
+        limits=RecteonLimits(
             max_file_size=1024 * 1024,
             max_entry_files=50,
             max_entry_size=10 * 1024 * 1024,
             max_slug_length=64,
             max_summary_length=500,
         ),
-        server=PeekServer(base_url="http://localhost:8080"),
+        server=RecteonServer(base_url="http://localhost:8080"),
     )
     storage = StorageManager(config=config)
     return EntryService(engine=engine, storage=storage, config=config)

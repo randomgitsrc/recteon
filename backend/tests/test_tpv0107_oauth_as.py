@@ -23,7 +23,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 def _find_spec_safe(module_path: str):
@@ -48,23 +48,23 @@ def _create_isolated_app(
     oauth_enabled: bool = True,
     allow_public_clients: bool = True,
 ):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
     cfg_kwargs: dict = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
-        "server": PeekServer(rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(captcha_enabled=False),
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
+        "server": RecteonServer(rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
+        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
         cfg_kwargs["oauth"] = peek_oauth_cls(
             enabled=True,
             allow_public_clients=allow_public_clients,
         )
-    config = PeekConfig(**cfg_kwargs)
+    config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
 
@@ -93,10 +93,10 @@ def _pkce_pair(verifier: str = "tpv0107-pkce-verifier-string-0123456789abcdef") 
 @pytest.mark.asyncio
 async def test_bdd_28_as_tables_no_foreign_keys_and_user_delete_preserves_rows(tmp_path: Path):
     """BDD-28: oauth_clients/oauth_grants/oauth_tokens have empty foreign_key_list and survive DELETE users."""
-    oauth_client_cls = _require_attr("peekview.models", "OAuthClient")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
-    oauth_token_cls = _require_attr("peekview.models", "OAuthToken")
-    _require_attr("peekview.oauth.store", "resolve_access_token")
+    oauth_client_cls = _require_attr("recteon.models", "OAuthClient")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
+    oauth_token_cls = _require_attr("recteon.models", "OAuthToken")
+    _require_attr("recteon.oauth.store", "resolve_access_token")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -199,8 +199,8 @@ async def test_bdd_25_pkce_s256_refresh_rotation_and_offline_isolation(
     tmp_path: Path, monkeypatch
 ):
     """BDD-25: Full OAuth flow with PKCE S256 & refresh rotation succeeds with external network blocked."""
-    _require_attr("peekview.oauth.starlette_adapter", "StarletteAuthorizationServer")
-    _require_attr("peekview.oauth.grants", "register_grants")
+    _require_attr("recteon.oauth.starlette_adapter", "StarletteAuthorizationServer")
+    _require_attr("recteon.oauth.grants", "register_grants")
 
     def _forbid_network(*args, **kwargs):
         raise AssertionError("BDD-25: external network call attempted during OAuth flow")
@@ -334,11 +334,11 @@ async def test_bdd_25_pkce_s256_refresh_rotation_and_offline_isolation(
 @pytest.mark.asyncio
 async def test_bdd_23_tampered_aud_iss_scope_and_empty_scope_rejected(tmp_path: Path):
     """BDD-23: Tampered aud/iss, over-grant scope, and missing/empty scope are all rejected."""
-    _require_attr("peekview.oauth.store", "resolve_access_token")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
-    oauth_token_cls = _require_attr("peekview.models", "OAuthToken")
-    oauth_client_cls = _require_attr("peekview.models", "OAuthClient")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    _require_attr("recteon.oauth.store", "resolve_access_token")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
+    oauth_token_cls = _require_attr("recteon.models", "OAuthToken")
+    oauth_client_cls = _require_attr("recteon.models", "OAuthClient")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
     from jose import jwt as jose_jwt
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
@@ -401,10 +401,10 @@ async def test_bdd_23_tampered_aud_iss_scope_and_empty_scope_rejected(tmp_path: 
             return raw
 
         t_bad_aud = _mint("read", "read", "other-resource", "http://test")
-        t_bad_iss = _mint("read", "read", "peekview-api", "https://rogue.issuer")
-        t_over_scope = _mint("read", "read write", "peekview-api", "http://test")
-        t_empty_scope = _mint("", "", "peekview-api", "http://test")
-        t_none_scope = _mint(None, "", "peekview-api", "http://test")
+        t_bad_iss = _mint("read", "read", "recteon-api", "https://rogue.issuer")
+        t_over_scope = _mint("read", "read write", "recteon-api", "http://test")
+        t_empty_scope = _mint("", "", "recteon-api", "http://test")
+        t_none_scope = _mint(None, "", "recteon-api", "http://test")
 
         assert (
             await ac.get("/api/v1/entries/bdd23-priv", headers={"Authorization": f"Bearer {t_bad_aud}"})
@@ -433,9 +433,9 @@ async def test_bdd_23_tampered_aud_iss_scope_and_empty_scope_rejected(tmp_path: 
 
 
 def test_bdd_24_26_27_oauth_disabled_default_and_single_app_adapter(tmp_path: Path):
-    """BDD-24/26/27: PeekOAuth defaults disabled (0 routes/0 tables); enabled mounts in same FastAPI app."""
-    peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
-    _require_attr("peekview.oauth.starlette_adapter", "StarletteAuthorizationServer")
+    """BDD-24/26/27: RecteonOAuth defaults disabled (0 routes/0 tables); enabled mounts in same FastAPI app."""
+    peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+    _require_attr("recteon.oauth.starlette_adapter", "StarletteAuthorizationServer")
     assert peek_oauth_cls().enabled is False
 
     app_off = _create_isolated_app(tmp_path / "off", oauth_enabled=False)

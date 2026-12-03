@@ -561,7 +561,7 @@ test.describe('TPV0107 desktop 1280x800', () => {
     const cid = `e2e-csrf-45-${uniqueSuffix()}`
     await createEphemeralClient(adminToken, cid, 'CSRF Test App')
 
-    // 使用独立 request context 登录 alice（持有真实 peekview_token Cookie）
+    // 使用独立 request context 登录 alice（持有真实 recteon_token Cookie）
     const victimCtx = await pwRequest.newContext({ baseURL: BASE_URL })
     try {
       const loginRes = await victimCtx.post('/api/v1/auth/login', {

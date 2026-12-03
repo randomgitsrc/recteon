@@ -211,7 +211,7 @@ P4 后评审同理（review + cso + design-review 并行）。
 review-roles 下的 9 个角色提取自 gstack（Garry Tan 开源，MIT）。提取而非引用的原因：
 
 1. **自包含**：workflow-v4 不依赖外部文档，所有资产在 assets/ 下
-2. **可定制**：提取后可以按 PeekView 的需要调整角色定义
+2. **可定制**：提取后可以按 Recteon 的需要调整角色定义
 3. **稳定**：外部仓库可能变动，提取的副本不受影响
 
 原始来源：gstack by Garry Tan（保留出处标注，具体地址以实际仓库为准）

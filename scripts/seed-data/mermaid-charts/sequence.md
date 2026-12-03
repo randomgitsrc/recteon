@@ -4,7 +4,7 @@
 sequenceDiagram
     participant A as Agent (Claude)
     participant B as MCP Server
-    participant C as PeekView Backend
+    participant C as Recteon Backend
     participant D as SQLite + 磁盘
 
     A->>B: tools/call publish_files

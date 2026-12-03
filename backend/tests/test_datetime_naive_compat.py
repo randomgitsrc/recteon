@@ -3,7 +3,7 @@
 These tests are the P3 red-light guards for the sqlmodel 0.0.47 regression:
 sqlmodel 0.0.47 maps a bare ``datetime`` annotation to ``UTCDateTime(timezone=True)``
 whose ``process_bind_param`` raises ``ValueError: Datetime values must have
-timezone information`` whenever a *naive* value is bound. PeekView stores naive
+timezone information`` whenever a *naive* value is bound. Recteon stores naive
 UTC values in every table datetime column, so before the fix (explicit
 ``Column(DateTime(timezone=False))``) these tests fail on 0.0.47 while passing on
 0.0.38 (which does not validate).
@@ -29,7 +29,7 @@ from sqlalchemy import DateTime
 from sqlalchemy.sql.type_api import TypeDecorator, TypeEngine
 from sqlmodel import Session, select
 
-from peekview.models import (
+from recteon.models import (
     ApiKey,
     Entry,
     EntryRead,
@@ -71,7 +71,7 @@ def _effective_datetime_type(sa_type: TypeEngine) -> TypeEngine | None:
 def _all_datetime_columns() -> list[tuple[str, str, TypeEngine]]:
     """Enumerate every table datetime column as (table, column, sa_type)."""
     found: list[tuple[str, str, TypeEngine]] = []
-    for name, model in vars(__import__("peekview.models", fromlist=["_"])).items():
+    for name, model in vars(__import__("recteon.models", fromlist=["_"])).items():
         table = getattr(model, "__table__", None)
         if not isinstance(model, type) or table is None:
             continue
@@ -135,7 +135,7 @@ class TestBdd01NaiveWritePaths:
         api_key = ApiKey(
             user_id=user.id,
             name="bdd01",
-            key_prefix="pv_bdd01",
+            key_prefix="rc_live_bdd01",
             key_hash="hash-bdd01",
             last_used_at=naive,
             expires_at=deadline,
@@ -232,7 +232,7 @@ class TestBdd09AwareAssignmentPaths:
         share = EntryShare(
             entry_id=entry.id,
             token_hash="hash-bdd09",
-            token_prefix="pv_b09",
+            token_prefix="rc_live_b09",
             expires_at=_utc_now() + timedelta(days=1),
             created_by=user.id,
             created_at=_utc_now(),

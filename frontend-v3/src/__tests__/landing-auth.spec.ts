@@ -148,7 +148,7 @@ describe('T065: LandingView auth state bugs', () => {
       await flushPromises()
 
       expect(wrapper.find('.brand').exists()).toBe(true)
-      expect(wrapper.find('.word').text()).toBe('PeekView')
+      expect(wrapper.find('.word').text()).toBe('Recteon')
       expect(replaceSpy).not.toHaveBeenCalledWith('/explore')
     })
 

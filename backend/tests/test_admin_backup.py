@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from peekview.cli import cli
+from recteon.cli import cli
 
 
 @pytest.fixture
@@ -26,13 +26,13 @@ def runner():
 @pytest.fixture
 def isolated_env(runner, monkeypatch, tmp_path):
     """Isolated filesystem + env for backup/export/restore CLI tests."""
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(tmp_path / "peekview.db"))
-    monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "")
-    monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "")
-    config_dir = tmp_path / ".peekview"
+    monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(tmp_path / "recteon.db"))
+    monkeypatch.setenv("RECTEON_REMOTE__URL", "")
+    monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
+    config_dir = tmp_path / ".recteon"
     config_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr("peekview.config.CONFIG_FILE", config_dir / "config.yaml")
+    monkeypatch.setattr("recteon.config.CONFIG_FILE", config_dir / "config.yaml")
     return tmp_path
 
 
@@ -61,7 +61,7 @@ def _create_backup_via_cli(runner, output_path=None):
 
 def _build_backup_tarball(
     tmp_path: Path,
-    version: str = "0.6.3",
+    version: str = "0.1.0",
     include_metadata: bool = True,
     corrupt_file: str | None = None,
 ) -> Path:
@@ -75,7 +75,7 @@ def _build_backup_tarball(
 
     import sqlite3
 
-    db_path = staging / "peekview.db"
+    db_path = staging / "recteon.db"
     conn = sqlite3.connect(str(db_path))
     conn.executescript("""
         CREATE TABLE users (
@@ -209,7 +209,7 @@ def _build_backup_tarball(
 
 
 class TestBdd01ConsistentBackup:
-    """BDD-01: peekview admin backup produces a consistent tar.gz snapshot."""
+    """BDD-01: recteon admin backup produces a consistent tar.gz snapshot."""
 
     def test_backup_command_exists(self, runner, isolated_env):
         """The 'admin backup' subcommand should be registered."""
@@ -237,7 +237,7 @@ class TestBdd01ConsistentBackup:
         assert tar_path.exists(), f"Tarball not found at {tar_path}"
 
     def test_backup_tarball_contains_required_files(self, runner, isolated_env):
-        """Tarball must contain peekview.db, data/, config.yaml, .secret_key, metadata.json."""
+        """Tarball must contain recteon.db, data/, config.yaml, .secret_key, metadata.json."""
         _create_entry_with_files(runner)
         result = _create_backup_via_cli(runner)
         assert result.exit_code == 0, f"backup failed: {result.output}"
@@ -250,14 +250,14 @@ class TestBdd01ConsistentBackup:
             names = tar.getnames()
 
         # Check required top-level files
-        assert any("peekview.db" in n for n in names), f"peekview.db missing from {names}"
+        assert any("recteon.db" in n for n in names), f"recteon.db missing from {names}"
         assert any("metadata.json" in n for n in names), f"metadata.json missing from {names}"
         assert any("config.yaml" in n for n in names), f"config.yaml missing from {names}"
         assert any(".secret_key" in n for n in names), f".secret_key missing from {names}"
         assert any("data" in n for n in names), f"data/ directory missing from {names}"
 
     def test_backup_db_is_consistent_snapshot(self, runner, isolated_env):
-        """The peekview.db in backup should be a consistent SQLite snapshot (not a raw file copy)."""
+        """The recteon.db in backup should be a consistent SQLite snapshot (not a raw file copy)."""
         _create_entry_with_files(runner, slug="consistency-test", summary="Consistency check")
         result = _create_backup_via_cli(runner)
         assert result.exit_code == 0, f"backup failed: {result.output}"
@@ -269,7 +269,7 @@ class TestBdd01ConsistentBackup:
         import sqlite3
 
         with tarfile.open(str(tar_path), "r:gz") as tar:
-            db_member = [m for m in tar.getmembers() if "peekview.db" in m.name][0]
+            db_member = [m for m in tar.getmembers() if "recteon.db" in m.name][0]
             tar.extract(db_member, path=isolated_env / "extracted")
 
         extracted_db = isolated_env / "extracted" / db_member.name
@@ -286,7 +286,7 @@ class TestBdd01ConsistentBackup:
 
 
 class TestBdd02CustomOutput:
-    """BDD-02: peekview admin backup --output PATH."""
+    """BDD-02: recteon admin backup --output PATH."""
 
     def test_backup_custom_output_path(self, runner, isolated_env):
         """Backup with --output should write to specified path."""
@@ -343,8 +343,8 @@ class TestBdd03RemoteReject:
     """BDD-03: backup should reject remote mode."""
 
     def test_backup_rejects_remote_mode(self, runner, isolated_env, monkeypatch):
-        """When PEEKVIEW_REMOTE__URL is set, backup should fail with an error."""
-        monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "http://remote-server:8080")
+        """When RECTEON_REMOTE__URL is set, backup should fail with an error."""
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "http://remote-server:8080")
         result = _create_backup_via_cli(runner)
         assert result.exit_code != 0, "Should reject remote mode"
         assert "remote" in result.output.lower() or "not support" in result.output.lower(), (
@@ -402,7 +402,7 @@ class TestBdd04Integrity:
                 assert f is not None
                 content = f.read()
                 actual_sha = hashlib.sha256(content).hexdigest()
-                # The key in checksums may have a prefix like "peekview-backup/"
+                # The key in checksums may have a prefix like "recteon-backup/"
                 basename = member.name.split("/")[-1] if "/" in member.name else member.name
                 found = False
                 for key, expected_sha in checksums.items():
@@ -424,7 +424,7 @@ class TestBdd05EmptyBackup:
     """BDD-05: backup of empty instance should succeed with valid structure."""
 
     def test_backup_empty_instance(self, runner, isolated_env):
-        """Backup of empty PeekView instance should succeed."""
+        """Backup of empty Recteon instance should succeed."""
         result = _create_backup_via_cli(runner)
         assert result.exit_code == 0, f"backup of empty instance failed: {result.output}"
 
@@ -434,7 +434,7 @@ class TestBdd05EmptyBackup:
         with tarfile.open(str(tar_path), "r:gz") as tar:
             names = tar.getnames()
 
-        assert any("peekview.db" in n for n in names), f"peekview.db missing: {names}"
+        assert any("recteon.db" in n for n in names), f"recteon.db missing: {names}"
         assert any("metadata.json" in n for n in names), f"metadata.json missing: {names}"
 
     def test_backup_empty_metadata_has_version(self, runner, isolated_env):
@@ -461,7 +461,7 @@ class TestBdd05EmptyBackup:
 
 
 class TestBdd06JsonExport:
-    """BDD-06: peekview admin export --slug SLUG --format json."""
+    """BDD-06: recteon admin export --slug SLUG --format json."""
 
     def test_export_json_format(self, runner, isolated_env):
         """Export should produce a JSON file with entry metadata + file contents."""
@@ -536,7 +536,7 @@ class TestBdd06JsonExport:
 
 
 class TestBdd07ZipExport:
-    """BDD-07: peekview admin export --slug SLUG --format zip."""
+    """BDD-07: recteon admin export --slug SLUG --format zip."""
 
     def test_export_zip_format(self, runner, isolated_env):
         """Export should produce a valid ZIP file."""
@@ -759,7 +759,7 @@ class TestBdd11aSameVersion:
 
     def test_restore_allows_same_version(self, runner, isolated_env):
         """Backup with same version as current should restore normally."""
-        from peekview import __version__
+        from recteon import __version__
 
         tar_path = _build_backup_tarball(isolated_env, version=__version__)
         result = runner.invoke(
@@ -783,7 +783,7 @@ class TestBdd11bLowerVersion:
 
     def test_restore_allows_lower_version_with_warning(self, runner, isolated_env):
         """Backup from lower version should proceed but output a warning."""
-        tar_path = _build_backup_tarball(isolated_env, version="0.1.0")
+        tar_path = _build_backup_tarball(isolated_env, version="0.0.1")
         result = runner.invoke(
             cli,
             [
@@ -854,8 +854,8 @@ class TestBdd13RemoteReject:
     """BDD-13: restore should reject remote mode."""
 
     def test_restore_rejects_remote_mode(self, runner, isolated_env, monkeypatch):
-        """When PEEKVIEW_REMOTE__URL is set, restore should fail."""
-        monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "http://remote-server:8080")
+        """When RECTEON_REMOTE__URL is set, restore should fail."""
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "http://remote-server:8080")
         result = runner.invoke(
             cli,
             [
@@ -880,7 +880,7 @@ class TestBdd14IntegrityCheck:
 
     def test_restore_validates_checksums(self, runner, isolated_env):
         """Restore should verify SHA256 checksums and fail if they don't match."""
-        tar_path = _build_backup_tarball(isolated_env, corrupt_file="peekview.db")
+        tar_path = _build_backup_tarball(isolated_env, corrupt_file="recteon.db")
         result = runner.invoke(cli, ["admin", "restore", str(tar_path)])
         assert result.exit_code != 0, "Should fail when checksums don't match"
         assert (
@@ -1008,8 +1008,8 @@ class TestBdd17DebugIsolation:
     """BDD-17: backup in debug mode should read from debug data directory."""
 
     def test_backup_debug_mode_isolation(self, runner, isolated_env, monkeypatch):
-        """PEEKVIEW_DEBUG_MODE=1 should make backup use debug data paths."""
-        monkeypatch.setenv("PEEKVIEW_DEBUG_MODE", "1")
+        """RECTEON_DEBUG_MODE=1 should make backup use debug data paths."""
+        monkeypatch.setenv("RECTEON_DEBUG_MODE", "1")
         result = _create_backup_via_cli(runner)
         assert result.exit_code == 0, f"backup in debug mode failed: {result.output}"
 

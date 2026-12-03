@@ -1,7 +1,7 @@
 # Workflow v4 — 子 Agent 编排工作流
 
 > ⚠️ **已迁移**：本流程已独立为 [agate](https://github.com/randomgitsrc/agateon) 项目（v1.0.0）。
-> PeekView 项目现在通过 `docs/converse/agents/orchestrator.md` 引用 agate。
+> Recteon 项目现在通过 `docs/converse/agents/orchestrator.md` 引用 agate。
 > 本目录保留作为历史归档，内容不再更新。
 
 > 版本：v4.0（已归档）

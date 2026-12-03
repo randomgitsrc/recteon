@@ -13,14 +13,14 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 @pytest.fixture
 async def rate_client(monkeypatch):
     """Client with a very low rate limit for testing 429 responses."""
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_PER_MINUTE", "5")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_PER_MINUTE", "5")
     tmp_dir = Path(tempfile.mkdtemp())
     try:
         data_dir = tmp_dir / "data"
@@ -37,7 +37,7 @@ async def rate_client(monkeypatch):
 @pytest.fixture
 async def no_limit_client(monkeypatch):
     """Client with rate limiting disabled."""
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "false")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "false")
     tmp_dir = Path(tempfile.mkdtemp())
     try:
         data_dir = tmp_dir / "data"
@@ -54,8 +54,8 @@ async def no_limit_client(monkeypatch):
 @pytest.fixture
 async def auth_rate_client(monkeypatch):
     """Client with rate limiting and auth for write operations."""
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_PER_MINUTE", "5")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_PER_MINUTE", "5")
     tmp_dir = Path(tempfile.mkdtemp())
     try:
         data_dir = tmp_dir / "data"
@@ -209,14 +209,14 @@ class TestBDDB6ExplicitDecoratorPriority:
     """
 
     def test_entries_rate_limit_provider_exists(self):
-        from peekview.api.rate_limit import entries_rate_limit
+        from recteon.api.rate_limit import entries_rate_limit
 
         limit = entries_rate_limit()
         assert isinstance(limit, str)
         assert "/minute" in limit
 
     def test_entries_rate_limit_setter(self):
-        from peekview.api.rate_limit import entries_rate_limit, set_entries_rate_limit
+        from recteon.api.rate_limit import entries_rate_limit, set_entries_rate_limit
 
         original = entries_rate_limit()
         try:
@@ -226,7 +226,7 @@ class TestBDDB6ExplicitDecoratorPriority:
             set_entries_rate_limit(original)
 
     def test_create_entry_has_limiter_decorator(self):
-        from peekview.api.entries import create_entry
+        from recteon.api.entries import create_entry
 
         assert (
             hasattr(create_entry, "__wrapped__")
@@ -235,7 +235,7 @@ class TestBDDB6ExplicitDecoratorPriority:
         )
 
     def test_update_entry_has_limiter_decorator(self):
-        from peekview.api.entries import update_entry
+        from recteon.api.entries import update_entry
 
         assert (
             hasattr(update_entry, "__wrapped__")
@@ -244,7 +244,7 @@ class TestBDDB6ExplicitDecoratorPriority:
         )
 
     def test_delete_entry_has_limiter_decorator(self):
-        from peekview.api.entries import delete_entry
+        from recteon.api.entries import delete_entry
 
         assert (
             hasattr(delete_entry, "__wrapped__")

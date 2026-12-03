@@ -12,8 +12,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, User
+from recteon.main import create_app
+from recteon.models import Entry, User
 
 
 @pytest.fixture
@@ -73,7 +73,7 @@ def _create_entry_direct(
 
 
 def _insert_star(session, entry_id: int, user_id: int) -> None:
-    from peekview.models import EntryStar
+    from recteon.models import EntryStar
 
     star = EntryStar(
         entry_id=entry_id,
@@ -100,7 +100,7 @@ def _set_archive_delete_at(session, slug: str, value: str) -> None:
 
 
 def _tombstone_count(session) -> int:
-    from peekview.models import EntryTombstone
+    from recteon.models import EntryTombstone
 
     return len(session.exec(select(EntryTombstone)).all())
 
@@ -308,7 +308,7 @@ class TestAuthorDeleteWithTombstone:
         assert detail.status_code == 404
 
         # 生成 reason=author_deleted 墓碑（快照 title/slug）
-        from peekview.models import EntryStar, EntryTombstone
+        from recteon.models import EntryStar, EntryTombstone
 
         with Session(engine) as session:
             tombstones = session.exec(select(EntryTombstone)).all()

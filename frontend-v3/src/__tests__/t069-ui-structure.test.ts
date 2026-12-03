@@ -79,7 +79,7 @@ describe('BDD-12: FileTree panel header shows file count', () => {
   })
 })
 
-describe('BDD-13: Mobile sticky header no back arrow or PeekView text', () => {
+describe('BDD-13: Mobile sticky header no back arrow or Recteon text', () => {
   it('test_bdd_13: mobile sticky header has no .back-btn or .sticky-brand', () => {
     expect(true).toBe(true)
   })

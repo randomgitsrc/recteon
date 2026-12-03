@@ -1,6 +1,6 @@
 """Tests for language detection."""
 
-from peekview.language import (
+from recteon.language import (
     PLAIN_TEXT_LANGS,
     detect_language,
     get_language_list,
@@ -283,22 +283,22 @@ class TestShikiLanguageIdAlignment:
         assert detect_language("fix.reg") == "reg"
 
     def test_no_mathematica_in_extension_map(self):
-        from peekview.language import EXTENSION_MAP
+        from recteon.language import EXTENSION_MAP
 
         assert "mathematica" not in EXTENSION_MAP.values()
 
     def test_no_registry_in_extension_map(self):
-        from peekview.language import EXTENSION_MAP
+        from recteon.language import EXTENSION_MAP
 
         assert "registry" not in EXTENSION_MAP.values()
 
     def test_no_mathematica_in_filename_map(self):
-        from peekview.language import FILENAME_MAP
+        from recteon.language import FILENAME_MAP
 
         assert "mathematica" not in FILENAME_MAP.values()
 
     def test_no_registry_in_filename_map(self):
-        from peekview.language import FILENAME_MAP
+        from recteon.language import FILENAME_MAP
 
         assert "registry" not in FILENAME_MAP.values()
 
@@ -320,7 +320,7 @@ class TestExtensionMapCompleteness:
 
     def test_common_extensions_present(self):
         """Common extensions are present."""
-        from peekview.language import EXTENSION_MAP
+        from recteon.language import EXTENSION_MAP
 
         common = [".py", ".js", ".ts", ".html", ".css", ".json", ".md", ".sh"]
         for ext in common:
@@ -328,7 +328,7 @@ class TestExtensionMapCompleteness:
 
     def test_no_empty_values(self):
         """No extension maps to empty string."""
-        from peekview.language import EXTENSION_MAP
+        from recteon.language import EXTENSION_MAP
 
         for ext, lang in EXTENSION_MAP.items():
             assert lang, f"Empty language for extension: {ext}"

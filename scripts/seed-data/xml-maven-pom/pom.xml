@@ -5,12 +5,12 @@
                              https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.peekview</groupId>
-    <artifactId>peekview-backend</artifactId>
+    <groupId>com.recteon</groupId>
+    <artifactId>recteon-backend</artifactId>
     <version>1.2.0</version>
     <packaging>jar</packaging>
 
-    <name>PeekView Backend</name>
+    <name>Recteon Backend</name>
     <description>Agent writes, humans read, agents can read too.</description>
 
     <properties>
@@ -51,7 +51,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>3.2.0</version>
                 <configuration>
-                    <mainClass>com.peekview.Application</mainClass>
+                    <mainClass>com.recteon.Application</mainClass>
                 </configuration>
             </plugin>
             <plugin>

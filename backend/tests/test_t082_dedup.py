@@ -11,7 +11,7 @@ Currently these functions exist in 2-3 files each.
 import re
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).resolve().parent.parent / "peekview"
+BACKEND_ROOT = Path(__file__).resolve().parent.parent / "recteon"
 
 
 def _count_function_defs(func_name: str) -> tuple[int, list[str]]:

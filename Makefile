@@ -1,22 +1,22 @@
-# PeekView 项目根级 Makefile
+# Recteon 项目根级 Makefile
 # 统一前后端构建和发布
 
 # Use bash so `set -o pipefail` works (sh/dash rejects it)
 SHELL := /bin/bash
 
-# Tokens are resolved at publish time from env vars or ~/.bash_env / ~/.peekview/.release-env
+# Tokens are resolved at publish time from env vars or ~/.bash_env / ~/.recteon/.release-env
 # Do NOT pre-read with ?= — empty string counts as "set" and blocks the fallback
 
 # === Progress visibility (T080 followup) ===
 # All tee/tail commands write logs here. Override: make LOG_DIR=/path/to/logs <target>
-LOG_DIR ?= /tmp/peekview-bg
+LOG_DIR ?= /tmp/recteon-bg
 $(shell mkdir -p $(LOG_DIR))
 
 .PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry bg-clean
 
 # Default target
 help:
-	@echo "PeekView Build System"
+	@echo "Recteon Build System"
 	@echo ""
 	@echo "DEVELOPMENT:"
 	@echo "  make build          - Build both frontend and backend (clean build)"
@@ -47,7 +47,7 @@ help:
 	@echo "       git tag -f vx.y.z HEAD      # amend 后必须重指（DEBT0021）"
 	@echo "  4. git push && git push --tags   - CI 自动发布到 PyPI / npm"
 	@echo ""
-	@echo "  两个产品：peekview → PyPI（tag v*）；@peekview/mcp-server → npm（tag mcp-v*）"
+	@echo "  两个产品：recteon → PyPI（tag v*）；@recteon/mcp-server → npm（tag mcp-v*）"
 	@echo ""
 	@echo "  兜底（仅 CI 不可用时，正常不要用）:"
 	@echo "    make publish      - 本地 build + twine 上传 PyPI"
@@ -97,11 +97,11 @@ build-frontend:
 		|| { echo "✗ vite build failed, last 30 lines of log:"; tail -30 $(LOG_DIR)/build-frontend.log; exit 1; }
 	@echo "  ✓ $$(ls frontend-v3/dist/assets/ 2>/dev/null | wc -l) static files"
 	@echo "→ Copying static files to backend..."
-	rm -rf backend/peekview/static/*
-	cp -r frontend-v3/dist/* backend/peekview/static/
+	rm -rf backend/recteon/static/*
+	cp -r frontend-v3/dist/* backend/recteon/static/
 	@echo "→ Verifying static files copied correctly..."
 	@DIST_COUNT=$$(ls frontend-v3/dist/ | wc -l) && \
-	STATIC_COUNT=$$(ls backend/peekview/static/ 2>/dev/null | wc -l) && \
+	STATIC_COUNT=$$(ls backend/recteon/static/ 2>/dev/null | wc -l) && \
 	if [ "$$DIST_COUNT" -ne "$$STATIC_COUNT" ]; then \
 		echo "✗ Error: File count mismatch (dist: $$DIST_COUNT, static: $$STATIC_COUNT)"; \
 		exit 1; \
@@ -123,8 +123,8 @@ build-frontend-fast:
 		|| { echo "✗ vite build failed, last 30 lines:"; tail -30 $(LOG_DIR)/build-frontend-fast.log; exit 1; }
 	@echo "  ✓ $$(ls frontend-v3/dist/assets/ 2>/dev/null | wc -l) static files"
 	@echo "→ Copying static files to backend..."
-	rm -rf backend/peekview/static/*
-	cp -r frontend-v3/dist/* backend/peekview/static/
+	rm -rf backend/recteon/static/*
+	cp -r frontend-v3/dist/* backend/recteon/static/
 	@echo "✓ Frontend built and copied"
 
 # Build backend wheel (full)
@@ -156,8 +156,8 @@ guard-venv:
 	@if [ ! -d "backend/.venv" ]; then \
 		echo "⚠️  venv 不存在，请先运行 make dev"; exit 1; \
 	fi
-	@cd backend && .venv/bin/python -c "import peekview" 2>/dev/null || \
-		(echo "⚠️  peekview 不可导入，请运行 make dev"; exit 1)
+	@cd backend && .venv/bin/python -c "import recteon" 2>/dev/null || \
+		(echo "⚠️  recteon 不可导入，请运行 make dev"; exit 1)
 	@cd backend && .venv/bin/python -c "import pytest, httpx" 2>/dev/null || \
 		(echo "⚠️  测试依赖缺失，请运行 make dev"; exit 1)
 
@@ -190,11 +190,11 @@ test-backend: guard-venv
 # Lint and type checking
 lint: guard-venv
 	@echo "→ Running ruff check..."
-	cd backend && .venv/bin/ruff check peekview/ tests/
+	cd backend && .venv/bin/ruff check recteon/ tests/
 
 lint-fix: guard-venv
 	@echo "→ Running ruff check --fix + format..."
-	cd backend && .venv/bin/ruff check --fix peekview/ tests/ && .venv/bin/ruff format peekview/ tests/
+	cd backend && .venv/bin/ruff check --fix recteon/ tests/ && .venv/bin/ruff format recteon/ tests/
 
 typecheck:
 	@echo "→ Running vue-tsc type check (~30-60s)..."
@@ -228,17 +228,17 @@ check-version:
 # Check changelog is updated
 check-changelog:
 	@echo "→ Checking CHANGELOG..."
-	@PEEKVIEW_VER=$$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['peekview'])"); \
+	@RECTEON_VER=$$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])"); \
 	MCP_VER=$$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])"); \
-	if ! grep -q "## \[$$PEEKVIEW_VER\]" CHANGELOG.md; then \
-		echo "✗ Error: Version $$PEEKVIEW_VER not found in CHANGELOG.md"; \
+	if ! grep -q "## \[$$RECTEON_VER\]" CHANGELOG.md; then \
+		echo "✗ Error: Version $$RECTEON_VER not found in CHANGELOG.md"; \
 		exit 1; \
 	fi; \
 	if ! grep -q "## \[mcp-v$$MCP_VER\]" CHANGELOG.md; then \
 		echo "✗ Error: MCP Version $$MCP_VER not found in CHANGELOG.md"; \
 		exit 1; \
 	fi; \
-	echo "✓ CHANGELOG.md contains peekview v$$PEEKVIEW_VER and mcp v$$MCP_VER"
+	echo "✓ CHANGELOG.md contains recteon v$$RECTEON_VER and mcp v$$MCP_VER"
 
 # Verify wheel contains correct static files
 verify-wheel:
@@ -261,8 +261,8 @@ bump-version:
 		exit 1; \
 	fi
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "→ Step 1/5: Bump peekview → VERSIONS.json + 同步所有源码和文档..."
-	@python3 scripts/sync_versions.py --bump-peekview $(NEW_VERSION)
+	@echo "→ Step 1/5: Bump recteon → VERSIONS.json + 同步所有源码和文档..."
+	@python3 scripts/sync_versions.py --bump-recteon $(NEW_VERSION)
 	@echo "→ Step 2/5: 验证同步结果..."
 	@python3 scripts/sync_versions.py --check || (echo "  ✗ 同步验证失败"; exit 1)
 	@echo "→ Step 3/5: 构建前端并更新静态文件..."
@@ -341,11 +341,11 @@ bump-mcp-version:
 # ══════════════════════════════════════════════════════════════════════════
 # ship — 统一发布入口：按"改动了哪个产品"决定发哪个渠道（CI 负责实际上传）
 #
-#   make ship              # 自动检测：只动 peekview → PyPI；只动 mcp → npm；两者都动 → 都发
+#   make ship              # 自动检测：只动 recteon → PyPI；只动 mcp → npm；两者都动 → 都发
 #   make ship BUMP=minor   # 指定 bump 类型（默认 patch；也可 major/minor）
 #   make ship DRY=1        # 只检测并打印计划，不执行
 #
-# 判定方式：自上一个 v* tag（peekview）与上一个 mcp-v* tag（mcp）以来，
+# 判定方式：自上一个 v* tag（recteon）与上一个 mcp-v* tag（mcp）以来，
 #   各自的产品目录是否有改动。两个产品版本独立，故各自判断。
 # ══════════════════════════════════════════════════════════════════════════
 ship:
@@ -366,33 +366,33 @@ ship:
 			fi; \
 		fi; \
 	fi; \
-	PV_CHANGED=0; MCP_CHANGED=0; \
+	RC_CHANGED=0; MCP_CHANGED=0; \
 	if [ -n "$$LAST_PV" ]; then \
-		git diff --quiet $$LAST_PV..HEAD -- backend/ frontend-v3/ scripts/seed-data/ VERSIONS.json 2>/dev/null || PV_CHANGED=1; \
-	else PV_CHANGED=1; fi; \
+		git diff --quiet $$LAST_PV..HEAD -- backend/ frontend-v3/ scripts/seed-data/ VERSIONS.json 2>/dev/null || RC_CHANGED=1; \
+	else RC_CHANGED=1; fi; \
 	if [ -n "$$LAST_MCP" ]; then \
 		git diff --quiet $$LAST_MCP..HEAD -- packages/mcp-server/ 2>/dev/null || MCP_CHANGED=1; \
 	else MCP_CHANGED=1; fi; \
 	echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
 	echo "🚀 ship — 按改动自动选择发布渠道"; \
 	echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
-	echo "  peekview  上一个 tag: $${LAST_PV:-（无）}  → $$([ $$PV_CHANGED = 1 ] && echo '有改动，需发布' || echo '无改动，跳过')"; \
+	echo "  recteon  上一个 tag: $${LAST_PV:-（无）}  → $$([ $$RC_CHANGED = 1 ] && echo '有改动，需发布' || echo '无改动，跳过')"; \
 	echo "  mcp-server 上一个 tag: $${LAST_MCP:-（无）} → $$([ $$MCP_CHANGED = 1 ] && echo '有改动，需发布' || echo '无改动，跳过')"; \
 	echo ""; \
-	if [ $$PV_CHANGED = 0 ] && [ $$MCP_CHANGED = 0 ]; then \
+	if [ $$RC_CHANGED = 0 ] && [ $$MCP_CHANGED = 0 ]; then \
 		echo "两个产品自上次 tag 以来均无改动，无需发布。"; exit 0; \
 	fi; \
 	if [ -n "$(DRY)" ]; then \
 		echo "[DRY] 将执行："; \
-		[ $$PV_CHANGED = 1 ] && echo "  · bump-version → push v 格式 tag → CI publish.yml → PyPI"; \
+		[ $$RC_CHANGED = 1 ] && echo "  · bump-version → push v 格式 tag → CI publish.yml → PyPI"; \
 		[ $$MCP_CHANGED = 1 ] && echo "  · bump-mcp-version → push mcp-v 格式 tag → CI publish-npm.yml → npm"; \
 		exit 0; \
 	fi; \
-	if [ $$PV_CHANGED = 1 ]; then \
-		echo "→ [peekview] 当前版本 $$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['peekview'])")，请给出新版本："; \
-		printf "  NEW_VERSION: "; read PV_NEW; \
-		[ -n "$$PV_NEW" ] || { echo "  ✗ 未提供版本号，中止"; exit 1; }; \
-		make bump-version NEW_VERSION=$$PV_NEW; \
+	if [ $$RC_CHANGED = 1 ]; then \
+		echo "→ [recteon] 当前版本 $$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['recteon'])")，请给出新版本："; \
+		printf "  NEW_VERSION: "; read RC_NEW; \
+		[ -n "$$RC_NEW" ] || { echo "  ✗ 未提供版本号，中止"; exit 1; }; \
+		make bump-version NEW_VERSION=$$RC_NEW; \
 	fi; \
 	if [ $$MCP_CHANGED = 1 ]; then \
 		echo "→ [mcp-server] 当前版本 $$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['mcp_server'])")，请给出新版本："; \
@@ -405,7 +405,7 @@ ship:
 	echo "✅ 版本已 bump。后续步骤（人工）："; \
 	echo "  1. 填写 CHANGELOG.md 各自的版本节"; \
 	echo "  2. git add CHANGELOG.md && git commit --amend --no-edit"; \
-	[ $$PV_CHANGED = 1 ] && echo "  3. git tag -f v$$PV_NEW HEAD      # amend 后必须重指（DEBT0021）"; \
+	[ $$RC_CHANGED = 1 ] && echo "  3. git tag -f v$$RC_NEW HEAD      # amend 后必须重指（DEBT0021）"; \
 	[ $$MCP_CHANGED = 1 ] && echo "  4. git tag -f mcp-v$$MCP_NEW HEAD"; \
 	echo "  5. git push && git push --tags    # CI 自动发布到对应渠道"; \
 	echo ""; \
@@ -419,7 +419,7 @@ release:
 		exit 1; \
 	fi
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🚀 PeekView 一键发布流程"
+	@echo "🚀 Recteon 一键发布流程"
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo ""
 	@echo "此命令将执行："
@@ -454,8 +454,8 @@ release:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo "✅ 发布完成: v$(NEW_VERSION)"
 	@echo ""
-	@echo "PyPI: https://pypi.org/project/peekview/$(NEW_VERSION)/"
-	@echo "GitHub: https://github.com/randomgitsrc/peekview/releases/tag/v$(NEW_VERSION)"
+	@echo "PyPI: https://pypi.org/project/recteon/$(NEW_VERSION)/"
+	@echo "GitHub: https://github.com/randomgitsrc/recteon/releases/tag/v$(NEW_VERSION)"
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # 单独同步文档版本（不 bump，用于修复漏掉的文档同步）
@@ -514,9 +514,9 @@ publish:
 	@echo "    继续本地发布会在 push tag 时导致 CI 重复发布失败（PyPI 不接受重名版本）。"
 	@echo ""
 	@echo "→ Step 1/4: 检查静态文件是否已构建..."
-	@if [ ! -f "backend/peekview/static/index.html" ]; then \
+	@if [ ! -f "backend/recteon/static/index.html" ]; then \
 		echo ""; \
-		echo "✗ 错误: 静态文件未构建 (backend/peekview/static/index.html 不存在)"; \
+		echo "✗ 错误: 静态文件未构建 (backend/recteon/static/index.html 不存在)"; \
 		echo ""; \
 		echo "解决方案:"; \
 		echo "  1. 运行 make build 构建前端并复制到 static/"; \
@@ -528,8 +528,8 @@ publish:
 	@$(MAKE) build-fast
 	@echo "→ Step 3/4: 运行最终检查..."
 	@$(MAKE) check-version check-changelog verify-wheel
-	@VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['peekview'])"); \
-	WHEEL="backend/dist/peekview-$$VER-py3-none-any.whl"; \
+	@VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['recteon'])"); \
+	WHEEL="backend/dist/recteon-$$VER-py3-none-any.whl"; \
 	if [ ! -f "$$WHEEL" ]; then \
 		echo "✗ Error: 待发布 wheel 不存在: $$WHEEL"; exit 1; \
 	fi; \
@@ -543,11 +543,11 @@ publish:
 	echo "  ✓ wheel 就绪: $$WHEEL"
 	@echo "→ Step 4/4: 发布到 PyPI (filtering ANSI escape codes)..."
 	@set -o pipefail; \
-	VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['peekview'])"); \
-	WHEEL="dist/peekview-$$VER-py3-none-any.whl"; \
+	VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['recteon'])"); \
+	WHEEL="dist/recteon-$$VER-py3-none-any.whl"; \
 	TOKEN="$$PYPI_API_TOKEN"; \
 	if [ -z "$$TOKEN" ]; then \
-		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.peekview/.release-env"; do \
+		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.recteon/.release-env"; do \
 			if [ -f "$$f" ]; then \
 				TOKEN=$$(bash -c 'set -a && source "$$1" 2>/dev/null && echo $$PYPI_API_TOKEN' _ "$$f"); \
 				[ -n "$$TOKEN" ] && break; \
@@ -578,14 +578,14 @@ publish:
 		}
 	@echo ""
 	@echo "✅ Published to PyPI"
-	@echo "   URL: https://pypi.org/project/peekview/$$(cd backend && python3 -c 'from peekview import __version__; print(__version__)')/"
+	@echo "   URL: https://pypi.org/project/recteon/$$(cd backend && python3 -c 'from recteon import __version__; print(__version__)')/"
 
 # Publish to TestPyPI
 publish-test: clean build test check-version
 	@echo "→ Publishing to TestPyPI..."
 	@TOKEN="$$PYPI_TEST_API_TOKEN"; \
 	if [ -z "$$TOKEN" ]; then \
-		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.peekview/.release-env"; do \
+		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.recteon/.release-env"; do \
 			if [ -f "$$f" ]; then \
 				TOKEN=$$(bash -c 'source "$$1" 2>/dev/null && echo $$PYPI_TEST_API_TOKEN' _ "$$f"); \
 				[ -n "$$TOKEN" ] && break; \
@@ -610,7 +610,7 @@ install:
 	make build
 	@echo "→ [2/2] Installing via pipx..."
 	pipx install backend/ --force
-	@echo "✓ Installed peekview from source"
+	@echo "✓ Installed recteon from source"
 
 # Development mode — uses venv for isolation (never pollutes system Python / pipx)
 dev:
@@ -668,7 +668,7 @@ debug-quick: build-frontend-fast debug-start debug-seed
 debug-build: clean build-frontend
 	@echo "→ [1/3] clean + build-frontend (~1-3 min, depends on cache)..."
 	@echo "→ [2/3] 验证静态文件..."
-	@if [ ! -f "backend/peekview/static/index.html" ]; then \
+	@if [ ! -f "backend/recteon/static/index.html" ]; then \
 		echo "✗ 错误: index.html 不存在"; \
 		exit 1; \
 	fi
@@ -707,14 +707,14 @@ debug-verify-isolation:
 		echo "  ℹ 调试环境条目数: $$DEBUG_COUNT"; \
 	fi
 	@echo "→ 检查数据库位置..."
-	@PID=$$(pgrep -f "uvicorn peekview.main.*8888" | head -1) && \
+	@PID=$$(pgrep -f "uvicorn recteon.main.*8888" | head -1) && \
 	if [ -n "$$PID" ]; then \
-		DB_PATH=$$(lsof -p $$PID 2>/dev/null | grep "peekview.db" | grep "/tmp/peekview-debug" | head -1 | awk '{print $$NF}') && \
+		DB_PATH=$$(lsof -p $$PID 2>/dev/null | grep "recteon.db" | grep "/tmp/recteon-debug" | head -1 | awk '{print $$NF}') && \
 		if [ -n "$$DB_PATH" ]; then \
 			echo "  ✓ 调试服务使用独立数据库: $$DB_PATH"; \
 		else \
-			DB_PATH=$$(lsof -p $$PID 2>/dev/null | grep "peekview.db" | head -1 | awk '{print $$NF}') && \
-			if echo "$$DB_PATH" | grep -q "peekview-debug"; then \
+			DB_PATH=$$(lsof -p $$PID 2>/dev/null | grep "recteon.db" | head -1 | awk '{print $$NF}') && \
+			if echo "$$DB_PATH" | grep -q "recteon-debug"; then \
 				echo "  ✓ 调试服务使用独立数据库: $$DB_PATH"; \
 			else \
 				echo "  ✗ 警告: 调试服务可能使用生产数据库: $$DB_PATH"; \
@@ -738,7 +738,7 @@ debug-verify-isolation:
 debug-stop:
 	@bash scripts/dev-server.sh stop
 	@echo "→ 清理调试数据..."
-	@rm -rf /tmp/peekview-debug 2>/dev/null || true
+	@rm -rf /tmp/recteon-debug 2>/dev/null || true
 	@echo "✓ 调试数据已清理"
 
 debug-restart:
@@ -746,9 +746,9 @@ debug-restart:
 	@echo "→ 等待服务稳定..."
 	@sleep 2
 
-# 额外调试实例（多实例跨 host 测试，如 P6 验收 :8889 模拟外部 PeekView）
+# 额外调试实例（多实例跨 host 测试，如 P6 验收 :8889 模拟外部 Recteon）
 # 用法: make debug-extra PORT=8889   /   make debug-extra-stop PORT=8889
-# 数据隔离: /tmp/peekview-debug-{PORT}/，pid/log 也按 PORT 区分，与主 debug(:8888) 互不干扰
+# 数据隔离: /tmp/recteon-debug-{PORT}/，pid/log 也按 PORT 区分，与主 debug(:8888) 互不干扰
 debug-extra:
 	@if [ -z "$(PORT)" ]; then echo "✗ 用法: make debug-extra PORT=8889"; exit 1; fi
 	@if [ "$(PORT)" = "8888" ]; then echo "✗ 主 debug 用 make debug-start；extra 实例请用其他端口"; exit 1; fi
@@ -758,7 +758,7 @@ debug-extra-stop:
 	@if [ -z "$(PORT)" ]; then echo "✗ 用法: make debug-extra-stop PORT=8889"; exit 1; fi
 	@if [ "$(PORT)" = "8888" ]; then echo "✗ 主 debug 用 make debug-stop；extra 实例请用其他端口"; exit 1; fi
 	@PORT=$(PORT) bash scripts/dev-server.sh stop
-	@rm -rf /tmp/peekview-debug-$(PORT) 2>/dev/null || true
+	@rm -rf /tmp/recteon-debug-$(PORT) 2>/dev/null || true
 
 debug-extra-status:
 	@if [ -z "$(PORT)" ]; then echo "✗ 用法: make debug-extra-status PORT=8889"; exit 1; fi
@@ -768,8 +768,8 @@ debug-test:
 	@echo "=== E2E 测试安全启动 ==="
 	@echo "→ Step 1: 运行前置安全检查..."
 	@E2E_GUARD_ENABLED=1 NONINTERACTIVE=1 \
-	  PV_SRC_DIR=$(CURDIR)/frontend-v3/src \
-	  PV_STATIC_INDEX=$(CURDIR)/backend/peekview/static/index.html \
+	  RC_SRC_DIR=$(CURDIR)/frontend-v3/src \
+	  RC_STATIC_INDEX=$(CURDIR)/backend/recteon/static/index.html \
 	  bash scripts/e2e-safety-check.sh || exit 1
 	@echo ""
 	@echo "→ Step 2: 启动 E2E 测试 (带数据隔离保护)..."
@@ -777,24 +777,24 @@ debug-test:
 
 debug-test-mcp:
 	@echo "=== MCP Server 集成测试 ==="
-	@echo "→ 检查 PeekView 后端是否运行..."
+	@echo "→ 检查 Recteon 后端是否运行..."
 	@if ! curl -s http://127.0.0.1:$(if $(PORT),$(PORT),8888)/health > /dev/null 2>&1; then \
-		echo "✗ 错误: PeekView 调试服务未运行"; \
+		echo "✗ 错误: Recteon 调试服务未运行"; \
 		echo "   请先运行: make debug-start"; \
 		exit 1; \
 	fi
-	@echo "✓ PeekView 后端已启动"
+	@echo "✓ Recteon 后端已启动"
 	@echo ""
 	@echo "→ 运行 MCP Server 单元测试..."
 	cd packages/mcp-server && npm test
 	@echo ""
 	@echo "→ 运行 MCP Server 集成测试..."
 	@echo "  注意: 集成测试需要 API Key"
-	@if [ -z "$$PEEKVIEW_API_KEY" ]; then \
-		echo "  ⚠ PEEKVIEW_API_KEY 未设置，部分测试可能失败"; \
-		echo "  建议: export PEEKVIEW_API_KEY=your_api_key"; \
+	@if [ -z "$$RECTEON_API_KEY" ]; then \
+		echo "  ⚠ RECTEON_API_KEY 未设置，部分测试可能失败"; \
+		echo "  建议: export RECTEON_API_KEY=your_api_key"; \
 	fi
-	cd packages/mcp-server && PEEKVIEW_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) PEEKVIEW_API_KEY=$$PEEKVIEW_API_KEY npm run test:integration || echo "  ⚠ 集成测试失败（可能需要 API Key）"
+	cd packages/mcp-server && RECTEON_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) RECTEON_API_KEY=$$RECTEON_API_KEY npm run test:integration || echo "  ⚠ 集成测试失败（可能需要 API Key）"
 	@echo ""
 	@echo "→ 运行 MCP Server E2E 测试..."
 	cd frontend-v3 && E2E_GUARD_ENABLED=1 BASE_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) npx playwright test e2e/mcp-server.spec.ts --reporter=line
@@ -854,7 +854,7 @@ publish-npm:
 	@echo ""
 	@echo "→ Publishing MCP Server to npm..."
 	cd packages/mcp-server && npm publish --access public
-	@echo "✓ Published @peekview/mcp-server"
+	@echo "✓ Published @recteon/mcp-server"
 
 # =============================================================================
 # Documentation Consistency Checks
@@ -870,10 +870,10 @@ check-docs:
 # Check for old-style environment variables
 check-env-vars:
 	@echo "=== 检查环境变量命名 ==="
-	@grep -rE "PEEKVIEW_(DATA_DIR|DB_PATH|HOST|PORT|API_KEY|CORS_ORIGINS|ALLOWED_PATHS)" \
+	@grep -rE "RECTEON_(DATA_DIR|DB_PATH|HOST|PORT|API_KEY|CORS_ORIGINS|ALLOWED_PATHS)" \
 	  README.md backend/README.md docs/ --include="*.md" 2>/dev/null | \
 	  grep -v "STORAGE__\|SERVER__\|CLEANUP__\|LIMITS__\|LOGGING__\|^[[:space:]]*#" | \
-	  grep -E "(\||\`).*PEEKVIEW_(DATA_DIR|DB_PATH|HOST|PORT)" | \
+	  grep -E "(\||\`).*RECTEON_(DATA_DIR|DB_PATH|HOST|PORT)" | \
 	  head -20 | sed 's/^/  ⚠ /' || echo "  ✓ 未发现旧格式环境变量"
 
 # Full documentation audit

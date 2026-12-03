@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { PeekViewClient } from '../src/client.js'
+import { RecteonClient } from '../src/client.js'
 import { listEntriesTool } from '../src/tools/listEntries.js'
 import type { SessionContext } from '../src/types.js'
 
@@ -11,10 +11,10 @@ beforeAll(() => mockServer.listen())
 afterEach(() => mockServer.resetHandlers())
 afterAll(() => mockServer.close())
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' })
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' })
 
 const testContext: SessionContext = {
-  userToken: 'pv_test_key',
+  userToken: 'rc_live_test_key',
   userId: 1,
   username: 'alice',
 }
@@ -232,7 +232,7 @@ describe('Client: listEntries with status', () => {
 
     // RED: current client.listEntries signature doesn't have status param
     // After P4 implementation, it will accept status
-    await (client.listEntries as any)('pv_test_key', 1, 20, undefined, undefined, 'archived')
+    await (client.listEntries as any)('rc_live_test_key', 1, 20, undefined, undefined, 'archived')
 
     const url = new URL(capturedUrl!)
     expect(url.searchParams.get('status')).toBe('archived')
@@ -248,7 +248,7 @@ describe('Client: listEntries with status', () => {
       })
     )
 
-    await (client.listEntries as any)('pv_test_key', 1, 20, undefined, undefined, undefined)
+    await (client.listEntries as any)('rc_live_test_key', 1, 20, undefined, undefined, undefined)
 
     const url = new URL(capturedUrl!)
     expect(url.searchParams.has('status')).toBe(false)

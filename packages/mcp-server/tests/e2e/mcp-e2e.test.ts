@@ -2,24 +2,24 @@
  * MCP Server E2E Tests (Streamable HTTP)
  *
  * Tests the full Streamable HTTP flow: initialize → session → tool invocation → response
- * Requires real PeekView backend running
+ * Requires real Recteon backend running
  *
- * Run with: PEEKVIEW_URL=http://127.0.0.1:8888 PEEKVIEW_API_KEY=pv_xxx npm run test:e2e:node
+ * Run with: RECTEON_URL=http://127.0.0.1:8888 RECTEON_API_KEY=rc_live_xxx npm run test:e2e:node
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createExpressApp } from '../../src/server.js';
-import { PeekViewClient } from '../../src/client.js';
+import { RecteonClient } from '../../src/client.js';
 import { createTools } from '../../src/tools/index.js';
 import request from 'supertest';
 
-const PEEKVIEW_URL = process.env.PEEKVIEW_URL || 'http://127.0.0.1:8888';
-const PEEKVIEW_PUBLIC_URL = process.env.PEEKVIEW_PUBLIC_URL || PEEKVIEW_URL;
-const PEEKVIEW_API_KEY = process.env.PEEKVIEW_API_KEY || '';
+const RECTEON_URL = process.env.RECTEON_URL || 'http://127.0.0.1:8888';
+const RECTEON_PUBLIC_URL = process.env.RECTEON_PUBLIC_URL || RECTEON_URL;
+const RECTEON_API_KEY = process.env.RECTEON_API_KEY || '';
 
 let backendAvailable = false;
 let userInfo: { id: number; username: string } | null = null;
 
-let client: PeekViewClient;
+let client: RecteonClient;
 let tools: ReturnType<typeof createTools>;
 let app: ReturnType<typeof createExpressApp>;
 
@@ -36,19 +36,19 @@ const INIT_REQUEST = {
 
 beforeAll(async () => {
   try {
-    const res = await fetch(`${PEEKVIEW_URL}/health`);
+    const res = await fetch(`${RECTEON_URL}/health`);
     if (res.ok) backendAvailable = true;
   } catch { /* backend not available */ }
 
-  if (PEEKVIEW_API_KEY && backendAvailable) {
-    client = new PeekViewClient({ peekviewUrl: PEEKVIEW_URL });
-    userInfo = await client.validateToken(PEEKVIEW_API_KEY);
+  if (RECTEON_API_KEY && backendAvailable) {
+    client = new RecteonClient({ recteonUrl: RECTEON_URL });
+    userInfo = await client.validateToken(RECTEON_API_KEY);
   }
 
-  client = client ?? new PeekViewClient({ peekviewUrl: PEEKVIEW_URL });
+  client = client ?? new RecteonClient({ recteonUrl: RECTEON_URL });
   tools = createTools(client, {
-    peekviewUrl: PEEKVIEW_URL,
-    publicUrl: PEEKVIEW_PUBLIC_URL,
+    recteonUrl: RECTEON_URL,
+    publicUrl: RECTEON_PUBLIC_URL,
     port: 33333,
     host: '0.0.0.0',
     corsOrigins: ['*'],
@@ -57,8 +57,8 @@ beforeAll(async () => {
     allowedPaths: [],
   });
   app = createExpressApp(tools, {
-    peekviewUrl: PEEKVIEW_URL,
-    publicUrl: PEEKVIEW_PUBLIC_URL,
+    recteonUrl: RECTEON_URL,
+    publicUrl: RECTEON_PUBLIC_URL,
     port: 33333,
     host: '0.0.0.0',
     corsOrigins: ['*'],
@@ -68,7 +68,7 @@ beforeAll(async () => {
 
 const itIfReady = (name: string, fn: () => Promise<void>) => {
   it(name, async () => {
-    if (!backendAvailable || !PEEKVIEW_API_KEY || !userInfo) {
+    if (!backendAvailable || !RECTEON_API_KEY || !userInfo) {
       console.warn(`Skipping "${name}" - prerequisites not met`);
       return;
     }
@@ -76,13 +76,13 @@ const itIfReady = (name: string, fn: () => Promise<void>) => {
   });
 };
 
-describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
+describe('E2E: Streamable HTTP Server + Recteon Backend', () => {
   describe('Streamable HTTP auth with real backend', () => {
-    itIfReady('should reject /mcp initialize with invalid pv_ key', async () => {
+    itIfReady('should reject /mcp initialize with invalid rc_live_ key', async () => {
       const res = await request(app)
         .post('/mcp')
         .set('Accept', 'application/json, text/event-stream')
-        .set('Authorization', 'Bearer pv_totally_fake_invalid_key')
+        .set('Authorization', 'Bearer rc_live_totally_fake_invalid_key')
         .send(INIT_REQUEST)
         .expect(401);
 
@@ -96,7 +96,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         .send(INIT_REQUEST)
         .expect(401);
 
-      expect(res.body.error).toContain('pv_');
+      expect(res.body.error).toContain('rc_live_');
     });
 
     it('should reject JWT token even if valid format', async () => {
@@ -107,12 +107,12 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         .send(INIT_REQUEST)
         .expect(401);
 
-      expect(res.body.error).toContain('pv_');
+      expect(res.body.error).toContain('rc_live_');
     });
   });
 
   describe('Health check with real backend', () => {
-    itIfReady('should return ok when PeekView is reachable', async () => {
+    itIfReady('should return ok when Recteon is reachable', async () => {
       const res = await request(app)
         .get('/health')
         .expect(200);
@@ -126,7 +126,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
       const res = await request(app)
         .post('/mcp')
         .set('Accept', 'application/json, text/event-stream')
-        .set('Authorization', `Bearer ${PEEKVIEW_API_KEY}`)
+        .set('Authorization', `Bearer ${RECTEON_API_KEY}`)
         .send(INIT_REQUEST)
         .expect(200);
 
@@ -144,7 +144,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         files: [{ filename: 'test.txt', content: 'E2E test content' }],
         is_public: true,
       }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
@@ -152,16 +152,16 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
       expect(result.content[0].text).toContain('Entry created successfully');
       expect(result.content[0].text).toContain(slug);
 
-      const verifyRes = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const verifyRes = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       expect(verifyRes.ok).toBe(true);
       const entry = await verifyRes.json();
       expect(entry.owner_id).toBe(userInfo!.id);
 
-      await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
+      await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
     });
 
@@ -169,7 +169,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
       const getEntry = tools.find(t => t.name === 'get_entry');
 
       const result = await getEntry!.handler({ ref: 'zufvwz' }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
@@ -181,7 +181,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
       const listEntries = tools.find(t => t.name === 'list_entries');
 
       const result = await listEntries!.handler({}, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
@@ -199,21 +199,21 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         summary: 'Entry to delete',
         files: [{ filename: 'tmp.txt', content: 'tmp' }],
       }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
 
       const result = await deleteEntry!.handler({ slug, confirm: true }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
 
       expect(result.content[0].text).toContain('deleted successfully');
 
-      const verifyRes = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const verifyRes = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       expect(verifyRes.status).toBe(404);
     });
@@ -229,21 +229,21 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         summary: 'Owner test',
         files: [{ filename: 'owner.txt', content: 'owned by me' }],
       }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });
 
-      const res = await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+      const res = await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
       const entry = await res.json();
       expect(entry.owner_id).toBe(userInfo!.id);
       expect(entry.username).toBe(userInfo!.username);
 
-      await fetch(`${PEEKVIEW_URL}/api/v1/entries/${slug}`, {
+      await fetch(`${RECTEON_URL}/api/v1/entries/${slug}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${PEEKVIEW_API_KEY}` },
+        headers: { Authorization: `Bearer ${RECTEON_API_KEY}` },
       });
     });
   });
@@ -256,7 +256,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
         summary: 'Should fail or create anonymous',
         files: [{ filename: 't.txt', content: 'x' }],
       }, {
-        userToken: 'pv_invalid_nonexistent_key_xyz',
+        userToken: 'rc_live_invalid_nonexistent_key_xyz',
         userId: 999,
         username: 'nobody',
       });
@@ -269,7 +269,7 @@ describe('E2E: Streamable HTTP Server + PeekView Backend', () => {
       const getEntry = tools.find(t => t.name === 'get_entry');
 
       const result = await getEntry!.handler({ ref: 'nonexistent-entry-e2e-test' }, {
-        userToken: PEEKVIEW_API_KEY,
+        userToken: RECTEON_API_KEY,
         userId: userInfo!.id,
         username: userInfo!.username,
       });

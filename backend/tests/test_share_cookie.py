@@ -12,7 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.models import EntryShare
+from recteon.models import EntryShare
 
 # --- Fixtures ---
 
@@ -24,7 +24,7 @@ async def client_and_app():
         data_dir = tmp_dir / "data"
         data_dir.mkdir()
         db_path = tmp_dir / "test.db"
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
@@ -84,7 +84,7 @@ async def _get_share_token(client, auth_token, slug, **kwargs):
 
 class TestShareCookieSetting:
     async def test_b17_share_token_sets_cookie(self, client_and_app):
-        """B17: Valid share token sets peekview_share_{slug} cookie."""
+        """B17: Valid share token sets recteon_share_{slug} cookie."""
         client, app = client_and_app
         alice = await _register(client, "alice")
         await _create_private_entry(client, alice["access_token"], slug="cookie-test")
@@ -94,7 +94,7 @@ class TestShareCookieSetting:
         resp = await client.get(f"/api/v1/entries/cookie-test?share={token}")
         assert resp.status_code == 200
 
-        cookie_name = "peekview_share_cookie-test"
+        cookie_name = "recteon_share_cookie-test"
 
         set_cookie_headers = resp.headers.get_list("set-cookie")
         cookie_found = False
@@ -122,7 +122,7 @@ class TestShareCookieSetting:
         assert resp.status_code == 200
 
         set_cookie_headers = resp.headers.get_list("set-cookie")
-        cookie_name = "peekview_share_permanent-cookie"
+        cookie_name = "recteon_share_permanent-cookie"
         for header in set_cookie_headers:
             if cookie_name in header:
                 assert "max-age" in header.lower(), "Permanent share cookie must have Max-Age"

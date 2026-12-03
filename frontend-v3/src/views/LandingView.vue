@@ -7,13 +7,13 @@
       <nav>
         <router-link to="/" class="brand">
           <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="word">PeekView</span>
+          <span class="word">Recteon</span>
         </router-link>
         <div class="nav-links">
-          <a href="https://github.com/randomgitsrc/peekview" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://pypi.org/project/peekview/" target="_blank" rel="noopener" class="hide-narrow">PyPI</a>
-          <a href="https://www.npmjs.com/package/@peekview/mcp-server" target="_blank" rel="noopener" class="hide-narrow">npm</a>
-          <a href="https://github.com/randomgitsrc/peekview/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="hide-narrow">Changelog</a>
+          <a href="https://github.com/randomgitsrc/recteon" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://pypi.org/project/recteon/" target="_blank" rel="noopener" class="hide-narrow">PyPI</a>
+          <a href="https://www.npmjs.com/package/@recteon/mcp-server" target="_blank" rel="noopener" class="hide-narrow">npm</a>
+          <a href="https://github.com/randomgitsrc/recteon/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="hide-narrow">Changelog</a>
         </div>
         <div class="nav-cta">
           <AuthButton v-if="authState === 'anonymous'" page-type="marketing" @sign-in="showLogin = true" />
@@ -26,11 +26,11 @@
       <section class="hero">
         <span class="eyebrow"><span class="dot"></span>Code · Docs · Data · HTML</span>
         <h1>Agent writes. You read. Agents read too.</h1>
-        <p class="sub">Your agents generate code, docs and data around the clock. PeekView renders every artifact into a fast, beautiful view you can share with one link.</p>
+        <p class="sub">Your agents generate code, docs and data around the clock. Recteon renders every artifact into a fast, beautiful view you can share with one link.</p>
         <div class="hero-cta">
           <router-link to="/explore" class="btn btn-primary">Browse public</router-link>
-          <span class="cmd"><span><span class="pr">$</span> pipx install peekview</span>
-            <span class="copy" title="Copy" @click="copyCmd('pipx install peekview')">
+          <span class="cmd"><span><span class="pr">$</span> pipx install recteon</span>
+            <span class="copy" title="Copy" @click="copyCmd('pipx install recteon')">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             </span>
           </span>
@@ -56,7 +56,7 @@
               <div class="doc">
                 <div class="md-h1">Agent Runbook</div>
                 <div class="md-meta">README.md · rendered with Mermaid</div>
-                <div class="md-p">The planner loops until the task reads complete. Every step is logged, rendered and published to PeekView — for humans and agents to review.</div>
+                <div class="md-p">The planner loops until the task reads complete. Every step is logged, rendered and published to Recteon — for humans and agents to review.</div>
                 <div class="diagram">
                   <span class="node">Plan</span><span class="arrow"></span><span class="node">Act</span><span class="arrow"></span><span class="node">Observe</span>
                 </div>
@@ -72,24 +72,24 @@
         <div class="sec-head">
           <span class="eyebrow"><span class="dot"></span>One viewer · Two ways to publish</span>
           <h2>Get agent output published.</h2>
-          <p>Your agents do the producing. PeekView gives their output two entry points — push it from a terminal or straight from the agent — and every link lands in the same viewer.</p>
+          <p>Your agents do the producing. Recteon gives their output two entry points — push it from a terminal or straight from the agent — and every link lands in the same viewer.</p>
         </div>
         <div class="door-grid">
           <div class="door">
-            <span class="tag"><span class="dot"></span>peekview · CLI &amp; app</span>
+            <span class="tag"><span class="dot"></span>recteon · CLI &amp; app</span>
             <h3>From your terminal</h3>
             <p>You, your scripts and your CI install the CLI or open the web app, drop in code, docs or data, and get a shareable link back — from API and CLI paths in milliseconds.</p>
-            <span class="cmd"><span><span class="pr">$</span> pipx install peekview</span>
-              <span class="copy" title="Copy" @click="copyCmd('pipx install peekview')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+            <span class="cmd"><span><span class="pr">$</span> pipx install recteon</span>
+              <span class="copy" title="Copy" @click="copyCmd('pipx install recteon')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
             </span>
             <span class="who">Best for developers, teams &amp; pipelines</span>
           </div>
           <div class="door">
-            <span class="tag"><span class="dot"></span>peekview-mcp · MCP server</span>
+            <span class="tag"><span class="dot"></span>recteon-mcp · MCP server</span>
             <h3>From your agent</h3>
-            <p>Connect PeekView to Claude, Cursor or any MCP client. Your agent calls one tool to publish its own output — no human running a command, no copy-paste.</p>
-            <span class="cmd"><span><span class="pr">$</span> npm install -g @peekview/mcp-server</span>
-              <span class="copy" title="Copy" @click="copyCmd('npm install -g @peekview/mcp-server')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+            <p>Connect Recteon to Claude, Cursor or any MCP client. Your agent calls one tool to publish its own output — no human running a command, no copy-paste.</p>
+            <span class="cmd"><span><span class="pr">$</span> npm install -g @recteon/mcp-server</span>
+              <span class="copy" title="Copy" @click="copyCmd('npm install -g @recteon/mcp-server')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
             </span>
             <span class="who">Best for autonomous agents and IDEs</span>
           </div>
@@ -101,7 +101,7 @@
         <div class="sec-head">
           <span class="eyebrow"><span class="dot"></span>Renders everything they make</span>
           <h2>Not just code.</h2>
-          <p>Agents emit far more than Python. PeekView renders the whole spread — prose, diagrams, markup, vectors and data — each in its native, legible form.</p>
+          <p>Agents emit far more than Python. Recteon renders the whole spread — prose, diagrams, markup, vectors and data — each in its native, legible form.</p>
         </div>
         <div class="fmt-grid">
           <div class="fmt"><div class="render" v-html="codeFmt"/><div class="lbl"><div class="name">Code</div><div class="types">40+ languages · highlighted</div></div></div>
@@ -116,15 +116,15 @@
       <!-- FEATURES -->
       <section class="features">
         <div class="sec-head">
-          <span class="eyebrow"><span class="dot"></span>Why PeekView</span>
+          <span class="eyebrow"><span class="dot"></span>Why Recteon</span>
           <h2>Built for how agents ship.</h2>
-          <p>Agents produce faster than anyone can read. PeekView is the layer that makes their output legible — and shareable.</p>
+          <p>Agents produce faster than anyone can read. Recteon is the layer that makes their output legible — and shareable.</p>
         </div>
         <div class="feat-grid">
           <div class="feat">
             <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></span>
             <h3>Publish from anywhere</h3>
-            <p>One <code>peekview create</code>, REST call or MCP tool and your artifact is live in milliseconds — the MCP server ships a full toolset (create, list, delete, publish, team-aware) for Claude, Cursor or any client.</p>
+            <p>One <code>recteon create</code>, REST call or MCP tool and your artifact is live in milliseconds — the MCP server ships a full toolset (create, list, delete, publish, team-aware) for Claude, Cursor or any client.</p>
           </div>
           <div class="feat">
             <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span>
@@ -134,13 +134,13 @@
           <div class="feat">
             <span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
             <h3>Shareable by link</h3>
-            <p>Public or private, with optional expiry, <code>pv_</code> access keys and star-to-keep — archived entries stay recoverable, not deleted. One URL your teammates — and other agents — can open and read.</p>
+            <p>Public or private, with optional expiry, <code>rc_live_</code> access keys and star-to-keep — archived entries stay recoverable, not deleted. One URL your teammates — and other agents — can open and read.</p>
           </div>
         </div>
 
         <div class="flow">
-          <div class="step"><div class="k">01 / CREATE</div><div class="t">Agent publishes</div><div class="d">CLI, API or MCP pushes code, docs or data to PeekView.</div></div>
-          <div class="step"><div class="k">02 / RENDER</div><div class="t">PeekView formats</div><div class="d">Highlighted, structured, searchable — instantly.</div></div>
+          <div class="step"><div class="k">01 / CREATE</div><div class="t">Agent publishes</div><div class="d">CLI, API or MCP pushes code, docs or data to Recteon.</div></div>
+          <div class="step"><div class="k">02 / RENDER</div><div class="t">Recteon formats</div><div class="d">Highlighted, structured, searchable — instantly.</div></div>
           <div class="step"><div class="k">03 / VIEW</div><div class="t">Anyone reads</div><div class="d">A single link, legible to humans and agents alike.</div></div>
         </div>
       </section>
@@ -165,7 +165,7 @@
         <p>Self-hosted, open source — install with one command, run your own instance.</p>
         <div class="hero-cta">
           <router-link to="/explore" class="btn btn-primary">Browse public</router-link>
-          <a href="https://github.com/randomgitsrc/peekview" target="_blank" rel="noopener" class="btn btn-ghost">Read the docs</a>
+          <a href="https://github.com/randomgitsrc/recteon" target="_blank" rel="noopener" class="btn btn-ghost">Read the docs</a>
         </div>
       </section>
     </div>
@@ -174,15 +174,15 @@
       <div class="wrap foot">
         <router-link to="/" class="brand">
           <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="word">PeekView</span>
+          <span class="word">Recteon</span>
         </router-link>
         <div class="links">
-          <a href="https://github.com/randomgitsrc/peekview" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://pypi.org/project/peekview/" target="_blank" rel="noopener">PyPI</a>
-          <a href="https://www.npmjs.com/package/@peekview/mcp-server" target="_blank" rel="noopener">npm</a>
-          <a href="https://github.com/randomgitsrc/peekview/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a href="https://github.com/randomgitsrc/recteon" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://pypi.org/project/recteon/" target="_blank" rel="noopener">PyPI</a>
+          <a href="https://www.npmjs.com/package/@recteon/mcp-server" target="_blank" rel="noopener">npm</a>
+          <a href="https://github.com/randomgitsrc/recteon/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
         </div>
-        <div class="meta"><span class="v">v{{ appVersion }}</span><span>·</span><span>© {{ currentYear }} PeekView</span></div>
+        <div class="meta"><span class="v">v{{ appVersion }}</span><span>·</span><span>© {{ currentYear }} Recteon</span></div>
       </div>
     </footer>
 
@@ -209,8 +209,8 @@ function handleLogout() {
   authStore.logout()
 }
 
-const SEO_TITLE = 'PeekView — Agent writes. You read. Agents read too.'
-const SEO_DESC = 'Your agents generate code, docs and data around the clock. PeekView renders every artifact into a fast, beautiful view you can share with one link.'
+const SEO_TITLE = 'Recteon — Agent writes. You read. Agents read too.'
+const SEO_DESC = 'Your agents generate code, docs and data around the clock. Recteon renders every artifact into a fast, beautiful view you can share with one link.'
 
 declare const __APP_VERSION__: string
 const appVersion = ref(__APP_VERSION__)
@@ -218,11 +218,11 @@ const currentYear = new Date().getFullYear()
 
 function injectMeta() {
   document.title = SEO_TITLE
-  const m = (n: string, v: string, p?: string) => { const el = document.createElement('meta'); el.setAttribute(n, v); if (p) el.setAttribute('property', p); el.setAttribute('data-peekview-landing', ''); document.head.appendChild(el) }
+  const m = (n: string, v: string, p?: string) => { const el = document.createElement('meta'); el.setAttribute(n, v); if (p) el.setAttribute('property', p); el.setAttribute('data-recteon-landing', ''); document.head.appendChild(el) }
   m('name', 'description'); m('property', 'og:title'); m('property', 'og:description')
-  document.querySelectorAll('[data-peekview-landing]').forEach(el => { if (el.getAttribute('property') === 'og:title') el.setAttribute('content', 'PeekView'); else if (el.getAttribute('property') === 'og:description' || el.getAttribute('name') === 'description') el.setAttribute('content', SEO_DESC) })
+  document.querySelectorAll('[data-recteon-landing]').forEach(el => { if (el.getAttribute('property') === 'og:title') el.setAttribute('content', 'Recteon'); else if (el.getAttribute('property') === 'og:description' || el.getAttribute('name') === 'description') el.setAttribute('content', SEO_DESC) })
 }
-function removeMeta() { document.querySelectorAll('[data-peekview-landing]').forEach(el => el.remove()); document.title = 'PeekView' }
+function removeMeta() { document.querySelectorAll('[data-recteon-landing]').forEach(el => el.remove()); document.title = 'Recteon' }
 
 async function copyCmd(text: string) { try { await navigator.clipboard.writeText(text) } catch {} }
 

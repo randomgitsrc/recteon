@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from peekview.client import PeekClient, RemoteEntry, RemoteFile
-from peekview.exceptions import NotFoundError, PeekError
+from recteon.client import PeekClient, RemoteEntry, RemoteFile
+from recteon.exceptions import NotFoundError, PeekError
 
 
 class TestPeekClient:
@@ -134,7 +134,7 @@ class TestPeekClient:
 class TestPeekClientRequests:
     """Test PeekClient HTTP requests."""
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_success(self, mock_post):
         """Test successful entry creation."""
         mock_response = Mock()
@@ -171,7 +171,7 @@ class TestPeekClientRequests:
         assert call_args[1]["timeout"] == 30
         assert call_args[1]["verify"] is True
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_401_error(self, mock_post):
         """Test entry creation with authentication error."""
         mock_response = Mock()
@@ -186,7 +186,7 @@ class TestPeekClientRequests:
         with pytest.raises(PeekError, match="Authentication failed"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_409_conflict(self, mock_post):
         """Test entry creation with slug conflict."""
         mock_response = Mock()
@@ -201,7 +201,7 @@ class TestPeekClientRequests:
         with pytest.raises(PeekError, match="already exists"):
             client.create_entry(summary="Test", slug="existing")
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_list_entries_success(self, mock_get):
         """Test successful list entries."""
         mock_response = Mock()
@@ -246,7 +246,7 @@ class TestPeekClientRequests:
         assert call_args[1]["params"]["page"] == 1
         assert call_args[1]["params"]["per_page"] == 10
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_get_entry_success(self, mock_get):
         """Test successful get entry."""
         mock_response = Mock()
@@ -277,7 +277,7 @@ class TestPeekClientRequests:
             verify=True,
         )
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_get_entry_404(self, mock_get):
         """Test get entry not found."""
         mock_response = Mock()
@@ -289,7 +289,7 @@ class TestPeekClientRequests:
         with pytest.raises(NotFoundError):
             client.get_entry("non-existent")
 
-    @patch("peekview.client.requests.delete")
+    @patch("recteon.client.requests.delete")
     def test_delete_entry_success(self, mock_delete):
         """Test successful delete entry."""
         mock_response = Mock()
@@ -308,7 +308,7 @@ class TestPeekClientRequests:
             verify=True,
         )
 
-    @patch("peekview.client.requests.delete")
+    @patch("recteon.client.requests.delete")
     def test_delete_entry_403(self, mock_delete):
         """Test delete entry permission denied."""
         mock_response = Mock()
@@ -325,7 +325,7 @@ class TestPeekClientRequests:
 class TestPeekClientErrorHandling:
     """Test error handling."""
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_with_detail(self, mock_post):
         """Test error handling with detailed message."""
         mock_response = Mock()
@@ -340,7 +340,7 @@ class TestPeekClientErrorHandling:
         with pytest.raises(PeekError, match="Invalid slug format"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_without_detail(self, mock_post):
         """Test error handling without detail message."""
         mock_response = Mock()
@@ -353,7 +353,7 @@ class TestPeekClientErrorHandling:
         with pytest.raises(PeekError, match="Server error"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_invalid_json(self, mock_post):
         """Test error handling with invalid JSON response."""
         mock_response = Mock()

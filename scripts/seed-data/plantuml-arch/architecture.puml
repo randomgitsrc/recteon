@@ -20,7 +20,7 @@ package "后端 (backend)" {
 
 package "MCP Server" {
     [MCP Transport\n(Streamable HTTP)] as mcp
-    [PeekView Client] as pv_client
+    [Recteon Client] as rc_client
     [Tools\n(create/get/list/delete)] as tools
 }
 
@@ -34,8 +34,8 @@ api --> file_svc
 entry_svc --> db
 file_svc --> db
 
-mcp --> pv_client
-pv_client --> api : HTTP (API Key)
-tools --> pv_client
+mcp --> rc_client
+rc_client --> api : HTTP (API Key)
+tools --> rc_client
 
 @enduml

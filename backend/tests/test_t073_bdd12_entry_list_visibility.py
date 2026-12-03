@@ -23,7 +23,7 @@ async def client_and_app(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     db_path = tmp_path / "test.db"
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     app = create_app(data_dir=data_dir, db_path=db_path)
     transport = ASGITransport(app=app)

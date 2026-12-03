@@ -3,7 +3,7 @@
     <header class="explore-header">
       <router-link to="/" class="explore-logo">
         <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="explore-logo-word">PeekView</span>
+        <span class="explore-logo-word">Recteon</span>
       </router-link>
       <div class="explore-actions">
         <AuthButton v-if="authState === 'anonymous'" page-type="functional" @sign-in="showLogin = true" />
@@ -209,7 +209,7 @@
     <footer class="list-footer">
       <div class="footer-links">
         <a
-          href="https://github.com/randomgitsrc/peekview"
+          href="https://github.com/randomgitsrc/recteon"
           target="_blank"
           rel="noopener noreferrer"
           class="footer-link"
@@ -220,7 +220,7 @@
           <span class="footer-link-label">GitHub</span>
         </a>
         <a
-          href="https://pypi.org/project/peekview/"
+          href="https://pypi.org/project/recteon/"
           target="_blank"
           rel="noopener noreferrer"
           class="footer-link"
@@ -231,7 +231,7 @@
           <span class="footer-link-label">PyPI</span>
         </a>
         <a
-          href="https://www.npmjs.com/package/@peekview/mcp-server"
+          href="https://www.npmjs.com/package/@recteon/mcp-server"
           target="_blank"
           rel="noopener noreferrer"
           class="footer-link"
@@ -247,7 +247,7 @@
         <span class="footer-meta">
           <span class="version">v{{ appVersion }}</span>
           <span class="separator">·</span>
-          <span class="copyright">© 2026 PeekView</span>
+          <span class="copyright">© 2026 Recteon</span>
         </span>
       </div>
     </footer>

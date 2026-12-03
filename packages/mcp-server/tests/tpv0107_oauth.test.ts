@@ -17,7 +17,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import request from 'supertest';
 import { createExpressApp } from '../src/server.js';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import { mergeConfig } from '../src/config/merge.js';
 import type { ServerConfig } from '../src/config.js';
@@ -29,8 +29,8 @@ const BASE_URL = 'http://localhost:8080';
 const CLIENT_OAUTH_TOKEN = 'at_client_incoming_token';
 const FORGED_OAUTH_TOKEN = 'at_forged_never_issued';
 const DOWNSTREAM_API_TOKEN = 'at_downstream_api_token';
-const LEGACY_API_KEY = 'pv_legacy_valid_key';
-const MCP_INTROSPECTION_API_KEY = 'pv_mcp_introspector_key';
+const LEGACY_API_KEY = 'rc_live_legacy_valid_key';
+const MCP_INTROSPECTION_API_KEY = 'rc_live_mcp_introspector_key';
 
 const mockServer = setupServer();
 
@@ -47,7 +47,7 @@ async function loadOptionalModule<T = Record<string, unknown>>(relJsPath: string
 
 function makeServerConfig(overrides: Record<string, unknown> = {}): ServerConfig {
   return {
-    peekviewUrl: BASE_URL,
+    recteonUrl: BASE_URL,
     publicUrl: BASE_URL,
     port: 33333,
     host: '0.0.0.0',
@@ -63,9 +63,9 @@ function makeServerConfig(overrides: Record<string, unknown> = {}): ServerConfig
   } as ServerConfig;
 }
 
-function makeOAuthClient(overrides: Record<string, unknown> = {}): PeekViewClient {
-  return new PeekViewClient({
-    peekviewUrl: BASE_URL,
+function makeOAuthClient(overrides: Record<string, unknown> = {}): RecteonClient {
+  return new RecteonClient({
+    recteonUrl: BASE_URL,
     oauthEnabled: true,
     oauthClientId: 'mcp',
     oauthRefreshToken: 'rt_mcp_downstream_refresh',
@@ -77,11 +77,11 @@ function makeOAuthClient(overrides: Record<string, unknown> = {}): PeekViewClien
       `oauth-state-${Math.random().toString(36).slice(2)}.json`,
     ),
     ...overrides,
-  } as ConstructorParameters<typeof PeekViewClient>[0] & Record<string, unknown>);
+  } as ConstructorParameters<typeof RecteonClient>[0] & Record<string, unknown>);
 }
 
 function makeStateDir(): string {
-  const dir = join(process.env.PEEKVIEW_MCP_TEST_HOME || tmpdir(), 'oauth-state');
+  const dir = join(process.env.RECTEON_MCP_TEST_HOME || tmpdir(), 'oauth-state');
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -202,21 +202,21 @@ const INIT_REQUEST = {
 
 // ─── BDD-33: MCP 侧与后端使用同一套凭证判别口径 ──────────────────────────────
 describe('BDD-33: MCP 与后端凭证判别一致性', () => {
-  it('BDD-33-1: src/credential.ts 导出同源 CREDENTIAL_PREFIXES 并无歧义判别 pv_ / at_ / JWT / 非法格式', async () => {
+  it('BDD-33-1: src/credential.ts 导出同源 CREDENTIAL_PREFIXES 并无歧义判别 rc_live_ / at_ / JWT / 非法格式', async () => {
     const mod = await loadOptionalModule<{
       CREDENTIAL_PREFIXES?: Record<string, string>;
       classifyAuthorizationHeader?: (header: string | undefined) => { kind: string; token: string } | null;
     }>('credential.js');
 
     expect(mod.CREDENTIAL_PREFIXES).toBeDefined();
-    expect(mod.CREDENTIAL_PREFIXES?.API_KEY).toBe('pv_');
+    expect(mod.CREDENTIAL_PREFIXES?.API_KEY).toBe('rc_live_');
     expect(mod.CREDENTIAL_PREFIXES?.OAUTH_ACCESS_TOKEN).toBe('at_');
     expect(typeof mod.classifyAuthorizationHeader).toBe('function');
 
     const classify = mod.classifyAuthorizationHeader!;
-    expect(classify('Bearer pv_valid_key_123')).toMatchObject({
+    expect(classify('Bearer rc_live_valid_key_123')).toMatchObject({
       kind: 'API_KEY',
-      token: 'pv_valid_key_123',
+      token: 'rc_live_valid_key_123',
     });
     expect(classify('Bearer at_oauth_token_123')).toMatchObject({
       kind: 'OAUTH_ACCESS_TOKEN',
@@ -274,8 +274,8 @@ describe('BDD-33: MCP 与后端凭证判别一致性', () => {
       .send(INIT_REQUEST);
 
     expect(forgedRes.status).toBe(401);
-    // 必须识别出 at_ 并经 OAuth 校验失败，而非旧逻辑“只认 pv_ 前缀”
-    expect(forgedRes.body.error).not.toContain('Only PeekView API Key (pv_ prefix) is supported');
+    // 必须识别出 at_ 并经 OAuth 校验失败，而非旧逻辑“只认 rc_live_ 前缀”
+    expect(forgedRes.body.error).not.toContain('Only Recteon API Key (rc_live_ prefix) is supported');
 
     const jwtRes = await request(app)
       .post('/mcp')
@@ -419,7 +419,7 @@ describe('BDD-34: 禁止 passthrough 客户端凭证', () => {
     expect(capturedEntriesAuths).toContain(`Bearer ${DOWNSTREAM_API_TOKEN}`);
   });
 
-  it('BDD-34-4: 缺 PEEKVIEW_API_KEY 时 OAuth 模式快速失败且不被误报为后端故障', async () => {
+  it('BDD-34-4: 缺 RECTEON_API_KEY 时 OAuth 模式快速失败且不被误报为后端故障', async () => {
     let exchangeCount = 0;
     setupDownstreamOAuthMocks({
       onTokenExchange: () => {
@@ -428,8 +428,8 @@ describe('BDD-34: 禁止 passthrough 客户端凭证', () => {
     });
 
     // OAuth mode but no first-party introspection key.
-    const client = new PeekViewClient({
-      peekviewUrl: BASE_URL,
+    const client = new RecteonClient({
+      recteonUrl: BASE_URL,
       oauthEnabled: true,
       oauthClientId: 'mcp',
       oauthRefreshToken: 'rt_mcp_downstream_refresh',
@@ -451,7 +451,7 @@ describe('BDD-34: 禁止 passthrough 客户端凭证', () => {
     // Must NOT look like a transient backend outage (503) or a bad client token (401):
     // this is a misconfiguration the operator has to fix.
     expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/PEEKVIEW_API_KEY/);
+    expect(res.body.error).toMatch(/RECTEON_API_KEY/);
     expect(exchangeCount).toBe(0);
   });
 
@@ -709,7 +709,7 @@ describe('BDD-36: Streamable HTTP OAuth 元数据与 OAuthClientProvider', () =>
 
   it('BDD-36-3: src/oauth-provider.ts 实现 SDK OAuthClientProvider 的 4 个核心方法', async () => {
     const mod = await loadOptionalModule<{
-      PeekViewOAuthClientProvider?: new (opts: {
+      RecteonOAuthClientProvider?: new (opts: {
         redirectUrl: string;
         clientMetadata: { client_name: string; redirect_uris: string[] };
         clientInformation?: { client_id: string };
@@ -728,13 +728,13 @@ describe('BDD-36: Streamable HTTP OAuth 元数据与 OAuthClientProvider', () =>
       };
     }>('oauth-provider.js');
 
-    expect(typeof mod.PeekViewOAuthClientProvider).toBe('function');
+    expect(typeof mod.RecteonOAuthClientProvider).toBe('function');
 
     let redirectedTo: URL | undefined;
-    const provider = new mod.PeekViewOAuthClientProvider!({
+    const provider = new mod.RecteonOAuthClientProvider!({
       redirectUrl: 'http://127.0.0.1:8889/callback',
       clientMetadata: {
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         redirect_uris: ['http://127.0.0.1:8889/callback'],
       },
       clientInformation: { client_id: 'mcp' },
@@ -830,12 +830,12 @@ describe('BDD-36: Streamable HTTP OAuth 元数据与 OAuthClientProvider', () =>
   });
 });
 
-// ─── BDD-37: STDIO 排除与四类部署场景配置校验 + pv_ 兼容 (BDD-38) ──────────────
-describe('BDD-37: STDIO 排除与部署场景配置及 pv_ 兼容', () => {
+// ─── BDD-37: STDIO 排除与四类部署场景配置校验 + rc_live_ 兼容 (BDD-38) ──────────────
+describe('BDD-37: STDIO 排除与部署场景配置及 rc_live_ 兼容', () => {
   it('BDD-37-1: 默认配置 OAuth 关闭，且 src/ 仅使用 StreamableHTTPServerTransport（无 StdioServerTransport）', () => {
     const cfg = mergeConfig(null, {
-      PEEKVIEW_URL: BASE_URL,
-      PEEKVIEW_PUBLIC_URL: BASE_URL,
+      RECTEON_URL: BASE_URL,
+      RECTEON_PUBLIC_URL: BASE_URL,
     }) as ServerConfig & { oauthEnabled?: boolean };
 
     // Q10 / BDD-24：OAuth 默认显式关闭 (false)
@@ -864,18 +864,18 @@ describe('BDD-37: STDIO 排除与部署场景配置及 pv_ 兼容', () => {
     expect(serverSrc).toContain('StreamableHTTPServerTransport');
   });
 
-  it('BDD-37-2: 远程场景可配置启用 OAuth，OAuth 关闭时 pv_ 兼容路径完整工作且无 PRM 副作用', async () => {
+  it('BDD-37-2: 远程场景可配置启用 OAuth，OAuth 关闭时 rc_live_ 兼容路径完整工作且无 PRM 副作用', async () => {
     const oauthCfg = mergeConfig(null, {
-      PEEKVIEW_URL: BASE_URL,
-      PEEKVIEW_PUBLIC_URL: 'https://peek.example.com',
+      RECTEON_URL: BASE_URL,
+      RECTEON_PUBLIC_URL: 'https://peek.example.com',
       MCP_OAUTH_ENABLED: 'true',
     }) as ServerConfig & { oauthEnabled?: boolean };
 
     expect(oauthCfg.oauthEnabled).toBe(true);
 
-    // OAuth 关闭时（本机回环 / 存量 pv_ 部署）：无 /.well-known/oauth-protected-resource，pv_ 正常通过
+    // OAuth 关闭时（本机回环 / 存量 rc_live_ 部署）：无 /.well-known/oauth-protected-resource，rc_live_ 正常通过
     setupDownstreamOAuthMocks();
-    const client = new PeekViewClient({ peekviewUrl: BASE_URL });
+    const client = new RecteonClient({ recteonUrl: BASE_URL });
     const disabledCfg = makeServerConfig({ oauthEnabled: false });
     const app = createExpressApp(createTools(client, disabledCfg), disabledCfg, client);
 
@@ -1077,8 +1077,8 @@ describe('Legacy MCP_OAUTH_REFRESH_TOKEN scope containment guard', () => {
       }),
     );
 
-    const client = new PeekViewClient({
-      peekviewUrl: BASE_URL,
+    const client = new RecteonClient({
+      recteonUrl: BASE_URL,
       oauthEnabled: true,
       oauthClientId: 'mcp',
       oauthRefreshToken: 'rt_mcp_downstream_refresh',

@@ -4,9 +4,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, User
-from peekview.services.admin_service import AdminService
+from recteon.main import create_app
+from recteon.models import Entry, User
+from recteon.services.admin_service import AdminService
 
 
 @pytest.fixture
@@ -162,14 +162,14 @@ class TestCLIAdminStatsLocal:
     def test_admin_stats_local_runs(self, tmp_path, monkeypatch):
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(data_dir))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(db_path))
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(data_dir))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(db_path))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["admin", "stats"])
@@ -184,14 +184,14 @@ class TestCLIAdminStatsRemote:
     def test_admin_stats_remote_mode_flag(self, tmp_path, monkeypatch):
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(data_dir))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(db_path))
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(data_dir))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(db_path))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["admin", "stats", "-r", "http://nonexistent:9999"])
@@ -207,14 +207,14 @@ class TestCLIAdminStatsJSON:
 
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(data_dir))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(db_path))
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(data_dir))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(db_path))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["admin", "stats", "--json-output"])
@@ -259,15 +259,15 @@ class TestStatsPerformance:
     def test_stats_performance_1000_entries(self, tmp_path):
         import time
 
-        from peekview.config import PeekConfig
-        from peekview.database import init_db
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.database import init_db
+        from recteon.storage import StorageManager
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        config = PeekConfig(data_dir=data_dir, db_path=db_path)
+        config = RecteonConfig(data_dir=data_dir, db_path=db_path)
         engine = init_db(config.db_path, run_migrations=True)
         storage = StorageManager(config=config)
 
@@ -432,14 +432,14 @@ class TestCLIAdminCleanupLocal:
     def test_admin_cleanup_local_runs(self, tmp_path, monkeypatch):
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(data_dir))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(db_path))
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(data_dir))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(db_path))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["admin", "cleanup"])
@@ -458,14 +458,14 @@ class TestCLIAdminCleanupRemote:
     def test_admin_cleanup_remote_mode_flag(self, tmp_path, monkeypatch):
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         db_path = tmp_path / "test.db"
 
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(data_dir))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(db_path))
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(data_dir))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(db_path))
 
         runner = CliRunner()
         result = runner.invoke(cli, ["admin", "cleanup", "-r", "http://nonexistent:9999"])

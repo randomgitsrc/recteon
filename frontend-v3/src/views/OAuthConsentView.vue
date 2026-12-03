@@ -1,7 +1,7 @@
 <template>
   <div class="oauth-consent-page" data-testid="oauth-consent-page" :data-consent-state="state">
     <header class="oauth-consent-header">
-      <router-link to="/" class="oauth-consent-brand">PeekView</router-link>
+      <router-link to="/" class="oauth-consent-brand">Recteon</router-link>
     </header>
 
     <main class="oauth-consent-main">

@@ -3,7 +3,7 @@
 These tests are written BEFORE implementation (TDD red light).
 They must fail because:
 - BDD-1~6: list_entries uses LIKE for tag filtering (json_each not implemented)
-- BDD-7~17: peekview.text_utils module doesn't exist yet (import failure)
+- BDD-7~17: recteon.text_utils module doesn't exist yet (import failure)
 """
 
 import time
@@ -12,11 +12,11 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session
 
-from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
-from peekview.database import backfill_fts_content, init_db, search_entries
-from peekview.models import Entry
-from peekview.services.entry_service import EntryService
-from peekview.storage import StorageManager
+from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
+from recteon.database import backfill_fts_content, init_db, search_entries
+from recteon.models import Entry
+from recteon.services.entry_service import EntryService
+from recteon.storage import StorageManager
 
 
 @pytest.fixture
@@ -27,14 +27,14 @@ def cjk_entry_service(tmp_path):
     data_dir.mkdir()
     engine = init_db(db_path)
 
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir),
-        limits=PeekLimits(
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir),
+        limits=RecteonLimits(
             max_file_size=1024 * 1024,
             max_entry_files=50,
             max_entry_size=10 * 1024 * 1024,
         ),
-        server=PeekServer(base_url="http://localhost:8080"),
+        server=RecteonServer(base_url="http://localhost:8080"),
     )
     storage = StorageManager(config=config)
     return EntryService(engine=engine, storage=storage, config=config)
@@ -81,7 +81,7 @@ class TestBDD2JapaneseTagFilter:
 
 class TestBDD3EnglishTagRegression:
     def test_bdd_3_english_tag_filter_regression(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Test English tag",
@@ -100,7 +100,7 @@ class TestBDD3EnglishTagRegression:
 
 class TestBDD4TagExactMatch:
     def test_bdd_4_tag_exact_match_no_substring(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Python entry",
@@ -148,7 +148,7 @@ class TestBDD5MultiTagFilter:
 
 class TestBDD6NonexistentTag:
     def test_bdd_6_nonexistent_tag_empty(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Has tag",
@@ -166,7 +166,7 @@ class TestBDD6NonexistentTag:
 
 class TestBDD7ChineseSubwordSearch:
     def test_bdd_7_chinese_subword_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="前端组件库设计",
@@ -185,7 +185,7 @@ class TestBDD7ChineseSubwordSearch:
 
 class TestBDD8ChineseWholeWordSearch:
     def test_bdd_8_chinese_whole_word_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="前端组件库",
@@ -203,7 +203,7 @@ class TestBDD8ChineseWholeWordSearch:
 
 class TestBDD9EnglishSearchRegression:
     def test_bdd_9_english_search_regression(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="FastAPI tutorial",
@@ -221,7 +221,7 @@ class TestBDD9EnglishSearchRegression:
 
 class TestBDD10MixedSearch:
     def test_bdd_10_mixed_cjk_ascii_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Mixed content",
@@ -240,7 +240,7 @@ class TestBDD10MixedSearch:
 
 class TestBDD11NoMatchChineseSearch:
     def test_bdd_11_no_match_chinese_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="前端组件库",
@@ -257,7 +257,7 @@ class TestBDD11NoMatchChineseSearch:
 
 class TestBDD12HyphenTagSubwordSearch:
     def test_bdd_12_hyphen_tag_subword_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Google AI tool",
@@ -276,7 +276,7 @@ class TestBDD12HyphenTagSubwordSearch:
 
 class TestBDD13HyphenTagWholeWordSearch:
     def test_bdd_13_hyphen_tag_whole_word_search(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="Google AI tool",
@@ -295,21 +295,21 @@ class TestBDD13HyphenTagWholeWordSearch:
 
 class TestBDD14BackfillRebuildsFTS:
     def test_bdd_14_backfill_rebuilds_fts_for_existing(self, tmp_path):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         db_path = tmp_path / "test.db"
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=10 * 1024 * 1024,
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
 
@@ -353,7 +353,7 @@ class TestBDD14BackfillRebuildsFTS:
 
 class TestBDD15NewEntryFTSTokenized:
     def test_bdd_15_new_entry_fts_tokenized(self, cjk_entry_service):
-        from peekview.text_utils import tokenize_for_fts  # noqa: F401
+        from recteon.text_utils import tokenize_for_fts  # noqa: F401
 
         cjk_entry_service.create_entry(
             summary="前端组件",
@@ -378,7 +378,7 @@ class TestBDD15NewEntryFTSTokenized:
 
 class TestBDD17JiebaPreload:
     def test_bdd_17_jieba_preload_no_first_request_delay(self):
-        from peekview.text_utils import preload_jieba, tokenize_for_fts
+        from recteon.text_utils import preload_jieba, tokenize_for_fts
 
         preload_jieba()
 

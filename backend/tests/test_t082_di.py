@@ -11,7 +11,7 @@ import ast
 import re
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).resolve().parent.parent / "peekview"
+BACKEND_ROOT = Path(__file__).resolve().parent.parent / "recteon"
 FILES_PY = BACKEND_ROOT / "api" / "files.py"
 ENTRIES_PY = BACKEND_ROOT / "api" / "entries.py"
 AUTH_PY = BACKEND_ROOT / "auth.py"

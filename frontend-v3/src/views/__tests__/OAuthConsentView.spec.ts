@@ -77,7 +77,7 @@ async function setupConsentView(options: {
     options.getConsentContextImpl ??
     vi.fn().mockResolvedValue({
       client_id: 'mcp',
-      client_name: 'PeekView MCP Server',
+      client_name: 'Recteon MCP Server',
       scopes: ['read', 'write'],
       csrf_token: 'csrf-token-123',
       expires_at: '2026-11-29T12:00:00Z',
@@ -185,7 +185,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
     const mockGet = vi.fn().mockResolvedValue({
       data: {
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read', 'write'],
         csrf_token: 'csrf-xyz',
       },
@@ -228,7 +228,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
   it('W-8: OAuthConsentView 将 route.query 的 7 个 OAuth 参数原样透传给 getConsentContext()', async () => {
     const getConsentContext = vi.fn().mockResolvedValue({
       client_id: 'mcp',
-      client_name: 'PeekView MCP Server',
+      client_name: 'Recteon MCP Server',
       scopes: ['read', 'write'],
       csrf_token: 'csrf-123',
       already_granted: false,
@@ -246,7 +246,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
   it('B-3a 状态 1 (unauthenticated): 匿名访问渲染 oauth-consent-login 且不渲染同意/拒绝按钮，登录后重新拉取上下文', async () => {
     const getConsentContext = vi.fn().mockResolvedValue({
       client_id: 'mcp',
-      client_name: 'PeekView MCP Server',
+      client_name: 'Recteon MCP Server',
       scopes: ['read'],
       csrf_token: 'csrf-after-login',
       already_granted: false,
@@ -330,7 +330,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
   it('B-3a 状态 4 (already-granted): 已有有效授权时显示 oauth-consent-existing-notice 并允许继续同意/拒绝', async () => {
     const getConsentContext = vi.fn().mockResolvedValue({
       client_id: 'mcp',
-      client_name: 'PeekView MCP Server',
+      client_name: 'Recteon MCP Server',
       scopes: ['read', 'write'],
       csrf_token: 'csrf-existing',
       already_granted: true,
@@ -341,7 +341,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
     const root = wrapper.find('[data-testid="oauth-consent-page"]')
     expect(root.attributes('data-consent-state')).toBe('already-granted')
     expect(wrapper.find('[data-testid="oauth-consent-existing-notice"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="oauth-consent-client-name"]').text()).toContain('PeekView MCP Server')
+    expect(wrapper.find('[data-testid="oauth-consent-client-name"]').text()).toContain('Recteon MCP Server')
     expect(wrapper.find('[data-testid="oauth-consent-approve"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="oauth-consent-deny"]').exists()).toBe(true)
 
@@ -359,7 +359,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
       .mockReturnValueOnce(firstPromise)
       .mockResolvedValueOnce({
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read'],
         csrf_token: 'csrf-retry',
         already_granted: false,
@@ -399,7 +399,7 @@ describe('OAuthConsentView & /oauth/authorize route (TPV0107 BDD-42 / BDD-43 / B
 
     const root = wrapper.find('[data-testid="oauth-consent-page"]')
     expect(root.attributes('data-consent-state')).toBe('ready')
-    expect(wrapper.find('[data-testid="oauth-consent-client-name"]').text()).toContain('PeekView MCP Server')
+    expect(wrapper.find('[data-testid="oauth-consent-client-name"]').text()).toContain('Recteon MCP Server')
     expect(wrapper.find('[data-testid="oauth-consent-scopes"]').text()).toContain('read')
 
     await wrapper.find('[data-testid="oauth-consent-approve"]').trigger('click')

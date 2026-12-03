@@ -57,7 +57,7 @@ def scan_frontend_features() -> Set[str]:
 def scan_backend_features() -> Set[str]:
     """Scan backend code for implemented features."""
     features = set()
-    backend_dir = Path("backend/peekview")
+    backend_dir = Path("backend/recteon")
 
     if not backend_dir.exists():
         return features

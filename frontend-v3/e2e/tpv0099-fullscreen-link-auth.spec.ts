@@ -53,7 +53,7 @@ async function aliceToken(request: APIRequestContext): Promise<string> {
 
 async function setAuthCookie(page: Page, token: string): Promise<void> {
   await page.context().addCookies([{
-    name: 'peekview_token',
+    name: 'recteon_token',
     value: token,
     domain: '127.0.0.1',
     path: '/',
@@ -307,7 +307,7 @@ test.describe('TPV0099 Auth 1280x800', () => {
       // ---- 区分力判据前置（P2 §6.2 防恒真退化）：三态结果必须互不相同 ----
       // 以 API 层先确立基线（无 token / 伪 token 均不可读，真 token 可读）
       // ⚠️ 必须用**独立的匿名 APIRequestContext**：上面的 alice 登录取 token 时，
-      //    `Set-Cookie: peekview_token=...` 会写入 fixture 的 `request` context，
+      //    `Set-Cookie: recteon_token=...` 会写入 fixture 的 `request` context，
       //    此后该 context 上任何不带 Authorization 的请求都会被自动以 alice 身份发出
       //    → 基线恒为 200，三态区分力失效（且失败发生在任何页面交互之前）。
       const anonCtx = await pwRequest.newContext({ baseURL: BASE_URL })

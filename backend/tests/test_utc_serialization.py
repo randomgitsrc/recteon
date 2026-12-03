@@ -13,8 +13,8 @@ BDD-12（存量数据 UTC 语义一次性审计）**不在本文件**——``con
 在此 DB 上统计「未来 created_at 行数」必然为 0（恒绿假象）。P2 §6.1 约束 3 明确
 要求该断言走一次性审计脚本 ``scripts/audit-utc-semantics.py``，对 debug DB 执行。
 
-红灯形态：本模块依赖 P4 才实现的 ``peekview.timefmt`` 与
-``peekview.models.UtcSerializeMixin``，当前为 collection ImportError（B 类，非
+红灯形态：本模块依赖 P4 才实现的 ``recteon.timefmt`` 与
+``recteon.models.UtcSerializeMixin``，当前为 collection ImportError（B 类，非
 测试代码自身缺陷）。``test_mixin_not_in_table_mro`` 的函数名被 P2 §9 的
 ``P5_fitness``（``-k mixin_not_in_table_mro``）写死，不得改名——``-k`` 零命中时
 pytest exit 5 会让 P5_fitness 假红。
@@ -31,11 +31,11 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from peekview import models as models_module
+from recteon import models as models_module
 
 # 叶模型的统一基类（P4 落地后每个叶模型都继承它）。当前不存在 → import 失败即红灯。
-from peekview.models import UtcSerializeMixin
-from peekview.timefmt import parse_iso, utc_iso_z
+from recteon.models import UtcSerializeMixin
+from recteon.timefmt import parse_iso, utc_iso_z
 
 # BDD 用例共用的已知 UTC 时刻（naive，语义即 UTC——与 DB 存量语义一致）
 KNOWN_UTC = datetime(2026, 11, 10, 9, 43, 0)
@@ -45,7 +45,7 @@ _DATETIME_ANNOTATIONS = (datetime, datetime | None)
 
 
 def _all_model_classes() -> list[type]:
-    """``peekview.models`` 模块内定义的全部 Pydantic 模型类（含 table=True）。"""
+    """``recteon.models`` 模块内定义的全部 Pydantic 模型类（含 table=True）。"""
     found = []
     for _name, obj in inspect.getmembers(models_module, inspect.isclass):
         if obj.__module__ != models_module.__name__:
@@ -336,11 +336,11 @@ class TestBdd10RemoteParsesZ:
         只有换成 ``parse_iso`` 才能吃下带 ``Z`` 的服务端时间（CPython 3.10 的
         ``fromisoformat`` 不接受 ``Z``）。此处断言模块源码引用了 ``parse_iso``。
         """
-        client_module = importlib.import_module("peekview.client")
+        client_module = importlib.import_module("recteon.client")
         source = Path(client_module.__file__).read_text(encoding="utf-8")
-        assert "parse_iso" in source, "peekview.client 未使用 timefmt.parse_iso 解析带 Z 的时间"
+        assert "parse_iso" in source, "recteon.client 未使用 timefmt.parse_iso 解析带 Z 的时间"
         assert "datetime.fromisoformat" not in source, (
-            "peekview.client 仍残留裸 datetime.fromisoformat（无法解析 Z 后缀）"
+            "recteon.client 仍残留裸 datetime.fromisoformat（无法解析 Z 后缀）"
         )
 
     def test_bdd_10_naive_input_stays_parseable(self) -> None:
@@ -384,7 +384,7 @@ class TestBdd11CliJsonTimezoneMarker:
         """
         from click.testing import CliRunner
 
-        from peekview.cli import cli
+        from recteon.cli import cli
 
         runner = CliRunner()
         with runner.isolated_filesystem():

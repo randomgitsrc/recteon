@@ -9,7 +9,7 @@
 
 **MCP 和 CLI+Skill 适用于不同场景，不是替代关系。**
 
-当前 PeekView 的 MCP Server 主要价值还未充分体现，因为大多数使用场景仍是"用户主动操作"，而非"Agent 自主决策"。
+当前 Recteon 的 MCP Server 主要价值还未充分体现，因为大多数使用场景仍是"用户主动操作"，而非"Agent 自主决策"。
 
 ---
 
@@ -43,10 +43,10 @@ Agent 执行任务 → 自主判断需要发布 → 调用 MCP 工具 → 继续
 
 以下场景中，CLI+Skill 无法替代 MCP：
 
-1. **CI/CD 自动化**：流水线里 Agent 跑完测试，自动把报告发布到 PeekView
+1. **CI/CD 自动化**：流水线里 Agent 跑完测试，自动把报告发布到 Recteon
 2. **Agent 工作流中转**：Agent A 把分析结果发布，Agent B 读取继续处理
 3. **无人值守任务**：Agent 执行长时间任务，过程中自动把阶段性结果发布出去
-4. **多 Agent 协作**：PeekView 作为 Agent 之间的共享内容平台
+4. **多 Agent 协作**：Recteon 作为 Agent 之间的共享内容平台
 
 这些场景的共同特征：**没有用户在旁边实时输入指令**。
 

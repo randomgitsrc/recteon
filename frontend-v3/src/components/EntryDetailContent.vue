@@ -215,7 +215,7 @@ watch(() => props.sourceViewMode, () => {
 })
 
 const fileResize = useSidebarResize({
-  storageKey: 'peekview-sidebar-width',
+  storageKey: 'recteon-sidebar-width',
   cssVar: '--sidebar-width',
   defaultPx: 260,
   minPx: 160,
@@ -224,7 +224,7 @@ const fileResize = useSidebarResize({
 })
 
 const tocResize = useSidebarResize({
-  storageKey: 'peekview-toc-width',
+  storageKey: 'recteon-toc-width',
   cssVar: '--toc-width',
   defaultPx: 240,
   minPx: 150,

@@ -18,7 +18,7 @@ vi.mock('@/api/client', () => ({
 function createShareInfo(overrides: Partial<ShareInfo> = {}): ShareInfo {
   return {
     id: Math.floor(Math.random() * 1000),
-    tokenPrefix: 'pv_abcd12',
+    tokenPrefix: 'rc_live_abcd12',
     expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
     maxViews: null,
     viewCount: 2,
@@ -32,8 +32,8 @@ function createShareInfo(overrides: Partial<ShareInfo> = {}): ShareInfo {
 function createShareResult(overrides: Partial<ShareCreateResult> = {}): ShareCreateResult {
   return {
     id: 42,
-    tokenPrefix: 'pv_new123',
-    shareUrl: 'http://localhost:8888/my-entry?share=pv_new123fulltoken',
+    tokenPrefix: 'rc_live_new123',
+    shareUrl: 'http://localhost:8888/my-entry?share=rc_live_new123fulltoken',
     expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
     maxViews: null,
     viewCount: 0,
@@ -368,7 +368,7 @@ describe('ShareDialog', () => {
     })
 
     it('SD-54: uncached share shows tokenPrefix with "..."', async () => {
-      const share = createShareInfo({ id: 999, tokenPrefix: 'pv_xyz999' })
+      const share = createShareInfo({ id: 999, tokenPrefix: 'rc_live_xyz999' })
       mockListShares.mockResolvedValue({ shares: [share], total: 1 })
 
       await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
@@ -376,7 +376,7 @@ describe('ShareDialog', () => {
 
       const urlEl = $('.share-url')
       if (urlEl) {
-        expect(urlEl.textContent).toContain('pv_xyz999')
+        expect(urlEl.textContent).toContain('rc_live_xyz999')
       }
     })
   })

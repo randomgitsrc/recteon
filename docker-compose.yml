@@ -1,8 +1,8 @@
 version: '3.8'
 
 services:
-  peekview:
-    image: peekview:latest
+  recteon:
+    image: recteon:latest
     # Build from backend directory (run from project root)
     # docker-compose up -d
     build:
@@ -11,31 +11,31 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - peekview-data:/data
+      - recteon-data:/data
     environment:
-      - PEEKVIEW_STORAGE__DATA_DIR=/data
-      - PEEKVIEW_STORAGE__DB_PATH=/data/peekview.db
-      - PEEKVIEW_SERVER__HOST=0.0.0.0
-      - PEEKVIEW_SERVER__PORT=8080
+      - RECTEON_STORAGE__DATA_DIR=/data
+      - RECTEON_STORAGE__DB_PATH=/data/recteon.db
+      - RECTEON_SERVER__HOST=0.0.0.0
+      - RECTEON_SERVER__PORT=8080
 
   mcp-server:
-    image: peekview/mcp-server:latest
+    image: recteon/mcp-server:latest
     build:
       context: ./packages/mcp-server
       dockerfile: Dockerfile
     ports:
       - "33333:33333"
     environment:
-      - PEEKVIEW_URL=http://peekview:8080
-      - PEEKVIEW_PUBLIC_URL=${PEEKVIEW_PUBLIC_URL}   # Required: public URL
-      # Removed: PEEKVIEW_API_KEY, MCP_TOKEN (v0.2.0 - users bring their own pv_ API Key)
+      - RECTEON_URL=http://recteon:8080
+      - RECTEON_PUBLIC_URL=${RECTEON_PUBLIC_URL}   # Required: public URL
+      # Removed: RECTEON_API_KEY, MCP_TOKEN (v0.2.0 - users bring their own rc_live_ API Key)
       - MCP_PORT=33333
       - MCP_HOST=0.0.0.0
       - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh
       - LOG_LEVEL=info
     depends_on:
-      - peekview
+      - recteon
     restart: unless-stopped
 
 volumes:
-  peekview-data:
+  recteon-data:

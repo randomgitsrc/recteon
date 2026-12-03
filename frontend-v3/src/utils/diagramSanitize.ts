@@ -128,7 +128,7 @@ function extractLabels(code: string): { code: string; placeholders: Map<string, 
   // labels are valid mermaid syntax).
   const shapeRe = /\{[^{}]*\}/g
   code = code.replace(shapeRe, (match) => {
-    const key = `__PV_PH_${counter}__`
+    const key = `__RC_PH_${counter}__`
     placeholders.set(key, match)
     counter++
     return key
@@ -168,7 +168,7 @@ function extractLabels(code: string): { code: string; placeholders: Map<string, 
       if (openIdx === -1 || closeIdx === -1) break
       if (openIdx + 1 < closeIdx) {
         const inner = code.substring(openIdx + 1, closeIdx)
-        const key = `__PV_PH_${counter}__`
+        const key = `__RC_PH_${counter}__`
         placeholders.set(key, open + inner + close)
         counter++
         code = code.substring(0, openIdx) + key + code.substring(closeIdx + 1)

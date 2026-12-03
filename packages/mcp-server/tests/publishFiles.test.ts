@@ -4,7 +4,7 @@ import { setupServer } from 'msw/node';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import { publishFilesTool, translatePath } from '../src/tools/publishFiles.js';
 import { expandHome } from '../src/config/merge.js';
@@ -22,9 +22,9 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
-const ctx: SessionContext = { userToken: 'pv_test', userId: 1, username: 'alice' };
+const ctx: SessionContext = { userToken: 'rc_live_test', userId: 1, username: 'alice' };
 
 function makeConfig(
   mode: 'local' | 'remote',
@@ -33,7 +33,7 @@ function makeConfig(
   pathNamespaces: Record<string, Record<string, string>> = {}
 ): ServerConfigWithNamespaces {
   return {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',
@@ -539,7 +539,7 @@ describe('T001: translatePath + 安全链集成 (AC2/AC8)', () => {
       await fs.writeFile(hostFile, 'content');
       const namespaces = { 'docker-a': { '/opt/data': hostDir } };
       const ctxWithNs: SessionContext = {
-        userToken: 'pv_test', userId: 1, username: 'alice',
+        userToken: 'rc_live_test', userId: 1, username: 'alice',
         namespace: 'docker-a', pathNamespaces: namespaces,
       };
       const tool = publishFilesTool(client, makeConfig('local', [allowedDir]));
@@ -560,7 +560,7 @@ describe('T001: translatePath + 安全链集成 (AC2/AC8)', () => {
       await fs.writeFile(hostFile, 'data');
       const namespaces = { 'docker-a': { '/opt/data': hostDir } };
       const ctxWithNs: SessionContext = {
-        userToken: 'pv_test', userId: 1, username: 'alice',
+        userToken: 'rc_live_test', userId: 1, username: 'alice',
         namespace: 'docker-a', pathNamespaces: namespaces,
       };
       const tool = publishFilesTool(client, makeConfig('local', [allowedDir]));
@@ -580,7 +580,7 @@ describe('T001: translatePath + 安全链集成 (AC2/AC8)', () => {
       await fs.writeFile(pemFile, 'KEY DATA');
       const namespaces = { 'docker-a': { '/opt/secrets': hostDir } };
       const ctxWithNs: SessionContext = {
-        userToken: 'pv_test', userId: 1, username: 'alice',
+        userToken: 'rc_live_test', userId: 1, username: 'alice',
         namespace: 'docker-a', pathNamespaces: namespaces,
       };
       const tool = publishFilesTool(client, makeConfig('local', [hostDir]));

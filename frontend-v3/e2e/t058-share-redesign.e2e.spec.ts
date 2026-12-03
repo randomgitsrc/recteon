@@ -61,7 +61,7 @@ test.describe('T058 OverflowMenu + ShareDialog Redesign', () => {
 
   async function setAuthCookie(page: any) {
     await page.context().addCookies([{
-      name: 'peekview_token',
+      name: 'recteon_token',
       value: authToken,
       domain: '127.0.0.1',
       path: '/',

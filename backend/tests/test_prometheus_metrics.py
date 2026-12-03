@@ -3,14 +3,14 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.config import PeekConfig
+from recteon.config import RecteonConfig
 
 
 @pytest.fixture
 def app_with_api_key(tmp_path):
-    from peekview.main import create_app
+    from recteon.main import create_app
 
-    config = PeekConfig(
+    config = RecteonConfig(
         data_dir=tmp_path / "data",
         db_path=tmp_path / "test.db",
     )
@@ -27,9 +27,9 @@ async def client_with_api_key(app_with_api_key) -> AsyncClient:
 
 @pytest.fixture
 def app_metrics_disabled(tmp_path):
-    from peekview.main import create_app
+    from recteon.main import create_app
 
-    config = PeekConfig(
+    config = RecteonConfig(
         data_dir=tmp_path / "data",
         db_path=tmp_path / "test.db",
     )

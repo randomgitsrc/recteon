@@ -3,7 +3,7 @@
     <header class="publish-header">
       <router-link to="/" class="publish-logo">
         <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="publish-logo-word">PeekView</span>
+        <span class="publish-logo-word">Recteon</span>
       </router-link>
       <div class="publish-header-actions">
         <UserMenu @logout="handleLogout" />

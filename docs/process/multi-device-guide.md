@@ -8,12 +8,12 @@
 
 ```bash
 # 使用 SSH（推荐，需配置 SSH key）
-git clone git@github.com:randomgitsrc/peekview.git
-cd peekview
+git clone git@github.com:randomgitsrc/recteon.git
+cd recteon
 
 # 或使用 HTTPS
-git clone https://github.com/randomgitsrc/peekview.git
-cd peekview
+git clone https://github.com/randomgitsrc/recteon.git
+cd recteon
 ```
 
 ### 2. 验证远程配置
@@ -21,8 +21,8 @@ cd peekview
 ```bash
 git remote -v
 # 应显示:
-# origin  git@github.com:randomgitsrc/peekview.git (fetch)
-# origin  git@github.com:randomgitsrc/peekview.git (push)
+# origin  git@github.com:randomgitsrc/recteon.git (fetch)
+# origin  git@github.com:randomgitsrc/recteon.git (push)
 ```
 
 ### 3. 安装依赖
@@ -248,12 +248,12 @@ EOF
 # 编辑 CHANGELOG.md，添加 [Unreleased] 或新版本
 
 # 4. 检查版本号
-# 编辑 backend/pyproject.toml, backend/peekview/cli.py, frontend-v3/package.json
+# 编辑 backend/pyproject.toml, backend/recteon/cli.py, frontend-v3/package.json
 
 # 5. 提交
 git add docs/process/checkpoints/P4-T{task-id}/
 git add CHANGELOG.md
-# 如更新版本号: git add backend/pyproject.toml backend/peekview/cli.py frontend-v3/package.json
+# 如更新版本号: git add backend/pyproject.toml backend/recteon/cli.py frontend-v3/package.json
 git commit -m "[Task X][P4] 一致性检查与文档更新
 
 - consistency-check.md: 三方核对通过
@@ -283,7 +283,7 @@ make dev &
 cat > docs/process/checkpoints/P5-T{task-id}/e2e-verification.md << 'EOF'
 ## E2E 验证
 
-- [x] peekview serve 启动成功
+- [x] recteon serve 启动成功
 - [x] 首页访问正常: ![首页](e2e-homepage.png)
 - [x] 详情页访问正常
 EOF
@@ -328,8 +328,8 @@ git push origin --tags
 
 ```bash
 # 1. 克隆仓库
-git clone git@github.com:randomgitsrc/peekview.git
-cd peekview
+git clone git@github.com:randomgitsrc/recteon.git
+cd recteon
 
 # 2. 检出最新代码
 git pull origin main

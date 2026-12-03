@@ -22,8 +22,8 @@ describe('share store: shareUrlCache + getShareUrl', () => {
   it('ST-01: createShare caches shareUrl in shareUrlCache', async () => {
     const shareResult = {
       id: 42,
-      tokenPrefix: 'pv_new123',
-      shareUrl: 'http://localhost:8888/my-entry?share=pv_new123fulltoken',
+      tokenPrefix: 'rc_live_new123',
+      shareUrl: 'http://localhost:8888/my-entry?share=rc_live_new123fulltoken',
       expiresAt: null,
       maxViews: null,
       viewCount: 0,
@@ -38,7 +38,7 @@ describe('share store: shareUrlCache + getShareUrl', () => {
 
     const getShareUrl = (store as unknown as Record<string, { (id: number): string | null }>).getShareUrl
     expect(typeof getShareUrl).toBe('function')
-    expect(getShareUrl(42)).toBe('http://localhost:8888/my-entry?share=pv_new123fulltoken')
+    expect(getShareUrl(42)).toBe('http://localhost:8888/my-entry?share=rc_live_new123fulltoken')
   })
 
   it('ST-02: getShareUrl returns null for uncached share', async () => {
@@ -55,8 +55,8 @@ describe('share store: shareUrlCache + getShareUrl', () => {
   it('ST-03: createShare calls fetchShares after creation', async () => {
     const shareResult = {
       id: 42,
-      tokenPrefix: 'pv_new123',
-      shareUrl: 'http://localhost:8888/my-entry?share=pv_new123fulltoken',
+      tokenPrefix: 'rc_live_new123',
+      shareUrl: 'http://localhost:8888/my-entry?share=rc_live_new123fulltoken',
       expiresAt: null,
       maxViews: null,
       viewCount: 0,

@@ -1,4 +1,4 @@
-# PeekView Agent 双系统兼容指南
+# Recteon Agent 双系统兼容指南
 
 > `docs/converse/agents/` 下的 agent 定义同时兼容 **OpenCode** 和 **Claude Code** 两个系统。
 
@@ -63,7 +63,7 @@ Claude Code (DeepSeek 无 vision)
 在项目根目录创建 `.env`，MCP server 启动时自动加载。建议加入 `.gitignore`：
 
 ```bash
-# peekview/.env（不提交 git）
+# recteon/.env（不提交 git）
 VISION_API_KEY=sk-xxx
 VISION_API_BASE_URL=https://api.minimaxi.com/anthropic
 VISION_MODEL=MiniMax-M3
@@ -248,7 +248,7 @@ permission:
   grep: allow
 ---
 
-你是 PeekView 的自定义 Agent...
+你是 Recteon 的自定义 Agent...
 
 ## 铁律
 

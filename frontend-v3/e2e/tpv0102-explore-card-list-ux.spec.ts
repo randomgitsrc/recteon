@@ -29,7 +29,7 @@
  *     （原生 `title` 与 CSS `::after` 的 `getByText` 命中均为 0；`opacity:0` 的 isVisible 仍为 true）
  *   · BDD-22 用 `toHaveCount(0)`（未渲染 ≠ 渲染后隐藏）
  *   · 创建型用例走清理队列：创建即 push、`afterEach` 无条件删除、接受 200/204/404
- *   · 0 文件 entry 必须现造（`POST /api/v1/entries` 空 `files`）；**禁** `peekview create`
+ *   · 0 文件 entry 必须现造（`POST /api/v1/entries` 空 `files`）；**禁** `recteon create`
  *     （`scripts/seed-debug.py` 对空文件目录 SKIP → `image-gallery` 不入库，不是 0 文件素材）
  *   · 双 viewport：既有 `chromium`（1280×800）与 `Mobile Chrome`（390×844）两个 project 天然覆盖
  *

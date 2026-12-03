@@ -27,7 +27,7 @@ test.describe('Debug Server - Captcha', () => {
 
   test('challenge endpoint works', async ({ request }) => {
     const resp = await request.post('/api/v1/captcha/challenge', {
-      data: { site_key: 'peekview-default' }
+      data: { site_key: 'recteon-default' }
     })
     expect(resp.status()).toBe(200)
     const data = await resp.json()

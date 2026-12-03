@@ -66,7 +66,7 @@ test.describe('BDD-B1: Login on All tab refreshes list', () => {
     // Step 2: Login via API and set cookie
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
 
@@ -112,7 +112,7 @@ test.describe('BDD-B2: Login with ?owner=me activates Mine tab', () => {
     // Step 2: Set auth cookie (simulate login)
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
 
@@ -164,7 +164,7 @@ test.describe('BDD-C1: Logout refreshes list to anonymous view', () => {
     // Step 1: Login and view All tab
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore`)
@@ -238,7 +238,7 @@ test.describe('BDD-C2: Logout on Archived tab resets to empty', () => {
     // Step 1: Login and view Archived tab
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore`)
@@ -305,7 +305,7 @@ test.describe('BDD-D1: Auth expired refreshes list to anonymous view', () => {
     // Step 1: Login and view All tab
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore`)
@@ -360,7 +360,7 @@ test.describe('BDD-D2: Auth expired on Archived tab resets to empty', () => {
     // Login and navigate to Archived tab
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore`)

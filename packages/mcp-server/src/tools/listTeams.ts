@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { translateError } from './utils.js';
 
 const schema = z.object({});
 
-export const listTeamsTool = (client: PeekViewClient): ToolDefinition => ({
+export const listTeamsTool = (client: RecteonClient): ToolDefinition => ({
   name: 'list_teams',
-  description: `List your PeekView teams (owned and joined). Read-only.
+  description: `List your Recteon teams (owned and joined). Read-only.
 
 Use this to discover valid team_id values before publishing to a team:
 - Returns owned and joined teams with their slug and name.

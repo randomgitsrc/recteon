@@ -14,8 +14,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry
+from recteon.main import create_app
+from recteon.models import Entry
 
 
 @pytest.fixture
@@ -246,7 +246,7 @@ class TestBDDD6MCPCreateEntryPassesKey:
         import importlib
 
         try:
-            importlib.import_module("peekview.tools.createEntry")
+            importlib.import_module("recteon.tools.createEntry")
         except ImportError:
             pytest.skip("MCP tools not importable from backend (expected)")
 
@@ -361,17 +361,17 @@ class TestBDDD10MultipleNullsNoConflict:
     def test_multiple_null_entries_no_unique_conflict(self, tmp_path):
         from sqlalchemy import text
 
-        from peekview.config import PeekConfig
-        from peekview.database import init_db
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.database import init_db
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
         db_path = tmp_path / "test.db"
         data_dir = tmp_path / "data"
         data_dir.mkdir()
 
         engine = init_db(db_path)
-        config = PeekConfig(data_dir=data_dir, db_path=db_path)
+        config = RecteonConfig(data_dir=data_dir, db_path=db_path)
         storage = StorageManager(config=config)
         service = EntryService(engine=engine, storage=storage, config=config)
 

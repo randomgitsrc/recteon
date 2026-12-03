@@ -5,7 +5,7 @@ import { existsSync, unlinkSync, mkdtempSync, rmSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 
-// Each test gets an isolated HOME so CLI config tests never touch ~/.peekview.
+// Each test gets an isolated HOME so CLI config tests never touch ~/.recteon.
 
 describe('CLI Config Commands', () => {
   const originalEnv = { ...process.env };
@@ -24,7 +24,7 @@ describe('CLI Config Commands', () => {
     process.env.HOME = testHome;
     process.env.USERPROFILE = testHome;
     // Use testHome directly, NOT homedir() - homedir() is cached by Node.js
-    testConfigPath = join(testHome, '.peekview', 'mcp-config.yaml');
+    testConfigPath = join(testHome, '.recteon', 'mcp-config.yaml');
     // Clean up test config in temp dir
     if (existsSync(testConfigPath)) {
       unlinkSync(testConfigPath);
@@ -38,15 +38,15 @@ describe('CLI Config Commands', () => {
   });
 
   describe('config set', () => {
-    it('should set peekview.url in config file', () => {
+    it('should set recteon.url in config file', () => {
       saveConfigToFile({
-        peekview: {
+        recteon: {
           url: 'http://test:8080',
         },
       });
 
       const config = loadConfigFromFile();
-      expect(config?.peekview?.url).toBe('http://test:8080');
+      expect(config?.recteon?.url).toBe('http://test:8080');
     });
 
     it('should set server.port as number', () => {
@@ -77,7 +77,7 @@ describe('CLI Config Commands', () => {
     it('should update existing config preserving other values', () => {
       // First save
       saveConfigToFile({
-        peekview: {
+        recteon: {
           url: 'http://old:8080',
           public_url: 'http://old-public:8080',
         },
@@ -90,15 +90,15 @@ describe('CLI Config Commands', () => {
       const existing = loadConfigFromFile();
       saveConfigToFile({
         ...existing,
-        peekview: {
-          ...existing?.peekview,
+        recteon: {
+          ...existing?.recteon,
           url: 'http://new:8080',
         },
       });
 
       const config = loadConfigFromFile();
-      expect(config?.peekview?.url).toBe('http://new:8080');
-      expect(config?.peekview?.public_url).toBe('http://old-public:8080');
+      expect(config?.recteon?.url).toBe('http://new:8080');
+      expect(config?.recteon?.public_url).toBe('http://old-public:8080');
       expect(config?.server?.port).toBe(33333);
     });
   });
@@ -106,13 +106,13 @@ describe('CLI Config Commands', () => {
   describe('config get', () => {
     it('should read value from config file', () => {
       saveConfigToFile({
-        peekview: {
+        recteon: {
           url: 'http://get-test:8080',
         },
       });
 
       const config = loadConfigFromFile();
-      expect(config?.peekview?.url).toBe('http://get-test:8080');
+      expect(config?.recteon?.url).toBe('http://get-test:8080');
     });
 
     it('should return null for non-existent file', () => {
@@ -124,7 +124,7 @@ describe('CLI Config Commands', () => {
   describe('config list', () => {
     it('should list all config values', () => {
       saveConfigToFile({
-        peekview: {
+        recteon: {
           url: 'http://list:8080',
           public_url: 'http://list-public:8080',
         },
@@ -139,7 +139,7 @@ describe('CLI Config Commands', () => {
 
       const config = loadConfigFromFile();
       expect(config).not.toBeNull();
-      expect(config?.peekview?.url).toBe('http://list:8080');
+      expect(config?.recteon?.url).toBe('http://list:8080');
       expect(config?.server?.port).toBe(55555);
       expect(config?.logging?.level).toBe('debug');
     });
@@ -150,8 +150,8 @@ describe('CLI Config Commands', () => {
       const program = new Command();
 
       program
-        .name('peekview-mcp')
-        .description('PeekView MCP Server');
+        .name('recteon-mcp')
+        .description('Recteon MCP Server');
 
       // Add config command
       const configCmd = new Command('config')
@@ -159,7 +159,7 @@ describe('CLI Config Commands', () => {
 
       configCmd
         .command('set')
-        .argument('<key>', 'Configuration key (e.g., peekview.url)')
+        .argument('<key>', 'Configuration key (e.g., recteon.url)')
         .argument('<value>', 'Configuration value')
         .description('Set a configuration value');
 

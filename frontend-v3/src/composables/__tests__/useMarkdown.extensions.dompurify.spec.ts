@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import { useMarkdown } from '../useMarkdown'
 
 const PURIFY_CONFIG = {
-  ADD_ATTR: ['data-action', 'data-code', 'data-line', 'data-block-id', 'data-index', 'data-mode', 'data-peekview-file-id', 'target', 'rel'],
+  ADD_ATTR: ['data-action', 'data-code', 'data-line', 'data-block-id', 'data-index', 'data-mode', 'data-recteon-file-id', 'target', 'rel'],
   ADD_TAGS: ['button'],
 }
 

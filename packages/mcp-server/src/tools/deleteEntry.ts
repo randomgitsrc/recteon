@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { translateError } from './utils.js';
 
@@ -8,9 +8,9 @@ const schema = z.object({
   confirm: z.boolean().optional(),
 });
 
-export const deleteEntryTool = (client: PeekViewClient): ToolDefinition => ({
+export const deleteEntryTool = (client: RecteonClient): ToolDefinition => ({
   name: 'delete_entry',
-  description: 'Delete a PeekView entry by slug. This action cannot be undone. Requires confirmation.',
+  description: 'Delete a Recteon entry by slug. This action cannot be undone. Requires confirmation.',
   inputSchema: {
     type: 'object',
     properties: {

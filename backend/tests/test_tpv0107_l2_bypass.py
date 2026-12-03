@@ -32,20 +32,20 @@ from httpx import ASGITransport, AsyncClient
 from jose import jwt
 from sqlmodel import Session, select
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 def _create_isolated_app(tmp_path: Path):
-    from peekview.config import PeekAuth, PeekConfig, PeekOAuth, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonOAuth, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir, db_path=db_path),
-        server=PeekServer(api_key="", rate_limit_enabled=False, base_url="http://test"),
-        auth=PeekAuth(captcha_enabled=False),
-        oauth=PeekOAuth(enabled=True, allow_public_clients=True),
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
+        server=RecteonServer(api_key="", rate_limit_enabled=False, base_url="http://test"),
+        auth=RecteonAuth(captcha_enabled=False),
+        oauth=RecteonOAuth(enabled=True, allow_public_clients=True),
     )
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
@@ -61,8 +61,8 @@ async def _register_user(client: AsyncClient, username: str, password: str = "te
 
 def _issue_oauth_token(app, *, user_id: int, scopes: list[str]) -> str:
     """Issue a real at_ access token (DB-backed OAuthToken + active OAuthGrant)."""
-    from peekview.auth import _load_or_generate_secret_key
-    from peekview.models import OAuthClient, OAuthGrant, OAuthToken
+    from recteon.auth import _load_or_generate_secret_key
+    from recteon.models import OAuthClient, OAuthGrant, OAuthToken
 
     config = app.state.config
     secret = _load_or_generate_secret_key(config.auth.secret_key)
@@ -71,7 +71,7 @@ def _issue_oauth_token(app, *, user_id: int, scopes: list[str]) -> str:
     exp = now + timedelta(hours=1)
     payload = {
         "sub": str(user_id),
-        "aud": "peekview-api",
+        "aud": "recteon-api",
         "iss": issuer,
         "iat": now,
         "exp": exp,
@@ -349,7 +349,7 @@ async def test_l2_fallback_credential_path_still_works_for_internal_callers(tmp_
         assert star_service.unstar_batch(owner_id, [999999]) == 0
 
     with Session(app.state.engine) as session:
-        from peekview.services.star_service import _fallback_credential
+        from recteon.services.star_service import _fallback_credential
 
         cred = _fallback_credential(session, owner_id)
         assert cred is not None

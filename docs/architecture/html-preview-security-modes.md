@@ -15,7 +15,7 @@ HTML 预览在语义上有两档，差别只在「脚本与外网是否放行」
 
 ## 当前默认：交互式 Demo
 
-**当前默认是交互式 Demo**，即脚本执行、外网可达。落点在 `backend/peekview/api/files.py` 的 `RENDER_CSP`：
+**当前默认是交互式 Demo**，即脚本执行、外网可达。落点在 `backend/recteon/api/files.py` 的 `RENDER_CSP`：
 
 ```
 default-src 'unsafe-inline' 'unsafe-eval' blob: data: https:;
@@ -44,5 +44,5 @@ form-action 'none';
 
 ## 相关行为
 
-- **注入预算**：同源 sibling 资源（CSS/JS/图片/字体）由后端内联进 HTML，不产生额外请求。超限时渲染结果尾部带一个 `<script type="application/json" id="peekview-inject-report">` 块记录 `requested` / `inlined` / `skipped[]`，便于判断「某个资源为什么没生效」。数值上限定义在 `backend/peekview/services/html_render_service.py` 的常量区。
+- **注入预算**：同源 sibling 资源（CSS/JS/图片/字体）由后端内联进 HTML，不产生额外请求。超限时渲染结果尾部带一个 `<script type="application/json" id="recteon-inject-report">` 块记录 `requested` / `inlined` / `skipped[]`，便于判断「某个资源为什么没生效」。数值上限定义在 `backend/recteon/services/html_render_service.py` 的常量区。
 - **安全预览档当前没有实现**：本文只定义它、并记录当前默认不是它。要落地需新增一条渲染路径（去脚本 + 收紧 CSP），不是现有路径的参数切换。

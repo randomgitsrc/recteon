@@ -9,92 +9,9 @@ on:
         description: "Version to publish (e.g. 0.1.0) — must match package.json"
         required: false
         type: string
-      placeholder:
-        description: "Publish @recteon/mcp-server and recteon-mcp 0.0.1-alpha.0 placeholders to npm next tag"
-        required: false
-        default: false
-        type: boolean
 
 jobs:
-  publish_placeholder:
-    if: github.event_name == 'workflow_dispatch' && inputs.placeholder == true
-    name: Publish recteon npm Placeholders (0.0.1-alpha.0)
-    runs-on: ubuntu-latest
-    environment: npm
-    concurrency:
-      group: npm-publish
-      cancel-in-progress: false
-
-    steps:
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Publish @recteon/mcp-server placeholder
-        run: |
-          mkdir -p /tmp/recteon-mcp-scoped
-          cat << 'EOF' > /tmp/recteon-mcp-scoped/package.json
-          {
-            "name": "@recteon/mcp-server",
-            "version": "0.0.1-alpha.0",
-            "description": "MCP server for Recteon — Rendered for humans. Structured for agents. (Pre-release placeholder)",
-            "license": "MIT",
-            "homepage": "https://recteon.com",
-            "repository": {
-              "type": "git",
-              "url": "https://github.com/randomgitsrc/recteon.git"
-            },
-            "main": "index.js"
-          }
-          EOF
-          echo 'module.exports = {};' > /tmp/recteon-mcp-scoped/index.js
-          cat << 'EOF' > /tmp/recteon-mcp-scoped/README.md
-          # @recteon/mcp-server
-
-          Rendered for humans. Structured for agents.
-
-          Pre-release placeholder (`0.0.1-alpha.0`). Full release coming soon at https://recteon.com.
-          EOF
-          cd /tmp/recteon-mcp-scoped && npm publish --access public --tag next
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Publish recteon-mcp placeholder
-        run: |
-          mkdir -p /tmp/recteon-mcp-alias
-          cat << 'EOF' > /tmp/recteon-mcp-alias/package.json
-          {
-            "name": "recteon-mcp",
-            "version": "0.0.1-alpha.0",
-            "description": "Convenience wrapper for @recteon/mcp-server — Rendered for humans. Structured for agents. (Pre-release placeholder)",
-            "license": "MIT",
-            "homepage": "https://recteon.com",
-            "repository": {
-              "type": "git",
-              "url": "https://github.com/randomgitsrc/recteon.git"
-            },
-            "dependencies": {
-              "@recteon/mcp-server": "0.0.1-alpha.0"
-            },
-            "main": "index.js"
-          }
-          EOF
-          echo 'module.exports = require("@recteon/mcp-server");' > /tmp/recteon-mcp-alias/index.js
-          cat << 'EOF' > /tmp/recteon-mcp-alias/README.md
-          # recteon-mcp
-
-          Convenience wrapper for `@recteon/mcp-server`.
-
-          Pre-release placeholder (`0.0.1-alpha.0`). Full release coming soon at https://recteon.com.
-          EOF
-          cd /tmp/recteon-mcp-alias && npm publish --access public --tag next
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
   test:
-    if: github.event_name != 'workflow_dispatch' || inputs.placeholder != true
     name: Test on Node ${{ matrix.node-version }}
     runs-on: ubuntu-latest
     strategy:
@@ -121,7 +38,6 @@ jobs:
         run: cd packages/mcp-server && npm run test:unit
 
   publish:
-    if: github.event_name != 'workflow_dispatch' || inputs.placeholder != true
     name: Publish to npm
     needs: test
     runs-on: ubuntu-latest
@@ -177,7 +93,12 @@ jobs:
             exit 1
           fi
 
-      - name: Publish to npm
+      - name: Publish @recteon/mcp-server to npm
         run: cd packages/mcp-server && npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish recteon-mcp wrapper to npm
+        run: cd packages/recteon-mcp && npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

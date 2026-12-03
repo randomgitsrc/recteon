@@ -1,6 +1,6 @@
 # 升级指南
 
-> 本文档记录 PeekView 跨版本升级的**破坏性变更、升级顺序与注意事项**。
+> 本文档记录 Recteon 跨版本升级的**破坏性变更、升级顺序与注意事项**。
 > 规则：**有破坏性变更或升级顺序要求时，在这里追加一节**（按版本号，最新在上），
 > **不要**写进 `CHANGELOG.md` 的 `[Unreleased]`（bump 时会随新版本滚动错位），
 > 也**不要**写进 `README.md`（具体版本信号易过时遗留）。
@@ -10,9 +10,9 @@
 
 ## v0.28.0 → v0.29.0（非成员 admin 不再绕过团队资源可见性；MCP 可用 OAuth 接入）
 
-**升级顺序：任意顺序**。后端（peekview 0.29.0）与 MCP（0.13.0）之间**无强版本协同**——MCP 的 `pv_` 模式行为完全不变；OAuth 接入是可选新能力，不开启即与旧版一致。
+**升级顺序：任意顺序**。后端（recteon 0.29.0）与 MCP（0.13.0）之间**无强版本协同**——MCP 的 `rc_live_` 模式行为完全不变；OAuth 接入是可选新能力，不开启即与旧版一致。
 
-升级动作：`pipx upgrade peekview` → `sudo systemctl restart peekview`。OAuth 相关能力**默认关闭**，需显式配置才生效（见 `docs/process/oauth-deployment.md`）。
+升级动作：`pipx upgrade recteon` → `sudo systemctl restart recteon`。OAuth 相关能力**默认关闭**，需显式配置才生效（见 `docs/process/oauth-deployment.md`）。
 
 ### 破坏性变更：非成员 admin 对团队 entry 的四条路径由 200 改为 404
 
@@ -36,13 +36,13 @@
 
 ### 新增：OAuth 接入（默认关闭）
 
-开启方式、配置项、迁移与回滚见 `docs/process/oauth-deployment.md`。要点：`ApiKey` 新增可空列 `scopes`（`NULL` = 保持全权，与升级前一致）；不配置 `PEEKVIEW_OAUTH__ENABLED=true` 时不会创建任何 OAuth 表、不会注册任何 OAuth 路由，既有登录 / `pv_` Key / 分享链接 / MCP `pv_` 模式行为均不变。
+开启方式、配置项、迁移与回滚见 `docs/process/oauth-deployment.md`。要点：`ApiKey` 新增可空列 `scopes`（`NULL` = 保持全权，与升级前一致）；不配置 `RECTEON_OAUTH__ENABLED=true` 时不会创建任何 OAuth 表、不会注册任何 OAuth 路由，既有登录 / `rc_live_` Key / 分享链接 / MCP `rc_live_` 模式行为均不变。
 
 ## v0.26.1 → v0.27.0（时间字段带 `Z` 后缀，UTC 语义显式化）
 
-**升级顺序：任意顺序**。后端（peekview 0.27.0）与 MCP（0.12.0）之间**无版本协同要求**——MCP 代码未改，其两处 `new Date(...)` 消费（`createEntry.ts` / `publishFiles.ts`）在本次变更后由「错 8 小时」变为正确。
+**升级顺序：任意顺序**。后端（recteon 0.27.0）与 MCP（0.12.0）之间**无版本协同要求**——MCP 代码未改，其两处 `new Date(...)` 消费（`createEntry.ts` / `publishFiles.ts`）在本次变更后由「错 8 小时」变为正确。
 
-升级动作与其他版本一致：`pipx upgrade peekview` → `sudo systemctl restart peekview`（`pipx upgrade` 只更新包文件，不重启服务；CLI 与后端同包，升级后端即更新 CLI）。
+升级动作与其他版本一致：`pipx upgrade recteon` → `sudo systemctl restart recteon`（`pipx upgrade` 只更新包文件，不重启服务；CLI 与后端同包，升级后端即更新 CLI）。
 
 ### 破坏性变更：API / CLI `--json` 的 datetime 字段补 `Z`
 
@@ -59,7 +59,7 @@
 
 #### 谁会受影响
 
-**直接消费 API 响应或 CLI `--json` 输出的第三方脚本**：自建看板、定时同步任务、把 PeekView 当内容源抓取的下游系统。仅通过网页界面使用的用户不受影响。MCP 客户端也不受影响（见下方「MCP 无需改动」）。
+**直接消费 API 响应或 CLI `--json` 输出的第三方脚本**：自建看板、定时同步任务、把 Recteon 当内容源抓取的下游系统。仅通过网页界面使用的用户不受影响。MCP 客户端也不受影响（见下方「MCP 无需改动」）。
 
 #### 为什么改
 
@@ -99,9 +99,9 @@
 
 ## v0.21.0 → v0.22.0（2026-09-03，team 可见性）
 
-**升级顺序：先升后端（peekview 0.22.0），再升 MCP（0.12.0）**，不要颠倒。
+**升级顺序：先升后端（recteon 0.22.0），再升 MCP（0.12.0）**，不要颠倒。
 
-### 后端（pipx peekview 0.21.0 → 0.22.0）——安全升级
+### 后端（pipx recteon 0.21.0 → 0.22.0）——安全升级
 
 - 数据迁移幂等（`CREATE TABLE IF NOT EXISTS` + 列存在检查），旧库（无 teams 表、entries 无 team_id）升级启动成功、存量数据完好
 - CLI / 前端跟随服务端版本发布，旧命令与旧 API 调用不变
@@ -109,7 +109,7 @@
   - share 三接口（create / list / revoke）非 owner 403 → 404（防存在性枚举）
   - 空文件 entry download：NO_FILES 404 → 空 zip 200
 
-### MCP（npm @peekview/mcp-server 0.11.0 → 0.12.0）——向后兼容，但依赖后端顺序
+### MCP（npm @recteon/mcp-server 0.11.0 → 0.12.0）——向后兼容，但依赖后端顺序
 
 - 新增 `list_teams` 工具 + `create_entry`/`publish_files` 可选 `team_id` 参数 + `get_entry` 输出新增 `team` 字段（JSON 增量）
 - **`list_teams` 依赖后端 `/api/v1/teams` 端点（0.22 才有）**——若 MCP 先升而后端仍为 0.21，`list_teams` 会 404

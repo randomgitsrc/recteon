@@ -26,11 +26,11 @@ describe('BDD-10: config list 显示运行时 cwd', () => {
   });
 
   it('BDD-10: config list 输出包含 cwd 信息', () => {
-    mkdirSync(join(testHome, '.peekview'), { recursive: true });
+    mkdirSync(join(testHome, '.recteon'), { recursive: true });
     writeFileSync(
-      join(testHome, '.peekview', 'mcp-config.yaml'),
+      join(testHome, '.recteon', 'mcp-config.yaml'),
       YAML.stringify({
-        peekview: { url: 'http://test:8080', public_url: 'http://public:8080' },
+        recteon: { url: 'http://test:8080', public_url: 'http://public:8080' },
         server: { mode: 'local' },
       }),
       'utf-8'
@@ -57,8 +57,8 @@ describe('BDD-11: config list 显示 env 覆盖后的最终生效值', () => {
     testHome = mkdtempSync(join(tmpdir(), 'pv-bdd11-'));
     process.env.HOME = testHome;
     process.env.USERPROFILE = testHome;
-    process.env.PEEKVIEW_URL = 'http://test:8080';
-    process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+    process.env.RECTEON_URL = 'http://test:8080';
+    process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
     process.env.MCP_ALLOWED_PATHS = '/data:/tmp';
   });
 
@@ -73,11 +73,11 @@ describe('BDD-11: config list 显示 env 覆盖后的最终生效值', () => {
   });
 
   it('BDD-11: env MCP_ALLOWED_PATHS 覆盖文件配置，config list 显示最终值', () => {
-    mkdirSync(join(testHome, '.peekview'), { recursive: true });
+    mkdirSync(join(testHome, '.recteon'), { recursive: true });
     writeFileSync(
-      join(testHome, '.peekview', 'mcp-config.yaml'),
+      join(testHome, '.recteon', 'mcp-config.yaml'),
       YAML.stringify({
-        peekview: { url: 'http://test:8080', public_url: 'http://public:8080' },
+        recteon: { url: 'http://test:8080', public_url: 'http://public:8080' },
         server: { mode: 'local' },
       }),
       'utf-8'
@@ -117,11 +117,11 @@ describe('BDD-12: config list 新增字段不改变现有输出格式', () => {
   });
 
   it('BDD-12: 现有字段（server/port/url 等）格式不变，新增字段追加', () => {
-    mkdirSync(join(testHome, '.peekview'), { recursive: true });
+    mkdirSync(join(testHome, '.recteon'), { recursive: true });
     writeFileSync(
-      join(testHome, '.peekview', 'mcp-config.yaml'),
+      join(testHome, '.recteon', 'mcp-config.yaml'),
       YAML.stringify({
-        peekview: { url: 'http://test:8080', public_url: 'http://public:8080' },
+        recteon: { url: 'http://test:8080', public_url: 'http://public:8080' },
         server: { port: 44444, host: '127.0.0.1', mode: 'local' },
         logging: { level: 'debug' },
       }),

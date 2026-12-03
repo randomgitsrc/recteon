@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from peekview.config import PeekCleanup, PeekConfig
-from peekview.main import create_app, lifespan
-from peekview.models import AdminCleanupResponse
+from recteon.config import RecteonCleanup, RecteonConfig
+from recteon.main import create_app, lifespan
+from recteon.models import AdminCleanupResponse
 
 
 @pytest.fixture
@@ -21,11 +21,11 @@ def mock_cleanup_response():
 
 
 def _make_config(tmp_path, interval_seconds=3600, check_on_start=True):
-    cleanup = PeekCleanup(
+    cleanup = RecteonCleanup(
         interval_seconds=interval_seconds,
         check_on_start=check_on_start,
     )
-    return PeekConfig(
+    return RecteonConfig(
         data_dir=tmp_path / "data",
         db_path=tmp_path / "test.db",
         host="127.0.0.1",
@@ -43,7 +43,7 @@ async def test_interval_gt_zero_creates_task(tmp_path, mock_cleanup_response):
     config = _make_config(tmp_path, interval_seconds=3600, check_on_start=False)
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             return_value=mock_cleanup_response,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -68,7 +68,7 @@ async def test_interval_gt_zero_task_calls_cleanup(tmp_path, mock_cleanup_respon
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=fake_sleep),
@@ -87,7 +87,7 @@ async def test_check_on_start_true_runs_immediately(tmp_path, mock_cleanup_respo
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -106,7 +106,7 @@ async def test_check_on_start_false_no_immediate_call(tmp_path, mock_cleanup_res
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -149,7 +149,7 @@ async def test_shutdown_cancels_task(tmp_path, mock_cleanup_response, caplog):
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -170,7 +170,7 @@ async def test_shutdown_cancel_log(tmp_path, mock_cleanup_response, caplog):
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -191,7 +191,7 @@ async def test_cleanup_logs_archived_deleted_freed(tmp_path, mock_cleanup_respon
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),
@@ -230,7 +230,7 @@ async def test_cleanup_exception_continues_loop(tmp_path, caplog):
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             side_effect=cleanup_side_effect,
         ),
         patch("asyncio.sleep", side_effect=fake_sleep),
@@ -252,7 +252,7 @@ async def test_check_on_start_initial_log(tmp_path, mock_cleanup_response, caplo
 
     with (
         patch(
-            "peekview.services.admin_service.AdminService.cleanup_expired",
+            "recteon.services.admin_service.AdminService.cleanup_expired",
             mock_cleanup,
         ),
         patch("asyncio.sleep", side_effect=asyncio.CancelledError),

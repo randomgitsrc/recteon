@@ -16,7 +16,7 @@ MCP 工具是给 Agent（LLM）调用的，不是给人用的。每多一个工�
 
 ### 2. 版本化语义土壤
 
-当前 PeekView 是覆盖式更新，没有版本历史。如果未来要做"替换时保留历史快照"（竞品已普遍支持），`updateEntry` 的语义会从"改一改"变成"保留上一版、生成新版"——这个语义在 `deleteEntry` + `createEntry` 模式下是天然的（旧 entry 删了/归档了，新 entry 是新的），但在 `updateEntry` 模式下需要额外设计"什么算更新、什么算新版本"。
+当前 Recteon 是覆盖式更新，没有版本历史。如果未来要做"替换时保留历史快照"（竞品已普遍支持），`updateEntry` 的语义会从"改一改"变成"保留上一版、生成新版"——这个语义在 `deleteEntry` + `createEntry` 模式下是天然的（旧 entry 删了/归档了，新 entry 是新的），但在 `updateEntry` 模式下需要额外设计"什么算更新、什么算新版本"。
 
 不给 `updateEntry` 保留了未来做版本化时的语义土壤——不需要回头解释"为什么 updateEntry 的行为从覆盖变成了版本追加"。
 

@@ -1,14 +1,14 @@
-# PlantUML 语法速查手册（PeekView 版）
+# PlantUML 语法速查手册（Recteon 版）
 
 > **用途**：Agent 写 PlantUML 前查此文档，减少语法错误；渲染失败时查此文档定位问题。
-> **验证基准**：所有示例均在 PeekView v0.1.64（plantuml.js v1.2026.6 TeaVM 版）实跑通过。
+> **验证基准**：所有示例均在 Recteon v0.1.64（plantuml.js v1.2026.6 TeaVM 版）实跑通过。
 > **更新日期**：2026-06-21
 
 ---
 
 ## 一、图类型速查表
 
-PeekView 支持所有 PlantUML 图类型。每种图用不同的起止标记，markdown 代码块语言统一标 `plantuml`。
+Recteon 支持所有 PlantUML 图类型。每种图用不同的起止标记，markdown 代码块语言统一标 `plantuml`。
 
 | # | 图类型 | 起止标记 | 适用场景 | 官方文档 |
 |---|--------|---------|---------|---------|
@@ -181,7 +181,7 @@ nwdiag {
 ```plantuml
 @startjson
 {
-  "name": "PeekView",
+  "name": "Recteon",
   "version": "0.1.64",
   "features": ["markdown", "plantuml", "mermaid"]
 }
@@ -192,7 +192,7 @@ nwdiag {
 
 ## 三、常见陷阱（真实案例）
 
-以下陷阱均在 PeekView 实际使用中发现，会导致 `Syntax Error` 渲染失败。
+以下陷阱均在 Recteon 实际使用中发现，会导致 `Syntax Error` 渲染失败。
 
 ### 陷阱 1：甘特图日期范围单独一行（高频）
 
@@ -322,9 +322,9 @@ participant "态势客户端" as Client   ← 含空格或特殊字符时用引�
 
 ## 四、TeaVM 版已知限制
 
-PeekView 使用 plantuml.js v1.2026.6（TeaVM 编译版），与 Java 原版有少量差异：
+Recteon 使用 plantuml.js v1.2026.6（TeaVM 编译版），与 Java 原版有少量差异：
 
-| 特性 | Java 原版 | TeaVM 版（PeekView） | 说明 |
+| 特性 | Java 原版 | TeaVM 版（Recteon） | 说明 |
 |------|----------|---------------------|------|
 | 基础图类型 | 全部支持 | 全部支持 | 时序/类/组件/活动/状态/部署/用例 |
 | mindmap/gantt/nwdiag/wbs/json/yaml | 全部支持 | 全部支持 | T018 已修复前端验证器拦截 |
@@ -369,7 +369,7 @@ Syntax Error? (Assumed diagram type: gantt)
 
 把代码粘贴到 https://www.plantuml.com/plantuml/uml/ 在线编辑器：
 - 如果在线服务器也报错 → 语法确实有问题，对照官方文档修正
-- 如果在线服务器正常但 PeekView 报错 → 可能是 TeaVM 版限制，查第四节
+- 如果在线服务器正常但 Recteon 报错 → 可能是 TeaVM 版限制，查第四节
 
 ### 步骤 4：二分法定位
 
@@ -385,7 +385,7 @@ Syntax Error? (Assumed diagram type: gantt)
 
 ### 步骤 5：查看 console 错误
 
-浏览器 F12 打开开发者工具，看 console 里的 `PlantUML render failed` 错误信息。PeekView 的前端验证器（`validateSource`）会在渲染前检查起止标记，如果标记不对会直接报 `missing @start` 或 `unbalanced @start/@end`。
+浏览器 F12 打开开发者工具，看 console 里的 `PlantUML render failed` 错误信息。Recteon 的前端验证器（`validateSource`）会在渲染前检查起止标记，如果标记不对会直接报 `missing @start` 或 `unbalanced @start/@end`。
 
 ---
 

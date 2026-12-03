@@ -12,7 +12,7 @@ Tests cover:
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.auth import (
+from recteon.auth import (
     _load_or_generate_secret_key,
     create_access_token,
     decode_access_token,
@@ -28,7 +28,7 @@ class TestPasswordHashing:
 
     def test_hash_password(self, monkeypatch):
         """Password hash should be bcrypt format."""
-        monkeypatch.setattr("peekview.auth.BCRYPT_ROUNDS", 12)
+        monkeypatch.setattr("recteon.auth.BCRYPT_ROUNDS", 12)
         h = hash_password("testpassword123")
         assert h.startswith("$2b$12$")
 
@@ -99,7 +99,7 @@ class TestJWT:
 @pytest.fixture
 async def auth_client(tmp_path):
     """Async client for testing auth endpoints."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -159,7 +159,7 @@ class TestRegister:
     async def test_register_reserved_username(self, auth_client):
         """Reserved usernames should be rejected (Pydantic validation)."""
         for name in ["default", "system", "admin", "administrator", "root", "moderator",
-                     "staff", "support", "peekview", "api", "me"]:
+                     "staff", "support", "recteon", "api", "me"]:
             resp = await auth_client.post(
                 "/api/v1/auth/register",
                 json={
@@ -344,7 +344,7 @@ class TestGetMe:
 @pytest.fixture
 async def visibility_client(tmp_path):
     """Async client for testing entry visibility (no API key = dev mode)."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -1047,7 +1047,7 @@ class TestCookieAuth:
         )
         assert resp.status_code == 200
         set_cookie = resp.headers.get("set-cookie", "")
-        assert "peekview_token=" in set_cookie
+        assert "recteon_token=" in set_cookie
         assert "httponly" in set_cookie.lower()
         assert "samesite=lax" in set_cookie.lower()
         assert "path=/" in set_cookie.lower()
@@ -1063,7 +1063,7 @@ class TestCookieAuth:
         )
         assert resp.status_code == 201
         set_cookie = resp.headers.get("set-cookie", "")
-        assert "peekview_token=" in set_cookie
+        assert "recteon_token=" in set_cookie
 
     @pytest.mark.asyncio
     async def test_logout_clears_cookie(self, auth_client: AsyncClient):
@@ -1085,7 +1085,7 @@ class TestCookieAuth:
         assert resp.status_code == 204
         set_cookie_headers = resp.headers.get_list("set-cookie")
         assert any(
-            "peekview_token" in h and ("Max-Age=0" in h or "max-age=0" in h)
+            "recteon_token" in h and ("Max-Age=0" in h or "max-age=0" in h)
             for h in set_cookie_headers
         )
 
@@ -1103,7 +1103,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "peekview_token": token,
+                "recteon_token": token,
             },
         )
         assert resp.status_code == 200
@@ -1135,7 +1135,7 @@ class TestCookieAuth:
                 "Authorization": f"Bearer {token_a}",
             },
             cookies={
-                "peekview_token": token_b,
+                "recteon_token": token_b,
             },
         )
         assert resp.status_code == 200
@@ -1150,7 +1150,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "peekview_token": expired_token,
+                "recteon_token": expired_token,
             },
         )
         assert resp.status_code == 401
@@ -1160,7 +1160,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "peekview_token": "invalid.jwt.token",
+                "recteon_token": "invalid.jwt.token",
             },
         )
         assert resp.status_code == 401
@@ -1200,7 +1200,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "peekview_token": token,
+                "recteon_token": token,
             },
         )
         assert resp.status_code == 200
@@ -1209,7 +1209,7 @@ class TestCookieAuth:
         resp2 = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "peekview_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OTk5In0.aaaa",
+                "recteon_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OTk5In0.aaaa",
             },
         )
         assert resp2.status_code == 401

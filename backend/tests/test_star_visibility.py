@@ -10,8 +10,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, User
+from recteon.main import create_app
+from recteon.models import Entry, User
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def _create_entry_direct(
 
 
 def _insert_star(session, entry_id: int, user_id: int) -> None:
-    from peekview.models import EntryStar
+    from recteon.models import EntryStar
 
     star = EntryStar(
         entry_id=entry_id,

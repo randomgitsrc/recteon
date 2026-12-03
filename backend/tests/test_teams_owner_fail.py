@@ -17,8 +17,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry
+from recteon.main import create_app
+from recteon.models import Entry
 from tests._team_helpers import (
     auth,
     get_user,

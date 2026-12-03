@@ -15,7 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.models import ApiKey, User
+from recteon.models import ApiKey, User
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ async def admin_client(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     db_path = tmp_path / "test.db"
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     app = create_app(data_dir=data_dir, db_path=db_path)
     transport = ASGITransport(app=app)
@@ -62,14 +62,14 @@ class TestBdd06ApiKeyExpiredCount:
             expired_key = ApiKey(
                 user_id=user.id,
                 name="expired-key",
-                key_prefix="pv_exp1",
+                key_prefix="rc_live_exp1",
                 key_hash="hash_exp1",
                 expires_at=now - timedelta(days=1),
             )
             active_key = ApiKey(
                 user_id=user.id,
                 name="active-key",
-                key_prefix="pv_act1",
+                key_prefix="rc_live_act1",
                 key_hash="hash_act1",
                 expires_at=now + timedelta(days=30),
             )

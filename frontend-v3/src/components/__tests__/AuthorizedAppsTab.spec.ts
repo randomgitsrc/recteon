@@ -134,7 +134,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
       {
         grant_id: 'g-1',
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read', 'write'],
         created_at: '2026-11-29T00:00:00Z',
       },
@@ -173,7 +173,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
       {
         grant_id: '101',
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read', 'write'],
         created_at: '2026-11-29T08:00:00Z',
       },
@@ -196,7 +196,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
     expect(row1.exists()).toBe(true)
     expect(row2.exists()).toBe(true)
 
-    expect(wrapper.find('[data-testid="authorized-app-101-name"]').text()).toContain('PeekView MCP Server')
+    expect(wrapper.find('[data-testid="authorized-app-101-name"]').text()).toContain('Recteon MCP Server')
     expect(wrapper.find('[data-testid="authorized-app-101-scope"]').text()).toContain('read · write')
     expect(wrapper.find('[data-testid="authorized-app-101-created"] [data-testid="time-display"]').exists()).toBe(true)
 
@@ -223,7 +223,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
       {
         grant_id: '101',
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read', 'write'],
         created_at: '2026-11-29T08:00:00Z',
       },
@@ -273,7 +273,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
       {
         grant_id: '101',
         client_id: 'mcp',
-        client_name: 'PeekView MCP Server',
+        client_name: 'Recteon MCP Server',
         scopes: ['read', 'write'],
         created_at: '2026-11-29T08:00:00Z',
       },
@@ -310,7 +310,7 @@ describe('AuthorizedAppsTab & SettingsView integration (TPV0107 BDD-40 / BDD-41)
         {
           grant_id: '201',
           client_id: 'mcp',
-          client_name: 'PeekView MCP Server',
+          client_name: 'Recteon MCP Server',
           scopes: ['read'],
           created_at: '2026-11-29T08:00:00Z',
         },

@@ -13,11 +13,11 @@
   BDD-2  4 凭证态 × 3 资源 × 4 路径 = 48 格状态码矩阵
 
 隔离约束（硬要求）：
-  * 只用 `PEEKVIEW_DEBUG_MODE=1` + 显式 `PEEKVIEW_STORAGE__DATA_DIR`/`DB_PATH`，且目标目录
-    必须落在参数 `--data-dir` 指定处；脚本启动即断言该路径不在 `~/.peekview/` 下。
-  * 绝不访问 `:8080`、绝不读写 `~/.peekview/`、绝不调用 pipx。
-  * `PEEKVIEW_AUTH__CAPTCHA_ENABLED=0`（**不要**设 `PEEKVIEW_AUTH__SECRET_KEY`：它会让
-    `PeekConfig.__init__` 跳过 captcha 关闭的 debug 默认，导致第二个用户注册 401 CAPTCHA_REQUIRED）。
+  * 只用 `RECTEON_DEBUG_MODE=1` + 显式 `RECTEON_STORAGE__DATA_DIR`/`DB_PATH`，且目标目录
+    必须落在参数 `--data-dir` 指定处；脚本启动即断言该路径不在 `~/.recteon/` 下。
+  * 绝不访问 `:8080`、绝不读写 `~/.recteon/`、绝不调用 pipx。
+  * `RECTEON_AUTH__CAPTCHA_ENABLED=0`（**不要**设 `RECTEON_AUTH__SECRET_KEY`：它会让
+    `RecteonConfig.__init__` 跳过 captcha 关闭的 debug 默认，导致第二个用户注册 401 CAPTCHA_REQUIRED）。
 
 用法：
   python3 scripts/probe-runtime-baseline.py --data-dir .agate-tmp/probe-baseline/data [--json OUT]
@@ -39,7 +39,7 @@ import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND = os.path.join(REPO_ROOT, "backend")
-SRC = os.path.join(BACKEND, "peekview")
+SRC = os.path.join(BACKEND, "recteon")
 
 PUBLIC_SLUG = "probe-public"
 PRIVATE_SLUG = "probe-private"
@@ -146,7 +146,7 @@ def static_facts(phase: str = "baseline") -> list[dict]:
         "A2",
         "cookie 分支是否过 _looks_like_jwt",
         False,
-        bool(re.search(r'cookies\.get\("peekview_token"\)[\s\S]{0,160}_looks_like_jwt', cur_src)),
+        bool(re.search(r'cookies\.get\("recteon_token"\)[\s\S]{0,160}_looks_like_jwt', cur_src)),
     )
 
     # A3 失败一律单一 return None（get_current_user 尾部）
@@ -157,7 +157,7 @@ def static_facts(phase: str = "baseline") -> list[dict]:
         len(re.findall(r"^\s*return None\s*$", cur_src, re.MULTILINE)),
     )
 
-    # A4 pv_ 验证后丢弃 ApiKey 对象
+    # A4 rc_live_ 验证后丢弃 ApiKey 对象
     add(
         "A4",
         "verify_api_key 返回值是否丢弃 key 对象",
@@ -179,7 +179,7 @@ def static_facts(phase: str = "baseline") -> list[dict]:
     # A6 无 OAuth 表 / 无 oauth 标识
     add(
         "A6",
-        "backend/peekview 内 'oauth' 命中行数",
+        "backend/recteon 内 'oauth' 命中行数",
         0,
         len(
             [
@@ -327,14 +327,14 @@ def _lines_abs(path: str) -> list[str]:
 
 # --------------------------------------------------------------------------- 运行时观测
 def runtime_observations(data_dir: str) -> dict:
-    os.environ["PEEKVIEW_DEBUG_MODE"] = "1"
-    os.environ["PEEKVIEW_STORAGE__DATA_DIR"] = data_dir
-    os.environ["PEEKVIEW_STORAGE__DB_PATH"] = os.path.join(data_dir, "peekview.db")
-    os.environ["PEEKVIEW_AUTH__CAPTCHA_ENABLED"] = "0"
+    os.environ["RECTEON_DEBUG_MODE"] = "1"
+    os.environ["RECTEON_STORAGE__DATA_DIR"] = data_dir
+    os.environ["RECTEON_STORAGE__DB_PATH"] = os.path.join(data_dir, "recteon.db")
+    os.environ["RECTEON_AUTH__CAPTCHA_ENABLED"] = "0"
     # 关闭限流：48 格矩阵在同一分钟内发出 >60 次写请求，会撞 429 而污染矩阵
     # （429 与「权限拒绝」不可区分，属于把观测手段引入的伪影误读为行为结论）。
-    os.environ["PEEKVIEW_SERVER__RATE_LIMIT_ENABLED"] = "0"
-    os.environ.pop("PEEKVIEW_SERVER__API_KEY", None)
+    os.environ["RECTEON_SERVER__RATE_LIMIT_ENABLED"] = "0"
+    os.environ.pop("RECTEON_SERVER__API_KEY", None)
 
     if os.path.isdir(data_dir):
         shutil.rmtree(data_dir)
@@ -345,8 +345,8 @@ def runtime_observations(data_dir: str) -> dict:
 
     from fastapi.testclient import TestClient
 
-    from peekview.auth import _load_or_generate_secret_key, create_access_token
-    from peekview.main import create_app
+    from recteon.auth import _load_or_generate_secret_key, create_access_token
+    from recteon.main import create_app
 
     app = create_app()
     cfg = app.state.config
@@ -364,12 +364,12 @@ def runtime_observations(data_dir: str) -> dict:
         r = client().post("/api/v1/auth/login", json={"username": username, "password": password})
         return r, (r.json().get("access_token") if r.status_code == 200 else None)
 
-    out: dict = {"data_dir": data_dir, "db_path": os.environ["PEEKVIEW_STORAGE__DB_PATH"]}
+    out: dict = {"data_dir": data_dir, "db_path": os.environ["RECTEON_STORAGE__DB_PATH"]}
 
     # --- 用户与提升 admin
     for u in ("probe-owner", "probe-other", "probe-admin"):
         register(u)
-    db = os.environ["PEEKVIEW_STORAGE__DB_PATH"]
+    db = os.environ["RECTEON_STORAGE__DB_PATH"]
     conn = sqlite3.connect(db)
     conn.execute("UPDATE users SET is_admin = 1 WHERE username = 'probe-admin'")
     conn.commit()
@@ -616,10 +616,10 @@ def runtime_observations(data_dir: str) -> dict:
         ),
     }
 
-    # --- admin + pv_ 全权对照（BDD-12 边界）
+    # --- admin + rc_live_ 全权对照（BDD-12 边界）
     r = client().post("/api/v1/apikeys", json={"name": "probe-admin"}, headers=hdr_admin)
     admin_key = r.json().get("key") if r.status_code < 300 else None
-    out["admin_pv_key_scope"] = {
+    out["admin_rc_live_key_scope"] = {
         "admin_stats": client()
         .get("/api/v1/admin/stats", headers={"Authorization": f"Bearer {admin_key}"})
         .status_code
@@ -646,7 +646,7 @@ def runtime_observations(data_dir: str) -> dict:
 
 # --------------------------------------------------------------------------- 双配置：master key
 def well_known_master_key_observation(data_dir: str) -> dict:
-    """在**已设** `PEEKVIEW_SERVER__API_KEY` 的配置下实观测 `.well-known`。
+    """在**已设** `RECTEON_SERVER__API_KEY` 的配置下实观测 `.well-known`。
 
     用独立的 app 实例（`create_app()` 每次重读 env），与未设配置的那次在同一进程内
     先后执行——这是评审指出「环境选择决定 PASS/FAIL」的可复现取证。
@@ -655,16 +655,16 @@ def well_known_master_key_observation(data_dir: str) -> dict:
     if os.path.isdir(mk_dir):
         shutil.rmtree(mk_dir)
     os.makedirs(mk_dir, exist_ok=True)
-    os.environ["PEEKVIEW_DEBUG_MODE"] = "1"
-    os.environ["PEEKVIEW_STORAGE__DATA_DIR"] = mk_dir
-    os.environ["PEEKVIEW_STORAGE__DB_PATH"] = os.path.join(mk_dir, "peekview.db")
-    os.environ["PEEKVIEW_AUTH__CAPTCHA_ENABLED"] = "0"
-    os.environ["PEEKVIEW_SERVER__RATE_LIMIT_ENABLED"] = "0"
-    os.environ["PEEKVIEW_SERVER__API_KEY"] = "probe-master-key"
+    os.environ["RECTEON_DEBUG_MODE"] = "1"
+    os.environ["RECTEON_STORAGE__DATA_DIR"] = mk_dir
+    os.environ["RECTEON_STORAGE__DB_PATH"] = os.path.join(mk_dir, "recteon.db")
+    os.environ["RECTEON_AUTH__CAPTCHA_ENABLED"] = "0"
+    os.environ["RECTEON_SERVER__RATE_LIMIT_ENABLED"] = "0"
+    os.environ["RECTEON_SERVER__API_KEY"] = "probe-master-key"
 
     from fastapi.testclient import TestClient
 
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     app = create_app()
     rows = []
@@ -681,11 +681,11 @@ def well_known_master_key_observation(data_dir: str) -> dict:
                 }
             )
     out = {
-        "config": {"PEEKVIEW_SERVER__API_KEY": "set"},
+        "config": {"RECTEON_SERVER__API_KEY": "set"},
         "observations": rows,
         "reachable_at_all": any(r["status"] != 401 for r in rows),
     }
-    os.environ.pop("PEEKVIEW_SERVER__API_KEY", None)
+    os.environ.pop("RECTEON_SERVER__API_KEY", None)
     return out
 
 
@@ -695,7 +695,7 @@ def main() -> int:
     ap.add_argument(
         "--data-dir",
         default=os.path.join(REPO_ROOT, ".agate-tmp", "probe-baseline", "data"),
-        help="隔离数据目录（必须不在 ~/.peekview/ 下）",
+        help="隔离数据目录（必须不在 ~/.recteon/ 下）",
     )
     ap.add_argument("--json", default=None, help="结果 JSON 输出路径")
     ap.add_argument(
@@ -707,9 +707,9 @@ def main() -> int:
     args = ap.parse_args()
 
     data_dir = os.path.abspath(args.data_dir)
-    prod = os.path.expanduser("~/.peekview")
+    prod = os.path.expanduser("~/.recteon")
     if data_dir == prod or data_dir.startswith(prod + os.sep):
-        sys.stderr.write("拒绝运行：--data-dir 指向生产数据目录 ~/.peekview/\n")
+        sys.stderr.write("拒绝运行：--data-dir 指向生产数据目录 ~/.recteon/\n")
         return 1
 
     result: dict = {
@@ -734,7 +734,7 @@ def main() -> int:
     print("TPV0107 P1 基线探测")
     print("=" * 78)
     print(f"隔离数据目录: {data_dir}")
-    print("生产 ~/.peekview/ 触碰: 否")
+    print("生产 ~/.recteon/ 触碰: 否")
     fails = [f for f in result["static_facts"] if f["verdict"] == "FAIL"]
     print(f"\n[静态事实 A1–A13] {len(result['static_facts'])} 条断言，FAIL {len(fails)} 条")
     for f in result["static_facts"]:
@@ -752,12 +752,12 @@ def main() -> int:
         print(f"\n[48 格状态码矩阵] 实测 {rt.get('status_matrix_cells')} 格")
         for c in rt.get("status_matrix", []):
             print(f"  {c['resource']:8s} {c['credential']:12s} {c['path']:9s} -> {c['status']}")
-        print(f"\n[admin 用 pv_ 访问管理端点] {rt.get('admin_pv_key_scope')}")
+        print(f"\n[admin 用 rc_live_ 访问管理端点] {rt.get('admin_rc_live_key_scope')}")
         print(f"[U11 登出后旧 JWT] {rt.get('u11')}")
 
     mk = result.get("well_known_master_key") or {}
     if mk:
-        print(f"\n[.well-known（已设 PEEKVIEW_SERVER__API_KEY）] 能否到达端点自身: {mk.get('reachable_at_all')}")
+        print(f"\n[.well-known（已设 RECTEON_SERVER__API_KEY）] 能否到达端点自身: {mk.get('reachable_at_all')}")
         for w in mk.get("observations", []):
             print(f"  {w['path']:44s} {w['accept']:18s} -> {w['status']} {w['content_type']}")
 

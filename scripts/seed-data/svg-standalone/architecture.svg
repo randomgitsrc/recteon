@@ -22,7 +22,7 @@
 
   <rect width="800" height="600" fill="url(#bg)"/>
 
-  <text x="400" y="50" font-family="system-ui, sans-serif" font-size="24" font-weight="bold" fill="white" text-anchor="middle">PeekView 架构图</text>
+  <text x="400" y="50" font-family="system-ui, sans-serif" font-size="24" font-weight="bold" fill="white" text-anchor="middle">Recteon 架构图</text>
 
   <g transform="translate(50, 100)">
     <rect width="180" height="100" rx="12" fill="#1e293b" stroke="url(#accent)" stroke-width="2" filter="url(#glow)"/>
@@ -77,5 +77,5 @@
     <line x1="320" y1="165" x2="340" y2="165" stroke="#475569" stroke-width="1.5" marker-end="url(#arrowhead)"/>
   </g>
 
-  <text x="400" y="570" font-family="system-ui, sans-serif" font-size="12" fill="#475569" text-anchor="middle">PeekView v0.14.0 — 2026-08-01</text>
+  <text x="400" y="570" font-family="system-ui, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Recteon v0.14.0 — 2026-08-01</text>
 </svg>

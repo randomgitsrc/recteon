@@ -272,13 +272,13 @@ watch(() => showShareButton.value, (show) => {
   if (show && props.slug) shareStore.fetchShares(props.slug)
 }, { immediate: true })
 watch(() => entryDetailStore.currentEntry, (entry) => {
-  document.querySelectorAll('link[data-peekview-raw]').forEach(el => el.remove())
+  document.querySelectorAll('link[data-recteon-raw]').forEach(el => el.remove())
   if (entry) {
     const link = document.createElement('link')
     link.rel = 'alternate'
     link.type = 'application/json'
     link.href = `/api/v1/entries/${entry.slug}/raw`
-    link.setAttribute('data-peekview-raw', '1')
+    link.setAttribute('data-recteon-raw', '1')
     document.head.appendChild(link)
   }
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true

@@ -5,7 +5,7 @@ from pathlib import Path
 from sqlalchemy import Engine, text
 from sqlmodel import Session
 
-from peekview.database import (
+from recteon.database import (
     close_engine,
     get_db_stats,
     get_engine,
@@ -13,7 +13,7 @@ from peekview.database import (
     rebuild_fts_index,
     search_entries,
 )
-from peekview.models import Entry, File
+from recteon.models import Entry, File
 
 
 class TestInitDb:
@@ -116,7 +116,7 @@ class TestFTS5:
 
     def test_fts_app_layer_write(self, tmp_path: Path):
         """Application layer populates FTS (no INSERT trigger)."""
-        from peekview.text_utils import tokenize_for_fts
+        from recteon.text_utils import tokenize_for_fts
 
         engine = init_db(tmp_path / "test.db")
 
@@ -188,7 +188,7 @@ class TestSearchEntries:
 
     def test_search_by_summary(self, tmp_path: Path):
         """Can search by summary content."""
-        from peekview.text_utils import tokenize_for_fts
+        from recteon.text_utils import tokenize_for_fts
 
         engine = init_db(tmp_path / "test.db")
 
@@ -223,7 +223,7 @@ class TestSearchEntries:
 
     def test_search_by_tags(self, tmp_path: Path):
         """Can search by tags."""
-        from peekview.text_utils import tokenize_for_fts
+        from recteon.text_utils import tokenize_for_fts
 
         engine = init_db(tmp_path / "test.db")
 
@@ -254,7 +254,7 @@ class TestSearchEntries:
 
     def test_search_no_results(self, tmp_path: Path):
         """Returns empty list for no matches."""
-        from peekview.text_utils import tokenize_for_fts
+        from recteon.text_utils import tokenize_for_fts
 
         engine = init_db(tmp_path / "test.db")
 
@@ -406,7 +406,7 @@ class TestFTS5ContentlessProbe:
     """Runtime probe for FTS5 contentless_delete support."""
 
     def test_probe_true_on_modern_sqlite(self, tmp_path: Path):
-        from peekview.database import _fts5_supports_contentless_delete
+        from recteon.database import _fts5_supports_contentless_delete
 
         engine = init_db(tmp_path / "probe.db")
         with engine.connect() as conn:
@@ -420,7 +420,7 @@ class TestFTS5ContentlessProbe:
         from sqlalchemy.exc import OperationalError
         from sqlalchemy.sql.elements import TextClause
 
-        from peekview.database import _fts5_supports_contentless_delete
+        from recteon.database import _fts5_supports_contentless_delete
 
         calls: list[str] = []
 
@@ -471,7 +471,7 @@ class TestFTS5SqliteCompat:
     def test_old_sqlite_falls_back_to_plain_fts(self, tmp_path: Path, monkeypatch):
         """Hosts whose FTS5 lacks contentless_delete get a plain FTS5 table."""
         monkeypatch.setattr(
-            "peekview.database._fts5_supports_contentless_delete", lambda conn: False
+            "recteon.database._fts5_supports_contentless_delete", lambda conn: False
         )
         engine = init_db(tmp_path / "old.db")
 
@@ -489,7 +489,7 @@ class TestFTS5SqliteCompat:
     def test_old_sqlite_plain_fts_full_flow(self, tmp_path: Path, monkeypatch):
         """Plain FTS5 fallback supports app-layer write and delete trigger flow."""
         monkeypatch.setattr(
-            "peekview.database._fts5_supports_contentless_delete", lambda conn: False
+            "recteon.database._fts5_supports_contentless_delete", lambda conn: False
         )
         engine = init_db(tmp_path / "old_flow.db")
 
@@ -524,10 +524,10 @@ class TestFTS5SqliteCompat:
 
 
 class TestJournalModeOverride:
-    """PEEKVIEW_DATABASE__JOURNAL_MODE supports NFS deployments (e.g. PythonAnywhere)."""
+    """RECTEON_DATABASE__JOURNAL_MODE supports NFS deployments (e.g. PythonAnywhere)."""
 
     def test_journal_mode_env_override(self, tmp_path: Path, monkeypatch):
-        monkeypatch.setenv("PEEKVIEW_DATABASE__JOURNAL_MODE", "DELETE")
+        monkeypatch.setenv("RECTEON_DATABASE__JOURNAL_MODE", "DELETE")
         engine = init_db(tmp_path / "journal.db")
 
         with engine.connect() as conn:
@@ -537,7 +537,7 @@ class TestJournalModeOverride:
         engine.dispose()
 
     def test_journal_mode_default_is_wal(self, tmp_path: Path, monkeypatch):
-        monkeypatch.delenv("PEEKVIEW_DATABASE__JOURNAL_MODE", raising=False)
+        monkeypatch.delenv("RECTEON_DATABASE__JOURNAL_MODE", raising=False)
         engine = init_db(tmp_path / "wal.db")
 
         with engine.connect() as conn:

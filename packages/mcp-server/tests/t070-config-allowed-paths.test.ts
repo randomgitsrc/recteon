@@ -14,8 +14,8 @@ describe('BDD-7: YAML 文件中 allowed_paths 写为冒号分隔字符串时自�
   });
 
   it('BDD-7: allowed_paths 为字符串 "/data:/tmp" → 解析为 ["/data", "/tmp"]', () => {
-    process.env.PEEKVIEW_URL = 'http://test:8080';
-    process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+    process.env.RECTEON_URL = 'http://test:8080';
+    process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
     const fileConfig = {
       server: {
@@ -40,8 +40,8 @@ describe('BDD-8: YAML 文件中 allowed_paths 写为数组时正常工作', () =
   });
 
   it('BDD-8: allowed_paths 为数组 ["/data", "/tmp"] → 正常解析', () => {
-    process.env.PEEKVIEW_URL = 'http://test:8080';
-    process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+    process.env.RECTEON_URL = 'http://test:8080';
+    process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
     const fileConfig: ConfigFileData = {
       server: {
@@ -66,8 +66,8 @@ describe('BDD-9: 空 allowed_paths 数组等同于未配置', () => {
   });
 
   it('BDD-9: allowed_paths=[] → 视为未配置，allowedPaths 为空数组', () => {
-    process.env.PEEKVIEW_URL = 'http://test:8080';
-    process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+    process.env.RECTEON_URL = 'http://test:8080';
+    process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
     process.env.MCP_MODE = 'local';
 
     const fileConfig: ConfigFileData = {

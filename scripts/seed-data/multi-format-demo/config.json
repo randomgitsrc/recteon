@@ -1,5 +1,5 @@
 {
-  "service": "peekview",
+  "service": "recteon",
   "version": "1.2.0",
   "environment": "production",
   "server": {
@@ -8,13 +8,13 @@
     "workers": 4
   },
   "storage": {
-    "data_dir": "/var/lib/peekview",
-    "db_path": "/var/lib/peekview/peekview.db",
+    "data_dir": "/var/lib/recteon",
+    "db_path": "/var/lib/recteon/recteon.db",
     "max_file_size_mb": 50
   },
   "auth": {
     "jwt_expiry_hours": 24,
-    "api_key_prefix": "pv_",
+    "api_key_prefix": "rc_live_",
     "max_keys_per_user": 10
   },
   "rate_limit": {

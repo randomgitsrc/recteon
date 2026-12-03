@@ -1,0 +1,38 @@
+{
+  "name": "recteon-mcp",
+  "version": "0.1.0",
+  "description": "Convenience wrapper for @recteon/mcp-server — Rendered for humans. Structured for agents.",
+  "type": "module",
+  "bin": {
+    "recteon-mcp": "bin/recteon-mcp.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "recteon",
+    "ai",
+    "agent"
+  ],
+  "author": "Recteon Team",
+  "license": "MIT",
+  "homepage": "https://recteon.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/randomgitsrc/recteon.git",
+    "directory": "packages/recteon-mcp"
+  },
+  "dependencies": {
+    "@recteon/mcp-server": "0.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

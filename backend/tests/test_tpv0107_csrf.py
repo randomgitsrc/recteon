@@ -20,7 +20,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 def _find_spec_safe(module_path: str):
@@ -40,23 +40,23 @@ def _require_attr(module_path: str, attr: str):
 
 
 def _create_isolated_app(tmp_path: Path):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
-    peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir, db_path=db_path),
+    peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
         # Consent-origin verification trusts ONLY deployment config (never the
         # request's Host header), so the test app must declare its own base_url.
         # `cors_origins` is deliberately NOT a trusted same-origin source.
-        server=PeekServer(
+        server=RecteonServer(
             rate_limit_enabled=False,
             base_url="http://test",
             cors_origins=["http://test"],
         ),
-        auth=PeekAuth(captcha_enabled=False),
+        auth=RecteonAuth(captcha_enabled=False),
         oauth=peek_oauth_cls(enabled=True, allow_public_clients=True),
     )
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
@@ -104,7 +104,7 @@ async def _fetch_consent_context(ac: AsyncClient, cookie_jwt: str, state: str = 
             "code_challenge": challenge,
             "code_challenge_method": "S256",
         },
-        cookies={"peekview_token": cookie_jwt},
+        cookies={"recteon_token": cookie_jwt},
     )
     assert resp.status_code == 200, f"consent-context failed: {resp.status_code} {resp.text}"
     return resp.json()
@@ -118,9 +118,9 @@ async def _fetch_consent_context(ac: AsyncClient, cookie_jwt: str, state: str = 
 @pytest.mark.asyncio
 async def test_bdd_42_consent_context_and_deny_creates_no_grant(tmp_path: Path):
     """BDD-42: GET consent-context returns csrf_token; POST deny returns error=access_denied with 0 grants."""
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
-    oauth_token_cls = _require_attr("peekview.models", "OAuthToken")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
+    oauth_token_cls = _require_attr("recteon.models", "OAuthToken")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -135,7 +135,7 @@ async def test_bdd_42_consent_context_and_deny_creates_no_grant(tmp_path: Path):
         deny_resp = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "deny", "client_id": "mcp-csrf", "state": "deny-state"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert deny_resp.status_code == 200
@@ -151,8 +151,8 @@ async def test_bdd_42_consent_context_and_deny_creates_no_grant(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_path: Path):
     """BDD-42: POST approve creates OAuthGrant + code and consumes pending csrf_token single-use."""
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -163,7 +163,7 @@ async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_p
         ok_resp = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "ok-state"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert ok_resp.status_code == 200
@@ -180,7 +180,7 @@ async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_p
         replay = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "ok-state"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert replay.status_code == 403
@@ -194,8 +194,8 @@ async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_p
 @pytest.mark.asyncio
 async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_control(tmp_path: Path):
     """BDD-45: Missing/wrong X-CSRF-Token returns 403 with 0 grants even with valid cookie; valid token succeeds."""
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -204,11 +204,11 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
 
         ctx = await _fetch_consent_context(ac, user_jwt, state="s45-a")
 
-        # 1. Missing X-CSRF-Token (explicitly carrying victim's peekview_token cookie)
+        # 1. Missing X-CSRF-Token (explicitly carrying victim's recteon_token cookie)
         r_missing = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"Origin": "http://test"},
         )
         assert r_missing.status_code == 403
@@ -217,7 +217,7 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
         r_wrong = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": "tampered-csrf-value", "Origin": "http://test"},
         )
         assert r_wrong.status_code == 403
@@ -229,7 +229,7 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
         r_ctrl = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert r_ctrl.status_code == 200
@@ -240,8 +240,8 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
     tmp_path: Path,
 ):
     """BDD-45: Cross-origin Origin/Referer returns 403 with 0 grants even when cookie + csrf_token present."""
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -253,7 +253,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_evil_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "https://evil.example"},
         )
         assert r_evil_origin.status_code == 403
@@ -261,7 +261,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_evil_referer = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Referer": "https://evil.example/form.html",
@@ -276,7 +276,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_same_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert r_same_origin.status_code == 200
@@ -295,8 +295,8 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
     `cors_origins` entries are likewise NOT trusted same-origin sources — that
     setting answers "which foreign origins may read responses", not "who is us".
     """
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
 
     # The test app configures base_url="http://test" and cors_origins=["http://test"].
     app = _create_isolated_app(tmp_path)
@@ -310,7 +310,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_spoofed_host = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Origin": "https://evil.example",
@@ -325,7 +325,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_cors_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Origin": "http://localhost:5173",
@@ -343,7 +343,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_ok = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host-ok"},
-            cookies={"peekview_token": user_jwt},
+            cookies={"recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx2["csrf_token"], "Origin": "http://test"},
         )
         assert r_ok.status_code == 200
@@ -362,16 +362,16 @@ async def test_bdd_45_oauth_endpoints_are_rate_limited(
     every OAuth route unlimited.
 
     Config is injected through the environment (the project's existing
-    rate-limit test idiom) because `create_app` re-loads a fresh `PeekConfig` from
+    rate-limit test idiom) because `create_app` re-loads a fresh `RecteonConfig` from
     env/file and would otherwise discard a passed-in config object.
     """
-    from peekview.api.rate_limit import set_oauth_token_rate_limit
+    from recteon.api.rate_limit import set_oauth_token_rate_limit
 
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
-    monkeypatch.setenv("PEEKVIEW_SERVER__BASE_URL", "http://test")
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_PER_MINUTE", "2")
-    monkeypatch.setenv("PEEKVIEW_OAUTH__ENABLED", "true")
-    monkeypatch.setenv("PEEKVIEW_OAUTH__ALLOW_PUBLIC_CLIENTS", "true")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
+    monkeypatch.setenv("RECTEON_SERVER__BASE_URL", "http://test")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_PER_MINUTE", "2")
+    monkeypatch.setenv("RECTEON_OAUTH__ENABLED", "true")
+    monkeypatch.setenv("RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS", "true")
 
     set_oauth_token_rate_limit("2/minute")
     try:
@@ -407,7 +407,7 @@ async def test_bdd_42_pending_housedy_cleanup_must_not_drop_other_users_live_cod
     codes whenever anybody merely opens a consent page — cross-user, unprivileged,
     on the normal UI path. The predicate must key on `code_used_at` instead.
     """
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -428,7 +428,7 @@ async def test_bdd_42_pending_housedy_cleanup_must_not_drop_other_users_live_cod
         approve = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "hyg-v"},
-            cookies={"peekview_token": victim_jwt},
+            cookies={"recteon_token": victim_jwt},
             headers={"X-CSRF-Token": v_ctx["csrf_token"], "Origin": "http://test"},
         )
         assert approve.status_code == 200
@@ -460,12 +460,12 @@ async def test_oauth_introspect_endpoint_is_first_party_only(tmp_path: Path):
     validates client tokens here without ever forwarding them as Bearer.
 
     Contract:
-      * caller must be first-party (`pv_` key or session JWT) — an `at_` caller is 403;
+      * caller must be first-party (`rc_live_` key or session JWT) — an `at_` caller is 403;
       * the token under inspection travels in the BODY, never in `Authorization`;
       * an inactive/unknown token yields `active: false` (not an error ⇒ no oracle);
       * an active token yields identity + scopes.
     """
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -478,7 +478,7 @@ async def test_oauth_introspect_endpoint_is_first_party_only(tmp_path: Path):
             headers={"Authorization": f"Bearer {user_jwt}"},
         )
         assert k.status_code == 201
-        pv_key = k.json()["key"]
+        rc_live_key = k.json()["key"]
 
         # 1) unauthenticated -> 401 (clear the registration cookie first: the
         # client carries a session cookie after `_setup_user_and_client`)
@@ -498,7 +498,7 @@ async def test_oauth_introspect_endpoint_is_first_party_only(tmp_path: Path):
         r_unknown = await ac.post(
             "/api/v1/auth/oauth/introspect",
             json={"token": "at_never_issued"},
-            headers={"Authorization": f"Bearer {pv_key}"},
+            headers={"Authorization": f"Bearer {rc_live_key}"},
         )
         assert r_unknown.status_code == 200
         assert r_unknown.json() == {
@@ -515,7 +515,7 @@ async def test_oauth_introspect_endpoint_is_first_party_only(tmp_path: Path):
         r_real = await ac.post(
             "/api/v1/auth/oauth/introspect",
             json={"token": real},
-            headers={"Authorization": f"Bearer {pv_key}"},
+            headers={"Authorization": f"Bearer {rc_live_key}"},
         )
         assert r_real.status_code == 200
         body = r_real.json()
@@ -535,7 +535,7 @@ async def test_oauth_introspect_requires_full_scope_api_key(tmp_path: Path):
     breaks OAuth mode. This test pins the real behaviour so the deployment doc's
     warning stays true.
     """
-    _require_attr("peekview.oauth.csrf", "verify_consent_csrf")
+    _require_attr("recteon.oauth.csrf", "verify_consent_csrf")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:

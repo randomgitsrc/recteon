@@ -10,7 +10,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== PeekView 本地配置初始化 ==="
+echo "=== Recteon 本地配置初始化 ==="
 echo ""
 
 # ── .opencode/agents ──

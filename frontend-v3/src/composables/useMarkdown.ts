@@ -144,7 +144,7 @@ export function useMarkdown() {
       const fileId = resolvePath(href, pathMap)
       if (fileId !== null) {
         a.setAttribute('href', `/${slug}?file=${fileId}`)
-        a.setAttribute('data-peekview-file-id', String(fileId))
+        a.setAttribute('data-recteon-file-id', String(fileId))
       }
     }
 
@@ -409,7 +409,7 @@ export function useMarkdown() {
           const fileId = resolvePath(hrefAttr, pathMap)
           if (fileId !== null) {
             token.attrSet('href', `/${slug}?file=${fileId}`)
-            token.attrSet('data-peekview-file-id', String(fileId))
+            token.attrSet('data-recteon-file-id', String(fileId))
           }
         }
         return originalLinkOpen
@@ -501,7 +501,7 @@ export function useMarkdown() {
     for (const block of blocks) {
       if (block.type === 'html') {
         block.html = DOMPurify.sanitize(block.html, {
-          ADD_ATTR: ['data-action', 'data-code', 'data-line', 'data-block-id', 'data-index', 'data-mode', 'data-peekview-file-id', 'target', 'rel'],
+          ADD_ATTR: ['data-action', 'data-code', 'data-line', 'data-block-id', 'data-index', 'data-mode', 'data-recteon-file-id', 'target', 'rel'],
           ADD_TAGS: ['button'],
         })
       }

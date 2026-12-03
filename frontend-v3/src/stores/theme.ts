@@ -2,7 +2,7 @@ import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type { Theme } from '@/types'
 
-const STORAGE_KEY = 'peekview-theme'
+const STORAGE_KEY = 'recteon-theme'
 
 function getInitialTheme(): Theme {
   // Check localStorage first

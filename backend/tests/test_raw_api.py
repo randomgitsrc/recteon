@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ async def client():
 
 @pytest.fixture
 async def client_with_key(monkeypatch):
-    monkeypatch.setenv("PEEKVIEW_SERVER__API_KEY", "test-key-abc")
+    monkeypatch.setenv("RECTEON_SERVER__API_KEY", "test-key-abc")
     tmp_dir = Path(tempfile.mkdtemp())
     try:
         data_dir = tmp_dir / "data"

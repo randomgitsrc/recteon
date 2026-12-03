@@ -1,8 +1,8 @@
-import { PeekViewApiError } from '../types.js';
+import { RecteonApiError } from '../types.js';
 import type { ToolResult } from '../types.js';
 
 export function translateError(error: unknown, action: string): ToolResult {
-  if (error instanceof PeekViewApiError) {
+  if (error instanceof RecteonApiError) {
     let message: string;
     if (error.status === 401) {
       message = '认证失败：API Key 无效或已过期，请检查配置';

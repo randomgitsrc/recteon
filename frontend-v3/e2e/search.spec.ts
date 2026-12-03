@@ -121,7 +121,7 @@ test.describe('BDD 4-6: Search + Tab coexistence', () => {
 
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore`)
@@ -162,7 +162,7 @@ test.describe('BDD 4-6: Search + Tab coexistence', () => {
 
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore?owner=me`)
@@ -199,7 +199,7 @@ test.describe('BDD 4-6: Search + Tab coexistence', () => {
 
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore?q=test&owner=me`)
@@ -456,7 +456,7 @@ test.describe('BDD 14: Three-param combo', () => {
 
     const url = new URL(BASE_URL)
     await page.context().addCookies([{
-      name: 'peekview_token', value: token, domain: url.hostname,
+      name: 'recteon_token', value: token, domain: url.hostname,
       path: '/', httpOnly: true, sameSite: 'Lax' as const,
     }])
     await page.goto(`${BASE_URL}/explore?q=${uniqueTerm}&owner=me&page=2`)

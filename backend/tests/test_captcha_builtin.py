@@ -1,4 +1,4 @@
-"""TDD tests for PeekView built-in Cap-compatible captcha engine.
+"""TDD tests for Recteon built-in Cap-compatible captcha engine.
 
 Tests are written BEFORE implementation (TDD).
 Run: pytest tests/test_captcha_builtin.py -v
@@ -10,15 +10,15 @@ import time
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.config import (
-    PeekAuth,
-    PeekCleanup,
-    PeekConfig,
-    PeekLimits,
-    PeekLogging,
-    PeekRemote,
-    PeekServer,
-    PeekStorage,
+from recteon.config import (
+    RecteonAuth,
+    RecteonCleanup,
+    RecteonConfig,
+    RecteonLimits,
+    RecteonLogging,
+    RecteonRemote,
+    RecteonServer,
+    RecteonStorage,
 )
 
 # ─── Fixtures ───────────────────────────────────────────────────────────────
@@ -27,14 +27,14 @@ from peekview.config import (
 @pytest.fixture
 def builtin_captcha_config(tmp_path):
     """Config with builtin captcha enabled."""
-    return PeekConfig(
-        server=PeekServer(),
-        storage=PeekStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
-        limits=PeekLimits(),
-        cleanup=PeekCleanup(),
-        logging=PeekLogging(),
-        remote=PeekRemote(),
-        auth=PeekAuth(
+    return RecteonConfig(
+        server=RecteonServer(),
+        storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+        limits=RecteonLimits(),
+        cleanup=RecteonCleanup(),
+        logging=RecteonLogging(),
+        remote=RecteonRemote(),
+        auth=RecteonAuth(
             captcha_enabled=True,
             captcha_site_key="test-site-key",
             captcha_secret_key="test-secret-key-for-captcha-jwt",
@@ -50,7 +50,7 @@ def builtin_captcha_config(tmp_path):
 
 @pytest.fixture
 def app_with_builtin_captcha(builtin_captcha_config):
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     return create_app(
         data_dir=builtin_captcha_config.storage.data_dir,
@@ -71,21 +71,21 @@ async def client_builtin(app_with_builtin_captcha):
 
 class TestFnv1a:
     def test_known_values(self):
-        from peekview.captcha_engine import fnv1a
+        from recteon.captcha_engine import fnv1a
 
         assert fnv1a("hello") == 1335831723
         assert fnv1a("") == 2166136261
         assert fnv1a("a") == 3826002220
 
     def test_consistency(self):
-        from peekview.captcha_engine import fnv1a
+        from recteon.captcha_engine import fnv1a
 
         assert fnv1a("test_string_123") == fnv1a("test_string_123")
 
 
 class TestFnv1aResume:
     def test_resume_equivalent(self):
-        from peekview.captcha_engine import fnv1a, fnv1a_resume
+        from recteon.captcha_engine import fnv1a, fnv1a_resume
 
         base = fnv1a("hello")
         full = fnv1a("helloworld")
@@ -95,14 +95,14 @@ class TestFnv1aResume:
 
 class TestPrngFromHash:
     def test_known_value(self):
-        from peekview.captcha_engine import fnv1a, prng_from_hash
+        from recteon.captcha_engine import fnv1a, prng_from_hash
 
         h = fnv1a("hello")
         result = prng_from_hash(h, 32)
         assert result == "eb492c6e1655ea8ccb83decebb129a83"
 
     def test_length_variations(self):
-        from peekview.captcha_engine import fnv1a, prng_from_hash
+        from recteon.captcha_engine import fnv1a, prng_from_hash
 
         h = fnv1a("seed")
         assert len(prng_from_hash(h, 1)) == 1
@@ -113,7 +113,7 @@ class TestPrngFromHash:
 
 class TestSha256Pow:
     def test_matches(self):
-        from peekview.captcha_engine import pow_matches, sha256_hex
+        from recteon.captcha_engine import pow_matches, sha256_hex
 
         hash_hex = sha256_hex("test")
         assert pow_matches(hash_hex, hash_hex[:4])
@@ -122,7 +122,7 @@ class TestSha256Pow:
 
 class TestJwt:
     def test_sign_verify_roundtrip(self):
-        from peekview.captcha_engine import jwt_sign, jwt_verify
+        from recteon.captcha_engine import jwt_sign, jwt_verify
 
         payload = {"test": "data", "exp": 1234567890000}
         token = jwt_sign(payload, "secret_key")
@@ -132,13 +132,13 @@ class TestJwt:
         assert decoded == payload
 
     def test_verify_wrong_secret(self):
-        from peekview.captcha_engine import jwt_sign, jwt_verify
+        from recteon.captcha_engine import jwt_sign, jwt_verify
 
         token = jwt_sign({"test": "data"}, "secret1")
         assert jwt_verify(token, "secret2") is None
 
     def test_verify_tampered(self):
-        from peekview.captcha_engine import jwt_sign, jwt_verify
+        from recteon.captcha_engine import jwt_sign, jwt_verify
 
         token = jwt_sign({"test": "data"}, "secret")
         tampered = token[:-5] + "XXXXX"
@@ -150,7 +150,7 @@ class TestJwt:
 
 class TestGenerateChallenge:
     def test_returns_valid_jwt(self):
-        from peekview.captcha_engine import generate_challenge, jwt_verify
+        from recteon.captcha_engine import generate_challenge, jwt_verify
 
         result = generate_challenge("secret", "site_key")
         assert "challenge" in result
@@ -167,7 +167,7 @@ class TestGenerateChallenge:
         assert "iat" in payload
 
     def test_respects_custom_params(self):
-        from peekview.captcha_engine import generate_challenge
+        from recteon.captcha_engine import generate_challenge
 
         result = generate_challenge("secret", "site_key", c=3, s=8, d=1, ttl_ms=5000)
         assert result["challenge"]["c"] == 3
@@ -178,7 +178,7 @@ class TestGenerateChallenge:
 class TestValidateChallenge:
     @pytest.mark.asyncio
     async def test_valid_solutions_succeeds(self):
-        from peekview.captcha_engine import (
+        from recteon.captcha_engine import (
             fnv1a,
             fnv1a_resume,
             generate_challenge,
@@ -215,7 +215,7 @@ class TestValidateChallenge:
 
     @pytest.mark.asyncio
     async def test_invalid_solutions_fails(self):
-        from peekview.captcha_engine import generate_challenge, validate_challenge
+        from recteon.captcha_engine import generate_challenge, validate_challenge
 
         challenge = generate_challenge("secret", "site_key", c=3, s=8, d=1)
         result = await validate_challenge(
@@ -226,7 +226,7 @@ class TestValidateChallenge:
 
     @pytest.mark.asyncio
     async def test_expired_challenge_fails(self):
-        from peekview.captcha_engine import generate_challenge, validate_challenge
+        from recteon.captcha_engine import generate_challenge, validate_challenge
 
         challenge = generate_challenge("secret", "site_key", ttl_ms=-1000)  # Already expired
         result = await validate_challenge(
@@ -237,7 +237,7 @@ class TestValidateChallenge:
 
     @pytest.mark.asyncio
     async def test_wrong_solution_count_fails(self):
-        from peekview.captcha_engine import generate_challenge, validate_challenge
+        from recteon.captcha_engine import generate_challenge, validate_challenge
 
         challenge = generate_challenge("secret", "site_key", c=5)
         result = await validate_challenge(
@@ -248,7 +248,7 @@ class TestValidateChallenge:
 
     @pytest.mark.asyncio
     async def test_non_int_solution_fails(self):
-        from peekview.captcha_engine import generate_challenge, validate_challenge
+        from recteon.captcha_engine import generate_challenge, validate_challenge
 
         challenge = generate_challenge("secret", "site_key", c=3)
         # First element is non-int so type check fails immediately
@@ -260,7 +260,7 @@ class TestValidateChallenge:
 
     @pytest.mark.asyncio
     async def test_bool_solution_fails(self):
-        from peekview.captcha_engine import generate_challenge, validate_challenge
+        from recteon.captcha_engine import generate_challenge, validate_challenge
 
         challenge = generate_challenge("secret", "site_key", c=3)
         # First element is bool so type check fails immediately
@@ -274,7 +274,7 @@ class TestValidateChallenge:
 class TestSiteverifyToken:
     @pytest.mark.asyncio
     async def test_valid_token_succeeds(self):
-        from peekview.captcha_engine import (
+        from recteon.captcha_engine import (
             fnv1a,
             fnv1a_resume,
             generate_challenge,
@@ -300,7 +300,7 @@ class TestSiteverifyToken:
         assert siteverify_token("secret", "site_key", redeem["token"]) is True
 
     def test_expired_token_fails(self):
-        from peekview.captcha_engine import jwt_sign, siteverify_token
+        from recteon.captcha_engine import jwt_sign, siteverify_token
 
         expired_token = jwt_sign(
             {"sk": "site_key", "exp": int(time.time() * 1000) - 1000, "iat": 0}, "secret"
@@ -308,7 +308,7 @@ class TestSiteverifyToken:
         assert siteverify_token("secret", "site_key", expired_token) is False
 
     def test_wrong_site_key_fails(self):
-        from peekview.captcha_engine import jwt_sign, siteverify_token
+        from recteon.captcha_engine import jwt_sign, siteverify_token
 
         token = jwt_sign(
             {"sk": "other_site", "exp": int(time.time() * 1000) + 60000, "iat": 0}, "secret"
@@ -316,7 +316,7 @@ class TestSiteverifyToken:
         assert siteverify_token("secret", "site_key", token) is False
 
     def test_tampered_token_fails(self):
-        from peekview.captcha_engine import jwt_sign, siteverify_token
+        from recteon.captcha_engine import jwt_sign, siteverify_token
 
         token = jwt_sign(
             {"sk": "site_key", "exp": int(time.time() * 1000) + 60000, "iat": 0}, "secret"
@@ -343,7 +343,7 @@ class TestCaptchaEndpoints:
 
     @pytest.mark.asyncio
     async def test_redeem_endpoint_success(self, client_builtin):
-        from peekview.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
+        from recteon.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
 
         # Get challenge
         challenge_resp = await client_builtin.post("/api/v1/captcha/challenge")
@@ -396,7 +396,7 @@ class TestCaptchaEndpoints:
 
     @pytest.mark.asyncio
     async def test_siteverify_endpoint(self, client_builtin):
-        from peekview.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
+        from recteon.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
 
         challenge_resp = await client_builtin.post("/api/v1/captcha/challenge")
         challenge = challenge_resp.json()
@@ -441,7 +441,7 @@ class TestCaptchaEndpoints:
 class TestAuthWithBuiltinCaptcha:
     @pytest.mark.asyncio
     async def test_login_with_builtin_captcha(self, client_builtin):
-        from peekview.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
+        from recteon.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
 
         # Register first (first user is exempt)
         reg = await client_builtin.post(
@@ -494,7 +494,7 @@ class TestAuthWithBuiltinCaptcha:
 
     @pytest.mark.asyncio
     async def test_register_with_builtin_captcha(self, client_builtin):
-        from peekview.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
+        from recteon.captcha_engine import fnv1a, fnv1a_resume, prng_from_hash, sha256_hex
 
         # First user already created in previous test, so this should require captcha
         challenge_resp = await client_builtin.post("/api/v1/captcha/challenge")
@@ -581,7 +581,7 @@ async def client_without_captcha(app_without_captcha):
 
 @pytest.fixture
 def app_without_captcha(captcha_disabled_config):
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     return create_app(
         data_dir=captcha_disabled_config.storage.data_dir,
@@ -592,12 +592,12 @@ def app_without_captcha(captcha_disabled_config):
 
 @pytest.fixture
 def captcha_disabled_config(tmp_path):
-    return PeekConfig(
-        server=PeekServer(),
-        storage=PeekStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
-        limits=PeekLimits(),
-        cleanup=PeekCleanup(),
-        logging=PeekLogging(),
-        remote=PeekRemote(),
-        auth=PeekAuth(captcha_enabled=False),
+    return RecteonConfig(
+        server=RecteonServer(),
+        storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+        limits=RecteonLimits(),
+        cleanup=RecteonCleanup(),
+        logging=RecteonLogging(),
+        remote=RecteonRemote(),
+        auth=RecteonAuth(captcha_enabled=False),
     )

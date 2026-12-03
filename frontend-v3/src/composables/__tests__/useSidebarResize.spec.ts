@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useSidebarResize } from '../useSidebarResize'
 
 const FILE_CONFIG = {
-  storageKey: 'peekview-sidebar-width',
+  storageKey: 'recteon-sidebar-width',
   cssVar: '--sidebar-width',
   defaultPx: 260,
   minPx: 160,
@@ -11,7 +11,7 @@ const FILE_CONFIG = {
 }
 
 const TOC_CONFIG = {
-  storageKey: 'peekview-toc-width',
+  storageKey: 'recteon-toc-width',
   cssVar: '--toc-width',
   defaultPx: 240,
   minPx: 150,
@@ -140,7 +140,7 @@ describe('T081 useSidebarResize', () => {
 
   describe('BDD-05: width restored from localStorage on init', () => {
     it('test_bdd_05_width_restored_from_localstorage', () => {
-      localStorage.setItem('peekview-sidebar-width', '350')
+      localStorage.setItem('recteon-sidebar-width', '350')
 
       const { loadWidth } = useSidebarResize(FILE_CONFIG)
       const width = loadWidth()
@@ -154,7 +154,7 @@ describe('T081 useSidebarResize', () => {
 
   describe('BDD-06: invalid localStorage value falls back to default', () => {
     it('test_bdd_06_invalid_localstorage_falls_back_to_default', () => {
-      localStorage.setItem('peekview-sidebar-width', 'abc')
+      localStorage.setItem('recteon-sidebar-width', 'abc')
 
       const { loadWidth } = useSidebarResize(FILE_CONFIG)
       const width = loadWidth()
@@ -168,7 +168,7 @@ describe('T081 useSidebarResize', () => {
 
   describe('BDD-07: out-of-range localStorage value falls back to default', () => {
     it('test_bdd_07_out_of_range_localstorage_falls_back_to_default', () => {
-      localStorage.setItem('peekview-toc-width', '9999')
+      localStorage.setItem('recteon-toc-width', '9999')
 
       const { loadWidth } = useSidebarResize(TOC_CONFIG)
       const width = loadWidth()
@@ -286,13 +286,13 @@ describe('T081 useSidebarResize', () => {
       const { saveWidth } = useSidebarResize(FILE_CONFIG)
 
       saveWidth(350)
-      expect(localStorage.getItem('peekview-sidebar-width')).toBe('350')
+      expect(localStorage.getItem('recteon-sidebar-width')).toBe('350')
 
       saveWidth(9999)
-      expect(localStorage.getItem('peekview-sidebar-width')).toBe('500')
+      expect(localStorage.getItem('recteon-sidebar-width')).toBe('500')
 
       saveWidth(10)
-      expect(localStorage.getItem('peekview-sidebar-width')).toBe('160')
+      expect(localStorage.getItem('recteon-sidebar-width')).toBe('160')
     })
   })
 })

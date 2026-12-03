@@ -246,7 +246,7 @@ it('nested shape A[(text)]', () => {
 
     it('placeholder no conflict', () => {
       const result = sanitize('graph TD\n  A[text1] --> B[text2] --> C[text3]', 'mermaid')
-      expect(result).not.toContain('__PV_PH_')
+      expect(result).not.toContain('__RC_PH_')
     })
   })
 

@@ -21,9 +21,9 @@ def main():
     # Define files and their version patterns
     version_sources = {
         "pyproject.toml": (backend_dir / "pyproject.toml", r'version = "([^"]+)"'),
-        "__init__.py": (backend_dir / "peekview" / "__init__.py", r'__version__ = "([^"]+)"'),
-        "cli.py": (backend_dir / "peekview" / "cli.py", r'prog_name="peekview"\)$'),
-        "main.py": (backend_dir / "peekview" / "main.py", r'version=__version__'),
+        "__init__.py": (backend_dir / "recteon" / "__init__.py", r'__version__ = "([^"]+)"'),
+        "cli.py": (backend_dir / "recteon" / "cli.py", r'prog_name="recteon"\)$'),
+        "main.py": (backend_dir / "recteon" / "main.py", r'version=__version__'),
     }
 
     print("Checking version consistency...")
@@ -56,15 +56,15 @@ def main():
 
     # Check cli.py imports __version__
     cli_content = version_sources["cli.py"][0].read_text()
-    if "from peekview import __version__" not in cli_content:
-        errors.append("  ✗ cli.py: does not import __version__ from peekview")
+    if "from recteon import __version__" not in cli_content:
+        errors.append("  ✗ cli.py: does not import __version__ from recteon")
     else:
         print("  ✓ cli.py: imports __version__ correctly")
 
     # Check main.py imports __version__
     main_content = version_sources["main.py"][0].read_text()
-    if "from peekview import __version__" not in main_content:
-        errors.append("  ✗ main.py: does not import __version__ from peekview")
+    if "from recteon import __version__" not in main_content:
+        errors.append("  ✗ main.py: does not import __version__ from recteon")
     else:
         print("  ✓ main.py: imports __version__ correctly")
 
@@ -75,7 +75,7 @@ def main():
         for error in errors:
             print(error)
         print()
-        print("Fix: Ensure all version references use __version__ from peekview/__init__.py")
+        print("Fix: Ensure all version references use __version__ from recteon/__init__.py")
         return 1
     else:
         print("All version checks passed!")

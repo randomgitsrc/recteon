@@ -24,7 +24,7 @@ describe('Config File', () => {
     process.env.USERPROFILE = testHome;
     // Use testHome directly, NOT homedir() - homedir() is cached by Node.js
     // and may return the real home directory even after env.HOME is changed.
-    testConfigDir = join(testHome, '.peekview');
+    testConfigDir = join(testHome, '.recteon');
     testConfigPath = join(testConfigDir, 'mcp-config.yaml');
     // Clean up test config file
     if (existsSync(testConfigPath)) {
@@ -46,7 +46,7 @@ describe('Config File', () => {
     it('should load config from file when it exists', () => {
       // First create a config file
       const testConfig = {
-        peekview: {
+        recteon: {
           url: 'http://file-config:8080',
           public_url: 'http://public:8080',
         },
@@ -62,8 +62,8 @@ describe('Config File', () => {
 
       const config = loadConfigFromFile();
       expect(config).not.toBeNull();
-      expect(config?.peekview?.url).toBe('http://file-config:8080');
-      expect(config?.peekview?.public_url).toBe('http://public:8080');
+      expect(config?.recteon?.url).toBe('http://file-config:8080');
+      expect(config?.recteon?.public_url).toBe('http://public:8080');
       expect(config?.server?.port).toBe(44444);
       expect(config?.server?.host).toBe('127.0.0.1');
       expect(config?.logging?.level).toBe('debug');
@@ -81,14 +81,14 @@ describe('Config File', () => {
       expect(config).not.toBeNull();
       expect(config?.server?.port).toBe(55555);
       // Other values should be undefined
-      expect(config?.peekview?.url).toBeUndefined();
+      expect(config?.recteon?.url).toBeUndefined();
     });
   });
 
   describe('saveConfigToFile', () => {
     it('should create config file with correct structure', () => {
       const testConfig = {
-        peekview: {
+        recteon: {
           url: 'http://test:8080',
           public_url: 'http://public:8080',
         },
@@ -101,11 +101,11 @@ describe('Config File', () => {
 
       // Verify it can be loaded back
       const loaded = loadConfigFromFile();
-      expect(loaded?.peekview?.url).toBe('http://test:8080');
-      expect(loaded?.peekview?.public_url).toBe('http://public:8080');
+      expect(loaded?.recteon?.url).toBe('http://test:8080');
+      expect(loaded?.recteon?.public_url).toBe('http://public:8080');
     });
 
-    it('should create .peekview directory if not exists', () => {
+    it('should create .recteon directory if not exists', () => {
       const testConfig = { server: { port: 12345 } };
       saveConfigToFile(testConfig);
 
@@ -115,8 +115,8 @@ describe('Config File', () => {
   });
 
   describe('CONFIG_FILE_PATH', () => {
-    it('should point to ~/.peekview/mcp-config.yaml', () => {
-      expect(CONFIG_FILE_PATH).toContain('.peekview/mcp-config.yaml');
+    it('should point to ~/.recteon/mcp-config.yaml', () => {
+      expect(CONFIG_FILE_PATH).toContain('.recteon/mcp-config.yaml');
     });
   });
 });

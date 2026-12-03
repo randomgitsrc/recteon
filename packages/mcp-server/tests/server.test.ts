@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { AsyncLocalStorage } from 'async_hooks';
 import request from 'supertest';
 import { createExpressApp, createMCPServer } from '../src/server.js';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import type { SessionContext as BaseSessionContext } from '../src/types.js';
 import type { ServerConfig } from '../src/config.js';
@@ -19,7 +19,7 @@ function makeConfig(
   pathNamespaces: Record<string, Record<string, string>> = {}
 ): ServerConfigWithNamespaces {
   return {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',
@@ -32,11 +32,11 @@ function makeConfig(
   };
 }
 
-const VALID_TOKEN = 'pv_valid_test_key';
-const INVALID_TOKEN = 'pv_invalid_key';
+const VALID_TOKEN = 'rc_live_valid_test_key';
+const INVALID_TOKEN = 'rc_live_invalid_key';
 
 function createTestApp() {
-  const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+  const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
   client.validateToken = async (token: string) => {
     if (token === VALID_TOKEN) {
@@ -49,7 +49,7 @@ function createTestApp() {
 
   const tools = createTools(client, makeConfig('remote'));
   const app = createExpressApp(tools, {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',
@@ -97,7 +97,7 @@ describe('Streamable HTTP Server', () => {
         .set('Authorization', '')
         .send(INIT_REQUEST)
         .expect(401);
-      expect(res.body.error).toContain('pv_');
+      expect(res.body.error).toContain('rc_live_');
     });
 
     it('should reject JWT token (eyJ prefix)', async () => {
@@ -107,20 +107,20 @@ describe('Streamable HTTP Server', () => {
         .set('Authorization', 'Bearer eyJhbGciOiJIUzI1NiJ9.test.test')
         .send(INIT_REQUEST)
         .expect(401);
-      expect(res.body.error).toContain('pv_');
+      expect(res.body.error).toContain('rc_live_');
     });
 
-    it('should reject non-pv_ token', async () => {
+    it('should reject non-rc_live_ token', async () => {
       const res = await request(app)
         .post('/mcp')
         .set('Accept', 'application/json, text/event-stream')
         .set('Authorization', 'Bearer random_string')
         .send(INIT_REQUEST)
         .expect(401);
-      expect(res.body.error).toContain('pv_');
+      expect(res.body.error).toContain('rc_live_');
     });
 
-    it('should reject pv_ token that fails PeekView validation', async () => {
+    it('should reject rc_live_ token that fails Recteon validation', async () => {
       const res = await request(app)
         .post('/mcp')
         .set('Accept', 'application/json, text/event-stream')
@@ -130,9 +130,9 @@ describe('Streamable HTTP Server', () => {
       expect(res.body.error).toContain('Invalid');
     });
 
-    it('should return 503 when PeekView is unreachable during validation', async () => {
+    it('should return 503 when Recteon is unreachable during validation', async () => {
       client.validateToken = async () => {
-        throw new Error('PeekView connection timeout during token validation');
+        throw new Error('Recteon connection timeout during token validation');
       };
 
       const res = await request(app)
@@ -242,7 +242,7 @@ describe('Streamable HTTP Server', () => {
       expect(res.body.status).toBe('ok');
     });
 
-    it('should return 503 when PeekView is unreachable', async () => {
+    it('should return 503 when Recteon is unreachable', async () => {
       client.ping = async () => false;
 
       const res = await request(app)
@@ -292,8 +292,8 @@ describe('Streamable HTTP Server', () => {
     it('should maintain separate AsyncLocalStorage contexts for concurrent sessions', async () => {
       const sessionContext = new AsyncLocalStorage<SessionContext>();
 
-      const aliceCtx: SessionContext = { userToken: 'pv_alice', userId: 1, username: 'alice' };
-      const bobCtx: SessionContext = { userToken: 'pv_bob', userId: 2, username: 'bob' };
+      const aliceCtx: SessionContext = { userToken: 'rc_live_alice', userId: 1, username: 'alice' };
+      const bobCtx: SessionContext = { userToken: 'rc_live_bob', userId: 2, username: 'bob' };
 
       let aliceCaptured: string | undefined;
       let bobCaptured: string | undefined;
@@ -309,24 +309,24 @@ describe('Streamable HTTP Server', () => {
         }),
       ]);
 
-      expect(aliceCaptured).toBe('pv_alice');
-      expect(bobCaptured).toBe('pv_bob');
+      expect(aliceCaptured).toBe('rc_live_alice');
+      expect(bobCaptured).toBe('rc_live_bob');
     });
 
     it('should not leak context between sequential sessions', async () => {
       const sessionContext = new AsyncLocalStorage<SessionContext>();
 
-      const aliceCtx: SessionContext = { userToken: 'pv_alice', userId: 1, username: 'alice' };
-      const bobCtx: SessionContext = { userToken: 'pv_bob', userId: 2, username: 'bob' };
+      const aliceCtx: SessionContext = { userToken: 'rc_live_alice', userId: 1, username: 'alice' };
+      const bobCtx: SessionContext = { userToken: 'rc_live_bob', userId: 2, username: 'bob' };
 
       sessionContext.run(aliceCtx, () => {
-        expect(sessionContext.getStore()?.userToken).toBe('pv_alice');
+        expect(sessionContext.getStore()?.userToken).toBe('rc_live_alice');
       });
 
       expect(sessionContext.getStore()).toBeUndefined();
 
       sessionContext.run(bobCtx, () => {
-        expect(sessionContext.getStore()?.userToken).toBe('pv_bob');
+        expect(sessionContext.getStore()?.userToken).toBe('rc_live_bob');
       });
 
       expect(sessionContext.getStore()).toBeUndefined();
@@ -382,7 +382,7 @@ describe('Streamable HTTP Server', () => {
 
   describe('Dual mode tools (regression)', () => {
     it('should expose correct tools for remote mode', async () => {
-      const remoteClient = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+      const remoteClient = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
       remoteClient.ping = async () => true;
       const tools = createTools(remoteClient, makeConfig('remote'));
       const toolNames = tools.map(t => t.name);
@@ -395,7 +395,7 @@ describe('Streamable HTTP Server', () => {
     });
 
     it('should expose correct tools for local mode', async () => {
-      const localClient = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+      const localClient = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
       localClient.ping = async () => true;
       const tools = createTools(localClient, makeConfig('local', ['/tmp']));
       const toolNames = tools.map(t => t.name);
@@ -409,7 +409,7 @@ describe('Streamable HTTP Server', () => {
   });
 });
 
-// ─── T001: X-Peekview-Namespace header (AC1/AC3/AC4) ─────────────────────────
+// ─── T001: X-Recteon-Namespace header (AC1/AC3/AC4) ─────────────────────────
 //
 // phase: P3
 // task_id: T001
@@ -419,9 +419,9 @@ describe('Streamable HTTP Server', () => {
 // These tests target namespace header handling in server.ts that does NOT exist
 // yet. They should all FAIL (assertion failure) until P4 implementation lands.
 
-describe('T001: X-Peekview-Namespace header', () => {
+describe('T001: X-Recteon-Namespace header', () => {
   function createTestAppWithNamespaces(pathNamespaces?: Record<string, Record<string, string>>) {
-    const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+    const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
     client.validateToken = async (token: string) => {
       if (token === VALID_TOKEN) return { id: 1, username: 'alice' };
       return null;
@@ -430,7 +430,7 @@ describe('T001: X-Peekview-Namespace header', () => {
 
     const tools = createTools(client, makeConfig('remote'));
     const config: ServerConfig = {
-      peekviewUrl: 'http://localhost:8080',
+      recteonUrl: 'http://localhost:8080',
       publicUrl: 'http://localhost:8080',
       port: 33333,
       host: '0.0.0.0',
@@ -453,7 +453,7 @@ describe('T001: X-Peekview-Namespace header', () => {
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Authorization', `Bearer ${VALID_TOKEN}`)
-      .set('X-Peekview-Namespace', 'docker-c')
+      .set('X-Recteon-Namespace', 'docker-c')
       .send(INIT_REQUEST);
 
     expect(res.status).toBe(400);
@@ -466,7 +466,7 @@ describe('T001: X-Peekview-Namespace header', () => {
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Authorization', `Bearer ${VALID_TOKEN}`)
-      .set('X-Peekview-Namespace', 'anything')
+      .set('X-Recteon-Namespace', 'anything')
       .send(INIT_REQUEST);
 
     expect(res.status).toBe(400);
@@ -481,7 +481,7 @@ describe('T001: X-Peekview-Namespace header', () => {
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Authorization', `Bearer ${VALID_TOKEN}`)
-      .set('X-Peekview-Namespace', 'docker-a')
+      .set('X-Recteon-Namespace', 'docker-a')
       .send(INIT_REQUEST);
 
     expect(res.status).toBe(200);
@@ -508,7 +508,7 @@ describe('T001: X-Peekview-Namespace header', () => {
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Authorization', `Bearer ${VALID_TOKEN}`)
-      .set('X-Peekview-Namespace', '   ')
+      .set('X-Recteon-Namespace', '   ')
       .send(INIT_REQUEST);
 
     expect(res.status).toBe(200);
@@ -520,7 +520,7 @@ describe('T001: X-Peekview-Namespace header', () => {
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Authorization', `Bearer ${VALID_TOKEN}`)
-      .set('X-Peekview-Namespace', 'docker-a')
+      .set('X-Recteon-Namespace', 'docker-a')
       .send(INIT_REQUEST);
 
     expect(res.status).toBe(400);

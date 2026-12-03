@@ -1,6 +1,6 @@
-# PeekView Frontend v3
+# Recteon Frontend v3
 
-Vue 3 + Vite + TypeScript SPA for PeekView with Shiki code highlighting, Markdown rendering, and Mermaid diagrams.
+Vue 3 + Vite + TypeScript SPA for Recteon with Shiki code highlighting, Markdown rendering, and Mermaid diagrams.
 
 ## Features
 
@@ -23,7 +23,7 @@ npm run dev          # http://localhost:5173 (proxies API to :8080)
 ## Build
 
 ```bash
-npm run build        # Output to dist/, auto-copies to backend/peekview/static/
+npm run build        # Output to dist/, auto-copies to backend/recteon/static/
 ```
 
 ## Testing

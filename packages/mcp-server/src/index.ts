@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * PeekView MCP Server - Entry Point
+ * Recteon MCP Server - Entry Point
  */
 import { Command } from 'commander';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { createMCPServer, createExpressApp } from './server.js';
-import { PeekViewClient } from './client.js';
+import { RecteonClient } from './client.js';
 import { loadConfig } from './config.js';
 import { createTools } from './tools/index.js';
 import { configCommand } from './cli/config.js';
@@ -31,14 +31,14 @@ function getVersion(): string {
 const program = new Command();
 
 program
-  .name('peekview-mcp')
-  .description('PeekView MCP Server - AI Agent integration')
+  .name('recteon-mcp')
+  .description('Recteon MCP Server - AI Agent integration')
   .version(getVersion(), '-v, --version')
   .addHelpText('after', `
 Quick start:
-  1. Configure:  peekview-mcp config set peekview.url http://localhost:8080
-  2. Start:      peekview-mcp serve
-  3. Service:    peekview-mcp service install --user
+  1. Configure:  recteon-mcp config set recteon.url http://localhost:8080
+  2. Start:      recteon-mcp serve
+  3. Service:    recteon-mcp service install --user
 
 Commands:
   config    Manage configuration (set/get/list)
@@ -48,9 +48,9 @@ Commands:
   uninstall Show uninstall instructions
 
 For detailed help on a command:
-  peekview-mcp config --help
-  peekview-mcp serve --help
-  peekview-mcp service --help
+  recteon-mcp config --help
+  recteon-mcp serve --help
+  recteon-mcp service --help
 `);
 
 // Global help option
@@ -71,9 +71,9 @@ const serveCommand = new Command('serve')
       const host = options.host || config.host;
 
       // Create client and server
-      const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.peekviewUrl || '').replace(/\/$/, '');
-      const client = new PeekViewClient({
-        peekviewUrl: config.peekviewUrl,
+      const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.recteonUrl || '').replace(/\/$/, '');
+      const client = new RecteonClient({
+        recteonUrl: config.recteonUrl,
         oauthEnabled: config.oauthEnabled,
         oauthClientId: config.oauthClientId,
         oauthClientSecret: config.oauthClientSecret,
@@ -93,7 +93,7 @@ const serveCommand = new Command('serve')
         const httpServer = app.listen(port, host, () => {
           console.log(`✓ MCP Server running on http://${host}:${port}`);
           console.log(`  Public URL: ${config.publicUrl}`);
-          console.log(`  PeekView: ${config.peekviewUrl}`);
+          console.log(`  Recteon: ${config.recteonUrl}`);
           resolve();
         });
 
@@ -110,21 +110,21 @@ const serveCommand = new Command('serve')
 // Add serve epilog with examples
 serveCommand.addHelpText('after', `
 Examples:
-  peekview-mcp serve                    # Start with config file
-  peekview-mcp serve --port 33334       # Start with custom port
-  peekview-mcp serve --host 127.0.0.1   # Start on localhost only
+  recteon-mcp serve                    # Start with config file
+  recteon-mcp serve --port 33334       # Start with custom port
+  recteon-mcp serve --host 127.0.0.1   # Start on localhost only
 
 Configuration priority (highest to lowest):
   1. CLI options (--port, --host)
-  2. Environment variables (PEEKVIEW_URL, MCP_PORT, etc.)
-  3. Config file (~/.peekview/mcp-config.yaml)
+  2. Environment variables (RECTEON_URL, MCP_PORT, etc.)
+  3. Config file (~/.recteon/mcp-config.yaml)
   4. Default values
 
 Config file example:
-  peekview-mcp config set peekview.url http://localhost:8080
-  peekview-mcp config set peekview.public_url https://peek.example.com
-  peekview-mcp config set server.port 33333
-  peekview-mcp config list
+  recteon-mcp config set recteon.url http://localhost:8080
+  recteon-mcp config set recteon.public_url https://peek.example.com
+  recteon-mcp config set server.port 33333
+  recteon-mcp config list
 
 Health check:
   curl http://localhost:33333/health
@@ -149,31 +149,31 @@ program
   .description('Show uninstall instructions')
   .action(() => {
     console.log(`
-=== Uninstall PeekView MCP Server ===
+=== Uninstall Recteon MCP Server ===
 
 To uninstall, run:
 
-  npm uninstall -g @peekview/mcp-server
+  npm uninstall -g @recteon/mcp-server
 
 This will remove:
-  - The peekview-mcp command
+  - The recteon-mcp command
   - MCP Server package files
 
-Your data in PeekView server will NOT be affected.
+Your data in Recteon server will NOT be affected.
 
 === Optional Cleanup ===
 
 Remove config file:
-  rm ~/.peekview/mcp-config.yaml
+  rm ~/.recteon/mcp-config.yaml
 
 Stop systemd service (if configured):
-  peekview-mcp service stop
-  peekview-mcp service uninstall --user
+  recteon-mcp service stop
+  recteon-mcp service uninstall --user
 
 Remove environment variables from ~/.bashrc or ~/.profile:
-  - PEEKVIEW_URL
-  - PEEKVIEW_PUBLIC_URL
-  - PEEKVIEW_API_KEY
+  - RECTEON_URL
+  - RECTEON_PUBLIC_URL
+  - RECTEON_API_KEY
 `);
   });
 

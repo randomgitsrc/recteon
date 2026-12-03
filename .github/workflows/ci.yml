@@ -34,7 +34,7 @@ jobs:
 
       # 后端有 32 个测试依赖 SPA catch-all 能返回 index.html
       # （test_content_negotiation / test_diagram_config / test_cli_teams 等）。
-      # `backend/peekview/static/` 被 .gitignore 忽略、`frontend-v3/dist/` 也不入库，
+      # `backend/recteon/static/` 被 .gitignore 忽略、`frontend-v3/dist/` 也不入库，
       # 干净检出里两者都不存在 ⇒ 这些测试必然 404。故本 job 必须先构建前端。
       - name: Set up Node.js (needed to build frontend for SPA tests)
         uses: actions/setup-node@v4

@@ -17,7 +17,7 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-BACKEND_PKG = REPO_ROOT / "backend" / "peekview"
+BACKEND_PKG = REPO_ROOT / "backend" / "recteon"
 P2_DESIGN_PATH = (
     REPO_ROOT
     / "agate-workspace"
@@ -70,7 +70,7 @@ def _load_authz_spec() -> dict:
 
 def test_bdd_26_auth_py_isolated_from_oauth_and_uses_classify():
     """BDD-26: auth.py delegates typing to security/credential.py and has zero AS/OAuth code."""
-    _require_attr("peekview.security.credential", "classify")
+    _require_attr("recteon.security.credential", "classify")
     auth_text = (BACKEND_PKG / "auth.py").read_text(encoding="utf-8")
     assert "classify" in auth_text, "auth.py must delegate to credential.classify"
     assert not re.search(r"oauth|grant|authorization_server", auth_text, re.IGNORECASE), (
@@ -79,8 +79,8 @@ def test_bdd_26_auth_py_isolated_from_oauth_and_uses_classify():
 
 
 def test_bdd_3_l4_decide_unique_and_scattered_checks_removed():
-    """BDD-3: decide() is uniquely defined and scattered L4 patterns are zero in peekview/."""
-    _require_attr("peekview.security.access_decision", "decide")
+    """BDD-3: decide() is uniquely defined and scattered L4 patterns are zero in recteon/."""
+    _require_attr("recteon.security.access_decision", "decide")
     count, files = _count_def("decide")
     assert count == 1, f"expected 1 def decide, got {count}: {files}"
     assert files == ["security/access_decision.py"]
@@ -98,7 +98,7 @@ def test_bdd_3_l4_decide_unique_and_scattered_checks_removed():
 
 def test_bdd_3_classify_unique_and_looks_like_jwt_removed():
     """BDD-3: classify() is uniquely defined and _looks_like_jwt is completely removed."""
-    _require_attr("peekview.security.credential", "classify")
+    _require_attr("recteon.security.credential", "classify")
     count, files = _count_def("classify")
     assert count == 1, f"expected 1 def classify, got {count}: {files}"
     assert files == ["security/credential.py"]
@@ -114,8 +114,8 @@ def test_bdd_3_classify_unique_and_looks_like_jwt_removed():
 
 def test_bdd_32_resource_policy_zero_is_admin_and_user_permission_unique():
     """BDD-32: resource_policy.py has zero is_admin; user_permission() is defined exactly once."""
-    _require_attr("peekview.security.resource_policy", "resource_policy")
-    _require_attr("peekview.security.user_permission", "user_permission")
+    _require_attr("recteon.security.resource_policy", "resource_policy")
+    _require_attr("recteon.security.user_permission", "user_permission")
 
     rp_text = (BACKEND_PKG / "security" / "resource_policy.py").read_text(encoding="utf-8")
     assert "is_admin" not in rp_text, "L4 resource_policy.py must not reference is_admin"
@@ -127,9 +127,9 @@ def test_bdd_32_resource_policy_zero_is_admin_and_user_permission_unique():
 
 def test_bdd_3_security_invariants_and_zero_expired_status():
     """BDD-3 / X1 / X2: security/ has zero 'expired' entry status; USER_ACTIONS & ACTION_TO_SCOPE match SPEC."""
-    user_actions = _require_attr("peekview.security.user_permission", "USER_ACTIONS")
-    action_to_scope = _require_attr("peekview.security.credential_limit", "ACTION_TO_SCOPE")
-    all_scopes = _require_attr("peekview.security.credential_limit", "ALL_SCOPES")
+    user_actions = _require_attr("recteon.security.user_permission", "USER_ACTIONS")
+    action_to_scope = _require_attr("recteon.security.credential_limit", "ACTION_TO_SCOPE")
+    all_scopes = _require_attr("recteon.security.credential_limit", "ALL_SCOPES")
 
     spec = _load_authz_spec()
     assert set(user_actions) == set(spec["actions"]["user"])
@@ -152,7 +152,7 @@ def test_bdd_3_security_invariants_and_zero_expired_status():
 
 def test_bdd_43_frontend_routes_contains_settings_and_oauth_authorize():
     """BDD-43: FRONTEND_ROUTES includes both 'settings' and 'oauth/authorize'."""
-    from peekview.main import FRONTEND_ROUTES
+    from recteon.main import FRONTEND_ROUTES
 
     assert "settings" in FRONTEND_ROUTES, "FRONTEND_ROUTES missing 'settings'"
     assert "oauth/authorize" in FRONTEND_ROUTES, "FRONTEND_ROUTES missing 'oauth/authorize'"

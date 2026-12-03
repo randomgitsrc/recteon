@@ -1,30 +1,30 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: peekview-backend
-  namespace: peekview
+  name: recteon-backend
+  namespace: recteon
   labels:
-    app: peekview
+    app: recteon
     component: backend
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app: peekview
+      app: recteon
       component: backend
   template:
     metadata:
       labels:
-        app: peekview
+        app: recteon
         component: backend
     spec:
       containers:
         - name: backend
-          image: peekview/backend:1.2.0
+          image: recteon/backend:1.2.0
           ports:
             - containerPort: 8080
           env:
-            - name: PEEKVIEW_STORAGE__DATA_DIR
+            - name: RECTEON_STORAGE__DATA_DIR
               value: /data
           resources:
             requests:

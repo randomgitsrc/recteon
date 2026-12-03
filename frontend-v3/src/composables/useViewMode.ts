@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'peekview-view-mode'
+const STORAGE_KEY = 'recteon-view-mode'
 const VALID_MODES = ['grid', 'list'] as const
 type ViewMode = typeof VALID_MODES[number]
 

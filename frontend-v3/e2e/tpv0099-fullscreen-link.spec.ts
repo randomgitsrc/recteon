@@ -417,7 +417,7 @@ test.describe('TPV0099 Desktop 1280x800', () => {
 
     // Given 前置（切换动作**可达**）：内容区正文内含指向同 entry 其它文件的相对链接
     //   （全屏下 .file-sidebar 被隐藏、抽屉触发控件位于同样被隐藏的 header，故入口只能来自正文内链接）
-    const linkCount = await page.locator(`${CONTENT_AREA} a[data-peekview-file-id]`).count()
+    const linkCount = await page.locator(`${CONTENT_AREA} a[data-recteon-file-id]`).count()
     expect(linkCount, `BDD-8: ${SLUG_UNICODE} 全屏正文内须存在可点的文件间链接（实测 2 条）`).toBeGreaterThan(0)
     const before = await page.evaluate((caSel) => ({
       text: (document.querySelector(caSel) as HTMLElement).innerText.trim(),
@@ -426,7 +426,7 @@ test.describe('TPV0099 Desktop 1280x800', () => {
     expect(before.text.length, 'BDD-8: 切换前正文非空').toBeGreaterThan(0)
 
     // When 在内容区内点击该文件间链接（切换到另一个文件）
-    await page.locator(`${CONTENT_AREA} a[data-peekview-file-id]`).first().click()
+    await page.locator(`${CONTENT_AREA} a[data-recteon-file-id]`).first().click()
     await page.waitForTimeout(1200)
 
     // Then 全屏视图保持不变（chrome 仍不可见、URL 的 /f 后缀仍在），且正文已切换为新文件内容

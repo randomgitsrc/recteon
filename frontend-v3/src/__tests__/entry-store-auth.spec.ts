@@ -229,12 +229,12 @@ describe('Auth Store', () => {
     })
   })
 
-  describe('peekview:auth-expired', () => {
+  describe('recteon:auth-expired', () => {
     it('sets user to null when event fires', () => {
       authStore.user = { id: 1, username: 'alice', displayName: null, isActive: true, isAdmin: false, createdAt: '' }
       authStore.initializing = false
 
-      window.dispatchEvent(new CustomEvent('peekview:auth-expired'))
+      window.dispatchEvent(new CustomEvent('recteon:auth-expired'))
 
       expect(authStore.user).toBeNull()
       expect(authStore.authState).toBe('anonymous')
@@ -244,7 +244,7 @@ describe('Auth Store', () => {
       authStore.user = { id: 1, username: 'alice', displayName: null, isActive: true, isAdmin: false, createdAt: '' }
       authStore.initializing = true
 
-      window.dispatchEvent(new CustomEvent('peekview:auth-expired'))
+      window.dispatchEvent(new CustomEvent('recteon:auth-expired'))
 
       expect(authStore.user).not.toBeNull()
       expect(authStore.authState).toBe('loading')
@@ -255,7 +255,7 @@ describe('Auth Store', () => {
       authStore.user = { id: 1, username: 'alice', displayName: null, isActive: true, isAdmin: false, createdAt: '' }
       authStore.initializing = false
 
-      window.dispatchEvent(new CustomEvent('peekview:auth-expired'))
+      window.dispatchEvent(new CustomEvent('recteon:auth-expired'))
 
       expect(authStore.authState).toBe('anonymous')
     })

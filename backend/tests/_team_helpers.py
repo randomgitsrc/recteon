@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import select
 
-from peekview.models import Entry, User
+from recteon.models import Entry, User
 
 
 def now_utc():
@@ -39,7 +39,7 @@ def get_user(session, username):
 
 def make_team(app, session, slug, name, owner_id, member_ids=()):
     """Create Team + TeamMember rows directly (owner + optional members)."""
-    from peekview.models import Team, TeamMember
+    from recteon.models import Team, TeamMember
 
     team = Team(
         slug=slug,
@@ -60,7 +60,7 @@ def make_team(app, session, slug, name, owner_id, member_ids=()):
 
 
 def make_team_member(app, session, team_id, user_id):
-    from peekview.models import TeamMember
+    from recteon.models import TeamMember
 
     session.add(TeamMember(team_id=team_id, user_id=user_id, joined_at=now_utc()))
     session.commit()
@@ -107,7 +107,7 @@ def make_admin(app, session, username="adminuser"):
 
 
 def add_live_star(session, entry_id, user_id):
-    from peekview.models import EntryStar
+    from recteon.models import EntryStar
 
     session.add(EntryStar(entry_id=entry_id, user_id=user_id, created_at=now_utc()))
     session.commit()

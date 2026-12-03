@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -46,23 +46,23 @@ def _create_isolated_app(
     oauth_enabled: bool = True,
     allow_public_clients: bool = True,
 ):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
     cfg_kwargs: dict = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
-        "server": PeekServer(rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(captcha_enabled=False),
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
+        "server": RecteonServer(rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
+        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
         cfg_kwargs["oauth"] = peek_oauth_cls(
             enabled=True,
             allow_public_clients=allow_public_clients,
         )
-    config = PeekConfig(**cfg_kwargs)
+    config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
 
@@ -166,7 +166,7 @@ async def _authorize_and_mint(
 @pytest.mark.asyncio
 async def test_bdd_20_four_revocation_types_take_effect_immediately(tmp_path: Path):
     """BDD-20: API Key revoke, OAuth Grant revoke, User disable, and Client disable all reject immediately."""
-    _require_attr("peekview.oauth.server", "router")
+    _require_attr("recteon.oauth.server", "router")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -184,16 +184,16 @@ async def test_bdd_20_four_revocation_types_take_effect_immediately(tmp_path: Pa
             headers={"Authorization": f"Bearer {user_jwt}"},
         )
         assert k_resp.status_code == 201
-        pv_key = k_resp.json()["key"]
+        rc_live_key = k_resp.json()["key"]
         key_id = k_resp.json()["id"]
         assert (
-            await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+            await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
         ).status_code == 200
         assert (
             await ac.delete(f"/api/v1/apikeys/{key_id}", headers={"Authorization": f"Bearer {user_jwt}"})
         ).status_code == 200
         assert (
-            await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+            await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
         ).status_code == 401
 
         # 2. OAuth Grant revocation
@@ -253,7 +253,7 @@ async def test_bdd_20_four_revocation_types_take_effect_immediately(tmp_path: Pa
 @pytest.mark.asyncio
 async def test_bdd_22_revocation_differential_table_no_stale_allow(tmp_path: Path):
     """BDD-22: Revoking Grant G1 yields zero (deny -> allow) transitions and blocks G1 immediately."""
-    _require_attr("peekview.oauth.server", "router")
+    _require_attr("recteon.oauth.server", "router")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -302,7 +302,7 @@ async def test_bdd_22_revocation_differential_table_no_stale_allow(tmp_path: Pat
             r6 = await ac.get("/api/v1/entries/bdd22-priv")
             return {
                 "g1_read": r1.status_code == 200,
-                "pv_read": r2.status_code == 200,
+                "rc_live_read": r2.status_code == 200,
                 "jwt_read": r3.status_code == 200,
                 "g2_read": r4.status_code == 200,
                 "g1_delete": r5.status_code == 200,
@@ -311,7 +311,7 @@ async def test_bdd_22_revocation_differential_table_no_stale_allow(tmp_path: Pat
 
         before = await _probe_set()
         assert before["g1_read"] is True
-        assert before["pv_read"] is True
+        assert before["rc_live_read"] is True
         assert before["jwt_read"] is True
         assert before["g2_read"] is True
         assert before["g1_delete"] is False
@@ -325,7 +325,7 @@ async def test_bdd_22_revocation_differential_table_no_stale_allow(tmp_path: Pat
 
         after = await _probe_set()
         assert after["g1_read"] is False, "G1 own credential must fail after revocation"
-        assert after["pv_read"] is True
+        assert after["rc_live_read"] is True
         assert after["jwt_read"] is True
         assert after["g2_read"] is True
 
@@ -371,7 +371,7 @@ def test_bdd_21_revocation_latency_script_outputs_method_value_environment(tmp_p
 @pytest.mark.asyncio
 async def test_bdd_44_admin_oauth_clients_idempotency_and_public_client_config(tmp_path: Path):
     """BDD-44 / §7.4: Admin OAuth client 3 endpoints enforce require_admin and support idempotent 201/200."""
-    _require_attr("peekview.oauth.server", "router")
+    _require_attr("recteon.oauth.server", "router")
 
     # Test allow_public_clients=False default blocks public client creation/usage as designed
     app_strict = _create_isolated_app(
@@ -383,7 +383,7 @@ async def test_bdd_44_admin_oauth_clients_idempotency_and_public_client_config(t
             "/api/v1/admin/oauth/clients",
             json={
                 "client_id": "mcp",
-                "client_name": "PeekView MCP Server",
+                "client_name": "Recteon MCP Server",
                 "redirect_uris": ["http://127.0.0.1:8889/callback"],
                 "grant_types": ["authorization_code", "refresh_token"],
                 "token_endpoint_auth_method": "none",
@@ -405,7 +405,7 @@ async def test_bdd_44_admin_oauth_clients_idempotency_and_public_client_config(t
         user_hdr = {"Authorization": f"Bearer {user_reg['access_token']}"}
         payload = {
             "client_id": "mcp",
-            "client_name": "PeekView MCP Server",
+            "client_name": "Recteon MCP Server",
             "redirect_uris": ["http://127.0.0.1:8889/callback"],
             "grant_types": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_method": "none",
@@ -438,7 +438,7 @@ async def test_bdd_44_admin_oauth_clients_idempotency_and_public_client_config(t
 @pytest.mark.asyncio
 async def test_bdd_24_oauth_disabled_openapi_keeps_58_operations_and_existing_flows(tmp_path: Path):
     """BDD-24 / §7.4 C2: With OAuth disabled, OpenAPI operation count stays 58 and existing APIs pass."""
-    _require_attr("peekview.config", "PeekOAuth")
+    _require_attr("recteon.config", "RecteonOAuth")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=False)
     schema = app.openapi()

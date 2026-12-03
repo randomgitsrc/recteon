@@ -48,10 +48,10 @@ test.describe('TPV0089 Desktop 1280x800', () => {
     await page.goto(`${BASE_URL}/${SLUG}`)
     await expect(page.locator('.markdown-body')).toBeVisible({ timeout: 15000 })
 
-    const link = page.locator('a[data-peekview-file-id]').first()
+    const link = page.locator('a[data-recteon-file-id]').first()
     await expect(link).toBeVisible()
     const href = await link.getAttribute('href')
-    expect(href).toBe(`/${SLUG}?file=${await link.getAttribute('data-peekview-file-id')}`)
+    expect(href).toBe(`/${SLUG}?file=${await link.getAttribute('data-recteon-file-id')}`)
 
     await link.click()
     // SPA store 导航（T047 既有架构）：URL 不变，文件内容在内容区打开（无 404）。
@@ -89,7 +89,7 @@ test.describe('TPV0089 Desktop 1280x800', () => {
     const src = await img.getAttribute('src')
     expect(src).toMatch(/\/api\/v1\/entries\/unicode-filenames\/files\/\d+\/content/)
 
-    const englishLink = page.locator('a[data-peekview-file-id]', { hasText: 'English' })
+    const englishLink = page.locator('a[data-recteon-file-id]', { hasText: 'English' })
     await expect(englishLink).toBeVisible()
 
     await page.screenshot({ path: path.join(EVIDENCE_DIR, 'bdd13_desktop_1280x800.png') })
@@ -117,7 +117,7 @@ test.describe('TPV0089 Mobile 390x844', () => {
   test('test_bdd_11_mobile_chinese_link_click', async ({ page }) => {
     await page.goto(`${BASE_URL}/${SLUG}`)
     await expect(page.locator('.markdown-body')).toBeVisible({ timeout: 15000 })
-    const link = page.locator('a[data-peekview-file-id]').first()
+    const link = page.locator('a[data-recteon-file-id]').first()
     await expect(link).toBeVisible()
     await link.click()
     // SPA store 导航（T047 既有架构）：URL 不变，文件内容在内容区打开（无 404）。

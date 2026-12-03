@@ -13,7 +13,7 @@ describeRealHealth('Health Check', () => {
 
       expect(data).toHaveProperty('status', 'ok');
       expect(data).toHaveProperty('version');
-      expect(data).toHaveProperty('peekview');
+      expect(data).toHaveProperty('recteon');
       expect(data).toHaveProperty('config');
     });
 
@@ -36,24 +36,24 @@ describeRealHealth('Health Check', () => {
       expect(data.config).not.toHaveProperty('api_key');
     });
 
-    it('should include peekview_url and public_url in config', async () => {
+    it('should include recteon_url and public_url in config', async () => {
       const response = await fetch('http://127.0.0.1:33333/health');
       const data = await response.json();
 
-      expect(data.config).toHaveProperty('peekview_url');
+      expect(data.config).toHaveProperty('recteon_url');
       expect(data.config).toHaveProperty('public_url');
     });
   });
 
   describe('degraded state', () => {
-    it('should return degraded when PeekView is unreachable', async () => {
+    it('should return degraded when Recteon is unreachable', async () => {
       // This would need mock setup to test properly
       // For now, just verify the response structure
       const response = await fetch('http://127.0.0.1:33333/health');
       const data = await response.json();
 
       if (data.status === 'degraded') {
-        expect(data).toHaveProperty('peekview_error');
+        expect(data).toHaveProperty('recteon_error');
       }
     });
 

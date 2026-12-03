@@ -1,4 +1,4 @@
-# PeekView 环境自检协议
+# Recteon 环境自检协议
 
 > **用途**：任何新会话启动 Task 前，必须先完成此自检。所有项 PASS 才可进入 P1。
 > **位置**：`AGENTS.md` 引用，Agent 启动时自动执行。
@@ -41,7 +41,7 @@ ls .opencode/skills/ 2>/dev/null || echo "no project skills"
 make debug-stop
 
 # 2b. 构建前端（如 static/index.html 已存在且代码无改动，可跳过 build）
-ls backend/peekview/static/index.html 2>/dev/null && echo "static exists, skip build" || make build-frontend
+ls backend/recteon/static/index.html 2>/dev/null && echo "static exists, skip build" || make build-frontend
 
 # 2c. 启动调试服务
 make debug-start
@@ -50,15 +50,15 @@ make debug-start
 curl -sf http://127.0.0.1:8888/api/v1/entries?per_page=1 | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'items' in d; print('OK')"
 
 # 2e. 验证数据隔离（debug DB，非生产）
-sqlite3 /tmp/peekview-debug/peekview.db "PRAGMA integrity_check"
+sqlite3 /tmp/recteon-debug/recteon.db "PRAGMA integrity_check"
 ```
 
 ## 步骤 3：版本一致性 + git 状态
 
 ```bash
 # 3a. VERSIONS.json 与实际代码版本一致
-cd backend && python3 -c "from peekview import __version__; print(__version__)" && \
-cd /home/kity/oclab/peekview && python3 -c "import json; d=json.load(open('VERSIONS.json')); print(f'peekview={d[\"peekview\"]}, mcp={d[\"mcp_server\"]}')"
+cd backend && python3 -c "from recteon import __version__; print(__version__)" && \
+cd /home/kity/oclab/recteon && python3 -c "import json; d=json.load(open('VERSIONS.json')); print(f'recteon={d[\"recteon\"]}, mcp={d[\"mcp_server\"]}')"
 
 # 3b. git 工作目录状态
 git status --porcelain | head -5
@@ -129,7 +129,7 @@ NODE_PATH=$(npm root -g) npx tsx /tmp/env-check/capture.ts
 ```
 Task 工具调用：
   subagent_type: vision-helper
-  prompt: "分析 /tmp/env-check/desktop.png。检查以下 3 点：1) 页面顶部有 PeekView logo 和导航 2) 搜索框可见 3) 有内容区域。全部满足回复 PASS，任一不满足回复 FAIL + 具体哪项失败。"
+  prompt: "分析 /tmp/env-check/desktop.png。检查以下 3 点：1) 页面顶部有 Recteon logo 和导航 2) 搜索框可见 3) 有内容区域。全部满足回复 PASS，任一不满足回复 FAIL + 具体哪项失败。"
 ```
 
 **Claude Code / OpenCode**：vision-engine skill

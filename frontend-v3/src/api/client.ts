@@ -60,7 +60,7 @@ class PeekAPI {
       (error) => {
         if (error.response?.status === 401) {
           this.client.post('/auth/logout').catch(() => {})
-          window.dispatchEvent(new CustomEvent('peekview:auth-expired'))
+          window.dispatchEvent(new CustomEvent('recteon:auth-expired'))
         }
         return Promise.reject(error)
       }

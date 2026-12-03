@@ -12,7 +12,7 @@ from sqlmodel import Session, SQLModel, create_engine
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
     """Reset rate limiter storage between tests to prevent cross-test rate limiting."""
-    from peekview.api.rate_limit import limiter
+    from recteon.api.rate_limit import limiter
 
     if limiter._limiter and limiter._limiter.storage:
         with contextlib.suppress(Exception):
@@ -21,23 +21,23 @@ def reset_rate_limiter():
 
 @pytest.fixture(autouse=True)
 def isolate_config_file(monkeypatch, tmp_path):
-    """Isolate tests from user's config file (~/.peekview/config.yaml).
+    """Isolate tests from user's config file (~/.recteon/config.yaml).
 
     This prevents tests from reading or writing the user's real config.
     Also isolates storage paths to prevent accidental writes to production data.
     """
-    test_config_path = tmp_path / ".peekview" / "config.yaml"
+    test_config_path = tmp_path / ".recteon" / "config.yaml"
     test_config_path.parent.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr("peekview.config.CONFIG_FILE", test_config_path)
+    monkeypatch.setattr("recteon.config.CONFIG_FILE", test_config_path)
 
     test_data_dir = tmp_path / "data"
     test_db_path = tmp_path / "test.db"
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(test_data_dir))
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(test_db_path))
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "false")
+    monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(test_data_dir))
+    monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(test_db_path))
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "false")
     # Speed up bcrypt hashing: rounds=4 (~1ms) vs production rounds=12 (~175ms).
     # bcrypt verify is rounds-agnostic, so cross-test verification still works.
-    monkeypatch.setattr("peekview.auth.BCRYPT_ROUNDS", 4)
+    monkeypatch.setattr("recteon.auth.BCRYPT_ROUNDS", 4)
 
 
 def pytest_configure(config):
@@ -94,9 +94,9 @@ def session(engine) -> Generator[Session, None, None]:
 @pytest.fixture
 def test_config(temp_data_dir: Path, temp_db_path: Path):
     """Provide test configuration."""
-    from peekview.config import PeekConfig
+    from recteon.config import RecteonConfig
 
-    return PeekConfig(
+    return RecteonConfig(
         data_dir=temp_data_dir,
         db_path=temp_db_path,
         host="127.0.0.1",
@@ -108,7 +108,7 @@ def test_config(temp_data_dir: Path, temp_db_path: Path):
 @pytest.fixture
 def app(test_config):
     """Create a test FastAPI application."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     return create_app(
         data_dir=test_config.data_dir,
@@ -123,9 +123,9 @@ def app_with_rate_limit(test_config, monkeypatch):
     Most tests use the rate-limit-disabled `app` fixture. Rate limit tests
     (test_t054_b, test_security.TestRateLimiting) explicitly request this fixture.
     """
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
-    monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_PER_MINUTE", "5")
-    from peekview.main import create_app
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
+    monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_PER_MINUTE", "5")
+    from recteon.main import create_app
 
     return create_app(
         data_dir=test_config.data_dir,

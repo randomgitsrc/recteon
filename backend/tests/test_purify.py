@@ -1,6 +1,6 @@
-"""TDD tests for backend purify_content (peekview.services.purify).
+"""TDD tests for backend purify_content (recteon.services.purify).
 
-P3 red-light: peekview.services.purify does not exist yet (P4 adds it).
+P3 red-light: recteon.services.purify does not exist yet (P4 adds it).
 Shared samples are the cross-端 contract anchor (DEBT0004 closure_criteria):
 the same sample strings appear verbatim in packages/mcp-server/tests/purify.test.ts.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from peekview.services.purify import purify_content
+from recteon.services.purify import purify_content
 
 # ── 净化共用样例（与 MCP purify.test.ts 逐字一致，DEBT0004 契约锚点）──
 MD_WITH_ALT = "![alt text](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE=)"

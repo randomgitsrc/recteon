@@ -2,7 +2,7 @@
 
 ```mermaid
 gantt
-    title PeekView v1.2.0 发布时间线
+    title Recteon v1.2.0 发布时间线
     dateFormat  YYYY-MM-DD
     axisFormat  %m-%d
 

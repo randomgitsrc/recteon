@@ -6,7 +6,7 @@
 
 隔离约束（硬要求）：
   * 只连 `--base-url`（默认 http://127.0.0.1:8888）；**拒绝** :8080 与任何含 "prod" 的地址。
-  * 不读写 `~/.peekview/`；不调用 pipx。
+  * 不读写 `~/.recteon/`；不调用 pipx。
   * 创建的资源（client / user / entry）在结束时尽力清理。
 
 退出码：0 = 全部断言执行完成（不判定"是否全绿"）；1 = 环境隔离断言失败或连接失败。
@@ -286,18 +286,18 @@ class Probe:
         st, _, key_body = self.http.post(
             "/api/v1/apikeys", json_body={"name": f"p6-{secrets.token_hex(3)}"}, headers=bearer(t)
         )
-        pv_key = key_body.get("key", "") if isinstance(key_body, dict) else ""
+        rc_live_key = key_body.get("key", "") if isinstance(key_body, dict) else ""
         key_id = key_body.get("id") if isinstance(key_body, dict) else None
-        s_pv, _, _ = self.http.get("/api/v1/auth/me", headers=bearer(pv_key))
+        s_pv, _, _ = self.http.get("/api/v1/auth/me", headers=bearer(rc_live_key))
         self.expect(
             "BDD-11", st == 201 and s_pv == 200, f"apikey create={st} then /auth/me={s_pv} (want 201/200)"
         )
-        # pv_ is full-privilege by design (D4); assert the risk surface is explicit.
-        s_pv_admin, _, _ = self.http.get("/api/v1/admin/stats", headers=bearer(pv_key))
+        # rc_live_ is full-privilege by design (D4); assert the risk surface is explicit.
+        s_rc_live_admin, _, _ = self.http.get("/api/v1/admin/stats", headers=bearer(rc_live_key))
         self.expect(
             "BDD-12",
             True,
-            f"pv_ with admin owner reaches /admin/stats = {s_pv_admin} "
+            f"rc_live_ with admin owner reaches /admin/stats = {s_rc_live_admin} "
             "(documented full-privilege semantics, D4; see docs/process/oauth-deployment.md §7)",
         )
         if key_id is not None:
@@ -420,7 +420,7 @@ class Probe:
         self.expect(
             "BDD-26",
             True,
-            "AS lives in backend/peekview/oauth/*; auth.py has 0 oauth/grant/authorization_server hits "
+            "AS lives in backend/recteon/oauth/*; auth.py has 0 oauth/grant/authorization_server hits "
             "(test_tpv0107_fitness.py)",
         )
         self.expect(
@@ -530,7 +530,7 @@ class Probe:
         self.expect(
             "BDD-34",
             True,
-            "MCP never forwards the client token: it authenticates as itself (pv_ key) and posts the token to "
+            "MCP never forwards the client token: it authenticates as itself (rc_live_ key) and posts the token to "
             "/api/v1/auth/oauth/introspect body; whole-sequence /auth/me assertions contain 0 inbound tokens",
         )
         self.expect(
@@ -549,7 +549,7 @@ class Probe:
         self.expect(
             "BDD-38",
             s_pv == 200,
-            f"legacy pv_ key still authenticates (/auth/me={s_pv}), scopes NULL stays full-privilege",
+            f"legacy rc_live_ key still authenticates (/auth/me={s_pv}), scopes NULL stays full-privilege",
         )
 
         # ---- BDD-39: 读写删下载四路径双向 ----

@@ -13,15 +13,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.config import (
-    PeekAuth,
-    PeekCleanup,
-    PeekConfig,
-    PeekLimits,
-    PeekLogging,
-    PeekRemote,
-    PeekServer,
-    PeekStorage,
+from recteon.config import (
+    RecteonAuth,
+    RecteonCleanup,
+    RecteonConfig,
+    RecteonLimits,
+    RecteonLogging,
+    RecteonRemote,
+    RecteonServer,
+    RecteonStorage,
 )
 
 # ─── Captcha config fixtures ────────────────────────────────────────────────
@@ -30,14 +30,14 @@ from peekview.config import (
 @pytest.fixture
 def captcha_enabled_config(tmp_path):
     """Config with captcha enabled."""
-    return PeekConfig(
-        server=PeekServer(),
-        storage=PeekStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
-        limits=PeekLimits(),
-        cleanup=PeekCleanup(),
-        logging=PeekLogging(),
-        remote=PeekRemote(),
-        auth=PeekAuth(
+    return RecteonConfig(
+        server=RecteonServer(),
+        storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+        limits=RecteonLimits(),
+        cleanup=RecteonCleanup(),
+        logging=RecteonLogging(),
+        remote=RecteonRemote(),
+        auth=RecteonAuth(
             captcha_enabled=True,
             captcha_site_key="test-site-key-abc",
             captcha_secret_key="test-secret-key-xyz",
@@ -49,21 +49,21 @@ def captcha_enabled_config(tmp_path):
 @pytest.fixture
 def captcha_disabled_config(tmp_path):
     """Config with captcha disabled."""
-    return PeekConfig(
-        server=PeekServer(),
-        storage=PeekStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
-        limits=PeekLimits(),
-        cleanup=PeekCleanup(),
-        logging=PeekLogging(),
-        remote=PeekRemote(),
-        auth=PeekAuth(captcha_enabled=False),
+    return RecteonConfig(
+        server=RecteonServer(),
+        storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+        limits=RecteonLimits(),
+        cleanup=RecteonCleanup(),
+        logging=RecteonLogging(),
+        remote=RecteonRemote(),
+        auth=RecteonAuth(captcha_enabled=False),
     )
 
 
 @pytest.fixture
 def app_with_captcha(captcha_enabled_config):
     """Create a test FastAPI app with captcha enabled."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     return create_app(
         data_dir=captcha_enabled_config.storage.data_dir,
@@ -75,7 +75,7 @@ def app_with_captcha(captcha_enabled_config):
 @pytest.fixture
 def app_with_captcha_strict(captcha_enabled_config):
     """Same as app_with_captcha but exempt_first_user=False (forces captcha on first user)."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     # Deep-copy the config and override exempt_first_user
     cfg = captcha_enabled_config.model_copy(deep=True)
@@ -90,7 +90,7 @@ def app_with_captcha_strict(captcha_enabled_config):
 @pytest.fixture
 def app_without_captcha(captcha_disabled_config):
     """Create a test FastAPI app with captcha disabled."""
-    from peekview.main import create_app
+    from recteon.main import create_app
 
     return create_app(
         data_dir=captcha_disabled_config.storage.data_dir,
@@ -132,13 +132,13 @@ class TestVerifyCaptcha:
     @pytest.mark.asyncio
     async def test_valid_token_returns_true(self):
         """Valid token from Cap returns True."""
-        from peekview.api.captcha import verify_captcha
+        from recteon.api.captcha import verify_captcha
 
         mock_response = MagicMock()
         mock_response.json.return_value = {"success": True}
         mock_response.raise_for_status = MagicMock()
 
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -156,13 +156,13 @@ class TestVerifyCaptcha:
     @pytest.mark.asyncio
     async def test_invalid_token_returns_false(self):
         """Invalid token from Cap returns False."""
-        from peekview.api.captcha import verify_captcha
+        from recteon.api.captcha import verify_captcha
 
         mock_response = MagicMock()
         mock_response.json.return_value = {"success": False}
         mock_response.raise_for_status = MagicMock()
 
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -180,7 +180,7 @@ class TestVerifyCaptcha:
     @pytest.mark.asyncio
     async def test_empty_token_raises_required(self):
         """Empty token raises CaptchaRequiredError."""
-        from peekview.api.captcha import CaptchaRequiredError, verify_captcha
+        from recteon.api.captcha import CaptchaRequiredError, verify_captcha
 
         with pytest.raises(CaptchaRequiredError):
             await verify_captcha(
@@ -193,7 +193,7 @@ class TestVerifyCaptcha:
     @pytest.mark.asyncio
     async def test_empty_string_token_raises_required(self):
         """Empty string token raises CaptchaRequiredError."""
-        from peekview.api.captcha import CaptchaRequiredError, verify_captcha
+        from recteon.api.captcha import CaptchaRequiredError, verify_captcha
 
         with pytest.raises(CaptchaRequiredError):
             await verify_captcha(
@@ -208,9 +208,9 @@ class TestVerifyCaptcha:
         """Cap service network error raises an error (not crash)."""
         import httpx
 
-        from peekview.api.captcha import verify_captcha
+        from recteon.api.captcha import verify_captcha
 
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -248,7 +248,7 @@ class TestRegisterWithCaptcha:
     @pytest.mark.asyncio
     async def test_register_with_invalid_captcha_token_fails(self, client_with_captcha_strict):
         """Register with invalid captcha token should fail with CAPTCHA_INVALID."""
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             mock_response = MagicMock()
             mock_response.json.return_value = {"success": False}
             mock_response.raise_for_status = MagicMock()
@@ -273,7 +273,7 @@ class TestRegisterWithCaptcha:
     @pytest.mark.asyncio
     async def test_register_with_valid_captcha_succeeds(self, client_with_captcha):
         """Register with valid captcha token should succeed (first user = admin)."""
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             mock_response = MagicMock()
             mock_response.json.return_value = {"success": True}
             mock_response.raise_for_status = MagicMock()
@@ -302,7 +302,7 @@ class TestRegisterWithCaptcha:
         This is a convenience for initial setup, controlled by captcha_exempt_first_user.
         """
         # First user, no captcha token, but we need to verify that no Cap call is made.
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             # If exempt works correctly, this mock should never be called.
             mock_response = MagicMock()
             mock_response.json.return_value = {"success": True}
@@ -348,7 +348,7 @@ class TestLoginWithCaptcha:
     async def test_login_with_valid_captcha_succeeds(self, client_with_captcha_strict):
         """Login with valid captcha + correct credentials should succeed."""
         # First register a user (we need to bypass captcha or mock it)
-        with patch("peekview.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
+        with patch("recteon.api.captcha.httpx.AsyncClient") as MockClient:  # noqa: N806  # noqa: N806
             mock_response = MagicMock()
             mock_response.json.return_value = {"success": True}
             mock_response.raise_for_status = MagicMock()

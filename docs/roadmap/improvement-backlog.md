@@ -1,8 +1,8 @@
-# PeekView 改进事项目标文档
+# Recteon 改进事项目标文档
 
 > 创建：2026-06-09
 > 用途：汇总评审发现的待改进事项，按优先级跟踪
-> 当前版本：Backend v0.29.0 / MCP Server v0.13.0
+> 当前版本：Backend v0.1.0 / MCP Server v0.1.0
 
 ---
 
@@ -35,9 +35,9 @@
 | 31 | P8 自检清单加 `make dev`（防止 venv 依赖未同步导致测试虚设） | 流程/纠错 | 🔴 立即 | ✅ 已改 |
 | 32 | MCP updateEntry 设计理由文档（解释为何 MCP 不暴露更新能力） | 文档 | 🟠 近期 | ✅ 已写入 AGENTS.md |
 | 33 | 渲染能力从"主动加新格式"降级为"被动维护 bug" | 决策 | 🟡 中期 | ✅ 已决策（写 AGENTS.md 即可，非 task） |
-| 34 | peekview-mcp 官方 Docker 镜像（避免每次 npm install 40-60s） | 运维 | 🟡 中期 | 🔄 T071 |
+| 34 | recteon-mcp 官方 Docker 镜像（避免每次 npm install 40-60s） | 运维 | 🟡 中期 | 🔄 T071 |
 | 35 | MCP type/mode 命名重构（type=transport, mode=read_mode，breaking change） | 架构 | 🔵 长期 | ⬜ 待择期 |
-| 36 | PeekView 本身 Docker 部署支持（官方镜像 + docker-compose） | 运维 | 🟡 中期 | 🔄 T071 |
+| 36 | Recteon 本身 Docker 部署支持（官方镜像 + docker-compose） | 运维 | 🟡 中期 | 🔄 T071 |
 | 37 | MCP 部署场景完整矩阵文档（11 种场景） | 文档 | 🟡 中期 | 🔄 T071（合并进 Docker task） |
 | 11 | 嵌入式 iframe 分享 (`/embed/{slug}`) | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 12 | 版本化 / 时间契约 | 产品 | 🔵 长期 | ⏸️ 数据触发 |
@@ -52,7 +52,7 @@
 | 43 | 行级 diff 高亮 | 产品 | 🔵 长期 | ⬜ 和 git 功能重叠，看需求强度 |
 | 44 | 3D 模型查看器（Three.js） | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 45 | 地图/GeoJSON 查看器 | 产品 | 🔵 长期 | ⏸️ 数据触发 |
-| 46 | 后端 `is_public` 默认值可配置化（`PEEKVIEW_DEFAULTS__IS_PUBLIC` 环境变量） | 配置 | 🟢 长期 | ❌ 删除（需求弱，调用时传参即可覆盖） |
+| 46 | 后端 `is_public` 默认值可配置化（`RECTEON_DEFAULTS__IS_PUBLIC` 环境变量） | 配置 | 🟢 长期 | ❌ 删除（需求弱，调用时传参即可覆盖） |
 | 47 | 详情页侧边栏可拖拽调整宽度（file tree + TOC，最大宽度约束） | 体验 | 🟡 中期 | 🔄 T081 |
 | 48 | Team 可见性机制（团队内成员可见，不 public；design-note 已评审通过） | 产品/权限 | 🟠 近期 | ✅ done（TPV0095 → v0.22.0） |
 | 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ⬜ 待排期（DEBT0006，笔记 docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md） |
@@ -89,7 +89,7 @@
 
 **来源**：2026-06-29 定位评审（docs/reviews/review-position-02-20260629.md §6 地板层）
 
-**问题**：冷打开一个 PeekView 链接是用户接触产品的第一路径，也是最高频路径。"这是什么 / 谁发的 / 什么时候"应该一眼清楚。当前体验未打磨：加载速度、移动端适配、元信息呈现都有提升空间。
+**问题**：冷打开一个 Recteon 链接是用户接触产品的第一路径，也是最高频路径。"这是什么 / 谁发的 / 什么时候"应该一眼清楚。当前体验未打磨：加载速度、移动端适配、元信息呈现都有提升空间。
 
 **方案**：作为地板层持续打磨。具体包括：entry 详情页元信息优化、移动端响应式、首屏加载性能。
 
@@ -103,13 +103,13 @@
 
 **方案**：给 entry 的读取路径（API `GET /entries/{slug}` + MCP `getEntry`/`listEntries`）加最小探针——记录读取者身份（是否非创建者 / 是否不同 API key）、读取频率、读取方式（API vs MCP vs share）。数据用于驱动方向 1（多 Agent 总线）的优先级决策：半年零信号 → 总线降级；出现信号 → 按真实形状加强。
 
-**完成**：v0.4.0 T032 — `entry_reads` 表 + 1 分钟窗口聚合 + `read_stats` 字段 + MCP `X-PeekView-Source` header。
+**完成**：v0.4.0 T032 — `entry_reads` 表 + 1 分钟窗口聚合 + `read_stats` 字段 + MCP `X-Recteon-Source` header。
 
 ---
 
 ### 🟡 4. `verify_share_token` 的 `compare_digest` 永真 ✅
 
-**来源**：2026-06-29 专家评审（docs/reviews/review-peekview-expert-2026-06-29.md §1.3 #1）
+**来源**：2026-06-29 专家评审（docs/reviews/review-recteon-expert-2026-06-29.md §1.3 #1）
 
 **问题**：`share_service.py:207` 的 `hmac.compare_digest(computed_hash, share.token_hash)` 永远为真——share 是用 `WHERE token_hash = computed_hash` 从 DB 查出的，两个 hash 都由自己计算，不存在 timing attack 面。保留会误导后续维护者以为这里有安全考量。
 
@@ -121,7 +121,7 @@
 
 ### 🟡 5. `max_views` 语义模糊 ✅
 
-**来源**：2026-06-29 专家评审（docs/reviews/review-peekview-expert-2026-06-29.md §1.3 #2）
+**来源**：2026-06-29 专家评审（docs/reviews/review-recteon-expert-2026-06-29.md §1.3 #2）
 
 **问题**：`verify_share_cookie` 不递增 `view_count`，只有 `verify_share_token` 递增。导致 `max_views` 实际语义是"最多发给 N 个人"（最多 N 个 token 被使用），但 UI 的 `views` 标签暗示"最多被看 N 次"。
 
@@ -135,7 +135,7 @@
 
 **来源**：2026-06-26 发布流程复盘
 
-**问题**：peekview 和 peekview-mcp 均存在"本地 `make publish` + push tag 触发 CI publish"的双通道发布。两者都会上传到 PyPI/npm，第二个到的会因版本号冲突而失败。本地 token（`~/.bash_env`）的安全性也不如 CI 的 OIDC Trusted Publishing。
+**问题**：recteon 和 recteon-mcp 均存在"本地 `make publish` + push tag 触发 CI publish"的双通道发布。两者都会上传到 PyPI/npm，第二个到的会因版本号冲突而失败。本地 token（`~/.bash_env`）的安全性也不如 CI 的 OIDC Trusted Publishing。
 
 **方案**：
 - 本地 `make publish` 改为纯验证（lint + test + typecheck + build，不上传）
@@ -147,7 +147,7 @@
 
 ### 🔵 7. `MAX_SHARES` 查询风格不一致 + `entry.id` type safety
 
-**来源**：2026-06-29 专家评审（docs/reviews/review-peekview-expert-2026-06-29.md §1.3 #4）
+**来源**：2026-06-29 专家评审（docs/reviews/review-recteon-expert-2026-06-29.md §1.3 #4）
 
 **问题**：`MAX_SHARES_PER_ENTRY` 检查用原始 `text()` SQL（`SELECT COUNT(*) FROM entry_shares WHERE ...`），与同文件其他 `select(EntryShare)` 风格不一致。`entry.id` 类型为 `int | None` 直传 SQL 参数有 type safety 缝隙（实际路径不可能为 None）。
 
@@ -157,7 +157,7 @@
 
 ### 🔵 8. `entry_shares` 表无独立 migration
 
-**来源**：2026-06-29 专家评审（docs/reviews/review-peekview-expert-2026-06-29.md §1.3 #3）
+**来源**：2026-06-29 专家评审（docs/reviews/review-recteon-expert-2026-06-29.md §1.3 #3）
 
 **问题**：`entry_shares` 表完全依赖 `SQLModel.metadata.create_all()`，无显式 migration。对已运行进程需重启才建表。
 
@@ -167,13 +167,13 @@
 
 ### 🔵 9. share cookie 用 `entry_id` 命名可枚举 ✅
 
-**来源**：2026-06-29 专家评审（docs/reviews/review-peekview-expert-2026-06-29.md §1.4）
+**来源**：2026-06-29 专家评审（docs/reviews/review-recteon-expert-2026-06-29.md §1.4）
 
-**问题**：`peekview_share_{entry_id}` 中的 entry_id 是自增整数，外部可枚举 cookie 名推断系统 entry 总量和 ID 范围。低危但可改进。
+**问题**：`recteon_share_{entry_id}` 中的 entry_id 是自增整数，外部可枚举 cookie 名推断系统 entry 总量和 ID 范围。低危但可改进。
 
-**方案**：改用 `peekview_share_{slug}`。注意 trade-off：slug 若支持 rename 则 cookie 会失效。需评估是否值得改。
+**方案**：改用 `recteon_share_{slug}`。注意 trade-off：slug 若支持 rename 则 cookie 会失效。需评估是否值得改。
 
-**完成**：v0.4.0 T033 — cookie 改名为 `peekview_share_{slug}`。
+**完成**：v0.4.0 T033 — cookie 改名为 `recteon_share_{slug}`。
 
 ---
 
@@ -219,7 +219,7 @@
 
 ### 🔵 14. StorageBackend 接口抽象
 
-**问题**：`~/.peekview/data/{entry_id}/` 路径耦合在 storage.py、entry_service.py、CLI 多处。未来支持 S3/对象存储改动面广。
+**问题**：`~/.recteon/data/{entry_id}/` 路径耦合在 storage.py、entry_service.py、CLI 多处。未来支持 S3/对象存储改动面广。
 
 **方案**：抽 `StorageBackend` 接口，现实现为 `LocalStorageBackend`。
 
@@ -277,7 +277,7 @@
 
 **来源**：2026-06-29 定位评审
 
-**决策**：❌ **不做**。Artifact 是"活进程的窗口"，PeekView 是"发布记录"。追"活"是去 Artifact 主场正面打，没胜算。
+**决策**：❌ **不做**。Artifact 是"活进程的窗口"，Recteon 是"发布记录"。追"活"是去 Artifact 主场正面打，没胜算。
 
 ---
 
@@ -287,7 +287,7 @@
 
 **问题**：「一组人长期可见」档位不存在——public 太宽、private 太窄、share 太碎。多 Agent 协作（同一项目组多个 Agent 分工、跨机互通）需要介于两者之间的可见性层。
 
-**方案**：`docs/design-notes/team-visibility.md`（v4 终版，经 plan-eng + plan-design 双独立评审 PASS）。核心：扁平 team（owner 直接添加成员，不做邀请流）+ entry 单值 `team_id` + 三选一可见性（public/team/private）+ `can_read_entry()` 权限收敛 + 防枚举统一 404 + explore Teams tab/chips/badge + CLI `peekview teams`/`--team` + MCP `list_teams` 只读工具。
+**方案**：`docs/design-notes/team-visibility.md`（v4 终版，经 plan-eng + plan-design 双独立评审 PASS）。核心：扁平 team（owner 直接添加成员，不做邀请流）+ entry 单值 `team_id` + 三选一可见性（public/team/private）+ `can_read_entry()` 权限收敛 + 防枚举统一 404 + explore Teams tab/chips/badge + CLI `recteon teams`/`--team` + MCP `list_teams` 只读工具。
 
 **状态**：✅ done（TPV0095 → v0.22.0 + mcp-v0.12.0，2026-09-03）
 
@@ -297,7 +297,7 @@
 
 **来源**：TPV0095 复盘（2026-09-03）——DEBT0006（2026-08-16 登记）核对时发现缺口已扩大；笔记 `docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md`
 
-**问题**：`_restore_merge`（`backend/peekview/services/admin_service.py:816-1073`）逐表显式编码恢复逻辑，只覆盖 `users/entries/files/shares/reads/stats/apikeys`——TPV0093 引入的 `entry_stars`/`entry_tombstones`、TPV0095 引入的 `teams`/`team_members` 均缺失，且 `entries` 重建逐字段构造**未带 `team_id`**（表恢复但字段被静默清空）。其中 team_id 丢失会使 team-visible 内容退化为"私有且无归属"——**访问控制语义错位**（权限类问题，非纯数据完整性），且无任何报错提示。
+**问题**：`_restore_merge`（`backend/recteon/services/admin_service.py:816-1073`）逐表显式编码恢复逻辑，只覆盖 `users/entries/files/shares/reads/stats/apikeys`——TPV0093 引入的 `entry_stars`/`entry_tombstones`、TPV0095 引入的 `teams`/`team_members` 均缺失，且 `entries` 重建逐字段构造**未带 `team_id`**（表恢复但字段被静默清空）。其中 team_id 丢失会使 team-visible 内容退化为"私有且无归属"——**访问控制语义错位**（权限类问题，非纯数据完整性），且无任何报错提示。
 
 **方案**：一次性任务增补 `_restore_merge` 四表（stars/tombstones/teams/team_members）导入 + `entries` 重建补 `team_id`（依赖顺序：team 先于引用 entry 导入，旧 ID 走映射转换）+ `RestorePreview` 计数扩展 + 补"team-visible entry 经 merge-restore 后可见性语义不变"的验收用例。
 

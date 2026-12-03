@@ -1,7 +1,7 @@
 """Tests for diagram sanitize configuration (T049).
 
 Tests for:
-- PeekDiagram config class default/override (B-BDD-1)
+- RecteonDiagram config class default/override (B-BDD-1)
 - GET /api/v1/config/diagram endpoint (B-BDD-1)
 - CLI config set/list for diagram.sanitize_enabled (B-BDD-7~9)
 
@@ -11,34 +11,34 @@ All tests currently RED — implementation not yet written.
 import pytest
 from click.testing import CliRunner
 
-from peekview.cli import cli
+from recteon.cli import cli
 
 
-class TestPeekDiagramConfig:
-    """Test PeekDiagram config class (B-BDD-1)."""
+class TestRecteonDiagramConfig:
+    """Test RecteonDiagram config class (B-BDD-1)."""
 
     def test_diagram_config_default_enabled(self):
         """Default sanitize_enabled is True (B-BDD-1)."""
-        from peekview.config import PeekDiagram
+        from recteon.config import RecteonDiagram
 
-        diagram = PeekDiagram()
+        diagram = RecteonDiagram()
         assert diagram.sanitize_enabled is True
 
     def test_diagram_config_env_override(self, monkeypatch):
-        """PEEKVIEW_DIAGRAM__SANITIZE_ENABLED env overrides default (B-BDD-1)."""
-        monkeypatch.setenv("PEEKVIEW_DIAGRAM__SANITIZE_ENABLED", "false")
-        from peekview.config import PeekDiagram
+        """RECTEON_DIAGRAM__SANITIZE_ENABLED env overrides default (B-BDD-1)."""
+        monkeypatch.setenv("RECTEON_DIAGRAM__SANITIZE_ENABLED", "false")
+        from recteon.config import RecteonDiagram
 
-        diagram = PeekDiagram()
+        diagram = RecteonDiagram()
         assert diagram.sanitize_enabled is False
 
     def test_diagram_config_registered_in_peekconfig(self):
-        """PeekConfig includes diagram section (B-BDD-1)."""
-        from peekview.config import PeekConfig, PeekDiagram
+        """RecteonConfig includes diagram section (B-BDD-1)."""
+        from recteon.config import RecteonConfig, RecteonDiagram
 
-        config = PeekConfig()
+        config = RecteonConfig()
         assert hasattr(config, "diagram")
-        assert isinstance(config.diagram, PeekDiagram)
+        assert isinstance(config.diagram, RecteonDiagram)
         assert config.diagram.sanitize_enabled is True
 
 
@@ -59,9 +59,9 @@ class TestDiagramConfigEndpoint:
 
     async def test_endpoint_reflects_env_var(self, monkeypatch, temp_data_dir, temp_db_path):
         """GET /api/v1/config/diagram reflects env override (B-BDD-1)."""
-        from peekview.main import create_app
+        from recteon.main import create_app
 
-        monkeypatch.setenv("PEEKVIEW_DIAGRAM__SANITIZE_ENABLED", "false")
+        monkeypatch.setenv("RECTEON_DIAGRAM__SANITIZE_ENABLED", "false")
 
         app = create_app(data_dir=temp_data_dir, db_path=temp_db_path)
 
@@ -84,13 +84,13 @@ class TestDiagramConfigCLI:
 
     @pytest.fixture
     def isolated_fs(self, runner, monkeypatch, tmp_path):
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(tmp_path / "data"))
-        monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(tmp_path / "peekview.db"))
-        monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "")
-        monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "")
-        config_dir = tmp_path / ".peekview"
+        monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(tmp_path / "data"))
+        monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(tmp_path / "recteon.db"))
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "")
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
+        config_dir = tmp_path / ".recteon"
         config_dir.mkdir(parents=True, exist_ok=True)
-        monkeypatch.setattr("peekview.config.CONFIG_FILE", config_dir / "config.yaml")
+        monkeypatch.setattr("recteon.config.CONFIG_FILE", config_dir / "config.yaml")
         with runner.isolated_filesystem() as fs:
             yield fs
 

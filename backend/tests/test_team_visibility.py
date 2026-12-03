@@ -17,8 +17,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry
+from recteon.main import create_app
+from recteon.models import Entry
 from tests._team_helpers import (
     add_live_star,
     auth,
@@ -289,7 +289,7 @@ class TestBdd6:
             team_row = session.exec(
                 select(Entry).where(Entry.slug == "archived-team")
             ).first()
-            from peekview.models import TeamMember
+            from recteon.models import TeamMember
 
             session.add(
                 TeamMember(team_id=team_row.team_id, user_id=bob2.id)
@@ -405,7 +405,7 @@ class TestBdd36RawTeam:
         )
         assert carol_raw.status_code == 404
 
-        # global master key reads everything + includes team (PEEKVIEW_SERVER__API_KEY)
+        # global master key reads everything + includes team (RECTEON_SERVER__API_KEY)
         team_client._app.state.config.server.api_key = "test-master-key-xyz"
         global_raw = await team_client.get(
             "/api/v1/entries/team-secret/raw",
