@@ -1,3 +1,0 @@
-{"detail":[{"type":"int_parsing","loc":["path","user_id"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"bob"}]}
-{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwiZXhwIjoxNzg2NTczOTY5LCJpYXQiOjE3ODU5NjkxNjl9.TTCeW1a4aFhouW48zC4F8GbQhU-VHQ6PsIMY2pHHSnA","token_type":"bearer","user":{"id":2,"username":"bob","display_name":null,"is_active":true,"is_admin":false,"created_at":"2026-08-05T22:26:27.516449","disabled_at":null,"disabled_by":null}}
-public entries HTTP: 200

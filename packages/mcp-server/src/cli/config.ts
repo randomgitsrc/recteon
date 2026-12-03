@@ -30,10 +30,10 @@ export const configCommand = new Command('config')
 Available configuration keys:
 
   recteon.url          - MCP Server 调用 Recteon API 的地址（可以是内网或公网，只需要 MCP Server 能访问即可）
-                          示例: http://localhost:8080, http://10.0.0.5:8080, https://peek.example.com
+                          示例: http://localhost:8080, http://10.0.0.5:8080, https://hub.recteon.com
 
   recteon.public_url   - 用户浏览器查看条目的公开地址（必须是用户浏览器能访问的地址）
-                          示例: https://peek.example.com, http://192.168.1.100:8080
+                          示例: https://hub.recteon.com, http://192.168.1.100:8080
 
   server.port           - MCP Server 端口 (default: 33333)
 

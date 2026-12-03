@@ -19,7 +19,7 @@ Agent 在自己的运行环境中，直接声明平台（不需要试探）：
 cd backend && .venv/bin/python -m pytest --version
 
 # 1b. 前端 node_modules + vitest + vue-tsc
-cd frontend-v3 && npx vue-tsc --version && ./node_modules/.bin/vitest --version
+cd frontend && npx vue-tsc --version && ./node_modules/.bin/vitest --version
 
 # 1c. ruff lint
 cd backend && python3 -m ruff --version

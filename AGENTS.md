@@ -7,7 +7,7 @@ Agent 写，人看，Agent 也能读。
 | 组件 | 路径 | 栈 |
 |------|------|----|
 | Backend | `backend/recteon/` | FastAPI + SQLite (WAL+FTS5), Python ≥3.10 |
-| Frontend | `frontend-v3/` | Vue 3 + Vite + TypeScript + Shiki |
+| Frontend | `frontend/` | Vue 3 + Vite + TypeScript + Shiki |
 | MCP Server | `packages/mcp-server/` | Node.js ≥18/TS + Streamable HTTP |
 
 ```
@@ -22,7 +22,7 @@ backend/recteon/
 ├── api/              # 路由模块——与 API 端点一一对应，新增路由仿照既有模块
 └── services/         # 业务逻辑域——entry/file/apikey/admin/share/read_tracking/html_render 各自独立模块
 
-frontend-v3/src/
+frontend/src/
 ├── router.ts         # ⚠️ 不是 src/router/index.ts；页面路由在此注册
 ├── views/            # 页面组件——按 router 路径对应（Landing/EntryList/EntryDetail/Settings/Teams/...）
 ├── components/       # 可复用组件（CodeViewer/MarkdownViewer/FileTree/LoginDialog/...）
@@ -155,7 +155,7 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 
 ## 技术要点
 
-- **静态文件双路径**：`main.py:_setup_static_files` 优先 serve `frontend-v3/dist/`（开发），其次 `recteon/static/`（pipx 安装包）。但 `make debug-start` 启动前强制检查 `backend/recteon/static/index.html`，缺失直接退出——所以改前端后必须 `make build-frontend`（不是只 `npm run build`）
+- **静态文件双路径**：`main.py:_setup_static_files` 优先 serve `frontend/dist/`（开发），其次 `recteon/static/`（pipx 安装包）。但 `make debug-start` 启动前强制检查 `backend/recteon/static/index.html`，缺失直接退出——所以改前端后必须 `make build-frontend`（不是只 `npm run build`）
 - **vite dev 代理陷阱**：`npm run dev`（vite :5173）把 `/api` 代理到 `localhost:8080`（**生产** backend），会读写生产数据会被读写。前端开发走 `make debug`（:8888 隔离数据）
 - **DI 模式**：`request.app.state.entry_service`（非模块级全局变量）
 - **认证三层**：JWT httpOnly Cookie (`recteon_token`) + Bearer header + `rc_live_` API key。优先级：`Authorization` header > Cookie > API key

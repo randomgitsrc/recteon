@@ -102,7 +102,7 @@ Config file example (`~/.recteon/config.yaml`):
 server:
   host: 0.0.0.0
   port: 8080
-  base_url: https://peek.example.com
+  base_url: https://hub.recteon.com
 storage:
   data_dir: /var/recteon/data
   db_path: /var/recteon/recteon.db

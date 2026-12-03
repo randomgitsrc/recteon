@@ -93,10 +93,10 @@ recteon --version
 
 ```bash
 # 构建镜像
-docker build -t peek .
+docker build -t recteon .
 
 # 运行容器
-docker run -d -p 8080:8080 -v peek-data:/data peek
+docker run -d -p 8080:8080 -v recteon-data:/data recteon
 ```
 
 ### 方式五：系统服务部署（推荐生产环境）
@@ -140,7 +140,7 @@ recteon service status
 
 ```bash
 # 1. 安装服务并指定外部域名
-sudo recteon service install --base-url https://peek.yourdomain.com
+sudo recteon service install --base-url https://hub.recteon.com
 
 # 2. 配置 Nginx
 ```
@@ -148,13 +148,13 @@ sudo recteon service install --base-url https://peek.yourdomain.com
 ```nginx
 server {
     listen 80;
-    server_name peek.yourdomain.com;
+    server_name hub.recteon.com;
     return 301 https://$server_name$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name peek.yourdomain.com;
+    server_name hub.recteon.com;
 
     ssl_certificate /path/to/cert.pem;
     ssl_certificate_key /path/to/key.pem;
@@ -175,7 +175,7 @@ server {
 
 **为什么需要 `--base-url`**：
 - 当使用反向代理时，Recteon 内部生成的 URL（如创建条目时返回的链接）需要知道外部域名
-- 例如：`recteon create` 会返回 `https://peek.yourdomain.com/xxxxx` 而不是 `http://127.0.0.1:8080/xxxxx`
+- 例如：`recteon create` 会返回 `https://hub.recteon.com/xxxxx` 而不是 `http://127.0.0.1:8080/xxxxx`
 
 ---
 
@@ -205,18 +205,18 @@ nohup recteon serve --host 0.0.0.0 --port 8080 > recteon.log 2>&1 &
 
 ```ini
 [Unit]
-Description=Peek Service
+Description=Recteon Service
 After=network.target
 
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory=/opt/peek
-Environment=RECTEON_STORAGE__DATA_DIR=/var/peek/data
-Environment=RECTEON_STORAGE__DB_PATH=/var/peek/recteon.db
+WorkingDirectory=/opt/recteon
+Environment=RECTEON_STORAGE__DATA_DIR=/var/recteon/data
+Environment=RECTEON_STORAGE__DB_PATH=/var/recteon/recteon.db
 Environment=RECTEON_SERVER__HOST=0.0.0.0
 Environment=RECTEON_SERVER__PORT=8080
-ExecStart=/opt/peek/venv/bin/recteon serve
+ExecStart=/opt/recteon/venv/bin/recteon serve
 Restart=always
 RestartSec=5
 
@@ -228,9 +228,9 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable peek
-sudo systemctl start peek
-sudo systemctl status peek
+sudo systemctl enable recteon
+sudo systemctl start recteon
+sudo systemctl status recteon
 ```
 
 #### Nginx 反向代理（推荐）
@@ -238,13 +238,13 @@ sudo systemctl status peek
 ```nginx
 server {
     listen 80;
-    server_name peek.yourdomain.com;
+    server_name hub.recteon.com;
     return 301 https://$server_name$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name peek.yourdomain.com;
+    server_name hub.recteon.com;
 
     ssl_certificate /path/to/cert.pem;
     ssl_certificate_key /path/to/key.pem;
@@ -276,8 +276,8 @@ server {
 | `RECTEON_SERVER__BASE_URL` | - | 外部访问 URL（用于反向代理） | `https://example.com` |
 | `RECTEON_SERVER__API_KEY` | - | 全局 API 认证密钥（创建 ownerless 条目） | `your-secret-key` |
 | `RECTEON_SERVER__CORS_ORIGINS` | `http://localhost:5173` | CORS 允许来源 | `https://yourdomain.com` |
-| `RECTEON_STORAGE__DATA_DIR` | `~/.recteon/data` | 文件存储目录 | `/var/peek/data` |
-| `RECTEON_STORAGE__DB_PATH` | `~/.recteon/recteon.db` | SQLite 数据库路径 | `/var/peek/recteon.db` |
+| `RECTEON_STORAGE__DATA_DIR` | `~/.recteon/data` | 文件存储目录 | `/var/recteon/data` |
+| `RECTEON_STORAGE__DB_PATH` | `~/.recteon/recteon.db` | SQLite 数据库路径 | `/var/recteon/recteon.db` |
 | `RECTEON_STORAGE__ALLOWED_PATHS` | `[]` | 允许读取的本地路径 | `/home/user/docs,/data` |
 | `RECTEON_AUTH__SECRET_KEY` | - | JWT 签名密钥（空=自动生成） | `your-jwt-secret` |
 | `RECTEON_AUTH__TOKEN_EXPIRE_DAYS` | `7` | JWT Token 有效期（天） | `30` |
@@ -289,7 +289,7 @@ server {
 | `RECTEON_CLEANUP__CHECK_ON_START` | `true` | 启动时检查过期条目 | `false` |
 | `RECTEON_CLEANUP__INTERVAL_SECONDS` | `3600` | 清理间隔（0=禁用） | `7200` |
 | `RECTEON_LOGGING__LEVEL` | `INFO` | 日志级别 | `DEBUG` |
-| `RECTEON_REMOTE__URL` | - | 远程服务端地址（远程 CLI 模式）| `https://peek.example.com` |
+| `RECTEON_REMOTE__URL` | - | 远程服务端地址（远程 CLI 模式）| `https://hub.recteon.com` |
 | `RECTEON_REMOTE__API_KEY` | - | 远程 API 认证密钥 | `rc_live_your-key` |
 | `RECTEON_REMOTE__TOKEN` | - | 远程 JWT 用户 token | - |
 | `RECTEON_REMOTE__TIMEOUT` | `30` | 远程请求超时（秒）| `60` |
@@ -305,10 +305,10 @@ server {
 server:
   host: 0.0.0.0
   port: 8080
-  base_url: https://peek.yourdomain.com
+  base_url: https://hub.recteon.com
 storage:
-  data_dir: /var/peek/data
-  db_path: /var/peek/recteon.db
+  data_dir: /var/recteon/data
+  db_path: /var/recteon/recteon.db
   allowed_paths:
     - /home/user/documents
 auth:
@@ -321,7 +321,7 @@ limits:
   max_entry_files: 50
   max_per_page: 50
 remote:
-  url: https://peek.yourdomain.com
+  url: https://hub.recteon.com
   api_key: rc_live_your-api-key
   timeout: 30
   verify_ssl: true
@@ -338,8 +338,8 @@ remote:
 
 ```bash
 # 数据和数据库
-RECTEON_STORAGE__DATA_DIR=/var/peek/data
-RECTEON_STORAGE__DB_PATH=/var/peek/recteon.db
+RECTEON_STORAGE__DATA_DIR=/var/recteon/data
+RECTEON_STORAGE__DB_PATH=/var/recteon/recteon.db
 
 # 网络配置
 RECTEON_SERVER__HOST=0.0.0.0
@@ -517,7 +517,7 @@ recteon user promote <username>
 recteon user demote <username>
 
 # 登录远程服务器（获取 JWT token）
-recteon login --remote-url https://peek.example.com --username <user>
+recteon login --remote-url https://hub.recteon.com --username <user>
 ```
 
 #### 6. API Key 管理（v0.1.26+）
@@ -552,15 +552,15 @@ Remote CLI 模式允许你从其他机器通过 CLI 连接远程 Recteon 服务�
 
 ```bash
 # 配置远程服务端（方式1：Config 文件）
-recteon config set remote.url https://peek.example.com
+recteon config set remote.url https://hub.recteon.com
 recteon config set remote.api_key sk-your-api-key
 
 # 配置远程服务端（方式2：环境变量）
-export RECTEON_REMOTE__URL=https://peek.example.com
+export RECTEON_REMOTE__URL=https://hub.recteon.com
 export RECTEON_REMOTE__API_KEY=sk-your-api-key
 
 # 配置远程服务端（方式3：命令行参数）
-recteon create file.txt -s "My code" --remote-url https://peek.example.com
+recteon create file.txt -s "My code" --remote-url https://hub.recteon.com
 
 # 所有 CLI 命令在配置后自动使用远程模式
 recteon create file.txt -s "Test"           # 上传到远程服务端
@@ -690,7 +690,7 @@ rm -rf peek
 # 4. 清理数据（可选）
 rm -rf ~/.recteon
 # 或如果自定义了数据目录
-rm -rf /var/peek
+rm -rf /var/recteon
 ```
 
 ### 方式三：系统服务卸载（推荐）
@@ -777,7 +777,7 @@ kill -9 <PID>
 ls backend/recteon/static/index.html
 
 # 重新构建前端
-cd frontend-v3
+cd frontend
 npm run build
 cp -r dist ../backend/recteon/static
 ```

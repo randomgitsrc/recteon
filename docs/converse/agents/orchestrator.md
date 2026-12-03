@@ -1,1 +1,0 @@
-/home/kity/.agate/orchestrator-template.md

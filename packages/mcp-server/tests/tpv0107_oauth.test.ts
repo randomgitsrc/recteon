@@ -867,7 +867,7 @@ describe('BDD-37: STDIO 排除与部署场景配置及 rc_live_ 兼容', () => {
   it('BDD-37-2: 远程场景可配置启用 OAuth，OAuth 关闭时 rc_live_ 兼容路径完整工作且无 PRM 副作用', async () => {
     const oauthCfg = mergeConfig(null, {
       RECTEON_URL: BASE_URL,
-      RECTEON_PUBLIC_URL: 'https://peek.example.com',
+      RECTEON_PUBLIC_URL: 'https://hub.recteon.com',
       MCP_OAUTH_ENABLED: 'true',
     }) as ServerConfig & { oauthEnabled?: boolean };
 

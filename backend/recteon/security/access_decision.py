@@ -74,7 +74,7 @@ def raise_for_decision(
     *,
     message: str | None = None,
 ) -> None:
-    """Raise the canonical PeekError corresponding to a denied Decision."""
+    """Raise the canonical RecteonError corresponding to a denied Decision."""
     if decision.allow:
         return
 

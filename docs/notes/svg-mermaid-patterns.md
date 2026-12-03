@@ -133,7 +133,7 @@ console.log('PanZoom zoom:', panZoomInstance.getZoom())
 
 ```bash
 # 运行 Mermaid E2E 测试
-cd frontend-v3
+cd frontend
 npx tsx e2e/mermaid-full-test.ts
 
 # 查看截图

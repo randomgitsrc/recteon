@@ -6,7 +6,7 @@
 
 ## 一、需求背景
 
-Recteon 当前支持 Mermaid 图表渲染（`frontend-v3/src/composables/useMermaid.ts` + `MermaidDiagram.vue`），但部分图表类型 Mermaid 表现力不足，PlantUML 在这些场景下渲染效果更好（更广的图表类型覆盖：类图、组件图、部署图、思维导图、甘特图、WBS、ER图等；对复杂图依赖 Graphviz dot 引擎做自动布局，处理大型图排版通常优于 Mermaid 内置布局算法）。计划目标：新增 PlantUML 渲染支持，架构上比照现有 Mermaid 实现。
+Recteon 当前支持 Mermaid 图表渲染（`frontend/src/composables/useMermaid.ts` + `MermaidDiagram.vue`），但部分图表类型 Mermaid 表现力不足，PlantUML 在这些场景下渲染效果更好（更广的图表类型覆盖：类图、组件图、部署图、思维导图、甘特图、WBS、ER图等；对复杂图依赖 Graphviz dot 引擎做自动布局，处理大型图排版通常优于 Mermaid 内置布局算法）。计划目标：新增 PlantUML 渲染支持，架构上比照现有 Mermaid 实现。
 
 **本次调研的一个结构性缺口**：以上"哪些图 Mermaid 表现不佳"是泛泛而谈的通用认知，没有结合 Recteon 实际场景确认具体是哪几类图、出现频率如何。这件事本身的优先级高于下面的技术路线选型——如果实际需要的只是"类图/组件图这类依赖 dot 布局的类型"，路线 B（自研解析+@viz-js/viz）的吸引力会显著上升（不需要官方引擎的完整语法覆盖）；如果需要时序图、甘特图等 dot 布局之外的类型，路线 B 不成立。**正式立项前应先做这个确认**，而不是直接跳到技术选型。
 

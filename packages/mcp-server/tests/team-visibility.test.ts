@@ -102,7 +102,7 @@ describe('BDD-35 MCP team_id 发布 + list_teams 两分区', () => {
       })
     );
 
-    const tool = createEntryTool(client, 'https://peek.example.com');
+    const tool = createEntryTool(client, 'https://hub.recteon.com');
     const result = await tool.handler({
       summary: 'Team Post',
       files: [{ filename: 'note.md', content: 'hello' }],
@@ -248,7 +248,7 @@ describe('BDD-36 MCP get_entry team 字段透传', () => {
 // ─── BDD-37: description 硬提示 ────────────────────────────────────────────
 describe('BDD-37 MCP description 硬提示文案', () => {
   it('create_entry description 含 TEAM VISIBILITY 引导与 omit team_id → PUBLIC 硬提示', () => {
-    const tool = createEntryTool(client, 'https://peek.example.com');
+    const tool = createEntryTool(client, 'https://hub.recteon.com');
     // 红灯：description 无 TEAM VISIBILITY 块
     expect(tool.description).toMatch(/TEAM VISIBILITY/);
     expect(tool.description).toMatch(/list_teams/);

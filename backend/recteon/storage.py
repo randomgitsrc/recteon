@@ -24,7 +24,7 @@ def get_entry_data_dir(config: RecteonConfig, entry_id: int) -> Path:
     """Get the data directory for an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
 
     Returns:
@@ -45,7 +45,7 @@ def get_disk_path(
     the resulting path stays within the entry directory.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
         file_path: Relative path including directories (e.g., "src/main.py")
         filename: Just the filename (e.g., "main.py")
@@ -93,7 +93,7 @@ def validate_local_path(
     3. File exists and is readable
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         local_path: Path provided by user
 
     Returns:
@@ -237,7 +237,7 @@ def store_content(
     """Store file content for an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
         file_path: Relative path (e.g., "src/main.py")
         filename: Just the filename (e.g., "main.py")
@@ -270,7 +270,7 @@ def store_local_file(
     Validates local_path is allowed, then copies to entry directory.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
         file_path: Relative path in entry
         filename: Filename in entry
@@ -296,7 +296,7 @@ def delete_entry_files(config: RecteonConfig, entry_id: int) -> None:
     """Delete all files for an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
     """
     entry_dir = get_entry_data_dir(config, entry_id)
@@ -319,7 +319,7 @@ def read_entry_file(
     """Read a file from an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
         file_path: Relative path
         filename: Filename
@@ -344,7 +344,7 @@ def entry_file_exists(
     """Check if a file exists in an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
         file_path: Relative path
         filename: Filename
@@ -363,7 +363,7 @@ def get_entry_size(config: RecteonConfig, entry_id: int) -> int:
     """Get total size of all files in an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
 
     Returns:
@@ -386,7 +386,7 @@ def get_entry_file_count(config: RecteonConfig, entry_id: int) -> int:
     """Get number of files in an entry.
 
     Args:
-        config: Peek configuration
+        config: Recteon configuration
         entry_id: Entry ID
 
     Returns:
@@ -416,7 +416,7 @@ class StorageManager:
         """Initialize storage manager.
 
         Args:
-            config: Peek configuration (uses data_dir from config)
+            config: Recteon configuration (uses data_dir from config)
             data_dir: Direct path to data directory (alternative to config)
         """
         if config:

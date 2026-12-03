@@ -76,7 +76,7 @@ ls -la backend/recteon/static/assets/ | head -5
 **检查点**:
 - [ ] `static/index.html` 时间戳是最新的
 - [ ] `static/assets/` 下有新的 JS/CSS 文件（带 hash）
-- [ ] 文件数量和 `frontend-v3/dist/` 一致
+- [ ] 文件数量和 `frontend/dist/` 一致
 
 ### 步骤 2: 启动调试服务
 
@@ -152,7 +152,7 @@ make debug-test
 
 **测试结果位置**:
 - 截图: `/tmp/e2e-results/*.png`
-- Playwright 报告: `frontend-v3/playwright-report/`
+- Playwright 报告: `frontend/playwright-report/`
 
 **如果测试失败**:
 ```bash
@@ -160,7 +160,7 @@ make debug-test
 ls -la /tmp/e2e-results/
 
 # 带 UI 模式运行（可手动查看）
-cd frontend-v3
+cd frontend
 BASE_URL=http://127.0.0.1:8888 npx playwright test --ui
 ```
 
@@ -244,7 +244,7 @@ curl -s http://127.0.0.1:8080/health | jq '.version'
 
 ## E2E 编写规范
 
-编写 `frontend-v3/e2e/` 下的 spec 时遵守以下规则（范本：`mermaid.spec.ts` / `mermaid-check.spec.ts` / `mermaid-visual.spec.ts` 的自建 fixture 写法）：
+编写 `frontend/e2e/` 下的 spec 时遵守以下规则（范本：`mermaid.spec.ts` / `mermaid-check.spec.ts` / `mermaid-visual.spec.ts` 的自建 fixture 写法）：
 
 1. 页面路由是 `/:slug`，不是 `/entries/:slug`（API 才是 `/api/v1/entries`；`/entries/xxx` 落入 `/:pathMatch(.*)*` → NotFoundView）。spec 内 goto 一律写 `` page.goto(`${BASE_URL}/${slug}`) ``。
 2. spec 依赖的 entry 必须存在于 seed-data/ 或测试内自建且带 afterEach 清理队列（创建成功才入队；清理失败必须显式 FAIL，404 视为已删除）。确定性 slug 加 `e2e-` 前缀，避免与 seed-data 条目冲突。

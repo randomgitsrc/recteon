@@ -1,1 +1,0 @@
-P3 low-frequency tags (object/embed/svg/area) deferred to future iteration

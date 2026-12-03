@@ -18,13 +18,13 @@
 ```makefile
 build-frontend:
     rm -rf backend/recteon/static/*    # 关键：先清理
-    cp -r frontend-v3/dist/* backend/recteon/static/
+    cp -r frontend/dist/* backend/recteon/static/
 ```
 
 **检查点**:
 ```bash
 # 确认 static 和 dist 文件数量一致
-ls frontend-v3/dist/ | wc -l
+ls frontend/dist/ | wc -l
 ls backend/recteon/static/ | wc -l
 ```
 

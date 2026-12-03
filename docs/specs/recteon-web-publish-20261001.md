@@ -221,15 +221,15 @@ sequenceDiagram
 
 | 文件 | 改动 |
 | :--- | :--- |
-| `frontend-v3/src/api/client.ts` | 新增 `createEntry(payload)`；新增 `getLimits()`（当前前端无任何 limits 消费者，§3.2/§5.2 依赖它，必须一并实现） |
-| `frontend-v3/src/api/types.ts` | 新增创建请求 / 响应、limits 响应的 raw 类型 |
-| `frontend-v3/src/types/index.ts` | 新增领域类型 |
-| `frontend-v3/src/views/PublishView.vue` | 新增，页面编排（表单状态、提交、结果态） |
-| `frontend-v3/src/composables/useFileEncoding.ts` | 新增，文本 / 二进制判定与 base64 编码（纯函数，便于单测） |
-| `frontend-v3/src/components/FileDropZone.vue` | 新增，拖拽 + 文件选择 |
-| `frontend-v3/src/components/PublishFileList.vue` | 新增，已选文件列表与相对路径编辑 |
-| `frontend-v3/src/router.ts` | 新增 `/publish` 路由与未登录守卫 |
-| `frontend-v3/src/components/UserMenu.vue` | 新增 `Publish` 入口 |
+| `frontend/src/api/client.ts` | 新增 `createEntry(payload)`；新增 `getLimits()`（当前前端无任何 limits 消费者，§3.2/§5.2 依赖它，必须一并实现） |
+| `frontend/src/api/types.ts` | 新增创建请求 / 响应、limits 响应的 raw 类型 |
+| `frontend/src/types/index.ts` | 新增领域类型 |
+| `frontend/src/views/PublishView.vue` | 新增，页面编排（表单状态、提交、结果态） |
+| `frontend/src/composables/useFileEncoding.ts` | 新增，文本 / 二进制判定与 base64 编码（纯函数，便于单测） |
+| `frontend/src/components/FileDropZone.vue` | 新增，拖拽 + 文件选择 |
+| `frontend/src/components/PublishFileList.vue` | 新增，已选文件列表与相对路径编辑 |
+| `frontend/src/router.ts` | 新增 `/publish` 路由与未登录守卫 |
+| `frontend/src/components/UserMenu.vue` | 新增 `Publish` 入口 |
 | `DESIGN.md` | 菜单内容在 `DESIGN.md` 中被文书化为 "(Settings, Teams, Logout)"，新增 `Publish` 后需同步更新该处设计系统描述 |
 
 拆分说明：`FileDropZone.vue` 与 `PublishFileList.vue` 自始创建，不采用"先内联、超行数再拆"的临时路径——参考 `EntryDetailView` 拆分的教训，避免再次形成 god component。

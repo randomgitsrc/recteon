@@ -69,7 +69,7 @@ fi
 # 创建测试数据目录
 mkdir -p /tmp/e2e-results
 
-cd frontend-v3
+cd frontend
 
 # 设置 Playwright baseURL
 export BASE_URL=$BASE_URL

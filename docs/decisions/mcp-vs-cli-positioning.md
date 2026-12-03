@@ -66,7 +66,7 @@ Agent 执行任务 → 自主判断需要发布 → 调用 MCP 工具 → 继续
 
 | 场景 | 推荐方式 |
 |------|---------|
-| 用户主动发布，路径明确 | `/peeklink` 斜杠命令 |
+| 用户主动发布，路径明确 | `/recteonlink` 斜杠命令 |
 | 用户主动发布，需要 Claude 组织内容 | `create_entry` MCP（Claude 生成内容后直传）|
 | 用户主动发布本地文件 | `publish_files` MCP（MCP 读文件，Claude 不搬运）|
 | Agent 自主决策发布 | `create_entry` / `publish_files` MCP |
@@ -86,7 +86,7 @@ Agent 执行任务 → 自主判断需要发布 → 调用 MCP 工具 → 继续
 ## 相关文档
 
 - `docs/specs/spec-mcp-publish-files.md` — publish_files 工具设计
-- `docs/specs/spec-mcp-peeklink-command.md` — /peeklink 斜杠命令设计
+- `docs/specs/spec-mcp-recteonlink-command.md` — /recteonlink 斜杠命令设计
 - `docs/reviews/expert-review-mcp-performance.md` — MCP 性能问题分析
 
 ---

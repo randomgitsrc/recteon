@@ -22,7 +22,7 @@ function makeConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     pathNamespaces: {},
     corsOrigins: ['https://chatgpt.com', 'https://gemini.google.com'],
     oauthEnabled: true,
-    oauthIssuerUrl: 'https://peek.example.com',
+    oauthIssuerUrl: 'https://hub.recteon.com',
     configSource: 'env',
     configPath: null,
     ...overrides,
@@ -224,7 +224,7 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
     expect(rSub.status).toBe(200);
     expect(rSub.body).toEqual(rRoot.body);
     expect(rSub.body.resource).toBe('https://mcp.example.com/mcp');
-    expect(rSub.body.authorization_servers).toEqual(['https://peek.example.com']);
+    expect(rSub.body.authorization_servers).toEqual(['https://hub.recteon.com']);
 
     // Prefix spoofing Origin must be rejected with 403
     const rSpoof = await request(app)
@@ -243,9 +243,9 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
 
     // Dual-origin: mcpPublicUrl overrides publicUrl for PRM resource & WWW-Authenticate
     const dualConfig = makeConfig({
-      publicUrl: 'https://peek.example.com',
+      publicUrl: 'https://hub.recteon.com',
       mcpPublicUrl: 'https://mcp-custom.example.com',
-      oauthIssuerUrl: 'https://peek.example.com',
+      oauthIssuerUrl: 'https://hub.recteon.com',
     });
     const dualApp = createExpressApp(createTools(client, dualConfig), dualConfig, client);
     const dualPrm = await request(dualApp).get('/.well-known/oauth-protected-resource/mcp');

@@ -1,9 +1,0 @@
-task_id: T032-entry-read-tracking
-phase: READY
-status: completed
-
-pruned_phases: [P8]
-
-retries: {}
-retry_count: {}
-updated: 2026-06-30

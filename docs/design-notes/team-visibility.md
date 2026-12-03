@@ -218,7 +218,7 @@ can_read_entry(session, entry, user_id, is_admin) -> bool
 
 ## 6. CLI 设计
 
-CLI 走 `_get_backend`（本地 `EntryService` 或远程 `PeekClient`），与 API 同契约。本地模式复用后端权限逻辑，远程模式透传 HTTP。
+CLI 走 `_get_backend`（本地 `EntryService` 或远程 `RecteonClient`），与 API 同契约。本地模式复用后端权限逻辑，远程模式透传 HTTP。
 
 ### 6.1 新子命令：`recteon teams`
 

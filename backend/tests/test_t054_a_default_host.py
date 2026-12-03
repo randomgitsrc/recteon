@@ -20,7 +20,7 @@ class TestBDDA1DefaultHost:
         config = RecteonConfig()
         assert config.server.host == "127.0.0.1"
 
-    def test_peek_server_default_host(self):
+    def test_recteon_server_default_host(self):
         server = RecteonServer()
         assert server.host == "127.0.0.1"
 

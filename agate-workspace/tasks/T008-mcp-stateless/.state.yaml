@@ -1,7 +1,0 @@
-task_id: T008
-task_name: mcp-stateless
-phase: READY
-status: completed
-retry_count:
-  P5: 1
-updated: 2026-06-14

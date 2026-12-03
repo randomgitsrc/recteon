@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: frontend-v3/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -56,16 +56,16 @@ jobs:
 
       # ── 构建前端 ───────────────────────────
       - name: Install frontend dependencies
-        run: cd frontend-v3 && npm ci
+        run: cd frontend && npm ci
 
       - name: Build frontend
-        run: cd frontend-v3 && npm run build
+        run: cd frontend && npm run build
 
       - name: Copy frontend to backend static
         run: |
           mkdir -p backend/recteon/static
           rm -rf backend/recteon/static/*
-          cp -r frontend-v3/dist/* backend/recteon/static/
+          cp -r frontend/dist/* backend/recteon/static/
 
       # ── 构建 Python 包 ─────────────────────
       - name: Install build dependencies

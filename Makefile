@@ -89,18 +89,18 @@ build-frontend:
 	@set -o pipefail; \
 	mkdir -p $(LOG_DIR); \
 	LOG=$(LOG_DIR)/build-frontend.log; \
-	cd frontend-v3 && npm ci --no-audit --no-fund 2>&1 | tee $$LOG | tail -5 \
+	cd frontend && npm ci --no-audit --no-fund 2>&1 | tee $$LOG | tail -5 \
 		|| { echo "✗ npm ci failed, last 30 lines of log:"; tail -30 $$LOG; exit 1; }
 	@echo "→ [2/2] vite build (~10s)..."
 	@set -o pipefail; \
-	cd frontend-v3 && npm run build 2>&1 | tee -a $(LOG_DIR)/build-frontend.log | tail -10 \
+	cd frontend && npm run build 2>&1 | tee -a $(LOG_DIR)/build-frontend.log | tail -10 \
 		|| { echo "✗ vite build failed, last 30 lines of log:"; tail -30 $(LOG_DIR)/build-frontend.log; exit 1; }
-	@echo "  ✓ $$(ls frontend-v3/dist/assets/ 2>/dev/null | wc -l) static files"
+	@echo "  ✓ $$(ls frontend/dist/assets/ 2>/dev/null | wc -l) static files"
 	@echo "→ Copying static files to backend..."
 	rm -rf backend/recteon/static/*
-	cp -r frontend-v3/dist/* backend/recteon/static/
+	cp -r frontend/dist/* backend/recteon/static/
 	@echo "→ Verifying static files copied correctly..."
-	@DIST_COUNT=$$(ls frontend-v3/dist/ | wc -l) && \
+	@DIST_COUNT=$$(ls frontend/dist/ | wc -l) && \
 	STATIC_COUNT=$$(ls backend/recteon/static/ 2>/dev/null | wc -l) && \
 	if [ "$$DIST_COUNT" -ne "$$STATIC_COUNT" ]; then \
 		echo "✗ Error: File count mismatch (dist: $$DIST_COUNT, static: $$STATIC_COUNT)"; \
@@ -110,21 +110,21 @@ build-frontend:
 
 # Build frontend (fast) - skip npm ci if node_modules exists
 build-frontend-fast:
-	@if [ ! -d "frontend-v3/node_modules" ]; then \
+	@if [ ! -d "frontend/node_modules" ]; then \
 		echo "→ Installing dependencies..."; \
-		cd frontend-v3 && npm ci; \
+		cd frontend && npm ci; \
 	else \
 		echo "→ Using existing node_modules"; \
 	fi
 	@echo "→ vite build (cached, ~10s)..."
 	@set -o pipefail; \
 	mkdir -p $(LOG_DIR); \
-	cd frontend-v3 && npm run build 2>&1 | tee $(LOG_DIR)/build-frontend-fast.log | tail -5 \
+	cd frontend && npm run build 2>&1 | tee $(LOG_DIR)/build-frontend-fast.log | tail -5 \
 		|| { echo "✗ vite build failed, last 30 lines:"; tail -30 $(LOG_DIR)/build-frontend-fast.log; exit 1; }
-	@echo "  ✓ $$(ls frontend-v3/dist/assets/ 2>/dev/null | wc -l) static files"
+	@echo "  ✓ $$(ls frontend/dist/assets/ 2>/dev/null | wc -l) static files"
 	@echo "→ Copying static files to backend..."
 	rm -rf backend/recteon/static/*
-	cp -r frontend-v3/dist/* backend/recteon/static/
+	cp -r frontend/dist/* backend/recteon/static/
 	@echo "✓ Frontend built and copied"
 
 # Build backend wheel (full)
@@ -177,11 +177,11 @@ test-failed:
 	cd backend && .venv/bin/python -m pytest tests/ --lf -v --tb=short
 
 test-frontend:
-	@if [ ! -d "frontend-v3/node_modules" ]; then \
-		echo "→ Installing frontend dependencies..."; cd frontend-v3 && npm ci; \
+	@if [ ! -d "frontend/node_modules" ]; then \
+		echo "→ Installing frontend dependencies..."; cd frontend && npm ci; \
 	fi
 	@echo "→ Running frontend tests (~30-60s)..."
-	cd frontend-v3 && npx vitest run
+	cd frontend && npx vitest run
 
 test-backend: guard-venv
 	@echo "→ Running backend tests..."
@@ -200,7 +200,7 @@ typecheck:
 	@echo "→ Running vue-tsc type check (~30-60s)..."
 	@set -o pipefail; \
 	mkdir -p $(LOG_DIR); \
-	cd frontend-v3 && npx vue-tsc --noEmit 2>&1 | tee $(LOG_DIR)/typecheck.log | tail -10 \
+	cd frontend && npx vue-tsc --noEmit 2>&1 | tee $(LOG_DIR)/typecheck.log | tail -10 \
 		|| { echo "✗ type check failed, last 30 lines:"; tail -30 $(LOG_DIR)/typecheck.log; exit 1; }
 	@echo "  ✓ type check passed"
 
@@ -368,7 +368,7 @@ ship:
 	fi; \
 	RC_CHANGED=0; MCP_CHANGED=0; \
 	if [ -n "$$LAST_PV" ]; then \
-		git diff --quiet $$LAST_PV..HEAD -- backend/ frontend-v3/ scripts/seed-data/ VERSIONS.json 2>/dev/null || RC_CHANGED=1; \
+		git diff --quiet $$LAST_PV..HEAD -- backend/ frontend/ scripts/seed-data/ VERSIONS.json 2>/dev/null || RC_CHANGED=1; \
 	else RC_CHANGED=1; fi; \
 	if [ -n "$$LAST_MCP" ]; then \
 		git diff --quiet $$LAST_MCP..HEAD -- packages/mcp-server/ 2>/dev/null || MCP_CHANGED=1; \
@@ -627,7 +627,7 @@ dev:
 
 clean:
 	@echo "→ Cleaning..."
-	cd frontend-v3 && rm -rf dist node_modules/.vite
+	cd frontend && rm -rf dist node_modules/.vite
 	cd backend && rm -rf dist *.egg-info .pytest_cache build
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete
@@ -768,7 +768,7 @@ debug-test:
 	@echo "=== E2E 测试安全启动 ==="
 	@echo "→ Step 1: 运行前置安全检查..."
 	@E2E_GUARD_ENABLED=1 NONINTERACTIVE=1 \
-	  RC_SRC_DIR=$(CURDIR)/frontend-v3/src \
+	  RC_SRC_DIR=$(CURDIR)/frontend/src \
 	  RC_STATIC_INDEX=$(CURDIR)/backend/recteon/static/index.html \
 	  bash scripts/e2e-safety-check.sh || exit 1
 	@echo ""
@@ -797,7 +797,7 @@ debug-test-mcp:
 	cd packages/mcp-server && RECTEON_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) RECTEON_API_KEY=$$RECTEON_API_KEY npm run test:integration || echo "  ⚠ 集成测试失败（可能需要 API Key）"
 	@echo ""
 	@echo "→ 运行 MCP Server E2E 测试..."
-	cd frontend-v3 && E2E_GUARD_ENABLED=1 BASE_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) npx playwright test e2e/mcp-server.spec.ts --reporter=line
+	cd frontend && E2E_GUARD_ENABLED=1 BASE_URL=http://127.0.0.1:$(if $(PORT),$(PORT),8888) npx playwright test e2e/mcp-server.spec.ts --reporter=line
 	@echo ""
 	@echo "✓ MCP 测试流程完成"
 

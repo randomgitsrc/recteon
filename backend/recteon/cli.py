@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from recteon import __version__
-from recteon.client import PeekClient
+from recteon.client import RecteonClient
 from recteon.config import RecteonConfig
 from recteon.database import check_schema, init_db
 from recteon.exceptions import NotFoundError
@@ -44,10 +44,10 @@ from recteon.timefmt import utc_iso_z
 def _get_backend(
     config: RecteonConfig,
     cli_remote_url: str | None = None,
-) -> EntryService | PeekClient:
+) -> EntryService | RecteonClient:
     """Get backend for CLI operations.
 
-    Returns PeekClient for remote mode, EntryService for local mode.
+    Returns RecteonClient for remote mode, EntryService for local mode.
 
     Priority:
     1. CLI --remote-url argument (empty string = explicit local mode)
@@ -67,7 +67,7 @@ def _get_backend(
 
     # Empty string = explicit disable
     if remote_url:
-        return PeekClient(
+        return RecteonClient(
             base_url=remote_url,
             api_key=config.remote.api_key,
             token=config.remote.token,
@@ -82,9 +82,9 @@ def _get_backend(
     return EntryService(engine=engine, storage=storage, config=config)
 
 
-def _is_remote_mode(backend: EntryService | PeekClient) -> bool:
-    """Check if backend is remote PeekClient."""
-    return isinstance(backend, PeekClient)
+def _is_remote_mode(backend: EntryService | RecteonClient) -> bool:
+    """Check if backend is remote RecteonClient."""
+    return isinstance(backend, RecteonClient)
 
 
 def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[str, Any]]:
@@ -181,7 +181,7 @@ def serve(
     # Initialize database
     init_db(config.db_path, run_migrations=True)
 
-    click.echo(f"Starting Peek server on http://{bind_host}:{bind_port}")
+    click.echo(f"Starting Recteon server on http://{bind_host}:{bind_port}")
     click.echo(f"Data directory: {config.data_dir}")
     click.echo(f"Database: {config.db_path}")
     if config.server.base_url:
@@ -252,7 +252,7 @@ def create(
     """Create a new entry."""
     config = RecteonConfig()
 
-    # Get backend (local EntryService or remote PeekClient)
+    # Get backend (local EntryService or remote RecteonClient)
     backend = _get_backend(config, cli_remote_url=remote_url)
     is_remote = _is_remote_mode(backend)
 
@@ -411,7 +411,7 @@ def get(slug: str, remote_url: str | None, json_output: bool) -> None:
     """
     config = RecteonConfig()
 
-    # Get backend (local EntryService or remote PeekClient)
+    # Get backend (local EntryService or remote RecteonClient)
     backend = _get_backend(config, cli_remote_url=remote_url)
     is_remote = _is_remote_mode(backend)
 
@@ -498,7 +498,7 @@ def list_entries(
     """
     config = RecteonConfig()
 
-    # Get backend (local EntryService or remote PeekClient)
+    # Get backend (local EntryService or remote RecteonClient)
     backend = _get_backend(config, cli_remote_url=remote_url)
     is_remote = _is_remote_mode(backend)
 
@@ -694,7 +694,7 @@ def delete(slug: str, remote_url: str | None) -> None:
     """
     config = RecteonConfig()
 
-    # Get backend (local EntryService or remote PeekClient)
+    # Get backend (local EntryService or remote RecteonClient)
     backend = _get_backend(config, cli_remote_url=remote_url)
     is_remote = _is_remote_mode(backend)
 
@@ -1977,7 +1977,7 @@ def login(remote_url: str, username: str | None, password: str | None) -> None:
     if password is None:
         password = click.prompt("Password", hide_input=True)
 
-    client = PeekClient(base_url=remote_url)
+    client = RecteonClient(base_url=remote_url)
 
     try:
         result = client.login(username, password)
@@ -2227,7 +2227,7 @@ def _get_apikey_service_local(config: RecteonConfig) -> ApiKeyService:
 
 def _get_admin_service(
     config: RecteonConfig, cli_remote_url: str | None = None
-) -> AdminService | PeekClient:
+) -> AdminService | RecteonClient:
     if cli_remote_url is not None:
         remote_url = cli_remote_url
     elif "RECTEON_REMOTE__URL" in os.environ:
@@ -2236,7 +2236,7 @@ def _get_admin_service(
         remote_url = config.remote.url
 
     if remote_url:
-        return PeekClient(
+        return RecteonClient(
             base_url=remote_url,
             api_key=config.remote.api_key,
             token=config.remote.token,
@@ -2263,7 +2263,7 @@ def admin_stats(remote_url: str | None, json_output: bool) -> None:
     """Show system statistics."""
     config = RecteonConfig()
     backend = _get_admin_service(config, cli_remote_url=remote_url)
-    is_remote = isinstance(backend, PeekClient)
+    is_remote = isinstance(backend, RecteonClient)
 
     if is_remote and not json_output:
         click.echo(f"→ Remote mode: {remote_url or config.remote.url}")
@@ -2349,7 +2349,7 @@ def admin_cleanup(remote_url: str | None, json_output: bool) -> None:
     """Cleanup expired entries."""
     config = RecteonConfig()
     backend = _get_admin_service(config, cli_remote_url=remote_url)
-    is_remote = isinstance(backend, PeekClient)
+    is_remote = isinstance(backend, RecteonClient)
 
     if is_remote and not json_output:
         click.echo(f"→ Remote mode: {remote_url or config.remote.url}")
@@ -2408,7 +2408,7 @@ def admin_backup(output: str | None) -> None:
     config = RecteonConfig()
     backend = _get_admin_service(config)
 
-    if isinstance(backend, PeekClient):
+    if isinstance(backend, RecteonClient):
         click.echo("Error: backup does not support remote mode", err=True)
         sys.exit(1)
 
@@ -2448,7 +2448,7 @@ def admin_export(slug: str, fmt: str, output: str | None) -> None:
     config = RecteonConfig()
     backend = _get_admin_service(config)
 
-    if isinstance(backend, PeekClient):
+    if isinstance(backend, RecteonClient):
         click.echo("Error: export does not support remote mode", err=True)
         sys.exit(1)
 
@@ -2477,7 +2477,7 @@ def admin_restore(backup_file: str, dry_run: bool, replace: bool, yes: bool) -> 
     config = RecteonConfig()
     backend = _get_admin_service(config)
 
-    if isinstance(backend, PeekClient):
+    if isinstance(backend, RecteonClient):
         click.echo("Error: restore does not support remote mode", err=True)
         sys.exit(1)
 

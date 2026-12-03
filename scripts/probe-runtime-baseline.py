@@ -229,7 +229,7 @@ def static_facts(phase: str = "baseline") -> list[dict]:
     )
     names = re.findall(r'"([^"]*)"', routes.group(1)) if routes else []
     add("A9", "FRONTEND_ROUTES 含 'login'", True, "login" in names)
-    router = os.path.join(REPO_ROOT, "frontend-v3", "src", "router.ts")
+    router = os.path.join(REPO_ROOT, "frontend", "src", "router.ts")
     router_src = open(router, encoding="utf-8").read() if os.path.exists(router) else ""
     add(
         "A9b",
@@ -279,7 +279,7 @@ def static_facts(phase: str = "baseline") -> list[dict]:
     )
 
     # A13 前端无「已授权应用」视图
-    settings = os.path.join(REPO_ROOT, "frontend-v3", "src", "views", "SettingsView.vue")
+    settings = os.path.join(REPO_ROOT, "frontend", "src", "views", "SettingsView.vue")
     settings_src = open(settings, encoding="utf-8").read() if os.path.exists(settings) else ""
     add(
         "A13",

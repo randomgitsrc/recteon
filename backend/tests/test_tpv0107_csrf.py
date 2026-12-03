@@ -45,7 +45,7 @@ def _create_isolated_app(tmp_path: Path):
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
-    peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+    recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
     config = RecteonConfig(
         storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
         # Consent-origin verification trusts ONLY deployment config (never the
@@ -57,7 +57,7 @@ def _create_isolated_app(tmp_path: Path):
             cors_origins=["http://test"],
         ),
         auth=RecteonAuth(captcha_enabled=False),
-        oauth=peek_oauth_cls(enabled=True, allow_public_clients=True),
+        oauth=recteon_oauth_cls(enabled=True, allow_public_clients=True),
     )
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 

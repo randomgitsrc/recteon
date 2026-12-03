@@ -2,8 +2,8 @@
 
 from recteon.oauth.grants import (
     RecteonAuthorizationCodeGrant,
-    PeekRefreshTokenGrant,
-    PeekRevocationEndpoint,
+    RecteonRefreshTokenGrant,
+    RecteonRevocationEndpoint,
     StrictS256CodeChallenge,
     register_grants,
 )
@@ -26,8 +26,8 @@ __all__ = [
     "OAuthGrantAdapter",
     "OAuthStore",
     "RecteonAuthorizationCodeGrant",
-    "PeekRefreshTokenGrant",
-    "PeekRevocationEndpoint",
+    "RecteonRefreshTokenGrant",
+    "RecteonRevocationEndpoint",
     "StarletteAuthorizationServer",
     "StarletteJsonRequest",
     "StarletteOAuth2Request",

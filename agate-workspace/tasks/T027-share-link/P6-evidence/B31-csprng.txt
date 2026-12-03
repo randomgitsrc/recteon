@@ -1,3 +1,0 @@
-
-8:import secrets
-79:            token = secrets.token_urlsafe(12)

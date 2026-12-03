@@ -93,8 +93,8 @@ def _create_isolated_app(tmp_path: Path, *, server_api_key: str = "", oauth_enab
     }
     if oauth_enabled:
         assert hasattr(RecteonConfig.model_fields, "__contains__")
-        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(enabled=True)
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(enabled=True)
     config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 

@@ -99,7 +99,7 @@ async def create_entry(
 ```
 
 ### 错误处理
-使用 PeekError 异常类：
+使用 RecteonError 异常类：
 ```python
 from recteon.exceptions import NotFoundError, ValidationError
 raise NotFoundError("Entry not found")  # → 404
@@ -154,7 +154,7 @@ const emit = defineEmits<{ (e: 'update', value: string): void }>()
 
 ## 构建
 npm run build
-# 构建后需复制：cp -r frontend-v3/dist/* backend/recteon/static/
+# 构建后需复制：cp -r frontend/dist/* backend/recteon/static/
 ```
 
 ---
@@ -382,7 +382,7 @@ make sync-version-docs      # 同步文档版本号
 
 ### 代码质量
 - DI 模式是否正确：app.state
-- 错误处理是否用 PeekError
+- 错误处理是否用 RecteonError
 - 类型标注是否完整
 
 ### 技术选型
@@ -501,7 +501,7 @@ make sync-version-docs      # 同步文档版本号
 
 ## 测试文件位置
 - backend/tests/（pytest）
-- frontend-v3/e2e/（Playwright）
+- frontend/e2e/（Playwright）
 - packages/mcp-server/tests/
 
 ## 输出格式
@@ -605,7 +605,7 @@ make debug-start
 ### 项目约定
 - 路由：src/router.ts
 - DI：app.state
-- 异常：PeekError 子类
+- 异常：RecteonError 子类
 
 ## 常用检查命令
 make check-version

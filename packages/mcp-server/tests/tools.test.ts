@@ -40,13 +40,13 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       const result = await tool.handler({
         summary: 'Test Summary',
         files: [{ filename: 'test.txt', content: 'Hello' }],
       }, testContext);
 
-      expect(result.content[0].text).toContain('https://peek.example.com/test-entry');
+      expect(result.content[0].text).toContain('https://hub.recteon.com/test-entry');
       expect(result.content[0].text).not.toContain('http://localhost:8080');
     });
 
@@ -68,7 +68,7 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       await tool.handler({
         summary: 'Test',
         files: [{ filename: 'test.txt', content: 'Hello' }],
@@ -88,7 +88,7 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       const result = await tool.handler({
         summary: 'Test',
         files: [{ filename: 'test.txt', content: 'Hello' }],

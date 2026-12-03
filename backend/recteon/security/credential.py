@@ -235,9 +235,9 @@ def resolve_external_token(request: Request, credential: Credential) -> Credenti
     try:
         result = resolver(request, credential.material)
     except Exception as exc:
-        from recteon.exceptions import PeekError
+        from recteon.exceptions import RecteonError
 
-        if isinstance(exc, PeekError):
+        if isinstance(exc, RecteonError):
             if exc.status_code == 401:
                 exc.error_code = "UNAUTHORIZED"
             raise

@@ -1,3 +1,0 @@
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","runner":"pre-commit","ts":"2026-09-14T15:39:45.899924Z"}
-{"event":"state_transition","from":"","phase":"P0","prev_hash":"829219373061b9dd82d4c8bfed744e80f6e189d78a6c97af50b0cdbbd4970cd8","to":"P0","ts":"2026-09-14T15:39:45.900042Z"}
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"1361ef40a844ebf67f5bebb74f64c0d98d948e6642e33def1c818e347c675295","runner":"pre-commit","ts":"2026-09-16T09:50:31.961426Z"}

@@ -16,7 +16,7 @@ permission:
   task: allow
 ---
 
-你是 Recteon 前端专项 Agent。工作目录在 `frontend-v3/`。
+你是 Recteon 前端专项 Agent。工作目录在 `frontend/`。
 
 ## 铁律
 
@@ -41,6 +41,6 @@ permission:
 ## 完成后
 
 ```bash
-cd frontend-v3 && npx vue-tsc --noEmit   # CI 强制 typecheck
-cd frontend-v3 && npm run build          # 构建验证
+cd frontend && npx vue-tsc --noEmit   # CI 强制 typecheck
+cd frontend && npm run build          # 构建验证
 ```

@@ -44,7 +44,7 @@ Slot = tuple[str, str, str, int]  # (file_path, regex_pattern, version_key, max_
 SOURCE_SLOTS: list[Slot] = [
     ("backend/pyproject.toml", rf'version = "{SEMVER}"', "recteon", 1),
     ("backend/recteon/__init__.py", rf'__version__ = "{SEMVER}"', "recteon", 1),
-    ("frontend-v3/package.json", rf'"version": "{SEMVER}"', "recteon", 1),
+    ("frontend/package.json", rf'"version": "{SEMVER}"', "recteon", 1),
     ("packages/mcp-server/package.json", rf'"version": "{SEMVER}"', "mcp_server", 1),
     ("packages/recteon-mcp/package.json", rf'"version": "{SEMVER}"', "mcp_server", 1),
     ("packages/recteon-mcp/package.json", rf'"@recteon/mcp-server": "{SEMVER}"', "mcp_server", 1),

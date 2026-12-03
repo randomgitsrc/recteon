@@ -111,10 +111,10 @@ await enforce_captcha(token=data.captcha_token, auth_config=config.auth, is_firs
 
 | 文件 | 职责 |
 |------|------|
-| `frontend-v3/src/components/LoginDialog.vue` | 集成 `<cap-widget>`，读取 config 端点 |
-| `frontend-v3/index.html` | 设置 `window.CAP_CUSTOM_WASM_URL` |
-| `frontend-v3/public/wasm/cap_wasm_bg.wasm` | 本地 WASM（22KB） |
-| `frontend-v3/src/api/client.ts` | API 客户端（无直接 captcha 交互） |
+| `frontend/src/components/LoginDialog.vue` | 集成 `<cap-widget>`，读取 config 端点 |
+| `frontend/index.html` | 设置 `window.CAP_CUSTOM_WASM_URL` |
+| `frontend/public/wasm/cap_wasm_bg.wasm` | 本地 WASM（22KB） |
+| `frontend/src/api/client.ts` | API 客户端（无直接 captcha 交互） |
 
 ### 3.2 LoginDialog 集成要点
 
@@ -198,7 +198,7 @@ await authStore.login(username, password, captchaToken.value || undefined)
 RECTEON_AUTH__CAPTCHA_ENABLED=true make debug-start
 
 # 运行 captcha 专用测试
-cd frontend-v3
+cd frontend
 BASE_URL=http://127.0.0.1:8888 npx playwright test e2e/debug-captcha.spec.ts
 ```
 
@@ -251,7 +251,7 @@ BASE_URL=http://127.0.0.1:8888 npx playwright test e2e/debug-captcha.spec.ts
 - [ ] E2E captcha 测试全部通过（`debug-captcha.spec.ts`）
 - [ ] E2E 主测试全部通过（`debug-server.spec.ts`，captcha 关闭）
 - [ ] `pyproject.toml` 中 `httpx` 在主 `dependencies` 列表（非 `optional-dependencies`）
-- [ ] `frontend-v3/public/wasm/cap_wasm_bg.wasm` 存在
+- [ ] `frontend/public/wasm/cap_wasm_bg.wasm` 存在
 - [ ] `index.html` 中 `CAP_CUSTOM_WASM_URL` 已设置
 - [ ] 前端构建无错误（`npm run build`）
 - [ ] 生产环境升级后 `pipx install recteon` 能正常启动

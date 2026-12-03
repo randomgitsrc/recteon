@@ -18,7 +18,7 @@ from recteon import __version__
 from recteon.api.rate_limit import limiter
 from recteon.config import RecteonConfig
 from recteon.database import init_db
-from recteon.exceptions import PeekError
+from recteon.exceptions import RecteonError
 from recteon.security.credential import CREDENTIAL_PREFIXES
 
 logger = logging.getLogger(__name__)
@@ -535,9 +535,9 @@ def create_app(
             result["warnings"] = warnings
         return result
 
-    # Add global exception handler for PeekError
-    @app.exception_handler(PeekError)
-    async def peek_error_handler(request: Request, exc: PeekError):
+    # Add global exception handler for RecteonError
+    @app.exception_handler(RecteonError)
+    async def recteon_error_handler(request: Request, exc: RecteonError):
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -613,8 +613,8 @@ def _setup_static_files(app: FastAPI) -> None:
 
         # Look for frontend build in standard locations (in order of preference)
         possible_paths = [
-            # Development: frontend-v3/dist (current frontend)
-            Path(__file__).parent.parent.parent / "frontend-v3" / "dist",
+            # Development: frontend/dist (current frontend)
+            Path(__file__).parent.parent.parent / "frontend" / "dist",
             # Installed package: recteon/static (package directory)
             Path(__file__).parent / "static",
         ]

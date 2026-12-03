@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from recteon.database import _run_migrations, init_db
-from recteon.exceptions import PeekError
+from recteon.exceptions import RecteonError
 from recteon.models import User
 
 try:
@@ -32,7 +32,7 @@ try:
     from recteon.exceptions import SchemaMismatchError
 except ImportError:
     # P4 will implement; stub for P3 TDD 真红灯 (tests inspect class attrs)
-    class SchemaMismatchError(PeekError):
+    class SchemaMismatchError(RecteonError):
         status_code = 500
         error_code = "SCHEMA_MISMATCH"
 
@@ -123,8 +123,8 @@ class TestCheckSchema:
         assert "users" in exc_info.value.missing_columns
 
     def test_error_inheritance(self):
-        """SchemaMismatchError must be a subclass of PeekError."""
-        assert issubclass(SchemaMismatchError, PeekError)
+        """SchemaMismatchError must be a subclass of RecteonError."""
+        assert issubclass(SchemaMismatchError, RecteonError)
 
     def test_error_message_hint(self):
         """Error message should guide user to restart service."""

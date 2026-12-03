@@ -321,13 +321,13 @@ make bump-version NEW_VERSION=0.1.21
 这会同时更新:
 - `backend/recteon/__init__.py`
 - `backend/pyproject.toml`
-- `frontend-v3/package.json`
+- `frontend/package.json`
 
 **手动更新**（如果需要）:
 - `CHANGELOG.md` - 添加新版本记录
 - `INDEX.md` - 更新版本号引用
 
-> **注意**：`frontend-v3/src/views/EntryListView.vue` 中的版本号是**自动从 package.json 注入**的，不需要手动修改。
+> **注意**：`frontend/src/views/EntryListView.vue` 中的版本号是**自动从 package.json 注入**的，不需要手动修改。
 
 ### 快速迭代开发
 

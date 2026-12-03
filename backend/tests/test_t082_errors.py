@@ -1,6 +1,6 @@
 """T082 BDD-7~10: 错误格式统一验证测试。
 
-These tests verify that API routes return PeekError format
+These tests verify that API routes return RecteonError format
 {"error":{"code":"...","message":"...","details":null}} instead of
 HTTPException format {"detail":"..."}.
 
@@ -32,9 +32,9 @@ async def test_bdd_7_no_detail_format_in_api_errors(client):
     assert "detail" not in data, f"BDD-7: response still has 'detail' key: {data}"
 
 
-# BDD-8: entries.py list_entries 的 status 参数验证返回 PeekError
-async def test_bdd_8_status_validation_returns_peekerror(client):
-    """BDD-8: GET /api/v1/entries?status=invalid 返回 PeekError 格式（422）."""
+# BDD-8: entries.py list_entries 的 status 参数验证返回 RecteonError
+async def test_bdd_8_status_validation_returns_recteonerror(client):
+    """BDD-8: GET /api/v1/entries?status=invalid 返回 RecteonError 格式（422）."""
     resp = await client.get("/api/v1/entries?status=invalid")
     assert resp.status_code == 422
     data = resp.json()
@@ -45,9 +45,9 @@ async def test_bdd_8_status_validation_returns_peekerror(client):
     assert "detail" not in data, f"BDD-8: still returning 'detail' format: {data}"
 
 
-# BDD-9: auth.py 端点错误返回 PeekError（change-password old password incorrect）
-async def test_bdd_9_auth_endpoint_returns_peekerror(app):
-    """BDD-9: PATCH /api/v1/auth/me 或 change-password 错误返回 PeekError 格式."""
+# BDD-9: auth.py 端点错误返回 RecteonError（change-password old password incorrect）
+async def test_bdd_9_auth_endpoint_returns_recteonerror(app):
+    """BDD-9: PATCH /api/v1/auth/me 或 change-password 错误返回 RecteonError 格式."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         # First register/login a user
@@ -79,7 +79,7 @@ async def test_bdd_9_auth_endpoint_returns_peekerror(app):
         )
         assert login_resp.status_code == 200
 
-        # Change password with wrong old password — should return PeekError, not HTTPException
+        # Change password with wrong old password — should return RecteonError, not HTTPException
         resp = await ac.post(
             "/api/v1/auth/change-password",
             json={"old_password": "wrongpassword", "new_password": "newpass123"},
@@ -92,9 +92,9 @@ async def test_bdd_9_auth_endpoint_returns_peekerror(app):
         assert "detail" not in data, f"BDD-9: still returning 'detail' format: {data}"
 
 
-# BDD-10: admin.py 端点错误返回 PeekError（ValueError → PeekError）
-async def test_bdd_10_admin_endpoint_returns_peekerror(app):
-    """BDD-10: admin delete_user with ValueError returns PeekError format."""
+# BDD-10: admin.py 端点错误返回 RecteonError（ValueError → RecteonError）
+async def test_bdd_10_admin_endpoint_returns_recteonerror(app):
+    """BDD-10: admin delete_user with ValueError returns RecteonError format."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         # Create an admin user

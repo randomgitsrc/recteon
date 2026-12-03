@@ -63,9 +63,9 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
         # First user exception: always allowed (and will be admin)
         is_first_user = user_count is None
         if not is_first_user and not config.auth.allow_registration:
-            from recteon.exceptions import PeekError
+            from recteon.exceptions import RecteonError
 
-            class RegistrationDisabledError(PeekError):
+            class RegistrationDisabledError(RecteonError):
                 status_code = 403
                 error_code = "REGISTRATION_DISABLED"
 

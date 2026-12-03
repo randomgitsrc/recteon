@@ -1,38 +1,38 @@
 # Recteon
 
-> Agent writes, humans view, agents can also read. Publish agent output, get a link — rendered in browser, readable via /raw endpoint.
+> Rendered for humans. Structured for agents.
 
-Recteon is a self-hosted rendering service for AI agent output. Agents publish via MCP, CLI, or REST API. Humans open the link in a browser. Other agents read the raw content back via GET /api/v1/entries/{slug}/raw.
+Recteon is an open-source (MIT) dual-surface artifact layer for AI agents and developers — available both self-hosted and on the public cloud (`https://recteon.com` / `https://hub.recteon.com`). Agents publish code, Markdown, diagrams, structured data, and sandboxed interactive HTML via MCP, CLI, or REST API; humans view clean shareable pages, and other agents read structured JSON back via `/raw` or HTTP Content Negotiation.
 
-Two packages: **recteon** (Python, pipx install) provides the backend + frontend + CLI. **@recteon/mcp-server** (Node.js, npm install) provides the MCP bridge.
+Three packages:
+- **recteon** (PyPI, Python/FastAPI + Vue 3 + SQLite): core server, web UI, OAuth 2.1 Authorization Server, and CLI.
+- **@recteon/mcp-server** (npm, Node.js/TypeScript): Streamable HTTP MCP bridge supporting both local path-passing (`publish_files`) and remote multi-user OAuth 2.1.
+- **recteon-mcp** (npm): convenience CLI wrapper (`npx -y recteon-mcp`).
 
-## Setup
+## Quick Links
 
-- [Deployment guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): Install, configure, run, systemd, reverse proxy, uninstall
-- [README](https://github.com/randomgitsrc/recteon/blob/main/README.md): Quick start, rendering capabilities, CLI cheat sheet, env vars
+- [Website](https://recteon.com): Product overview, interactive dual-view showcase, documentation
+- [Public Cloud Hub](https://hub.recteon.com): Hosted instance (`https://hub.recteon.com/mcp` for remote MCP)
+- [README](https://github.com/randomgitsrc/recteon/blob/main/README.md): Quick start, rendering capabilities, CLI reference
+- [Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): Self-hosted setup, `RECTEON_*` env vars, systemd, reverse proxy
 
 ## MCP Integration
 
-- [MCP Server README](https://github.com/randomgitsrc/recteon/blob/main/packages/mcp-server/README.md): Tool reference, local/remote dual mode, security model, client config
-- [Agent deployment guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/agent-deployment-guide.md): VPS deployment for MCP + Recteon
+- **Remote MCP Endpoint**: `https://<host>/mcp` (Streamable HTTP, OAuth 2.1 with PKCE S256, DCR, CIMD, RFC 8707 `resource`/`aud`, RFC 9207 `iss`, RFC 9728 Protected Resource Metadata).
+- **Tools (7)**: `create_entry`, `publish_files`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams`.
+- [MCP Server README](https://github.com/randomgitsrc/recteon/blob/main/packages/mcp-server/README.md): Tool reference, local/remote dual mode, Docker Path Namespace mapping, security model
+- [OAuth Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/process/oauth-deployment.md): Connecting Claude, ChatGPT, Gemini, Codex, and Cursor
 
-## Configuration
+## Agent Read-Back & Discovery
 
-- [Deployment guide — config section](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): 33 env vars (RECTEON_* prefix), config.yaml, priority order
+- **Raw JSON**: `GET /api/v1/entries/{slug}/raw` and `GET /{slug}/raw` (supports `?purify=true` to strip inline base64 payloads).
+- **Fullscreen View**: `GET /{slug}/f` for distraction-free HTML/diagram/document presentation.
+- **Content Negotiation**: `GET /{slug}` with `Accept: application/json` (when `text/html` is not preferred) returns structured JSON directly.
+- **Self-Description**: HTML pages include `<link rel="alternate" type="application/json" href="/api/v1/entries/{slug}/raw" />` and HTTP `Link` header.
 
-## API
+## Architecture & Security
 
-- [Agent read path](https://github.com/randomgitsrc/recteon/blob/main/README.md): GET /api/v1/entries/{slug}/raw — structured JSON, public entries no auth, private entries need API key
-- **Content Negotiation**: GET /{slug} with `Accept: application/json` returns JSON (same as /raw); `Accept: text/html` or default returns HTML. JSON only when `application/json` is acceptable AND `text/html` is NOT. `*/*` returns HTML. Matches GitHub behavior.
-- **HTML self-description**: HTML responses for valid slugs include `<link rel="alternate" type="application/json" href="/api/v1/entries/{slug}/raw" />` in `<head>` and `Link` HTTP header, enabling discovery without prior knowledge of /raw.
-- [REST endpoints](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): CRUD entries, files, auth, apikeys (TODO: dedicated API reference)
-
-## CLI
-
-- [CLI cheat sheet](https://github.com/randomgitsrc/recteon/blob/main/README.md): create, get, list, delete, serve, user, apikey
-- [CLI full reference](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): All commands with flags (TODO: dedicated CLI reference)
-
-## Optional
-
-- [Debugging guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEBUGGING.md): Local source build, dev environment
-- [CHANGELOG](https://github.com/randomgitsrc/recteon/blob/main/CHANGELOG.md): Version history
+- [Authorization Model](https://github.com/randomgitsrc/recteon/blob/main/docs/architecture/authz-model.md): Unified 4-layer `decide()` (Identity, Credential Scope, User Permission, Resource Visibility/Teams)
+- [HTML Preview Security](https://github.com/randomgitsrc/recteon/blob/main/docs/architecture/html-preview-security-modes.md): Opaque-origin sandboxed iframe, resource injection budget, CSP boundary
+- [SQLite Concurrency](https://github.com/randomgitsrc/recteon/blob/main/docs/architecture/sqlite-concurrency.md): WAL mode, FTS5, and scaling boundaries
+- [CHANGELOG](https://github.com/randomgitsrc/recteon/blob/main/CHANGELOG.md): Release history

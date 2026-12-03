@@ -52,10 +52,10 @@ describe('Config', () => {
   });
 
   it('should remove trailing slash from RECTEON_PUBLIC_URL', () => {
-    process.env.RECTEON_PUBLIC_URL = 'https://peek.example.com/';
+    process.env.RECTEON_PUBLIC_URL = 'https://hub.recteon.com/';
 
     const config = loadConfig();
-    expect(config.publicUrl).toBe('https://peek.example.com');
+    expect(config.publicUrl).toBe('https://hub.recteon.com');
   });
 
   it('should throw on missing RECTEON_URL', () => {

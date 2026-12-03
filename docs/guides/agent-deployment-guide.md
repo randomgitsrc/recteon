@@ -319,7 +319,7 @@ recteon-mcp config set recteon.public_url http://localhost:8080
          │                                         │
          │                                         │
      用户电脑 (HTTP)                          Nginx 反向代理
-    (外网访问)                                peek.example.com
+    (外网访问)                                hub.recteon.com
 ```
 
 ```bash
@@ -327,7 +327,7 @@ recteon-mcp config set recteon.public_url http://localhost:8080
 recteon-mcp config set recteon.url http://10.0.0.5:8080
 
 # 用户通过公网域名查看条目
-recteon-mcp config set recteon.public_url https://peek.example.com
+recteon-mcp config set recteon.public_url https://hub.recteon.com
 ```
 
 **优势**：
@@ -354,8 +354,8 @@ recteon-mcp config set recteon.public_url https://peek.example.com
 
 ```bash
 # 两台服务器只能通过公网通信
-recteon-mcp config set recteon.url https://peek.example.com
-recteon-mcp config set recteon.public_url https://peek.example.com
+recteon-mcp config set recteon.url https://hub.recteon.com
+recteon-mcp config set recteon.public_url https://hub.recteon.com
 ```
 
 **适用场景**：云服务器分布在不同地域/可用区，无内网互通

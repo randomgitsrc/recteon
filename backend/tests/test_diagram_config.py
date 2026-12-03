@@ -32,7 +32,7 @@ class TestRecteonDiagramConfig:
         diagram = RecteonDiagram()
         assert diagram.sanitize_enabled is False
 
-    def test_diagram_config_registered_in_peekconfig(self):
+    def test_diagram_config_registered_in_recteonconfig(self):
         """RecteonConfig includes diagram section (B-BDD-1)."""
         from recteon.config import RecteonConfig, RecteonDiagram
 

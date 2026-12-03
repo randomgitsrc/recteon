@@ -122,7 +122,7 @@ Configuration priority (highest to lowest):
 
 Config file example:
   recteon-mcp config set recteon.url http://localhost:8080
-  recteon-mcp config set recteon.public_url https://peek.example.com
+  recteon-mcp config set recteon.public_url https://hub.recteon.com
   recteon-mcp config set server.port 33333
   recteon-mcp config list
 

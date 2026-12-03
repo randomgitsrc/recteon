@@ -44,7 +44,7 @@ CHANGE_TYPES: list[ChangeType] = [
         triggers=[
             "backend/pyproject.toml",
             "backend/recteon/__init__.py",
-            "frontend-v3/package.json",
+            "frontend/package.json",
         ],
         docs=[
             ("README.md",                       "更新 badge 版本号",                True),
@@ -107,11 +107,11 @@ CHANGE_TYPES: list[ChangeType] = [
         name="前端功能变更",
         description="新增/修改前端视图、组件或样式",
         triggers=[
-            "frontend-v3/src/views/*.vue",
-            "frontend-v3/src/components/*.vue",
-            "frontend-v3/src/stores/*.ts",
-            "frontend-v3/src/composables/*.ts",
-            "frontend-v3/src/router.ts",
+            "frontend/src/views/*.vue",
+            "frontend/src/components/*.vue",
+            "frontend/src/stores/*.ts",
+            "frontend/src/composables/*.ts",
+            "frontend/src/router.ts",
         ],
         docs=[
             ("README.md",    "如有新功能，更新功能特性列表",   False),
@@ -125,7 +125,7 @@ CHANGE_TYPES: list[ChangeType] = [
         description="新增/修改/删除依赖项",
         triggers=[
             "backend/pyproject.toml",
-            "frontend-v3/package.json",
+            "frontend/package.json",
         ],
         docs=[
             ("docs/guides/DEPLOYMENT.md", "如有安装步骤变化，更新部署文档", False),

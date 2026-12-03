@@ -61,8 +61,8 @@ def _create_isolated_app(
         ),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(enabled=True, allow_public_clients=True)
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(enabled=True, allow_public_clients=True)
     config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 

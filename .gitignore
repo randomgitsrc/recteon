@@ -41,12 +41,12 @@ coverage.xml
 *.cover
 
 # Frontend
-frontend-v3/dist/
-frontend-v3/node_modules/
-frontend-v3/.vite/
-frontend-v3/playwright-report/
-frontend-v3/test-results/
-frontend-v3/playwright/.cache/
+frontend/dist/
+frontend/node_modules/
+frontend/.vite/
+frontend/playwright-report/
+frontend/test-results/
+frontend/playwright/.cache/
 
 # IDE
 .idea/
@@ -98,7 +98,7 @@ docs/reviews/.agate-*-trace-*.md
 recteon-backup-*.tar.gz
 zip-*-test.zip
 .worktrees/
-frontend-v3/docs/
+frontend/docs/
 # agate env baseline 缓存（运行时生成）
 docs/.agate-env-baseline-cache/
 # agate 编排临时产物（探针脚本/截图/明文 token —— 运行时生成，禁止入库）

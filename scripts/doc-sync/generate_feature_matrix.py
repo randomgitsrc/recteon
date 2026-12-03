@@ -19,7 +19,7 @@ def scan_features():
     }
 
     # Frontend features
-    src_dir = Path("frontend-v3/src")
+    src_dir = Path("frontend/src")
     if src_dir.exists():
         # Check views
         views = list((src_dir / "views").glob("*.vue")) if (src_dir / "views").exists() else []

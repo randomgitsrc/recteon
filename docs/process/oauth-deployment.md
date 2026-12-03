@@ -77,7 +77,7 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 | `MCP_MODE` | 是 | `local` | 远程部署必须设为 `remote` |
 | `MCP_OAUTH_ENABLED` | 是 | `false` | 设为 `true` 启用 OAuth 2.1；`false` 时保持原有 `rc_live_` API Key 兼容模式且不暴露 PRM |
 | `RECTEON_URL` | 是 | — | MCP Server 访问 Recteon 后端的内网基址（如 `http://127.0.0.1:8080`） |
-| `RECTEON_PUBLIC_URL` | 是 | — | Recteon Web 对外基址（如 `https://peek.example.com`），用于返回给用户的条目分享链接 |
+| `RECTEON_PUBLIC_URL` | 是 | — | Recteon Web 对外基址（如 `https://hub.recteon.com`），用于返回给用户的条目分享链接 |
 | `MCP_PUBLIC_URL` | 双域名必填 | 回退 `RECTEON_PUBLIC_URL` | MCP Server 自身对外基址（如 `https://mcp.example.com`），用于 PRM `resource`、`WWW-Authenticate` `resource_metadata` 与 RFC 8707 `expected_audience` |
 | `MCP_OAUTH_ISSUER_URL` | 推荐 | 回退 `RECTEON_URL` | Recteon AS 的 `issuer`，须与 `RECTEON_OAUTH__ISSUER_URL` 完全一致 |
 | `RECTEON_API_KEY` | OAuth 必填 | — | MCP Server 调用 `/api/v1/auth/oauth/introspect` 与 `/exchange` 的第一方服务端凭证（详见 §3.2） |
@@ -116,7 +116,7 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 
 ```bash
 export RECTEON_OAUTH__ENABLED=true
-export RECTEON_OAUTH__ISSUER_URL=https://peek.example.com
+export RECTEON_OAUTH__ISSUER_URL=https://hub.recteon.com
 export RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS=true
 # Gemini 自动接入需开启 RFC 7591 DCR；ChatGPT 同样兼容
 export RECTEON_OAUTH__CLIENT_REGISTRATION=dynamic
@@ -137,9 +137,9 @@ export MCP_MODE=remote
 export MCP_OAUTH_ENABLED=true
 export MCP_PORT=33333
 export RECTEON_URL=http://127.0.0.1:8080
-export RECTEON_PUBLIC_URL=https://peek.example.com
+export RECTEON_PUBLIC_URL=https://hub.recteon.com
 export MCP_PUBLIC_URL=https://mcp.example.com
-export MCP_OAUTH_ISSUER_URL=https://peek.example.com
+export MCP_OAUTH_ISSUER_URL=https://hub.recteon.com
 # 与后端 RECTEON_OAUTH__ALLOWED_SCOPES 对齐
 export MCP_OAUTH_SCOPES=read,write,delete
 # 使用 §3.2 中专用非管理员服务账号创建的无 scope 限制 rc_live_ Key
@@ -154,10 +154,10 @@ recteon-mcp serve --port 33333
 
 ```bash
 # 1. 验证 AS 元数据（应 200 JSON，含 authorization_response_iss_parameter_supported: true；dynamic 下含 registration_endpoint）
-curl -sf https://peek.example.com/.well-known/oauth-authorization-server | jq '{issuer, registration_endpoint, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}'
+curl -sf https://hub.recteon.com/.well-known/oauth-authorization-server | jq '{issuer, registration_endpoint, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}'
 
 # 2. 验证 OIDC 发现别名（Gemini / 通用 OIDC 客户端）
-curl -sf https://peek.example.com/.well-known/openid-configuration | jq '{issuer, authorization_endpoint, token_endpoint}'
+curl -sf https://hub.recteon.com/.well-known/openid-configuration | jq '{issuer, authorization_endpoint, token_endpoint}'
 
 # 3. 验证 MCP PRM 根路径与路径插入形式（RFC 9728，两者 JSON 应一致且 resource == https://mcp.example.com/mcp）
 curl -sf https://mcp.example.com/.well-known/oauth-protected-resource | jq .

@@ -57,8 +57,8 @@ def _create_isolated_app(
         "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(
             enabled=True,
             allow_public_clients=allow_public_clients,
         )

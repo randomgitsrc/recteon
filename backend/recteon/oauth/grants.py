@@ -159,7 +159,7 @@ class RecteonAuthorizationCodeGrant(grants.AuthorizationCodeGrant):
         return 200, token, self.TOKEN_RESPONSE_HEADER
 
 
-class PeekRefreshTokenGrant(grants.RefreshTokenGrant):
+class RecteonRefreshTokenGrant(grants.RefreshTokenGrant):
     """Refresh Token grant enforcing rotation and full grant-chain revocation on replay."""
 
     INCLUDE_NEW_REFRESH_TOKEN = True
@@ -243,7 +243,7 @@ class _RevocableTokenAdapter:
         return self.client_id == client.get_client_id()
 
 
-class PeekRevocationEndpoint(RevocationEndpoint):
+class RecteonRevocationEndpoint(RevocationEndpoint):
     """RFC 7009 token revocation endpoint backed by OAuthStore."""
 
     CLIENT_AUTH_METHODS = ["none", "client_secret_basic", "client_secret_post"]
@@ -280,5 +280,5 @@ def register_grants(
         RecteonAuthorizationCodeGrant,
         [StrictS256CodeChallenge(required=require_pkce)],
     )
-    server.register_grant(PeekRefreshTokenGrant)
-    server.register_endpoint(PeekRevocationEndpoint)
+    server.register_grant(RecteonRefreshTokenGrant)
+    server.register_endpoint(RecteonRevocationEndpoint)

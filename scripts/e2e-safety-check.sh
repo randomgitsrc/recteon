@@ -9,7 +9,7 @@ DEBUG_DB="/tmp/recteon-debug/recteon.db"
 
 # Check 6 函数定义（置于 Check 1 之前——bash 须先定义后调用）
 check_static_freshness() {
-    local src_dir="${RC_SRC_DIR:-frontend-v3/src}"
+    local src_dir="${RC_SRC_DIR:-frontend/src}"
     local static_index="${RC_STATIC_INDEX:-backend/recteon/static/index.html}"
     if [ ! -f "$static_index" ]; then
         echo "✗ FATAL: $static_index 不存在"

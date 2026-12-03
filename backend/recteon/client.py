@@ -1,6 +1,6 @@
 """HTTP client for remote Recteon server.
 
-Provides PeekClient class for CLI to operate in remote mode,
+Provides RecteonClient class for CLI to operate in remote mode,
 calling HTTP API instead of local SQLite database.
 """
 
@@ -12,7 +12,7 @@ from typing import Any
 
 import requests
 
-from recteon.exceptions import NotFoundError, PeekError
+from recteon.exceptions import NotFoundError, RecteonError
 from recteon.timefmt import parse_iso
 
 RemoteEntry = namedtuple(
@@ -36,7 +36,7 @@ RemoteFile = namedtuple(
 )
 
 
-class PeekClient:
+class RecteonClient:
     """HTTP client for remote Recteon server.
 
     Mirrors EntryService interface, returns RemoteEntry/RemoteFile
@@ -68,7 +68,7 @@ class PeekClient:
         # Validate required fields
         slug = data.get("slug", "")
         if not slug:
-            raise PeekError("Invalid API response: missing 'slug' field")
+            raise RecteonError("Invalid API response: missing 'slug' field")
 
         # Parse files
         files = [
@@ -133,7 +133,7 @@ class PeekClient:
         except Exception:
             pass
 
-        raise PeekError(message)
+        raise RecteonError(message)
 
     def create_entry(
         self,
@@ -440,10 +440,10 @@ class PeekClient:
             data = resp.json()
             detail = data.get("detail", data)
             if isinstance(detail, dict) and detail.get("code") == "last_admin":
-                raise PeekError(
+                raise RecteonError(
                     f"last_admin:{detail.get('message', 'Last admin - confirm required')}"
                 )
-            raise PeekError(detail.get("message", "Conflict"))
+            raise RecteonError(detail.get("message", "Conflict"))
 
         if resp.status_code not in (200, 204):
             self._handle_error(resp)

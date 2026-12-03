@@ -1,6 +1,6 @@
 """Exception hierarchy for Recteon.
 
-All exceptions inherit from PeekError and provide:
+All exceptions inherit from RecteonError and provide:
 - status_code: HTTP status code for API responses
 - error_code: Machine-readable error code for clients
 - message: Human-readable description
@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 
-class PeekError(Exception):
+class RecteonError(Exception):
     """Base exception for all Recteon errors.
 
     Attributes:
@@ -31,7 +31,7 @@ class PeekError(Exception):
         super().__init__(self.message)
 
 
-class ValidationError(PeekError):
+class ValidationError(RecteonError):
     """Parameter validation failed.
 
     Raised when request parameters fail validation (missing fields,
@@ -42,7 +42,7 @@ class ValidationError(PeekError):
     error_code = "VALIDATION_ERROR"
 
 
-class InvalidSlugError(PeekError):
+class InvalidSlugError(RecteonError):
     """Slug format is invalid.
 
     Raised when slug contains invalid characters or exceeds length limits.
@@ -52,7 +52,7 @@ class InvalidSlugError(PeekError):
     error_code = "INVALID_SLUG"
 
 
-class ForbiddenPathError(PeekError):
+class ForbiddenPathError(RecteonError):
     """Local path access is forbidden.
 
     Raised when local_path points to a forbidden directory,
@@ -63,7 +63,7 @@ class ForbiddenPathError(PeekError):
     error_code = "FORBIDDEN_PATH"
 
 
-class NotFoundError(PeekError):
+class NotFoundError(RecteonError):
     """Resource not found.
 
     Raised when entry, file, or other resource doesn't exist.
@@ -73,7 +73,7 @@ class NotFoundError(PeekError):
     error_code = "NOT_FOUND"
 
 
-class FileNotFoundError(PeekError):
+class FileNotFoundError(RecteonError):
     """Local file not found.
 
     Raised when local_path points to a non-existent file.
@@ -83,7 +83,7 @@ class FileNotFoundError(PeekError):
     error_code = "FILE_NOT_FOUND"
 
 
-class PayloadTooLargeError(PeekError):
+class PayloadTooLargeError(RecteonError):
     """Request payload exceeds size limits.
 
     Raised when file content, entry size, or other limits are exceeded.
@@ -105,7 +105,7 @@ class PayloadTooLargeError(PeekError):
         super().__init__(message)
 
 
-class ConflictError(PeekError):
+class ConflictError(RecteonError):
     """Resource conflict.
 
     Raised when there's a conflict, such as duplicate slug.
@@ -115,7 +115,7 @@ class ConflictError(PeekError):
     error_code = "CONFLICT"
 
 
-class AuthenticationError(PeekError):
+class AuthenticationError(RecteonError):
     """Authentication required or failed.
 
     Raised when a user is not authenticated or credentials are invalid.
@@ -125,7 +125,7 @@ class AuthenticationError(PeekError):
     error_code = "NOT_AUTHENTICATED"
 
 
-class RegistrationError(PeekError):
+class RegistrationError(RecteonError):
     """Registration failed.
 
     Raised when user registration fails (generic error to prevent enumeration).
@@ -135,7 +135,7 @@ class RegistrationError(PeekError):
     error_code = "REGISTRATION_FAILED"
 
 
-class InvalidCredentialsError(PeekError):
+class InvalidCredentialsError(RecteonError):
     """Invalid login credentials.
 
     Raised when username or password is incorrect (generic to prevent enumeration).
@@ -145,7 +145,7 @@ class InvalidCredentialsError(PeekError):
     error_code = "INVALID_CREDENTIALS"
 
 
-class CaptchaInvalidError(PeekError):
+class CaptchaInvalidError(RecteonError):
     """Captcha token failed verification.
 
     Raised when the captcha token is rejected by the captcha service.
@@ -155,7 +155,7 @@ class CaptchaInvalidError(PeekError):
     error_code = "CAPTCHA_INVALID"
 
 
-class CaptchaRequiredError(PeekError):
+class CaptchaRequiredError(RecteonError):
     """Captcha token is required but missing.
 
     Raised when captcha is enabled but no captcha_token was supplied.
@@ -165,7 +165,7 @@ class CaptchaRequiredError(PeekError):
     error_code = "CAPTCHA_REQUIRED"
 
 
-class CaptchaConfigError(PeekError):
+class CaptchaConfigError(RecteonError):
     """Captcha service is misconfigured.
 
     Raised when captcha_enabled=true but site_key/secret_key/verify_url are missing.
@@ -175,7 +175,7 @@ class CaptchaConfigError(PeekError):
     error_code = "CAPTCHA_CONFIG_ERROR"
 
 
-class ForbiddenError(PeekError):
+class ForbiddenError(RecteonError):
     """Operation not permitted.
 
     Raised when a user attempts an action they don't have permission for.
@@ -185,7 +185,7 @@ class ForbiddenError(PeekError):
     error_code = "FORBIDDEN"
 
 
-class StorageError(PeekError):
+class StorageError(RecteonError):
     """File storage operation failed.
 
     Raised when file read/write/delete operations fail.
@@ -195,7 +195,7 @@ class StorageError(PeekError):
     error_code = "STORAGE_ERROR"
 
 
-class DatabaseError(PeekError):
+class DatabaseError(RecteonError):
     """Database operation failed.
 
     Raised when database operations fail (not covered by other errors).
@@ -205,7 +205,7 @@ class DatabaseError(PeekError):
     error_code = "DATABASE_ERROR"
 
 
-class SchemaMismatchError(PeekError):
+class SchemaMismatchError(RecteonError):
     """Database schema is out of date — missing expected columns."""
 
     status_code = 500
@@ -223,7 +223,7 @@ class SchemaMismatchError(PeekError):
         super().__init__(message)
 
 
-class ParameterValidationError(PeekError):
+class ParameterValidationError(RecteonError):
     """Request parameter validation failed (422).
 
     Used for query/path parameter validation errors that don't fit
@@ -234,7 +234,7 @@ class ParameterValidationError(PeekError):
     error_code = "PARAMETER_VALIDATION_ERROR"
 
 
-class LastAdminError(PeekError):
+class LastAdminError(RecteonError):
     """Attempted to delete the last admin account (409).
 
     Carries details with confirm_required flag.
@@ -244,7 +244,7 @@ class LastAdminError(PeekError):
     error_code = "LAST_ADMIN"
 
 
-class InvalidPasswordError(PeekError):
+class InvalidPasswordError(RecteonError):
     """Old password verification failed during password change (400)."""
 
     status_code = 400

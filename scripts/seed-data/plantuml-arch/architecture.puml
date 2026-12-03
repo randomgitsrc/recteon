@@ -3,7 +3,7 @@
 skinparam componentStyle rectangle
 skinparam packageStyle frame
 
-package "前端 (frontend-v3)" {
+package "前端 (frontend)" {
     [Vue 3 SPA] as vue
     [CodeViewer\n(Shiki)] as shiki
     [MermaidDiagram] as mermaid

@@ -4,10 +4,10 @@ Covers BDD-31/32/33/34 + P2 §3.4/R1 gaps:
   - `recteon teams` owned/joined partitions (+ --json) and local --user requirement
   - `recteon create --team` + --visibility public mutual exclusion (fail fast)
   - `recteon list --team` explicit filtering
-  - remote `recteon create --team` passes team_id through PeekClient (BDD-34)
+  - remote `recteon create --team` passes team_id through RecteonClient (BDD-34)
   - CLI local DB self-heal: indexes created before teams cmd
 
-RED in P3: CLI teams command, --team/--user options, PeekClient.create_entry
+RED in P3: CLI teams command, --team/--user options, RecteonClient.create_entry
 team_id passthrough all UNIMPLEMENTED — Click usage errors / NoSuchOption /
 missing-argument exit codes (B-class).
 
@@ -231,19 +231,19 @@ class TestBdd33:
 
 
 # =====================================================================
-# BDD-34: 远程模式经 PeekClient 透传 team_id（验收锚）
+# BDD-34: 远程模式经 RecteonClient 透传 team_id（验收锚）
 # =====================================================================
 
 
 class TestBdd34:
-    def test_bdd_34_remote_create_peekclient_passes_team_id(
+    def test_bdd_34_remote_create_recteonclient_passes_team_id(
         self, runner, isolated_fs, monkeypatch
     ):
-        from recteon.client import PeekClient, RemoteEntry
+        from recteon.client import RecteonClient, RemoteEntry
 
         captured = {}
 
-        class StubPeekClient(PeekClient):
+        class StubRecteonClient(RecteonClient):
             def create_entry(self, **kwargs):
                 captured.update(kwargs)
                 return RemoteEntry(
@@ -255,7 +255,7 @@ class TestBdd34:
 
         monkeypatch.setenv("RECTEON_REMOTE__URL", "http://127.0.0.1:18999")
         monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "remote-key")
-        monkeypatch.setattr("recteon.cli.PeekClient", StubPeekClient)
+        monkeypatch.setattr("recteon.cli.RecteonClient", StubRecteonClient)
 
         test_file = Path("remote.md")
         test_file.write_text("# remote report")
@@ -266,7 +266,7 @@ class TestBdd34:
         assert result.exit_code == 0, result.output
         assert "→ Remote mode:" in result.output
         assert captured.get("team_id") == "proj-31", (
-            f"PeekClient.create_entry must receive team_id, got {captured}"
+            f"RecteonClient.create_entry must receive team_id, got {captured}"
         )
         assert not (captured.get("is_public") is True and captured.get("team_id")), (
             "remote create must not send is_public=True together with team"

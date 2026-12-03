@@ -59,8 +59,8 @@ def _create_isolated_app(
         "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(
             enabled=True,
             allow_public_clients=allow_public_clients,
         )
@@ -434,9 +434,9 @@ async def test_bdd_23_tampered_aud_iss_scope_and_empty_scope_rejected(tmp_path: 
 
 def test_bdd_24_26_27_oauth_disabled_default_and_single_app_adapter(tmp_path: Path):
     """BDD-24/26/27: RecteonOAuth defaults disabled (0 routes/0 tables); enabled mounts in same FastAPI app."""
-    peek_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+    recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
     _require_attr("recteon.oauth.starlette_adapter", "StarletteAuthorizationServer")
-    assert peek_oauth_cls().enabled is False
+    assert recteon_oauth_cls().enabled is False
 
     app_off = _create_isolated_app(tmp_path / "off", oauth_enabled=False)
     assert app_off.state.config.oauth.enabled is False

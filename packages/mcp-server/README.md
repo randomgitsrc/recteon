@@ -54,7 +54,7 @@ The star of the show. Pass any Recteon link and get clean structured JSON back �
 recteon-mcp config set recteon.url http://localhost:8080
 
 # Public address (used to build links for humans)
-recteon-mcp config set recteon.public_url https://peek.example.com
+recteon-mcp config set recteon.public_url https://hub.recteon.com
 
 # Optional
 recteon-mcp config set server.port 33334
@@ -135,7 +135,7 @@ Precedence: **CLI options > env vars > config file** (`~/.recteon/mcp-config.yam
 | Key | Used by | Who needs access | Typical value |
 |-----|---------|------------------|---------------|
 | `recteon.url` | MCP Server → Recteon API | MCP Server only | `http://localhost:8080` / `http://10.0.0.5:8080` |
-| `recteon.public_url` | link generation for humans | user's browser | `https://peek.example.com` |
+| `recteon.public_url` | link generation for humans | user's browser | `https://hub.recteon.com` |
 
 ## Deployment Scenarios
 
@@ -154,7 +154,7 @@ MCP Server and Recteon on different servers with internal connectivity; Recteon 
 
 ```bash
 recteon-mcp config set recteon.url http://10.0.0.5:8080
-recteon-mcp config set recteon.public_url https://peek.example.com
+recteon-mcp config set recteon.public_url https://hub.recteon.com
 ```
 
 ### Scenario 3: Multi-server + public network only
@@ -162,8 +162,8 @@ recteon-mcp config set recteon.public_url https://peek.example.com
 No internal connectivity — both reachable over the internet.
 
 ```bash
-recteon-mcp config set recteon.url https://peek.example.com
-recteon-mcp config set recteon.public_url https://peek.example.com
+recteon-mcp config set recteon.url https://hub.recteon.com
+recteon-mcp config set recteon.public_url https://hub.recteon.com
 ```
 
 ### Docker
