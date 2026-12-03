@@ -1,8 +1,10 @@
 {
+  "schema_version": 2,
   "status": "unlocked",
   "owner": null,
-  "slice_id": null,
+  "task_id": null,
+  "fencing_token": 0,
   "acquired_at": null,
-  "expire_at": null,
-  "fencing_token": null
+  "heartbeat_at": null,
+  "expire_at": null
 }
