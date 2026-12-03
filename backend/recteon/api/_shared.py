@@ -13,6 +13,7 @@ from fastapi import Request
 
 from recteon.models import User
 from recteon.security.credential import (
+    SHARE_COOKIE_PREFIX,
     SESSION_FULL_SCOPES,
     Credential,
     CredentialKind,
@@ -32,7 +33,7 @@ def _detect_channel(request: Request, slug: str | None = None) -> str:
     if "share=" in str(request.url.query):
         return "share"
     if slug:
-        cookie_name = f"recteon_share_{slug}"
+        cookie_name = f"{SHARE_COOKIE_PREFIX}{slug}"
         if request.cookies.get(cookie_name):
             return "share"
     return "api"

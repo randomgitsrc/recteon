@@ -12,6 +12,7 @@ from sqlalchemy import func, update
 from sqlmodel import Session, select
 
 from recteon.config import RecteonConfig
+from recteon.security.credential import SHARE_COOKIE_PREFIX
 from recteon.exceptions import NotFoundError, ValidationError
 from recteon.models import (
     Entry,
@@ -349,22 +350,23 @@ class ShareService:
             max_age = PERMANENT_COOKIE_MAX_AGE
 
         return {
-            "key": f"recteon_share_{slug}",
+            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
             "value": token_prefix,
             "path": "/",
             "httponly": True,
             "samesite": "lax",
             "max_age": max_age,
-            "secure": is_secure,
+            "secure": True,
         }
 
     def clear_share_cookie_params(self, slug: str) -> dict:
         return {
-            "key": f"recteon_share_{slug}",
+            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
             "value": "",
             "path": "/",
             "httponly": True,
             "samesite": "lax",
+            "secure": True,
             "max_age": 0,
         }
 

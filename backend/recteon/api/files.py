@@ -23,7 +23,7 @@ from recteon.exceptions import NotFoundError
 from recteon.language import detect_language
 from recteon.models import Entry, EntryRawResponse, EntryStatus, File, RawFileItem, Team, TeamRef
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import Credential, CredentialKind
+from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
 from recteon.security.grant_model import EntryShareAdapter
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.html_render_service import (
@@ -215,7 +215,7 @@ def _resolve_entry_access(
         raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
     # Anti-enumeration (BDD-2 / R11): deny team entries to logged-in non-privileged
-    # users through both ?share= and recteon_share_{slug} cookie channels.
+    # users through both ?share= and __Host-recteon_share_{slug} cookie channels.
     if entry.team_id is not None and current_user_id is not None:
         raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
@@ -236,7 +236,7 @@ def _resolve_entry_access(
         raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
         return entry, None
 
-    cookie_value = request.cookies.get(f"recteon_share_{slug}")
+    cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
     if cookie_value and not entry.is_public:
         entry_share = share_service.verify_share_cookie(entry.id, cookie_value)
         if entry_share is not None:

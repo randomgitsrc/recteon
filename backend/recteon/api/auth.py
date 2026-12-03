@@ -38,6 +38,7 @@ from recteon.models import (
     UserRegister,
     UserResponse,
 )
+from recteon.security.credential import SESSION_COOKIE_NAME
 from recteon.security.credential_limit import require_non_oauth_auth
 
 logger = logging.getLogger(__name__)
@@ -109,10 +110,10 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
 
     response.set_cookie(
-        key="recteon_token",
+        key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=True,
         samesite="lax",
         max_age=config.auth.token_expire_days * 86400,
         path="/",
@@ -167,10 +168,10 @@ async def login(data: UserLogin, request: Request, response: Response) -> AuthRe
     token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
 
     response.set_cookie(
-        key="recteon_token",
+        key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=True,
         samesite="lax",
         max_age=config.auth.token_expire_days * 86400,
         path="/",
@@ -191,7 +192,13 @@ async def login(data: UserLogin, request: Request, response: Response) -> AuthRe
 
 @router.post("/logout", status_code=204)
 async def logout(response: Response):
-    response.delete_cookie(key="recteon_token", path="/")
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
 
 
 @router.get("/me")

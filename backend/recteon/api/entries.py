@@ -31,7 +31,7 @@ from recteon.models import (
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import Credential, CredentialKind
+from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry_service import EntryService
@@ -84,7 +84,7 @@ def _check_share_cookie(
         if entry.is_public:
             return None
 
-        cookie_name = f"recteon_share_{slug}"
+        cookie_name = f"{SHARE_COOKIE_PREFIX}{slug}"
         cookie_value = request.cookies.get(cookie_name)
         if not cookie_value:
             return None

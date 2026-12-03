@@ -1047,10 +1047,12 @@ class TestCookieAuth:
         )
         assert resp.status_code == 200
         set_cookie = resp.headers.get("set-cookie", "")
-        assert "recteon_token=" in set_cookie
+        assert set_cookie.startswith("__Host-recteon_token=")
+        assert "secure" in set_cookie.lower()
         assert "httponly" in set_cookie.lower()
         assert "samesite=lax" in set_cookie.lower()
         assert "path=/" in set_cookie.lower()
+        assert "domain=" not in set_cookie.lower()
 
     @pytest.mark.asyncio
     async def test_register_sets_cookie(self, auth_client: AsyncClient):
@@ -1063,7 +1065,11 @@ class TestCookieAuth:
         )
         assert resp.status_code == 201
         set_cookie = resp.headers.get("set-cookie", "")
-        assert "recteon_token=" in set_cookie
+        assert set_cookie.startswith("__Host-recteon_token=")
+        assert "secure" in set_cookie.lower()
+        assert "httponly" in set_cookie.lower()
+        assert "path=/" in set_cookie.lower()
+        assert "domain=" not in set_cookie.lower()
 
     @pytest.mark.asyncio
     async def test_logout_clears_cookie(self, auth_client: AsyncClient):
@@ -1085,7 +1091,11 @@ class TestCookieAuth:
         assert resp.status_code == 204
         set_cookie_headers = resp.headers.get_list("set-cookie")
         assert any(
-            "recteon_token" in h and ("Max-Age=0" in h or "max-age=0" in h)
+            h.startswith("__Host-recteon_token=")
+            and ("max-age=0" in h.lower())
+            and "secure" in h.lower()
+            and "path=/" in h.lower()
+            and "domain=" not in h.lower()
             for h in set_cookie_headers
         )
 
@@ -1103,7 +1113,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "recteon_token": token,
+                "__Host-recteon_token": token,
             },
         )
         assert resp.status_code == 200
@@ -1135,7 +1145,7 @@ class TestCookieAuth:
                 "Authorization": f"Bearer {token_a}",
             },
             cookies={
-                "recteon_token": token_b,
+                "__Host-recteon_token": token_b,
             },
         )
         assert resp.status_code == 200
@@ -1150,7 +1160,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "recteon_token": expired_token,
+                "__Host-recteon_token": expired_token,
             },
         )
         assert resp.status_code == 401
@@ -1160,7 +1170,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "recteon_token": "invalid.jwt.token",
+                "__Host-recteon_token": "invalid.jwt.token",
             },
         )
         assert resp.status_code == 401
@@ -1200,7 +1210,7 @@ class TestCookieAuth:
         resp = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "recteon_token": token,
+                "__Host-recteon_token": token,
             },
         )
         assert resp.status_code == 200
@@ -1209,7 +1219,26 @@ class TestCookieAuth:
         resp2 = await auth_client.get(
             "/api/v1/auth/me",
             cookies={
-                "recteon_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OTk5In0.aaaa",
+                "__Host-recteon_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OTk5In0.aaaa",
             },
         )
         assert resp2.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_legacy_unprefixed_cookie_rejected(self, auth_client: AsyncClient):
+        reg = await auth_client.post(
+            "/api/v1/auth/register",
+            json={
+                "username": "legacycookieuser",
+                "password": "pw123456",
+            },
+        )
+        token = reg.json()["access_token"]
+
+        resp = await auth_client.get(
+            "/api/v1/auth/me",
+            cookies={
+                "recteon_token": token,
+            },
+        )
+        assert resp.status_code == 401

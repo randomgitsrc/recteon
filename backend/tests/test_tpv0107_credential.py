@@ -216,7 +216,7 @@ def test_bdd_10_classify_module_and_four_credential_kinds(tmp_path):
     assert c_share_q is not None and str(c_share_q.kind).endswith("SHARE_TOKEN")
 
     c_share_cookie = classify_cookie(
-        _make_fake_request(cookies={"recteon_share_myslug": "12345678"}, app=app)
+        _make_fake_request(cookies={"__Host-recteon_share_myslug": "12345678"}, app=app)
     )
     assert c_share_cookie is not None and str(c_share_cookie.kind).endswith("SHARE_COOKIE")
 
@@ -231,14 +231,14 @@ async def test_bdd_10_classify_failure_never_downgrades_cookie_and_headers(tmp_p
 
     app = _create_isolated_app(tmp_path)
 
-    assert classify_cookie(_make_fake_request(cookies={"recteon_token": "totally-garbage"}, app=app)) is None
+    assert classify_cookie(_make_fake_request(cookies={"__Host-recteon_token": "totally-garbage"}, app=app)) is None
     assert classify(_make_fake_request(headers={"Authorization": "Bearer not.valid"}, app=app)) is None
     assert classify(_make_fake_request(headers={"X-API-Key": "unknown_prefix_123"}, app=app)) is None
     assert classify(_make_fake_request(query_string="share=" + ("x" * 65), app=app)) is None
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         for req_kwargs in [
-            {"cookies": {"recteon_token": "totally-garbage-not-a-jwt"}},
+            {"cookies": {"__Host-recteon_token": "totally-garbage-not-a-jwt"}},
             {"headers": {"Authorization": "Bearer totally-garbage"}},
             {"headers": {"Authorization": "Bearer a.b.c.d"}},
             {"headers": {"X-API-Key": "garbage-key"}},
@@ -428,7 +428,7 @@ async def test_bdd_13_website_login_session_lifecycle_and_claims(tmp_path):
     app = _create_isolated_app(tmp_path)
     secret = load_secret(app.state.config.auth.secret_key)
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
         await _register_user(ac, "bdd13user")
         ac.cookies.clear()
         login = await ac.post(

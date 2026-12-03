@@ -28,7 +28,7 @@ async def client_and_app():
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
+        async with AsyncClient(transport=transport, base_url="https://test") as c:
             c.cookies.clear()
             yield c, app
     finally:
@@ -94,16 +94,19 @@ class TestShareCookieSetting:
         resp = await client.get(f"/api/v1/entries/cookie-test?share={token}")
         assert resp.status_code == 200
 
-        cookie_name = "recteon_share_cookie-test"
+        cookie_name = "__Host-recteon_share_cookie-test"
 
         set_cookie_headers = resp.headers.get_list("set-cookie")
         cookie_found = False
         for header in set_cookie_headers:
             if cookie_name in header:
                 cookie_found = True
+                assert header.startswith(f"{cookie_name}="), "Cookie must use __Host- prefix"
+                assert "secure" in header.lower(), "Cookie must be Secure for __Host- prefix"
                 assert "httponly" in header.lower(), "Cookie must be HttpOnly"
                 assert "samesite=lax" in header.lower(), "Cookie must be SameSite=Lax"
                 assert "path=/" in header.lower(), "Cookie Path must be /"
+                assert "domain=" not in header.lower(), "__Host- cookie must not set Domain"
                 token_prefix = token[:8]
                 assert token_prefix in header, f"Cookie value must be token prefix '{token_prefix}'"
         assert cookie_found, f"Cookie '{cookie_name}' must be set in response"
@@ -122,7 +125,7 @@ class TestShareCookieSetting:
         assert resp.status_code == 200
 
         set_cookie_headers = resp.headers.get_list("set-cookie")
-        cookie_name = "recteon_share_permanent-cookie"
+        cookie_name = "__Host-recteon_share_permanent-cookie"
         for header in set_cookie_headers:
             if cookie_name in header:
                 assert "max-age" in header.lower(), "Permanent share cookie must have Max-Age"
