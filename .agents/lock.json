@@ -1,0 +1,8 @@
+{
+  "status": "unlocked",
+  "owner": null,
+  "slice_id": null,
+  "acquired_at": null,
+  "expire_at": null,
+  "fencing_token": null
+}
