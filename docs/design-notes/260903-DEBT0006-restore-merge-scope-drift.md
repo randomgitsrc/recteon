@@ -1,6 +1,6 @@
 # DEBT0006 复盘：backup/restore merge 模式的表覆盖漂移
 
-> 状态：DRAFT（供排期讨论用，非正式登记文本——正式登记仍以 `agate-workspace/debt/tech-debt.md` 的 DEBT0006 条目为准）
+> 状态：RESOLVED（已于 Recteon v0.1.0 T001 清偿：`_restore_merge`、`RestorePreview` 与 `RestoreResult` 已补齐 `teams`、`team_members`、`entries.team_id`、`entry_stars`、`entry_tombstones` 及归档时间戳字段）
 > 日期：2026-09-03
 > 范围：`_restore_merge`（`backend/recteon/services/admin_service.py:816-1073`）表覆盖范围与新增数据模型的对齐问题
 > 关联：DEBT0006（2026-08-16 登记）、TPV0093（star-lifecycle）、TPV0095（team-visibility）

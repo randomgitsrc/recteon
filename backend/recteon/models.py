@@ -1412,6 +1412,10 @@ class RestorePreview(SQLModel):
     share_count: int
     read_count: int
     read_stats_count: int = 0
+    team_count: int = 0
+    team_member_count: int = 0
+    star_count: int = 0
+    tombstone_count: int = 0
     conflicts: list[ConflictInfo]
     version_check: str
 
@@ -1424,6 +1428,10 @@ class RestoreResult(SQLModel):
     shares_imported: int
     reads_imported: int
     read_stats_imported: int = 0
+    teams_imported: int = 0
+    team_members_imported: int = 0
+    stars_imported: int = 0
+    tombstones_imported: int = 0
     conflicts_resolved: int
     fts_rebuilt: bool
     version_check: str = "compatible"
