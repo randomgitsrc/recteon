@@ -23,7 +23,7 @@ tasks:
   - id: "T002"
     milestone: "M1-Cloud-Security"
     title: "新增 RECTEON_MODE (self-hosted/cloud) 配置与云端强制登录写入守卫"
-    status: "IN_REVIEW"
+    status: "DONE"
     depends_on: []
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_config*.py tests/test_auth.py -q --tb=short"

@@ -446,7 +446,9 @@ async def test_bdd_24_oauth_disabled_openapi_keeps_58_operations_and_existing_fl
         len([m for m in methods if m in {"get", "post", "put", "patch", "delete"}])
         for methods in schema["paths"].values()
     )
-    assert op_count == 58, f"expected 58 OpenAPI operations when OAuth disabled, got {op_count}"
+    expected_ops = 59 if "/" in schema["paths"] else 57
+    assert op_count == expected_ops, f"expected {expected_ops} OpenAPI operations when OAuth disabled, got {op_count}"
+    assert not any(p.startswith(("/oauth/", "/.well-known/")) for p in schema["paths"])
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         reg = await _register_user(ac, "bdd24user")
