@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { translateError } from './utils.js';
 
@@ -12,9 +12,9 @@ const schema = z.object({
     .describe('Filter by entry status. Default: active only.'),
 });
 
-export const listEntriesTool = (client: PeekViewClient): ToolDefinition => ({
+export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
   name: 'list_entries',
-  description: 'List PeekView entries with optional search and filter.',
+  description: 'List Recteon entries with optional search and filter.',
   inputSchema: {
     type: 'object',
     properties: {

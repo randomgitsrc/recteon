@@ -16,8 +16,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry
+from recteon.main import create_app
+from recteon.models import Entry
 from tests._team_helpers import (
     auth,
     get_user,
@@ -126,7 +126,7 @@ class TestBdd23:
     async def test_bdd_23_removed_member_immediate_read_404(self, team_client):
         tokens, team, _entry = await _scene(team_client)
         engine = team_client._app.state.engine
-        from peekview.models import TeamMember
+        from recteon.models import TeamMember
 
         with Session(engine) as session:
             bob = get_user(session, "bob")
@@ -165,7 +165,7 @@ class TestBdd24:
             return await team_client.get("/api/v1/entries", headers=member_headers)
 
         async def _delete_team():
-            from peekview.models import Team
+            from recteon.models import Team
 
             with Session(engine) as session:
                 t = session.get(Team, team.id)

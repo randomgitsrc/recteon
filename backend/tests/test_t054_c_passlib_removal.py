@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from peekview.auth import hash_password, verify_password
+from recteon.auth import hash_password, verify_password
 
 
 class TestBDDC1NoPasslibInDeps:
@@ -41,7 +41,7 @@ class TestBDDC2BcryptBackwardCompat:
 
     def test_bcrypt_hash_format_compatible(self, monkeypatch):
         # Restore production rounds for this assertion (conftest sets 4 globally for speed).
-        monkeypatch.setattr("peekview.auth.BCRYPT_ROUNDS", 12)
+        monkeypatch.setattr("recteon.auth.BCRYPT_ROUNDS", 12)
         h = hash_password("testpassword")
         assert h.startswith("$2b$12$")
         assert verify_password("testpassword", h)

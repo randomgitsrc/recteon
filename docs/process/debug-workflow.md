@@ -1,4 +1,4 @@
-# PeekView 调试工作流程
+# Recteon 调试工作流程
 
 > 标准调试流程 - 确保调试服务与 pipx 正式服务并存，E2E 测试通过后再发布
 
@@ -38,7 +38,7 @@ make debug-start       # 启动调试服务 (:8888)
 make debug-seed        # 灌入测试数据（从 scripts/seed-data/ 加载）
 make debug-verify-isolation  # 验证数据隔离
 make debug-test        # E2E 测试（或指定 spec：E2E_SPEC=e2e/search.spec.ts make debug-test）
-make debug-stop        # 停止 + 清理 /tmp/peekview-debug/
+make debug-stop        # 停止 + 清理 /tmp/recteon-debug/
 ```
 
 **⚠️ 重要: 数据隔离验证必须通过**
@@ -69,14 +69,14 @@ make clean
 make build-frontend
 
 # 1.3 验证构建结果
-ls -la backend/peekview/static/index.html
-ls -la backend/peekview/static/assets/ | head -5
+ls -la backend/recteon/static/index.html
+ls -la backend/recteon/static/assets/ | head -5
 ```
 
 **检查点**:
 - [ ] `static/index.html` 时间戳是最新的
 - [ ] `static/assets/` 下有新的 JS/CSS 文件（带 hash）
-- [ ] 文件数量和 `frontend-v3/dist/` 一致
+- [ ] 文件数量和 `frontend/dist/` 一致
 
 ### 步骤 2: 启动调试服务
 
@@ -89,16 +89,16 @@ make debug-start
 
 ```bash
 cd backend
-# ⚠️ 必须使用 PEEKVIEW_STORAGE__ 前缀（嵌套配置）
-PEEKVIEW_STORAGE__DATA_DIR=/tmp/peekview-debug/data \
-PEEKVIEW_STORAGE__DB_PATH=/tmp/peekview-debug/peek.db \
-  uvicorn peekview.main:get_app --host 127.0.0.1 --port 8888 --factory --reload
+# ⚠️ 必须使用 RECTEON_STORAGE__ 前缀（嵌套配置）
+RECTEON_STORAGE__DATA_DIR=/tmp/recteon-debug/data \
+RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/peek.db \
+  uvicorn recteon.main:get_app --host 127.0.0.1 --port 8888 --factory --reload
 ```
 
 **关键参数**:
 - `--port 8888`: 避免与 pipx 服务（8080）冲突
 - `--reload`: 开发模式，代码变更自动重启
-- `PEEKVIEW_STORAGE__DATA_DIR`: 使用临时数据目录（注意 `__` 分隔符）
+- `RECTEON_STORAGE__DATA_DIR`: 使用临时数据目录（注意 `__` 分隔符）
 
 ### 步骤 2.5: 数据隔离验证（v0.1.22 教训）
 
@@ -116,13 +116,13 @@ curl -s http://127.0.0.1:8888/api/v1/entries | jq '.total'
 curl -s http://127.0.0.1:8080/api/v1/entries | jq '.total'
 
 # 3. 确认数据库文件位置
-lsof -p $(pgrep -f "uvicorn peekview.main.*8888" | head -1) | grep peekview.db
-# 期望: /tmp/peekview-debug/peekview.db
+lsof -p $(pgrep -f "uvicorn recteon.main.*8888" | head -1) | grep recteon.db
+# 期望: /tmp/recteon-debug/recteon.db
 ```
 
 **检查点**:
 - [ ] 调试环境条目数与生产环境不同
-- [ ] 数据库路径包含 `/tmp/peekview-debug/`
+- [ ] 数据库路径包含 `/tmp/recteon-debug/`
 - [ ] `make debug-verify-isolation` 输出 "✓ 数据隔离验证通过"
 
 ### 步骤 4: E2E 测试
@@ -152,7 +152,7 @@ make debug-test
 
 **测试结果位置**:
 - 截图: `/tmp/e2e-results/*.png`
-- Playwright 报告: `frontend-v3/playwright-report/`
+- Playwright 报告: `frontend/playwright-report/`
 
 **如果测试失败**:
 ```bash
@@ -160,7 +160,7 @@ make debug-test
 ls -la /tmp/e2e-results/
 
 # 带 UI 模式运行（可手动查看）
-cd frontend-v3
+cd frontend
 BASE_URL=http://127.0.0.1:8888 npx playwright test --ui
 ```
 
@@ -185,21 +185,21 @@ e2e = sum(1 for e in d['items'] if 'e2e-' in e['slug'])
 print(f'生产条目: {d[\"total\"]}, E2E污染: {e2e}')
 if e2e > 0:
     print('⚠️ 警告: 生产数据库被 E2E 测试数据污染！')
-    print('   请检查调试服务是否正确使用了 /tmp/peekview-debug/ 数据库')
+    print('   请检查调试服务是否正确使用了 /tmp/recteon-debug/ 数据库')
 "
 # 期望: E2E污染: 0
 
 # 2. 如果发现污染，立即排查
 # 常见原因:
-#   - 调试服务未设置 PEEKVIEW_STORAGE__DB_PATH，使用了默认的 ~/.peekview/peekview.db
+#   - 调试服务未设置 RECTEON_STORAGE__DB_PATH，使用了默认的 ~/.recteon/recteon.db
 #   - E2E 测试 BASE_URL 指向了 8080（生产）而非 8888（调试）
-#   - 手动运行 peekview create 时未指定 --remote-url
+#   - 手动运行 recteon create 时未指定 --remote-url
 ```
 
 ### 步骤 6: 清理与发布
 
 ```bash
-# 停止调试服务（自动清理 /tmp/peekview-debug/）
+# 停止调试服务（自动清理 /tmp/recteon-debug/）
 make debug-stop
 
 # 执行发布流程（如果用户已确认）
@@ -207,8 +207,8 @@ make pre-publish
 make publish
 
 # 升级并重启生产服务（必须！pipx upgrade 不会自动重启）
-pipx upgrade peekview
-sudo systemctl restart peekview
+pipx upgrade recteon
+sudo systemctl restart recteon
 
 # 验证服务版本
 curl -s http://127.0.0.1:8080/health
@@ -244,7 +244,7 @@ curl -s http://127.0.0.1:8080/health | jq '.version'
 
 ## E2E 编写规范
 
-编写 `frontend-v3/e2e/` 下的 spec 时遵守以下规则（范本：`mermaid.spec.ts` / `mermaid-check.spec.ts` / `mermaid-visual.spec.ts` 的自建 fixture 写法）：
+编写 `frontend/e2e/` 下的 spec 时遵守以下规则（范本：`mermaid.spec.ts` / `mermaid-check.spec.ts` / `mermaid-visual.spec.ts` 的自建 fixture 写法）：
 
 1. 页面路由是 `/:slug`，不是 `/entries/:slug`（API 才是 `/api/v1/entries`；`/entries/xxx` 落入 `/:pathMatch(.*)*` → NotFoundView）。spec 内 goto 一律写 `` page.goto(`${BASE_URL}/${slug}`) ``。
 2. spec 依赖的 entry 必须存在于 seed-data/ 或测试内自建且带 afterEach 清理队列（创建成功才入队；清理失败必须显式 FAIL，404 视为已删除）。确定性 slug 加 `e2e-` 前缀，避免与 seed-data 条目冲突。
@@ -266,19 +266,19 @@ curl -s http://127.0.0.1:8080/health | jq '.version'
 # 原因: 环境变量名错误
 
 # 检查当前使用的数据库
-lsof -p $(pgrep -f "uvicorn peekview.main.*8888" | head -1) | grep peekview.db
+lsof -p $(pgrep -f "uvicorn recteon.main.*8888" | head -1) | grep recteon.db
 
-# 错误输出: /home/user/.peekview/peekview.db （污染！）
-# 正确输出: /tmp/peekview-debug/peekview.db （隔离）
+# 错误输出: /home/user/.recteon/recteon.db （污染！）
+# 正确输出: /tmp/recteon-debug/recteon.db （隔离）
 
 # 修复: 使用正确的环境变量名
 # ❌ 错误
-PEEKVIEW_DB_PATH=/tmp/peekview-debug/peek.db
-PEEKVIEW_DATA_DIR=/tmp/peekview-debug/data
+RECTEON_DB_PATH=/tmp/recteon-debug/peek.db
+RECTEON_DATA_DIR=/tmp/recteon-debug/data
 
 # ✅ 正确（使用 __ 分隔符）
-PEEKVIEW_STORAGE__DB_PATH=/tmp/peekview-debug/peek.db
-PEEKVIEW_STORAGE__DATA_DIR=/tmp/peekview-debug/data
+RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/peek.db
+RECTEON_STORAGE__DATA_DIR=/tmp/recteon-debug/data
 ```
 
 ### Q: 调试服务启动失败（端口被占用）
@@ -290,7 +290,7 @@ lsof -i :8888
 make debug-stop
 
 # 或强制终止
-pkill -f "uvicorn peekview.main.*8888"
+pkill -f "uvicorn recteon.main.*8888"
 ```
 
 ### Q: 静态文件不是最新的
@@ -299,8 +299,8 @@ pkill -f "uvicorn peekview.main.*8888"
 make clean && make build-frontend
 
 # 验证 index.html 引用的 JS 存在
-grep -o 'assets/[^"]*\.js' backend/peekview/static/index.html
-ls backend/peekview/static/assets/ | grep index
+grep -o 'assets/[^"]*\.js' backend/recteon/static/index.html
+ls backend/recteon/static/assets/ | grep index
 ```
 
 ### Q: E2E 认证测试失败（登录对话框不关闭）
@@ -313,7 +313,7 @@ curl -s http://127.0.0.1:8888/health | jq '.version'
 
 # 原因 2: dev-server.sh 使用了错误的 Python 版本
 # 检查启动日志中 Python 版本
-grep "Python" /tmp/peekview-debug.log
+grep "Python" /tmp/recteon-debug.log
 
 # 原因 3: 用户名冲突（之前测试残留）
 # 解决: 使用 make debug-stop && make debug-start 清理数据
@@ -349,7 +349,7 @@ npx playwright test --reporter=html
 ### Q: pipx 服务影响了调试
 ```bash
 # 检查端口占用
-ps aux | grep peekview
+ps aux | grep recteon
 
 # pipx 服务应该运行在 8080
 # 调试服务运行在 8888
@@ -381,7 +381,7 @@ ps aux | grep peekview
 | `make debug-test` | 运行 E2E 测试 |
 | `make debug-test-remote` | **运行 Remote CLI 集成测试 (v0.1.25+)** |
 | `make debug-status` | 检查调试服务状态 |
-| `make debug-extra PORT=8889` | **启动额外实例（多实例跨 host 测试，数据独立 /tmp/peekview-debug-8889/，TPV0092+）** |
+| `make debug-extra PORT=8889` | **启动额外实例（多实例跨 host 测试，数据独立 /tmp/recteon-debug-8889/，TPV0092+）** |
 | `make debug-seed PORT=8889` | **给指定实例灌测试数据（默认 :8888）** |
 | `make debug-extra-stop PORT=8889` | **停止 + 清理该实例（PORT=8888 被拒绝，主 debug 用 debug-stop）** |
 | `make pre-publish` | 预发布检查 |
@@ -395,9 +395,9 @@ ps aux | grep peekview
 2. **E2E 测试是最后一道防线** - 手动测试容易遗漏边界情况
 3. **调试服务和正式服务并存** - 用不同端口，不互相干扰
 4. **用户确认是发布前提** - 自动化测试通过 ≠ 用户体验 OK
-5. **Python 版本很重要** - dev-server.sh 必须使用安装了 peekview 的 Python 3.12+ (v0.1.25 教训)
+5. **Python 版本很重要** - dev-server.sh 必须使用安装了 recteon 的 Python 3.12+ (v0.1.25 教训)
 6. **E2E 测试必须设置 BASE_URL** - 否则 Playwright 会连接默认的 Vite 开发服务器 (v0.1.25 教训)
 7. **pipx upgrade 后必须重启服务** - 升级包不重启 = 仍运行旧版本 (v0.1.28 教训)
 8. **E2E 后必须检查生产数据** - 确保 e2e- 测试数据未写入生产库 (v0.1.28 教训)
 9. **后台长驻服务禁止在 bash 工具里裸启动** - uvicorn/setsid/nohup/Popen 直起会让 shell 卡死（后台进程继承工具 fd）；一律走 `make debug-extra` → dev-server.sh（`&` + PID 文件 + 健康检查正确 detach）(TPV0092 教训)
-10. **多实例 = 端口 + 数据双隔离** - `PORT` → `DATA_DIR=/tmp/peekview-debug-${PORT}` → `DB_PATH` 三级独立，env 按实例传递；静态文件共享是构建产物非数据 (TPV0092)
+10. **多实例 = 端口 + 数据双隔离** - `PORT` → `DATA_DIR=/tmp/recteon-debug-${PORT}` → `DB_PATH` 三级独立，env 按实例传递；静态文件共享是构建产物非数据 (TPV0092)

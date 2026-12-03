@@ -10,8 +10,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, User
+from recteon.main import create_app
+from recteon.models import Entry, User
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 # 本地源码调试指南
 
-> 本文档介绍如何从源码构建并调试 PeekView，适用于开发环境。
+> 本文档介绍如何从源码构建并调试 Recteon，适用于开发环境。
 
 ---
 
@@ -19,16 +19,16 @@
 ### 1. 克隆源码
 
 ```bash
-git clone https://github.com/randomgitsrc/peekview.git
-cd peekview
+git clone https://github.com/randomgitsrc/recteon.git
+cd recteon
 ```
 
 ### 2. 检查目录结构
 
 ```
-peekview/
+recteon/
 ├── backend/          # FastAPI 后端
-├── frontend-v3/      # Vue3 前端 (当前使用)
+├── frontend/      # Vue3 前端 (当前使用)
 └── docs/             # 文档
 ```
 
@@ -51,14 +51,14 @@ source .venv/bin/activate
 pip install -e ".[test]"
 
 # 验证安装
-peekview --version
-# 输出: peekview, version 0.1.65
+recteon --version
+# 输出: recteon, version 0.1.65
 ```
 
 ### 前端构建
 
 ```bash
-cd frontend-v3
+cd frontend
 
 # 安装依赖
 npm install
@@ -67,7 +67,7 @@ npm install
 npm run build
 
 # 验证构建
-ls ../backend/peekview/static/index.html
+ls ../backend/recteon/static/index.html
 ```
 
 ---
@@ -81,10 +81,10 @@ cd backend
 source .venv/bin/activate
 
 # 使用开发模式（带热重载）
-uvicorn peekview.main:get_app --factory --reload --port 8080
+uvicorn recteon.main:get_app --factory --reload --port 8080
 
 # 或使用 CLI
-peekview serve --reload
+recteon serve --reload
 ```
 
 访问 http://localhost:8080
@@ -93,28 +93,28 @@ peekview serve --reload
 
 ```bash
 # 创建新 session
-tmux new -s peekview
+tmux new -s recteon
 
 # 在 session 中运行
-cd /home/kity/lab/projects/peekview/backend
+cd /home/kity/lab/projects/recteon/backend
 source .venv/bin/activate
-peekview serve
+recteon serve
 
 # 分离 session: Ctrl+B, 然后按 D
 
 # 重新连接
-tmux attach -t peekview
+tmux attach -t recteon
 ```
 
 ### 方法 3：使用完整路径（无需激活环境）
 
 ```bash
 # 适用于脚本或其他终端
-/home/kity/lab/projects/peekview/backend/.venv/bin/peekview serve
+/home/kity/lab/projects/recteon/backend/.venv/bin/recteon serve
 
 # 或创建别名（添加到 ~/.bashrc）
-alias pv='/home/kity/lab/projects/peekview/backend/.venv/bin/peekview'
-alias pvdev='cd /home/kity/lab/projects/peekview/backend && source .venv/bin/activate && uvicorn peekview.main:get_app --factory --reload'
+alias pv='/home/kity/lab/projects/recteon/backend/.venv/bin/recteon'
+alias pvdev='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
 ```
 
 ### 后端调试技巧
@@ -123,21 +123,21 @@ alias pvdev='cd /home/kity/lab/projects/peekview/backend && source .venv/bin/act
 
 ```bash
 # 开启详细日志
-peekview serve --log-level debug
+recteon serve --log-level debug
 
 # 或设置环境变量
-export PEEKVIEW_LOGGING__LEVEL=DEBUG
-peekview serve
+export RECTEON_LOGGING__LEVEL=DEBUG
+recteon serve
 ```
 
 #### 2. 数据库检查
 
 ```bash
 # SQLite 数据库位置
-~/.peekview/peekview.db
+~/.recteon/recteon.db
 
 # 使用 sqlite3 命令行查看
-sqlite3 ~/.peekview/peekview.db
+sqlite3 ~/.recteon/recteon.db
 
 # 常用查询
 sqlite> .tables
@@ -149,38 +149,38 @@ sqlite> SELECT * FROM entries_fts;
 
 ```bash
 # 查看存储的文件
-ls -la ~/.peekview/data/default/
+ls -la ~/.recteon/data/default/
 
 # 查看配置
-cat ~/.peekview/config.yaml  # 如存在
+cat ~/.recteon/config.yaml  # 如存在
 ```
 
 #### 4. 环境变量配置
 
 ```bash
 # 开发时常用的环境变量（注意 __ 分隔符用于嵌套配置）
-export PEEKVIEW_STORAGE__DATA_DIR=/tmp/peekview/data
-export PEEKVIEW_STORAGE__DB_PATH=/tmp/peekview/peekview.db
-export PEEKVIEW_SERVER__PORT=8080
-export PEEKVIEW_SERVER__HOST=127.0.0.1
-export PEEKVIEW_SERVER__CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+export RECTEON_STORAGE__DATA_DIR=/tmp/recteon/data
+export RECTEON_STORAGE__DB_PATH=/tmp/recteon/recteon.db
+export RECTEON_SERVER__PORT=8080
+export RECTEON_SERVER__HOST=127.0.0.1
+export RECTEON_SERVER__CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
 
 # 认证配置
-export PEEKVIEW_AUTH__SECRET_KEY=dev-secret-key
-export PEEKVIEW_AUTH__ALLOW_ANONYMOUS_CREATE=true
+export RECTEON_AUTH__SECRET_KEY=dev-secret-key
+export RECTEON_AUTH__ALLOW_ANONYMOUS_CREATE=true
 
 # 资源限制
-export PEEKVIEW_LIMITS__MAX_FILE_SIZE=10485760
-export PEEKVIEW_LIMITS__MAX_ENTRY_FILES=50
+export RECTEON_LIMITS__MAX_FILE_SIZE=10485760
+export RECTEON_LIMITS__MAX_ENTRY_FILES=50
 
 # 清理和日志
-export PEEKVIEW_CLEANUP__INTERVAL_SECONDS=0    # 禁用自动清理
-export PEEKVIEW_LOGGING__LEVEL=DEBUG
+export RECTEON_CLEANUP__INTERVAL_SECONDS=0    # 禁用自动清理
+export RECTEON_LOGGING__LEVEL=DEBUG
 ```
 
 或使用 config.yaml：
 ```bash
-# ~/.peekview/config.yaml
+# ~/.recteon/config.yaml
 cleanup:
   check_on_start: true
   interval_seconds: 600
@@ -188,8 +188,8 @@ server:
   host: 127.0.0.1
   port: 8080
 storage:
-  data_dir: /tmp/peekview/data
-  db_path: /tmp/peekview/peekview.db
+  data_dir: /tmp/recteon/data
+  db_path: /tmp/recteon/recteon.db
 ```
 
 ---
@@ -199,7 +199,7 @@ storage:
 ### 开发服务器（热重载）
 
 ```bash
-cd frontend-v3
+cd frontend
 
 # 启动 Vite 开发服务器
 npm run dev
@@ -238,7 +238,7 @@ npm run build
 
 # 查看生成的文件
 ls -la dist/
-ls -la ../backend/peekview/static/  # 应已自动复制
+ls -la ../backend/recteon/static/  # 应已自动复制
 ```
 
 ---
@@ -250,10 +250,10 @@ ls -la ../backend/peekview/static/  # 应已自动复制
 ```bash
 # 终端 1: 启动后端
 cd backend && source .venv/bin/activate
-uvicorn peekview.main:get_app --factory --reload --port 8080
+uvicorn recteon.main:get_app --factory --reload --port 8080
 
 # 终端 2: 启动前端开发服务器
-cd frontend-v3 && npm run dev
+cd frontend && npm run dev
 
 # 浏览器访问 http://localhost:5173 (前端)
 # API 请求自动代理到 http://localhost:8080 (后端)
@@ -263,25 +263,25 @@ cd frontend-v3 && npm run dev
 
 ```bash
 # 1. 构建前端
-cd frontend-v3 && npm run build
+cd frontend && npm run build
 
 # 2. 启动生产服务器（使用静态文件）
 cd backend && source .venv/bin/activate
-peekview serve
+recteon serve
 
 # 访问 http://localhost:8080
-# 此时前端代码从 backend/peekview/static/ 加载
+# 此时前端代码从 backend/recteon/static/ 加载
 ```
 
 ### 场景 3：数据库重置
 
 ```bash
 # 停止服务器后删除数据库
-rm ~/.peekview/peekview.db
-rm -rf ~/.peekview/data/default/*
+rm ~/.recteon/recteon.db
+rm -rf ~/.recteon/data/default/*
 
 # 重新启动，数据库会自动初始化
-peekview serve
+recteon serve
 ```
 
 ### 场景 4：测试 CLI
@@ -291,20 +291,20 @@ peekview serve
 source backend/.venv/bin/activate
 
 # 创建测试条目
-echo "console.log('hello')" | peekview create -s "Test" --from-stdin
+echo "console.log('hello')" | recteon create -s "Test" --from-stdin
 
 # 查看条目
-peekview list
+recteon list
 
 # 获取详情
-peekview get <slug>
+recteon get <slug>
 ```
 
 ---
 
 ## 常见问题
 
-### Q1: 新终端中 `peekview` 命令找不到
+### Q1: 新终端中 `recteon` 命令找不到
 
 **原因**：虚拟环境未激活
 
@@ -314,7 +314,7 @@ peekview get <slug>
 cd backend && source .venv/bin/activate
 
 # 方法 2: 使用完整路径
-./backend/.venv/bin/peekview --version
+./backend/.venv/bin/recteon --version
 ```
 
 ### Q2: 前端无法连接到后端
@@ -324,10 +324,10 @@ cd backend && source .venv/bin/activate
 **解决**：
 ```bash
 # 确保后端允许前端域名
-export PEEKVIEW_SERVER__CORS_ORIGINS="http://localhost:5173"
+export RECTEON_SERVER__CORS_ORIGINS="http://localhost:5173"
 
 # 或使用通配符（仅开发环境）
-export PEEKVIEW_SERVER__CORS_ORIGINS="*"
+export RECTEON_SERVER__CORS_ORIGINS="*"
 ```
 
 ### Q3: 热重载不生效
@@ -347,13 +347,13 @@ sudo sysctl -p
 
 **解决**：
 ```bash
-# 确保只有一个 peekview 实例在运行
-pkill -f "peekview serve"
+# 确保只有一个 recteon 实例在运行
+pkill -f "recteon serve"
 
 # 或删除锁文件（如果存在）
-rm ~/.peekview/peekview.db-journal
-rm ~/.peekview/peekview.db-wal
-rm ~/.peekview/peekview.db-shm
+rm ~/.recteon/recteon.db-journal
+rm ~/.recteon/recteon.db-wal
+rm ~/.recteon/recteon.db-shm
 ```
 
 ### Q5: 前端样式未更新
@@ -377,9 +377,9 @@ Ctrl + F5
 |------|------|------|
 | pytest | 后端单元测试 | `cd backend && make test` |
 | ruff | 代码检查 | `cd backend && make lint` |
-| Vitest | 前端单元测试 | `cd frontend-v3 && npm run test` |
-| Playwright | E2E 测试 | `cd frontend-v3 && npm run test:e2e` |
-| sqlite3 | 数据库查询 | `sqlite3 ~/.peekview/peekview.db` |
+| Vitest | 前端单元测试 | `cd frontend && npm run test` |
+| Playwright | E2E 测试 | `cd frontend && npm run test:e2e` |
+| sqlite3 | 数据库查询 | `sqlite3 ~/.recteon/recteon.db` |
 | curl | API 测试 | `curl http://localhost:8080/api/v1/entries` |
 
 ---
@@ -388,17 +388,17 @@ Ctrl + F5
 
 ```bash
 # 快速启动后端（添加到 ~/.bashrc）
-alias pv-backend='cd /home/kity/lab/projects/peekview/backend && source .venv/bin/activate && uvicorn peekview.main:get_app --factory --reload'
+alias pv-backend='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
 
 # 快速启动前端
-alias pv-frontend='cd /home/kity/lab/projects/peekview/frontend-v3 && npm run dev'
+alias pv-frontend='cd /home/kity/lab/projects/recteon/frontend && npm run dev'
 
 # 快速运行测试
-alias pv-test='cd /home/kity/lab/projects/peekview/backend && source .venv/bin/activate && make test'
-alias pv-test-fe='cd /home/kity/lab/projects/peekview/frontend-v3 && npm run test -- --run'
+alias pv-test='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && make test'
+alias pv-test-fe='cd /home/kity/lab/projects/recteon/frontend && npm run test -- --run'
 
 # 快速构建
-alias pv-build='cd /home/kity/lab/projects/peekview/frontend-v3 && npm run build'
+alias pv-build='cd /home/kity/lab/projects/recteon/frontend && npm run build'
 ```
 
 ---

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createEntryTool } from '../src/tools/createEntry.js';
 import { getEntryTool } from '../src/tools/getEntry.js';
 import { listEntriesTool } from '../src/tools/listEntries.js';
@@ -14,10 +14,10 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
 const testContext: SessionContext = {
-  userToken: 'pv_test_key',
+  userToken: 'rc_live_test_key',
   userId: 1,
   username: 'alice',
 };
@@ -40,13 +40,13 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       const result = await tool.handler({
         summary: 'Test Summary',
         files: [{ filename: 'test.txt', content: 'Hello' }],
       }, testContext);
 
-      expect(result.content[0].text).toContain('https://peek.example.com/test-entry');
+      expect(result.content[0].text).toContain('https://hub.recteon.com/test-entry');
       expect(result.content[0].text).not.toContain('http://localhost:8080');
     });
 
@@ -68,7 +68,7 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       await tool.handler({
         summary: 'Test',
         files: [{ filename: 'test.txt', content: 'Hello' }],
@@ -88,7 +88,7 @@ describe('Tools', () => {
         })
       );
 
-      const tool = createEntryTool(client, 'https://peek.example.com');
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
       const result = await tool.handler({
         summary: 'Test',
         files: [{ filename: 'test.txt', content: 'Hello' }],

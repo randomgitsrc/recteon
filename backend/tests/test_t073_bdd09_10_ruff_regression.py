@@ -55,7 +55,7 @@ class TestBdd10RuffCheckSelectE711E712:
         if not ruff:
             pytest.skip("ruff not in PATH")
         result = subprocess.run(
-            [ruff, "check", "--select", "E711,E712", "peekview/", "tests/"],
+            [ruff, "check", "--select", "E711,E712", "recteon/", "tests/"],
             capture_output=True,
             text=True,
             cwd=str(BACKEND_DIR),

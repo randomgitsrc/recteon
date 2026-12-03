@@ -13,8 +13,8 @@ build/
 venv/
 env/
 
-# Peek data
-.peek/
+# Recteon data
+.recteon/
 *.db
 *.db-wal
 *.db-shm

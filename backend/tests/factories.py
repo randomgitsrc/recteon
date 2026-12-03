@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session
 
-from peekview.models import Entry, File, User
+from recteon.models import Entry, File, User
 
 
 class EntryFactory:
@@ -113,7 +113,7 @@ def create_test_user(
     display_name: str | None = None,
 ) -> User:
     """Create a test user (direct DB insert, bypasses /auth/register to avoid rate limit)."""
-    from peekview.auth import hash_password
+    from recteon.auth import hash_password
 
     user = User(
         username=username,

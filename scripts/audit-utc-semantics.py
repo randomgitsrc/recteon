@@ -3,7 +3,7 @@
 
 为什么不在 pytest 套件里（P2 §6.1 约束 3）：
 ``backend/tests/conftest.py`` 的 ``isolate_config_file`` 是 ``autouse=True``，
-每个测试都把 ``PEEKVIEW_STORAGE__DB_PATH`` 指向 ``tmp_path``。在 tmp DB 上统计
+每个测试都把 ``RECTEON_STORAGE__DB_PATH`` 指向 ``tmp_path``。在 tmp DB 上统计
 「``created_at`` 晚于当前 UTC 的行数」必然为 0 —— 恒绿假象。BDD-12 的语义是
 **对真实存量数据的一次性审计**，因此走独立脚本、对 debug DB 执行并留存输出。
 
@@ -31,11 +31,11 @@ import sys
 from datetime import datetime, timezone
 
 # 平台无关的 debug DB 默认路径：运行时拼接，不写字面量（check-platform-assumptions R4）
-_DEBUG_DB_PARTS = ("peekview-debug", "peekview.db")
+_DEBUG_DB_PARTS = ("recteon-debug", "recteon.db")
 
 
 def default_debug_db_path() -> str:
-    """``<system temp>/peekview-debug/peekview.db`` —— 由 ``tempfile.gettempdir()`` 派生。"""
+    """``<system temp>/recteon-debug/recteon.db`` —— 由 ``tempfile.gettempdir()`` 派生。"""
     import tempfile
 
     return os.path.join(tempfile.gettempdir(), *_DEBUG_DB_PARTS)

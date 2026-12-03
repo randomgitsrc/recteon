@@ -25,8 +25,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import User
+from recteon.main import create_app
+from recteon.models import User
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def _set_active(app, username, is_active):
 
 
 def _create_user_direct(app, username, password="pass123456", is_admin=False):
-    from peekview.auth import hash_password
+    from recteon.auth import hash_password
 
     with Session(app.state.engine) as s:
         user = User(

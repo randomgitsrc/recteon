@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 /**
  * Integration test config - runs only tests/integration/
- * Requires PeekView backend running on PEEKVIEW_URL
+ * Requires Recteon backend running on RECTEON_URL
  */
 export default defineConfig({
   test: {

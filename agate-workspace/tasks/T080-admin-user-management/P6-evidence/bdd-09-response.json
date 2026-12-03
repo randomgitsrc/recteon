@@ -1,1 +1,0 @@
-HTTP: 409 body: {"error":{"code":"LAST_ADMIN","message":"Cannot demote the last active admin","details":null}}

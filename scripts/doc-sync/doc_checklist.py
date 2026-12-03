@@ -7,7 +7,7 @@
   python3 scripts/doc-sync/doc_checklist.py
 
   # 检查指定文件（如 pre-commit hook 传入 staged 文件）
-  python3 scripts/doc-sync/doc_checklist.py --files backend/peekview/cli.py backend/peekview/api/entries.py
+  python3 scripts/doc-sync/doc_checklist.py --files backend/recteon/cli.py backend/recteon/api/entries.py
 
   # 输出 markdown 格式（写入文件用）
   python3 scripts/doc-sync/doc_checklist.py --format markdown
@@ -43,8 +43,8 @@ CHANGE_TYPES: list[ChangeType] = [
         description="pyproject.toml / __init__.py / package.json 版本号修改",
         triggers=[
             "backend/pyproject.toml",
-            "backend/peekview/__init__.py",
-            "frontend-v3/package.json",
+            "backend/recteon/__init__.py",
+            "frontend/package.json",
         ],
         docs=[
             ("README.md",                       "更新 badge 版本号",                True),
@@ -60,9 +60,9 @@ CHANGE_TYPES: list[ChangeType] = [
         name="API 端点变更",
         description="新增/修改/删除 API 路由",
         triggers=[
-            "backend/peekview/api/*.py",
-            "backend/peekview/models.py",
-            "backend/peekview/services/*.py",
+            "backend/recteon/api/*.py",
+            "backend/recteon/models.py",
+            "backend/recteon/services/*.py",
         ],
         docs=[
             ("README.md",                "如有新功能，更新功能特性列表",              False),
@@ -77,8 +77,8 @@ CHANGE_TYPES: list[ChangeType] = [
         name="CLI 命令变更",
         description="新增/修改/删除 CLI 命令或参数",
         triggers=[
-            "backend/peekview/cli.py",
-            "backend/peekview/client.py",
+            "backend/recteon/cli.py",
+            "backend/recteon/client.py",
         ],
         docs=[
             ("README.md",         "更新 CLI 用法示例",        True),
@@ -92,7 +92,7 @@ CHANGE_TYPES: list[ChangeType] = [
         name="配置/环境变量变更",
         description="新增/修改/删除配置项或环境变量",
         triggers=[
-            "backend/peekview/config.py",
+            "backend/recteon/config.py",
         ],
         docs=[
             ("README.md",           "更新环境变量表格",          True),
@@ -107,11 +107,11 @@ CHANGE_TYPES: list[ChangeType] = [
         name="前端功能变更",
         description="新增/修改前端视图、组件或样式",
         triggers=[
-            "frontend-v3/src/views/*.vue",
-            "frontend-v3/src/components/*.vue",
-            "frontend-v3/src/stores/*.ts",
-            "frontend-v3/src/composables/*.ts",
-            "frontend-v3/src/router.ts",
+            "frontend/src/views/*.vue",
+            "frontend/src/components/*.vue",
+            "frontend/src/stores/*.ts",
+            "frontend/src/composables/*.ts",
+            "frontend/src/router.ts",
         ],
         docs=[
             ("README.md",    "如有新功能，更新功能特性列表",   False),
@@ -125,7 +125,7 @@ CHANGE_TYPES: list[ChangeType] = [
         description="新增/修改/删除依赖项",
         triggers=[
             "backend/pyproject.toml",
-            "frontend-v3/package.json",
+            "frontend/package.json",
         ],
         docs=[
             ("docs/guides/DEPLOYMENT.md", "如有安装步骤变化，更新部署文档", False),
@@ -137,10 +137,10 @@ CHANGE_TYPES: list[ChangeType] = [
         name="认证/安全变更",
         description="修改认证逻辑、权限控制或安全机制",
         triggers=[
-            "backend/peekview/auth.py",
-            "backend/peekview/api/auth.py",
-            "backend/peekview/api/apikeys.py",
-            "backend/peekview/services/apikey_service.py",
+            "backend/recteon/auth.py",
+            "backend/recteon/api/auth.py",
+            "backend/recteon/api/apikeys.py",
+            "backend/recteon/services/apikey_service.py",
         ],
         docs=[
             ("README.md",          "更新认证相关说明",     False),

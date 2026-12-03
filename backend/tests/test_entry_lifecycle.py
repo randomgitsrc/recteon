@@ -10,8 +10,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, User
+from recteon.main import create_app
+from recteon.models import Entry, User
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ async def lifecycle_client(tmp_path, monkeypatch):
 
 @pytest.fixture
 async def cleanup_client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PEEKVIEW_CLEANUP__ARCHIVE_RETENTION_DAYS", "30")
+    monkeypatch.setenv("RECTEON_CLEANUP__ARCHIVE_RETENTION_DAYS", "30")
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     db_path = tmp_path / "test.db"
@@ -43,7 +43,7 @@ async def cleanup_client(tmp_path, monkeypatch):
 
 @pytest.fixture
 async def retention_zero_client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PEEKVIEW_CLEANUP__ARCHIVE_RETENTION_DAYS", "0")
+    monkeypatch.setenv("RECTEON_CLEANUP__ARCHIVE_RETENTION_DAYS", "0")
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     db_path = tmp_path / "test.db"

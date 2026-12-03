@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../src/server.js';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import type { ServerConfig } from '../src/config.js';
 
@@ -16,7 +16,7 @@ function makeConfig(
   pathNamespaces: Record<string, Record<string, string>> = {}
 ): ServerConfigWithNamespaces {
   return {
-    peekviewUrl: 'http://localhost:8080',
+    recteonUrl: 'http://localhost:8080',
     publicUrl: 'http://localhost:8080',
     port: 33333,
     host: '0.0.0.0',
@@ -30,7 +30,7 @@ function makeConfig(
 }
 
 function createTestApp(configOverrides?: Partial<ServerConfigWithNamespaces>) {
-  const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+  const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
   client.validateToken = async () => ({ id: 1, username: 'alice' });
   client.ping = async () => true;
 

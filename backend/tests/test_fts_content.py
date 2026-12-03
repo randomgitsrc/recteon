@@ -14,16 +14,16 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session
 
-from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
-from peekview.database import (
+from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
+from recteon.database import (
     FTS_CONTENT_TRUNCATE,
     backfill_fts_content,
     init_db,
     rebuild_fts_index,
 )
-from peekview.models import Entry
-from peekview.services.entry_service import EntryService
-from peekview.storage import StorageManager
+from recteon.models import Entry
+from recteon.services.entry_service import EntryService
+from recteon.storage import StorageManager
 
 
 @pytest.fixture
@@ -33,16 +33,16 @@ def entry_service(tmp_path):
     data_dir.mkdir()
     engine = init_db(db_path)
 
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir),
-        limits=PeekLimits(
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir),
+        limits=RecteonLimits(
             max_file_size=10 * 1024 * 1024,
             max_entry_files=50,
             max_entry_size=50 * 1024 * 1024,
             max_slug_length=64,
             max_summary_length=500,
         ),
-        server=PeekServer(base_url="http://localhost:8080"),
+        server=RecteonServer(base_url="http://localhost:8080"),
     )
     storage = StorageManager(config=config)
     return EntryService(engine=engine, storage=storage, config=config)
@@ -168,14 +168,14 @@ class TestBDD3BackfillExistingEntries:
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=10 * 1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=50 * 1024 * 1024,
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
         svc = EntryService(engine=engine, storage=storage, config=config)
@@ -218,14 +218,14 @@ class TestBDD3BackfillExistingEntries:
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=10 * 1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=50 * 1024 * 1024,
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
         svc = EntryService(engine=engine, storage=storage, config=config)
@@ -412,14 +412,14 @@ class TestRebuildFtsIndexWithContent:
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=10 * 1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=50 * 1024 * 1024,
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
         svc = EntryService(engine=engine, storage=storage, config=config)
@@ -445,14 +445,14 @@ class TestRebuildFtsIndexWithContent:
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=10 * 1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=50 * 1024 * 1024,
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
         svc = EntryService(engine=engine, storage=storage, config=config)

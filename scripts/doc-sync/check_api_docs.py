@@ -10,7 +10,7 @@ from pathlib import Path
 def extract_api_routes():
     """Extract all API routes from backend code."""
     routes = []
-    api_dir = Path("backend/peekview/api")
+    api_dir = Path("backend/recteon/api")
 
     if not api_dir.exists():
         return routes

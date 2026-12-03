@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { translateError } from './utils.js';
 import { shouldHaveExtension, suggestFileExtension, isSpecialFilename } from './fileNaming.js';
@@ -19,9 +19,9 @@ const schema = z.object({
   team_id: z.string().optional(),
 });
 
-export const createEntryTool = (client: PeekViewClient, publicUrl: string): ToolDefinition => ({
+export const createEntryTool = (client: RecteonClient, publicUrl: string): ToolDefinition => ({
   name: 'create_entry',
-  description: `Create a new PeekView entry with files. Returns the entry URL.
+  description: `Create a new Recteon entry with files. Returns the entry URL.
 
 Best practices for filenames:
 - Markdown documents: use .md extension (e.g., "readme.md", "guide.md")

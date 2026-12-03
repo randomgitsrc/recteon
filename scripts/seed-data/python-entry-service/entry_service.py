@@ -1,4 +1,4 @@
-"""PeekView Entry Service — 核心业务逻辑。"""
+"""Recteon Entry Service — 核心业务逻辑。"""
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,10 +7,10 @@ from typing import Any
 from sqlmodel import Session, select
 from sqlalchemy import text
 
-from peekview.models import Entry, File, EntryCreate, EntryResponse
-from peekview.language import detect_language, is_binary_content
-from peekview.storage import StorageBackend
-from peekview.config import get_settings
+from recteon.models import Entry, File, EntryCreate, EntryResponse
+from recteon.language import detect_language, is_binary_content
+from recteon.storage import StorageBackend
+from recteon.config import get_settings
 
 
 class EntryService:
@@ -179,8 +179,8 @@ class EntryService:
 
 # 使用示例
 if __name__ == "__main__":
-    from peekview.database import get_session
-    from peekview.storage import LocalStorage
+    from recteon.database import get_session
+    from recteon.storage import LocalStorage
 
     session = next(get_session())
     storage = LocalStorage(Path("./data"))

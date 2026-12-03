@@ -1,6 +1,6 @@
 """Tests for exception hierarchy."""
 
-from peekview.exceptions import (
+from recteon.exceptions import (
     ConflictError,
     DatabaseError,
     FileNotFoundError,
@@ -8,25 +8,25 @@ from peekview.exceptions import (
     InvalidSlugError,
     NotFoundError,
     PayloadTooLargeError,
-    PeekError,
+    RecteonError,
     StorageError,
     ValidationError,
 )
 
 
-class TestPeekError:
-    """Test base PeekError class."""
+class TestRecteonError:
+    """Test base RecteonError class."""
 
     def test_default_status_code(self):
         """Base error has 500 status code."""
-        exc = PeekError("Something went wrong")
+        exc = RecteonError("Something went wrong")
         assert exc.status_code == 500
         assert exc.error_code == "INTERNAL_ERROR"
         assert str(exc) == "Something went wrong"
 
     def test_default_message(self):
         """Default message is provided."""
-        exc = PeekError()
+        exc = RecteonError()
         assert exc.message == "An unexpected error occurred"
 
 
@@ -135,8 +135,8 @@ class TestDatabaseError:
 class TestExceptionHierarchy:
     """Test that all exceptions are properly subclassed."""
 
-    def test_all_inherit_peek_error(self):
-        """All custom exceptions inherit from PeekError."""
+    def test_all_inherit_recteon_error(self):
+        """All custom exceptions inherit from RecteonError."""
         exceptions = [
             ValidationError,
             InvalidSlugError,
@@ -149,4 +149,4 @@ class TestExceptionHierarchy:
             DatabaseError,
         ]
         for exc_class in exceptions:
-            assert issubclass(exc_class, PeekError)
+            assert issubclass(exc_class, RecteonError)

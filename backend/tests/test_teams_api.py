@@ -14,7 +14,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session
 
-from peekview.main import create_app
+from recteon.main import create_app
 from tests._team_helpers import auth, get_user, make_team, register_user
 
 

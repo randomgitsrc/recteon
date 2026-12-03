@@ -12,7 +12,7 @@ from typing import Set, List, Tuple
 def scan_frontend_features() -> Set[str]:
     """Scan frontend code for implemented features."""
     features = set()
-    src_dir = Path("frontend-v3/src")
+    src_dir = Path("frontend/src")
 
     if not src_dir.exists():
         return features
@@ -57,7 +57,7 @@ def scan_frontend_features() -> Set[str]:
 def scan_backend_features() -> Set[str]:
     """Scan backend code for implemented features."""
     features = set()
-    backend_dir = Path("backend/peekview")
+    backend_dir = Path("backend/recteon")
 
     if not backend_dir.exists():
         return features

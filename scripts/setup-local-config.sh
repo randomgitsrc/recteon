@@ -10,7 +10,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== PeekView 本地配置初始化 ==="
+echo "=== Recteon 本地配置初始化 ==="
 echo ""
 
 # ── .opencode/agents ──
@@ -66,6 +66,6 @@ echo "   VISION_MODEL=MiniMax-M3"
 echo "   VISION_API_FORMAT=anthropic"
 echo ""
 echo "2. 后端开发环境：make dev"
-echo "3. 前端依赖：cd frontend-v3 && npm install"
+echo "3. 前端依赖：cd frontend && npm install"
 echo ""
 echo "=== 初始化完成 ==="

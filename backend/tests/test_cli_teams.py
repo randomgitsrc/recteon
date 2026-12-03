@@ -1,13 +1,13 @@
 """TPV0095 team-visibility backend TDD tests — CLI teams/--team (local + remote).
 
 Covers BDD-31/32/33/34 + P2 §3.4/R1 gaps:
-  - `peekview teams` owned/joined partitions (+ --json) and local --user requirement
-  - `peekview create --team` + --visibility public mutual exclusion (fail fast)
-  - `peekview list --team` explicit filtering
-  - remote `peekview create --team` passes team_id through PeekClient (BDD-34)
+  - `recteon teams` owned/joined partitions (+ --json) and local --user requirement
+  - `recteon create --team` + --visibility public mutual exclusion (fail fast)
+  - `recteon list --team` explicit filtering
+  - remote `recteon create --team` passes team_id through RecteonClient (BDD-34)
   - CLI local DB self-heal: indexes created before teams cmd
 
-RED in P3: CLI teams command, --team/--user options, PeekClient.create_entry
+RED in P3: CLI teams command, --team/--user options, RecteonClient.create_entry
 team_id passthrough all UNIMPLEMENTED — Click usage errors / NoSuchOption /
 missing-argument exit codes (B-class).
 
@@ -24,8 +24,8 @@ from click.testing import CliRunner
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.cli import cli
-from peekview.models import User
+from recteon.cli import cli
+from recteon.models import User
 
 
 @pytest.fixture
@@ -35,13 +35,13 @@ def runner():
 
 @pytest.fixture
 def isolated_fs(runner, monkeypatch, tmp_path):
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(tmp_path / "peekview.db"))
-    monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "")
-    monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "")
-    config_dir = tmp_path / ".peekview"
+    monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(tmp_path / "recteon.db"))
+    monkeypatch.setenv("RECTEON_REMOTE__URL", "")
+    monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
+    config_dir = tmp_path / ".recteon"
     config_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr("peekview.config.CONFIG_FILE", config_dir / "config.yaml")
+    monkeypatch.setattr("recteon.config.CONFIG_FILE", config_dir / "config.yaml")
     with runner.isolated_filesystem() as fs:
         yield fs
 
@@ -55,15 +55,15 @@ def _create_user(runner, username, password="pass123456", admin=False):
 
 
 def _db_engine():
-    from peekview.config import PeekConfig
-    from peekview.database import init_db
+    from recteon.config import RecteonConfig
+    from recteon.database import init_db
 
-    config = PeekConfig()
+    config = RecteonConfig()
     return init_db(config.db_path)
 
 
 def _make_team_db(username, team_slug, team_name):
-    from peekview.models import Team
+    from recteon.models import Team
 
     engine = _db_engine()
     with Session(engine) as session:
@@ -75,7 +75,7 @@ def _make_team_db(username, team_slug, team_name):
 
 
 # =====================================================================
-# BDD-31: `peekview teams` owned + joined 分区（--user 本地必填 / --json）
+# BDD-31: `recteon teams` owned + joined 分区（--user 本地必填 / --json）
 # =====================================================================
 
 
@@ -84,7 +84,7 @@ class TestBdd31:
         _create_user(runner, "alice31")
         _create_user(runner, "bob31")
         engine = _db_engine()
-        from peekview.models import Team, TeamMember
+        from recteon.models import Team, TeamMember
 
         with Session(engine) as session:
             alice = session.exec(select(User).where(User.username == "alice31")).first()
@@ -175,7 +175,7 @@ class TestBdd32:
         assert ok.exit_code == 0, ok.output
         assert "Created" in ok.output
 
-        from peekview.models import Entry
+        from recteon.models import Entry
 
         with Session(_db_engine()) as session:
             entries = session.exec(select(Entry)).all()
@@ -193,7 +193,7 @@ class TestBdd33:
     def test_bdd_33_list_team_explicit_filter(self, runner, isolated_fs):
         _create_user(runner, "alice33")
         engine = _db_engine()
-        from peekview.models import Entry, Team
+        from recteon.models import Entry, Team
 
         with Session(engine) as session:
             alice = session.exec(select(User).where(User.username == "alice33")).first()
@@ -231,19 +231,19 @@ class TestBdd33:
 
 
 # =====================================================================
-# BDD-34: 远程模式经 PeekClient 透传 team_id（验收锚）
+# BDD-34: 远程模式经 RecteonClient 透传 team_id（验收锚）
 # =====================================================================
 
 
 class TestBdd34:
-    def test_bdd_34_remote_create_peekclient_passes_team_id(
+    def test_bdd_34_remote_create_recteonclient_passes_team_id(
         self, runner, isolated_fs, monkeypatch
     ):
-        from peekview.client import PeekClient, RemoteEntry
+        from recteon.client import RecteonClient, RemoteEntry
 
         captured = {}
 
-        class StubPeekClient(PeekClient):
+        class StubRecteonClient(RecteonClient):
             def create_entry(self, **kwargs):
                 captured.update(kwargs)
                 return RemoteEntry(
@@ -253,9 +253,9 @@ class TestBdd34:
                     files=[], expires_at=None, created_at=None, updated_at=None,
                 )
 
-        monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "http://127.0.0.1:18999")
-        monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "remote-key")
-        monkeypatch.setattr("peekview.cli.PeekClient", StubPeekClient)
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "http://127.0.0.1:18999")
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "remote-key")
+        monkeypatch.setattr("recteon.cli.RecteonClient", StubRecteonClient)
 
         test_file = Path("remote.md")
         test_file.write_text("# remote report")
@@ -266,7 +266,7 @@ class TestBdd34:
         assert result.exit_code == 0, result.output
         assert "→ Remote mode:" in result.output
         assert captured.get("team_id") == "proj-31", (
-            f"PeekClient.create_entry must receive team_id, got {captured}"
+            f"RecteonClient.create_entry must receive team_id, got {captured}"
         )
         assert not (captured.get("is_public") is True and captured.get("team_id")), (
             "remote create must not send is_public=True together with team"

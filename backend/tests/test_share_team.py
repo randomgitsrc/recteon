@@ -15,8 +15,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, EntryShare
+from recteon.main import create_app
+from recteon.models import Entry, EntryShare
 from tests._team_helpers import auth, get_user, make_entry_direct, make_team, register_user
 
 
@@ -135,7 +135,7 @@ class TestBdd13:
         share_token = _make_share_token_direct(team_client._app, "team-share", alice_id)
         assert share_token is not None, "precondition: owner share must exist"
 
-        from peekview.models import Team, TeamMember
+        from recteon.models import Team, TeamMember
 
         with Session(engine) as session:
             bob = get_user(session, "bob")

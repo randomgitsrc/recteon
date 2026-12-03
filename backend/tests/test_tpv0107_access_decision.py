@@ -20,8 +20,8 @@ from httpx import ASGITransport, AsyncClient
 from jose import jwt
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import User
+from recteon.main import create_app
+from recteon.models import User
 
 
 def _find_spec_safe(module_path: str):
@@ -47,23 +47,23 @@ def _create_isolated_app(
     oauth_enabled: bool = False,
     allow_anonymous_create: bool = True,
 ):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
     cfg_kwargs: dict = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
-        "server": PeekServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
+        "server": RecteonServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(
             captcha_enabled=False,
             allow_anonymous_create=allow_anonymous_create,
         ),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(enabled=True, allow_public_clients=True)
-    config = PeekConfig(**cfg_kwargs)
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(enabled=True, allow_public_clients=True)
+    config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
 
@@ -79,10 +79,10 @@ async def _register_user(
 
 
 def _issue_oauth_token(app, *, user_id: int, scopes: list[str] | None) -> str:
-    oauth_client_cls = _require_attr("peekview.models", "OAuthClient")
-    oauth_grant_cls = _require_attr("peekview.models", "OAuthGrant")
-    oauth_token_cls = _require_attr("peekview.models", "OAuthToken")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    oauth_client_cls = _require_attr("recteon.models", "OAuthClient")
+    oauth_grant_cls = _require_attr("recteon.models", "OAuthGrant")
+    oauth_token_cls = _require_attr("recteon.models", "OAuthToken")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
 
     config = app.state.config
     secret = load_secret(config.auth.secret_key)
@@ -91,7 +91,7 @@ def _issue_oauth_token(app, *, user_id: int, scopes: list[str] | None) -> str:
     exp = now + timedelta(hours=1)
     payload = {
         "sub": str(user_id),
-        "aud": "peekview-api",
+        "aud": "recteon-api",
         "iss": issuer,
         "iat": now,
         "exp": exp,
@@ -143,10 +143,10 @@ def _issue_oauth_token(app, *, user_id: int, scopes: list[str] | None) -> str:
 
 @pytest.mark.asyncio
 async def test_z1_forbidden_endpoints_reject_full_scope_admin_oauth_token(tmp_path: Path):
-    """Z1: Admin OAuth token with all 4 scopes gets 403 on all forbidden endpoints; JWT/pv_ still work."""
-    _require_attr("peekview.security.access_decision", "decide")
-    _require_attr("peekview.security.credential_limit", "require_non_oauth_auth")
-    _require_attr("peekview.security.credential_limit", "ensure_first_party_credential")
+    """Z1: Admin OAuth token with all 4 scopes gets 403 on all forbidden endpoints; JWT/rc_live_ still work."""
+    _require_attr("recteon.security.access_decision", "decide")
+    _require_attr("recteon.security.credential_limit", "require_non_oauth_auth")
+    _require_attr("recteon.security.credential_limit", "ensure_first_party_credential")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -159,7 +159,7 @@ async def test_z1_forbidden_endpoints_reject_full_scope_admin_oauth_token(tmp_pa
         bob_jwt = bob_reg["access_token"]
         bob_id = bob_reg["user"]["id"]
 
-        # Create admin pv_ key and bob pv_ key via JWT
+        # Create admin rc_live_ key and bob rc_live_ key via JWT
         k_admin = await ac.post(
             "/api/v1/apikeys",
             json={"name": "admin-k1"},
@@ -242,11 +242,11 @@ async def test_z1_forbidden_endpoints_reject_full_scope_admin_oauth_token(tmp_pa
         )
         assert owner_jwt_del.status_code == 200
 
-        admin_pv_del = await ac.delete(
+        admin_rc_live_del = await ac.delete(
             f"/api/v1/apikeys/{bob_key2_id}",
             headers={"Authorization": f"Bearer {admin_pv}"},
         )
-        assert admin_pv_del.status_code == 200
+        assert admin_rc_live_del.status_code == 200
 
 
 # =====================================================================
@@ -257,7 +257,7 @@ async def test_z1_forbidden_endpoints_reject_full_scope_admin_oauth_token(tmp_pa
 @pytest.mark.asyncio
 async def test_z2_z4_container_three_layer_status_and_four_branches(tmp_path: Path):
     """Z2/Z4: POST /entries distinguishes L3(401), L2(403), and L4 Container 4 branches (422/201)."""
-    _require_attr("peekview.security.access_decision", "decide")
+    _require_attr("recteon.security.access_decision", "decide")
 
     # Branch: allow_anonymous_create=False -> 401 (L3)
     app_closed = _create_isolated_app(tmp_path / "closed", allow_anonymous_create=False)
@@ -349,9 +349,9 @@ async def test_z2_z4_container_three_layer_status_and_four_branches(tmp_path: Pa
 @pytest.mark.asyncio
 async def test_z3_n10_r11_five_resource_kinds_and_share_admin_team(tmp_path: Path):
     """Z3/N10/R11: decide() handles all 5 kinds + resource=None; N10 member 200; R11 admin+?share= 404."""
-    decide = _require_attr("peekview.security.access_decision", "decide")
-    decision_cls = _require_attr("peekview.security.access_decision", "Decision")
-    _require_attr("peekview.security.resource_policy", "resource_policy")
+    decide = _require_attr("recteon.security.access_decision", "decide")
+    decision_cls = _require_attr("recteon.security.access_decision", "Decision")
+    _require_attr("recteon.security.resource_policy", "resource_policy")
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -436,8 +436,8 @@ async def test_z3_n10_r11_five_resource_kinds_and_share_admin_team(tmp_path: Pat
         ).status_code == 200
 
         # Verify decide() resource=None contract on list/batch endpoints
-        cred_cls = _require_attr("peekview.security.credential", "Credential")
-        kind_enum = _require_attr("peekview.security.credential", "CredentialKind")
+        cred_cls = _require_attr("recteon.security.credential", "Credential")
+        kind_enum = _require_attr("recteon.security.credential", "CredentialKind")
         user_obj = User(id=owner_reg["user"]["id"], username="r11owner", password_hash="x", is_admin=False, is_active=True)
         cred = cred_cls(kind=kind_enum.SESSION_JWT, material="tok", user_id=user_obj.id, user=user_obj)
         dec = decide(cred, "read", None)
@@ -445,7 +445,7 @@ async def test_z3_n10_r11_five_resource_kinds_and_share_admin_team(tmp_path: Pat
         assert dec.allow is True and dec.failed_layer is None
 
         # Verify deny_status mapping covers all 5 resource kinds
-        deny_status = _require_attr("peekview.security.access_decision", "DENY_STATUS")
+        deny_status = _require_attr("recteon.security.access_decision", "DENY_STATUS")
         assert deny_status["Entry"] == 404
         assert deny_status["Team"] == 404
         assert deny_status["ApiKey"] == 403
@@ -466,7 +466,7 @@ async def test_bdd_30_scope_never_escalates_user_resource_permission(tmp_path: P
     see ``api/auth.py`` ``is_first_user``). BDD-30 needs A to be an ordinary user, so a
     throwaway account is registered first to absorb the admin promotion.
     """
-    _require_attr("peekview.security.access_decision", "decide")
+    _require_attr("recteon.security.access_decision", "decide")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -514,7 +514,7 @@ async def test_bdd_30_scope_never_escalates_user_resource_permission(tmp_path: P
 @pytest.mark.asyncio
 async def test_bdd_32_admin_and_read_scope_never_short_circuit_team_l4(tmp_path: Path):
     """BDD-32 (I3): Admin + read scope cannot read/write/delete/share non-member team entry; reads personal private."""
-    _require_attr("peekview.security.access_decision", "decide")
+    _require_attr("recteon.security.access_decision", "decide")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -585,10 +585,10 @@ async def test_bdd_32_admin_and_read_scope_never_short_circuit_team_l4(tmp_path:
 @pytest.mark.asyncio
 async def test_bdd_3_user_permission_team_owner_and_archived_five_subjects(tmp_path: Path):
     """BDD-3: user_permission() L3 scenarios, team_owner without TeamMember row, and archived 5 subjects."""
-    user_perm = _require_attr("peekview.security.user_permission", "user_permission")
-    _require_attr("peekview.security.access_decision", "decide")
-    cred_cls = _require_attr("peekview.security.credential", "Credential")
-    kind_enum = _require_attr("peekview.security.credential", "CredentialKind")
+    user_perm = _require_attr("recteon.security.user_permission", "user_permission")
+    _require_attr("recteon.security.access_decision", "decide")
+    cred_cls = _require_attr("recteon.security.credential", "Credential")
+    kind_enum = _require_attr("recteon.security.credential", "CredentialKind")
 
     # Unit checks for L3 user_permission()
     anon_cred = cred_cls(kind=kind_enum.ANONYMOUS if hasattr(kind_enum, "ANONYMOUS") else kind_enum.SESSION_JWT, material="", user_id=None, user=None)
@@ -686,8 +686,8 @@ async def test_bdd_3_user_permission_team_owner_and_archived_five_subjects(tmp_p
 @pytest.mark.asyncio
 async def test_bdd_2_48_cell_matrix_and_allow_local_delete_preserved(tmp_path: Path):
     """BDD-2: 48-cell (3 resources x 4 cred states x 4 paths) matches P1 Table 4; allow_local preserved."""
-    _require_attr("peekview.security.access_decision", "decide")
-    load_secret = _require_attr("peekview.auth", "_load_or_generate_secret_key")
+    _require_attr("recteon.security.access_decision", "decide")
+    load_secret = _require_attr("recteon.auth", "_load_or_generate_secret_key")
 
     for cfg_idx, master_key in enumerate(["", "master-key-bdd2"]):
         app = _create_isolated_app(tmp_path / f"m_{cfg_idx}", server_api_key=master_key)
@@ -802,7 +802,7 @@ async def test_bdd_2_48_cell_matrix_and_allow_local_delete_preserved(tmp_path: P
 @pytest.mark.asyncio
 async def test_bdd_39_read_write_delete_download_allow_and_deny_pairs(tmp_path: Path):
     """BDD-39: Each of read, write, delete, download has both allow and deny cases verified."""
-    _require_attr("peekview.security.access_decision", "decide")
+    _require_attr("recteon.security.access_decision", "decide")
 
     app = _create_isolated_app(tmp_path, oauth_enabled=True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -885,7 +885,7 @@ async def test_c4_c5_create_entry_reserved_slug_guard_derived_from_frontend_rout
     tmp_path: Path, monkeypatch
 ):
     """§7.4 C4/C5: Custom slugs in FRONTEND_ROUTES | {api, users, health} rejected; random slugs allowed."""
-    import peekview.main as main_mod
+    import recteon.main as main_mod
 
     app = _create_isolated_app(tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:

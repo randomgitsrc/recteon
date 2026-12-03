@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 
 const mockServer = setupServer();
 
@@ -9,14 +9,14 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
-describe('PeekViewClient X-PeekView-Source header', () => {
-  it('should send X-PeekView-Source: mcp on getEntry', async () => {
+describe('RecteonClient X-Recteon-Source header', () => {
+  it('should send X-Recteon-Source: mcp on getEntry', async () => {
     let capturedSource = '';
     mockServer.use(
       http.get('http://localhost:8080/api/v1/entries/test', ({ request }) => {
-        capturedSource = request.headers.get('X-PeekView-Source') || '';
+        capturedSource = request.headers.get('X-Recteon-Source') || '';
         return HttpResponse.json({
           id: 1,
           slug: 'test',
@@ -30,15 +30,15 @@ describe('PeekViewClient X-PeekView-Source header', () => {
       })
     );
 
-    await client.getEntry('test', 'pv_alice_key');
+    await client.getEntry('test', 'rc_live_alice_key');
     expect(capturedSource).toBe('mcp');
   });
 
-  it('should send X-PeekView-Source: mcp on listEntries', async () => {
+  it('should send X-Recteon-Source: mcp on listEntries', async () => {
     let capturedSource = '';
     mockServer.use(
       http.get('http://localhost:8080/api/v1/entries', ({ request }) => {
-        capturedSource = request.headers.get('X-PeekView-Source') || '';
+        capturedSource = request.headers.get('X-Recteon-Source') || '';
         return HttpResponse.json({
           items: [],
           total: 0,
@@ -48,15 +48,15 @@ describe('PeekViewClient X-PeekView-Source header', () => {
       })
     );
 
-    await client.listEntries('pv_alice_key');
+    await client.listEntries('rc_live_alice_key');
     expect(capturedSource).toBe('mcp');
   });
 
-  it('should send X-PeekView-Source: mcp on createEntry', async () => {
+  it('should send X-Recteon-Source: mcp on createEntry', async () => {
     let capturedSource = '';
     mockServer.use(
       http.post('http://localhost:8080/api/v1/entries', ({ request }) => {
-        capturedSource = request.headers.get('X-PeekView-Source') || '';
+        capturedSource = request.headers.get('X-Recteon-Source') || '';
         return HttpResponse.json({
           id: 1,
           slug: 'test-entry',
@@ -72,21 +72,21 @@ describe('PeekViewClient X-PeekView-Source header', () => {
 
     await client.createEntry(
       { summary: 'Test', files: [{ filename: 'test.txt', content: 'Hello' }] },
-      'pv_alice_key'
+      'rc_live_alice_key'
     );
     expect(capturedSource).toBe('mcp');
   });
 
-  it('should send X-PeekView-Source: mcp on deleteEntry', async () => {
+  it('should send X-Recteon-Source: mcp on deleteEntry', async () => {
     let capturedSource = '';
     mockServer.use(
       http.delete('http://localhost:8080/api/v1/entries/test', ({ request }) => {
-        capturedSource = request.headers.get('X-PeekView-Source') || '';
+        capturedSource = request.headers.get('X-Recteon-Source') || '';
         return new HttpResponse(null, { status: 204 });
       })
     );
 
-    await client.deleteEntry('test', 'pv_alice_key');
+    await client.deleteEntry('test', 'rc_live_alice_key');
     expect(capturedSource).toBe('mcp');
   });
 });

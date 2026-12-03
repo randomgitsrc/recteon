@@ -1,56 +1,56 @@
 # OAuth 部署与运维指南（TPV0107）
 
-> 适用版本：PeekView ≥ 0.28.0，`@peekview/mcp-server` ≥ 0.12.0。
+> 适用版本：Recteon ≥ 0.28.0，`@recteon/mcp-server` ≥ 0.12.0。
 > 目标：让自部署实例在**不依赖任何中心服务**的前提下，按需启用 OAuth 2.1，支持第三方 MCP Client（含 Google Gemini 与 OpenAI ChatGPT）以多用户身份安全访问，并明确升级、回滚、密钥风险与排障路径。
 
 ## 1. 架构概览与后端配置
 
-OAuth 由实例级配置控制，**默认关闭**。关闭时 PeekView 全部既有功能（用户名密码登录、`pv_` API Key、分享链接、MCP `pv_` 模式）行为不变，且不注册 OAuth 路由或创建 OAuth 表。
+OAuth 由实例级配置控制，**默认关闭**。关闭时 Recteon 全部既有功能（用户名密码登录、`rc_live_` API Key、分享链接、MCP `rc_live_` 模式）行为不变，且不注册 OAuth 路由或创建 OAuth 表。
 
 远程 OAuth MCP 的**推荐主路径（多用户 Token Exchange）**：
 
 ```text
 第三方 MCP Client (Gemini / ChatGPT / 自定义 Client)
-  ── OAuth 2.1 (DCR/CIMD + PKCE S256 + RFC 8707 resource + RFC 9207 iss) ──▶ PeekView AS
+  ── OAuth 2.1 (DCR/CIMD + PKCE S256 + RFC 8707 resource + RFC 9207 iss) ──▶ Recteon AS
   ── Bearer at_xxx (aud = <MCP_PUBLIC_URL>/mcp) ──────────────────────────▶ MCP Server (Streamable HTTP)
-                                                                              │ 1) 使用服务账号 pv_ Key 调 /api/v1/auth/oauth/exchange
+                                                                              │ 1) 使用服务账号 rc_live_ Key 调 /api/v1/auth/oauth/exchange
                                                                               │    (命中缓存时调 /introspect 实时复验撤销状态)
                                                                               ▼
-                                                                           PeekView Backend
-                                                                              │ 2) 签发同用户、同 scope 子集的短期下游令牌 (aud=peekview-api)
+                                                                           Recteon Backend
+                                                                              │ 2) 签发同用户、同 scope 子集的短期下游令牌 (aud=recteon-api)
                                                                               ▼
-                                                                           PeekView 业务 API (L3 身份 ∧ L2 Scope ∧ L4 资源可见性)
+                                                                           Recteon 业务 API (L3 身份 ∧ L2 Scope ∧ L4 资源可见性)
 ```
 
-MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用户以各自真实 PeekView User 身份与授权 Scope 子集访问资源。
+MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用户以各自真实 Recteon User 身份与授权 Scope 子集访问资源。
 
-### 1.1 PeekView 后端环境变量（`PEEKVIEW_OAUTH__*`）
+### 1.1 Recteon 后端环境变量（`RECTEON_OAUTH__*`）
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `PEEKVIEW_OAUTH__ENABLED` | `false` | 总开关。关闭时不注册 OAuth 路由、不建 AS 表、无 `.well-known` 元数据 |
-| `PEEKVIEW_OAUTH__ISSUER_URL` | 空 | AS 的 `issuer` 标识。留空则由 `server.base_url` 推导；**反向代理后必须显式设置**为对外可达 URL |
-| `PEEKVIEW_OAUTH__ALLOW_PUBLIC_CLIENTS` | `false` | 是否允许注册无 `client_secret` 的公共客户端（PKCE）。**接入 MCP Client 必须设为 `true`** |
-| `PEEKVIEW_OAUTH__CLIENT_REGISTRATION` | `disabled` | `disabled`（仅管理员通过 `/api/v1/admin/oauth/clients` 手工注册）或 `dynamic`（启用 RFC 7591 `POST /oauth/register` 动态注册并在 AS 元数据中公布 `registration_endpoint`；**Gemini 接入推荐 `dynamic`**） |
-| `PEEKVIEW_OAUTH__CIMD_ENABLED` | `true` | 是否启用基于 URL `client_id` 的客户端元数据发现（SEP-3149 / CIMD，**ChatGPT 首选识别方式**） |
-| `PEEKVIEW_OAUTH__CIMD_ALLOWED_HOSTS` | `[]` | 可选 CIMD 允许主机白名单（如 `["chatgpt.com"]`）；留空表示允许通过 SSRF 防护校验的公网 HTTPS 主机 |
-| `PEEKVIEW_OAUTH__REFRESH_TOKEN_ROTATION` | `rotate` | `rotate`（默认，每次刷新轮换新 RT 并吊销旧 RT）或 `persistent`（刷新时返回同一 RT 并延长有效期，适配 **Gemini Persistent Linking**） |
-| `PEEKVIEW_OAUTH__ALLOWED_SCOPES` | `["read", "write"]` | 允许客户端申请的 scope 上限，必须是 `{read, write, share, delete}` 的子集。默认不含 `delete`（保守安全默认值）；若需允许 MCP 删除条目，须显式加入 `"delete"` |
-| `PEEKVIEW_OAUTH__ACCESS_TOKEN_TTL_SECONDS` | `3600` | 访问令牌有效期（秒） |
-| `PEEKVIEW_OAUTH__REFRESH_TOKEN_TTL_SECONDS` | `2592000` | 刷新令牌有效期（默认 30 天） |
-| `PEEKVIEW_OAUTH__SIGNING_SECRET` | 空 | OAuth 令牌签名密钥；留空回落使用会话 JWT 密钥（`~/.peekview/.secret_key`）。生产建议独立配置 ≥32 字节随机值以隔离风险 |
+| `RECTEON_OAUTH__ENABLED` | `false` | 总开关。关闭时不注册 OAuth 路由、不建 AS 表、无 `.well-known` 元数据 |
+| `RECTEON_OAUTH__ISSUER_URL` | 空 | AS 的 `issuer` 标识。留空则由 `server.base_url` 推导；**反向代理后必须显式设置**为对外可达 URL |
+| `RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS` | `false` | 是否允许注册无 `client_secret` 的公共客户端（PKCE）。**接入 MCP Client 必须设为 `true`** |
+| `RECTEON_OAUTH__CLIENT_REGISTRATION` | `disabled` | `disabled`（仅管理员通过 `/api/v1/admin/oauth/clients` 手工注册）或 `dynamic`（启用 RFC 7591 `POST /oauth/register` 动态注册并在 AS 元数据中公布 `registration_endpoint`；**Gemini 接入推荐 `dynamic`**） |
+| `RECTEON_OAUTH__CIMD_ENABLED` | `true` | 是否启用基于 URL `client_id` 的客户端元数据发现（SEP-3149 / CIMD，**ChatGPT 首选识别方式**） |
+| `RECTEON_OAUTH__CIMD_ALLOWED_HOSTS` | `[]` | 可选 CIMD 允许主机白名单（如 `["chatgpt.com"]`）；留空表示允许通过 SSRF 防护校验的公网 HTTPS 主机 |
+| `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION` | `rotate` | `rotate`（默认，每次刷新轮换新 RT 并吊销旧 RT）或 `persistent`（刷新时返回同一 RT 并延长有效期，适配 **Gemini Persistent Linking**） |
+| `RECTEON_OAUTH__ALLOWED_SCOPES` | `["read", "write"]` | 允许客户端申请的 scope 上限，必须是 `{read, write, share, delete}` 的子集。默认不含 `delete`（保守安全默认值）；若需允许 MCP 删除条目，须显式加入 `"delete"` |
+| `RECTEON_OAUTH__ACCESS_TOKEN_TTL_SECONDS` | `3600` | 访问令牌有效期（秒） |
+| `RECTEON_OAUTH__REFRESH_TOKEN_TTL_SECONDS` | `2592000` | 刷新令牌有效期（默认 30 天） |
+| `RECTEON_OAUTH__SIGNING_SECRET` | 空 | OAuth 令牌签名密钥；留空回落使用会话 JWT 密钥（`~/.recteon/.secret_key`）。生产建议独立配置 ≥32 字节随机值以隔离风险 |
 
 ### 1.2 关键约束（必须成对理解）
 
-- **同源校验基准必填**：授权确认接口 `POST /api/v1/oauth/authorize/consent` 的同源校验**只信任部署配置**（`PEEKVIEW_OAUTH__ISSUER_URL` 或 `PEEKVIEW_SERVER__BASE_URL`），绝不信任请求 `Host` 头。两者皆空时将返回 `403 CSRF_ORIGIN_UNCONFIGURED`。
-- **`allowed_scopes` 与 MCP PRM 对齐**：`PEEKVIEW_OAUTH__ALLOWED_SCOPES` 默认是 `["read", "write"]`，而 MCP Server 的 `MCP_OAUTH_SCOPES` 默认公布 `read,write,delete`。若后端保持默认不开放 `delete`，请同步在 MCP 侧设置 `MCP_OAUTH_SCOPES=read,write`；若需开放删除能力，请在后端显式设置 `PEEKVIEW_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'`。
+- **同源校验基准必填**：授权确认接口 `POST /api/v1/oauth/authorize/consent` 的同源校验**只信任部署配置**（`RECTEON_OAUTH__ISSUER_URL` 或 `RECTEON_SERVER__BASE_URL`），绝不信任请求 `Host` 头。两者皆空时将返回 `403 CSRF_ORIGIN_UNCONFIGURED`。
+- **`allowed_scopes` 与 MCP PRM 对齐**：`RECTEON_OAUTH__ALLOWED_SCOPES` 默认是 `["read", "write"]`，而 MCP Server 的 `MCP_OAUTH_SCOPES` 默认公布 `read,write,delete`。若后端保持默认不开放 `delete`，请同步在 MCP 侧设置 `MCP_OAUTH_SCOPES=read,write`；若需开放删除能力，请在后端显式设置 `RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'`。
 - **权限不变式**：实际权限始终等于 `用户自身权限 ∩ OAuth Grant Scope ∩ 资源可见性规则`。Token Exchange 签发的下游令牌严格保留入站令牌的 Scope 子集，绝不扩权。
 
 ## 2. 数据库迁移与升级
 
 ### 2.1 表结构与幂等迁移
 
-首次以 `PEEKVIEW_OAUTH__ENABLED=true` 启动时自动幂等建表/加列，无需手动迁移命令：
+首次以 `RECTEON_OAUTH__ENABLED=true` 启动时自动幂等建表/加列，无需手动迁移命令：
 
 | 表 | 用途 |
 |---|---|
@@ -63,39 +63,39 @@ MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用
 
 ### 2.2 升级前检查
 
-1. 备份数据库（`peekview.db` 与 `data/` 目录）。
-2. 先在隔离实例（独立 `PEEKVIEW_STORAGE__DATA_DIR`、`PEEKVIEW_STORAGE__DB_PATH` 与端口）完成验证，再切换生产。
+1. 备份数据库（`recteon.db` 与 `data/` 目录）。
+2. 先在隔离实例（独立 `RECTEON_STORAGE__DATA_DIR`、`RECTEON_STORAGE__DB_PATH` 与端口）完成验证，再切换生产。
 
 ## 3. MCP Server 远程多用户 OAuth 配置（推荐）
 
-MCP Server 是独立的 Node.js 进程（`@peekview/mcp-server`），通过环境变量或 `~/.peekview/mcp-config.yaml` 配置（环境变量优先）。
+MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境变量或 `~/.recteon/mcp-config.yaml` 配置（环境变量优先）。
 
 ### 3.1 推荐环境变量（远程多用户 Token Exchange 模式）
 
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
 | `MCP_MODE` | 是 | `local` | 远程部署必须设为 `remote` |
-| `MCP_OAUTH_ENABLED` | 是 | `false` | 设为 `true` 启用 OAuth 2.1；`false` 时保持原有 `pv_` API Key 兼容模式且不暴露 PRM |
-| `PEEKVIEW_URL` | 是 | — | MCP Server 访问 PeekView 后端的内网基址（如 `http://127.0.0.1:8080`） |
-| `PEEKVIEW_PUBLIC_URL` | 是 | — | PeekView Web 对外基址（如 `https://peek.example.com`），用于返回给用户的条目分享链接 |
-| `MCP_PUBLIC_URL` | 双域名必填 | 回退 `PEEKVIEW_PUBLIC_URL` | MCP Server 自身对外基址（如 `https://mcp.example.com`），用于 PRM `resource`、`WWW-Authenticate` `resource_metadata` 与 RFC 8707 `expected_audience` |
-| `MCP_OAUTH_ISSUER_URL` | 推荐 | 回退 `PEEKVIEW_URL` | PeekView AS 的 `issuer`，须与 `PEEKVIEW_OAUTH__ISSUER_URL` 完全一致 |
-| `PEEKVIEW_API_KEY` | OAuth 必填 | — | MCP Server 调用 `/api/v1/auth/oauth/introspect` 与 `/exchange` 的第一方服务端凭证（详见 §3.2） |
+| `MCP_OAUTH_ENABLED` | 是 | `false` | 设为 `true` 启用 OAuth 2.1；`false` 时保持原有 `rc_live_` API Key 兼容模式且不暴露 PRM |
+| `RECTEON_URL` | 是 | — | MCP Server 访问 Recteon 后端的内网基址（如 `http://127.0.0.1:8080`） |
+| `RECTEON_PUBLIC_URL` | 是 | — | Recteon Web 对外基址（如 `https://hub.recteon.com`），用于返回给用户的条目分享链接 |
+| `MCP_PUBLIC_URL` | 双域名必填 | 回退 `RECTEON_PUBLIC_URL` | MCP Server 自身对外基址（如 `https://mcp.example.com`），用于 PRM `resource`、`WWW-Authenticate` `resource_metadata` 与 RFC 8707 `expected_audience` |
+| `MCP_OAUTH_ISSUER_URL` | 推荐 | 回退 `RECTEON_URL` | Recteon AS 的 `issuer`，须与 `RECTEON_OAUTH__ISSUER_URL` 完全一致 |
+| `RECTEON_API_KEY` | OAuth 必填 | — | MCP Server 调用 `/api/v1/auth/oauth/introspect` 与 `/exchange` 的第一方服务端凭证（详见 §3.2） |
 | `MCP_CORS_ORIGINS` | 推荐 | 回环地址 | 精确 Origin 白名单（逗号分隔，如 `https://chatgpt.com,https://gemini.google.com`），防止跨站与 DNS rebinding |
-| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `PEEKVIEW_OAUTH__ALLOWED_SCOPES` 对齐 |
+| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 对齐 |
 
 > **多用户远程模式无需也不应设置 `MCP_OAUTH_REFRESH_TOKEN`**。未设置该变量时，MCP Server 自动启用多用户 Token Exchange 主路径，支持任意数量的授权用户并发使用同一 MCP 实例且彼此严格隔离。
 
-### 3.2 服务端凭证 `PEEKVIEW_API_KEY` 的用途、风险与最小化建议
+### 3.2 服务端凭证 `RECTEON_API_KEY` 的用途、风险与最小化建议
 
-- **实际用途**：在 `MCP_OAUTH_ENABLED=true` 模式下，`PEEKVIEW_API_KEY` **仅**用于 MCP Server 作为第一方调用方访问后端的 `POST /api/v1/auth/oauth/introspect`（实时撤销复验）与 `POST /api/v1/auth/oauth/exchange`（换取短期 per-user 下游令牌），**绝不**用于代替 OAuth 用户调用业务 API。
-- **为什么当前要求全权 `pv_` Key**：后端第一方守卫 `require_non_oauth_auth`（`credential_limit(..., "forbidden")`）要求调用方为第一方会话凭据或具备全部四类 Scope（`read`/`write`/`share`/`delete`，或创建时不限 `scopes` 的 legacy Key）的 `pv_` Key。若误配限权 Key（如仅 `read,write,delete`），`/introspect` 与 `/exchange` 会返回 `403`，导致所有 OAuth 客户端请求表现为 `401`。
+- **实际用途**：在 `MCP_OAUTH_ENABLED=true` 模式下，`RECTEON_API_KEY` **仅**用于 MCP Server 作为第一方调用方访问后端的 `POST /api/v1/auth/oauth/introspect`（实时撤销复验）与 `POST /api/v1/auth/oauth/exchange`（换取短期 per-user 下游令牌），**绝不**用于代替 OAuth 用户调用业务 API。
+- **为什么当前要求全权 `rc_live_` Key**：后端第一方守卫 `require_non_oauth_auth`（`credential_limit(..., "forbidden")`）要求调用方为第一方会话凭据或具备全部四类 Scope（`read`/`write`/`share`/`delete`，或创建时不限 `scopes` 的 legacy Key）的 `rc_live_` Key。若误配限权 Key（如仅 `read,write,delete`），`/introspect` 与 `/exchange` 会返回 `403`，导致所有 OAuth 客户端请求表现为 `401`。
 - **泄露后的影响评估**：
   - 若使用**管理员账号**签发该 Key：攻击者可调用 `/api/v1/admin/*`（管理用户与 OAuth Client）并操作该管理员可见的全部资源——**多用户/团队部署强烈不建议**（单人自用实例可结合自身风险承受度自行权衡）。
   - 若使用**专用非管理员服务账号**签发该 Key：攻击者**无法**调用任何管理员接口（`403`），**无法**读写其他用户的私有或团队条目（L4 资源隔离阻止），也**无法**在没有用户有效 `at_` 令牌的情况下凭空换取其他用户的下游令牌（`/exchange` 强校验 `subject_token` 签名与数据库状态）。泄露暴露面被收敛为：以该空服务账号自身身份操作公开/自建条目，以及在已窃取他人有效 `at_` 令牌的前提下调用自省/换取接口。
 - **推荐部署规范**：
-  1. 在 PeekView 中注册一个**专用非管理员服务账号**（如 `mcp-service`，确认 `is_admin=false`），**不存放任何业务条目、不加入任何 Team**。
-  2. 登录该账号创建一个不限 scope 的 `pv_` Key（`POST /api/v1/apikeys`，`{"name": "mcp-service-caller"}`），将其注入 MCP 进程的 `PEEKVIEW_API_KEY`。
+  1. 在 Recteon 中注册一个**专用非管理员服务账号**（如 `mcp-service`，确认 `is_admin=false`），**不存放任何业务条目、不加入任何 Team**。
+  2. 登录该账号创建一个不限 scope 的 `rc_live_` Key（`POST /api/v1/apikeys`，`{"name": "mcp-service-caller"}`），将其注入 MCP 进程的 `RECTEON_API_KEY`。
   3. 仅在服务端环境变量或 `0600` 权限的密钥文件中保存，不提交到代码库，不暴露到前端，按周期轮换。
 
 ### 3.3 已废弃的旧模式说明：`MCP_OAUTH_REFRESH_TOKEN`（Legacy 单用户模式）
@@ -104,30 +104,30 @@ MCP Server 是独立的 Node.js 进程（`@peekview/mcp-server`），通过环�
 - **限制**：
   - 仅限单用户场景：入站令牌属主必须与固定 Refresh Token 属主一致，否则 `401`。
   - **防越权约束**：MCP Server 会校验下游令牌的 Scope 集合必须是入站 OAuth Grant Scope 集合的子集（`downstream_scopes ⊆ inbound_scopes`）；若静态 Refresh Token 权限大于入站授权范围，请求将被直接拒绝（`401`），不允许借旧模式提权。
-  - 仍需要 `PEEKVIEW_API_KEY` 用于入站自省。新部署请勿配置 `MCP_OAUTH_REFRESH_TOKEN`。
+  - 仍需要 `RECTEON_API_KEY` 用于入站自省。新部署请勿配置 `MCP_OAUTH_REFRESH_TOKEN`。
 
-### 3.4 原有 `pv_` API Key 模式兼容
+### 3.4 原有 `rc_live_` API Key 模式兼容
 
-保持 `MCP_OAUTH_ENABLED=false`（默认）时，MCP Server 不暴露 `/.well-known/oauth-protected-resource*`，仅接受用户传入的 `pv_` API Key 直接认证，与升级前行为完全一致。
+保持 `MCP_OAUTH_ENABLED=false`（默认）时，MCP Server 不暴露 `/.well-known/oauth-protected-resource*`，仅接受用户传入的 `rc_live_` API Key 直接认证，与升级前行为完全一致。
 
 ## 4. 完整部署示例（ChatGPT & Gemini 远程多用户 MCP）
 
-### 4.1 PeekView 后端启动配置
+### 4.1 Recteon 后端启动配置
 
 ```bash
-export PEEKVIEW_OAUTH__ENABLED=true
-export PEEKVIEW_OAUTH__ISSUER_URL=https://peek.example.com
-export PEEKVIEW_OAUTH__ALLOW_PUBLIC_CLIENTS=true
+export RECTEON_OAUTH__ENABLED=true
+export RECTEON_OAUTH__ISSUER_URL=https://hub.recteon.com
+export RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS=true
 # Gemini 自动接入需开启 RFC 7591 DCR；ChatGPT 同样兼容
-export PEEKVIEW_OAUTH__CLIENT_REGISTRATION=dynamic
-# ChatGPT 首选客户端识别方式（CIMD）；可按需配置白名单 PEEKVIEW_OAUTH__CIMD_ALLOWED_HOSTS='["chatgpt.com"]'
-export PEEKVIEW_OAUTH__CIMD_ENABLED=true
+export RECTEON_OAUTH__CLIENT_REGISTRATION=dynamic
+# ChatGPT 首选客户端识别方式（CIMD）；可按需配置白名单 RECTEON_OAUTH__CIMD_ALLOWED_HOSTS='["chatgpt.com"]'
+export RECTEON_OAUTH__CIMD_ENABLED=true
 # 适配 Gemini Persistent Linking（刷新时返回同一 RT 并续期）；若仅需轮换保持默认 rotate
-export PEEKVIEW_OAUTH__REFRESH_TOKEN_ROTATION=persistent
+export RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent
 # 保守默认可仅开放 ["read","write"]；如需允许 MCP 删除条目则包含 "delete"
-export PEEKVIEW_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'
+export RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'
 # 生产建议配置独立的 OAuth 签名密钥（>=32 字节随机值）
-export PEEKVIEW_OAUTH__SIGNING_SECRET="$(openssl rand -hex 32)"
+export RECTEON_OAUTH__SIGNING_SECRET="$(openssl rand -hex 32)"
 ```
 
 ### 4.2 MCP Server 启动配置
@@ -136,28 +136,28 @@ export PEEKVIEW_OAUTH__SIGNING_SECRET="$(openssl rand -hex 32)"
 export MCP_MODE=remote
 export MCP_OAUTH_ENABLED=true
 export MCP_PORT=33333
-export PEEKVIEW_URL=http://127.0.0.1:8080
-export PEEKVIEW_PUBLIC_URL=https://peek.example.com
+export RECTEON_URL=http://127.0.0.1:8080
+export RECTEON_PUBLIC_URL=https://hub.recteon.com
 export MCP_PUBLIC_URL=https://mcp.example.com
-export MCP_OAUTH_ISSUER_URL=https://peek.example.com
-# 与后端 PEEKVIEW_OAUTH__ALLOWED_SCOPES 对齐
+export MCP_OAUTH_ISSUER_URL=https://hub.recteon.com
+# 与后端 RECTEON_OAUTH__ALLOWED_SCOPES 对齐
 export MCP_OAUTH_SCOPES=read,write,delete
-# 使用 §3.2 中专用非管理员服务账号创建的无 scope 限制 pv_ Key
-export PEEKVIEW_API_KEY=pv_dedicated_non_admin_service_key
+# 使用 §3.2 中专用非管理员服务账号创建的无 scope 限制 rc_live_ Key
+export RECTEON_API_KEY=rc_live_dedicated_non_admin_service_key
 # 精确 Origin 白名单
 export MCP_CORS_ORIGINS=https://chatgpt.com,https://gemini.google.com
 
-peekview-mcp serve --port 33333
+recteon-mcp serve --port 33333
 ```
 
 ### 4.3 上线后可执行验证步骤
 
 ```bash
 # 1. 验证 AS 元数据（应 200 JSON，含 authorization_response_iss_parameter_supported: true；dynamic 下含 registration_endpoint）
-curl -sf https://peek.example.com/.well-known/oauth-authorization-server | jq '{issuer, registration_endpoint, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}'
+curl -sf https://hub.recteon.com/.well-known/oauth-authorization-server | jq '{issuer, registration_endpoint, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}'
 
 # 2. 验证 OIDC 发现别名（Gemini / 通用 OIDC 客户端）
-curl -sf https://peek.example.com/.well-known/openid-configuration | jq '{issuer, authorization_endpoint, token_endpoint}'
+curl -sf https://hub.recteon.com/.well-known/openid-configuration | jq '{issuer, authorization_endpoint, token_endpoint}'
 
 # 3. 验证 MCP PRM 根路径与路径插入形式（RFC 9728，两者 JSON 应一致且 resource == https://mcp.example.com/mcp）
 curl -sf https://mcp.example.com/.well-known/oauth-protected-resource | jq .
@@ -179,7 +179,7 @@ curl -si -X POST https://mcp.example.com/mcp \
 
 ### 5.1 管理员客户端管理
 
-当 `PEEKVIEW_OAUTH__CLIENT_REGISTRATION=disabled`（或需手动管控客户端）时，管理员可通过以下第一方端点管理客户端（OAuth 令牌调用一律 `403`）：
+当 `RECTEON_OAUTH__CLIENT_REGISTRATION=disabled`（或需手动管控客户端）时，管理员可通过以下第一方端点管理客户端（OAuth 令牌调用一律 `403`）：
 
 - `POST /api/v1/admin/oauth/clients`：创建（`201`）或幂等更新（`200`）
 - `GET /api/v1/admin/oauth/clients`：列出客户端
@@ -201,25 +201,25 @@ curl -si -X POST https://mcp.example.com/mcp \
 OAuth 关闭是配置级回滚，不删除数据：
 
 ```bash
-export PEEKVIEW_OAUTH__ENABLED=false
-sudo systemctl restart peekview
+export RECTEON_OAUTH__ENABLED=false
+sudo systemctl restart recteon
 ```
 
-同时将 MCP Server 的 `MCP_OAUTH_ENABLED` 设回 `false` 重启即可恢复纯 `pv_` 模式。四张 OAuth 表保留在库中，旧版本程序可正常读写原有表不受影响。
+同时将 MCP Server 的 `MCP_OAUTH_ENABLED` 设回 `false` 重启即可恢复纯 `rc_live_` 模式。四张 OAuth 表保留在库中，旧版本程序可正常读写原有表不受影响。
 
 ## 7. 排障
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| `.well-known/*` 返回 `404` 或 `200 text/html` | `PEEKVIEW_OAUTH__ENABLED` 未开启，请求落入 SPA | 设为 `true` 并重启 |
-| DCR / 公共客户端注册返回 `400 public_clients_disabled` | `PEEKVIEW_OAUTH__ALLOW_PUBLIC_CLIENTS=false` | 设为 `true` |
-| 所有 `/mcp` OAuth 请求返回 `401`，后端日志见 `/introspect` 或 `/exchange` `403` | `PEEKVIEW_API_KEY` 配置了限权 Key 或 OAuth 令牌 | 改用 §3.2 专用非管理员服务账号的全权 `pv_` Key |
-| 首个 `/mcp` 请求返回 `500` 且日志含 `MCP OAuth misconfigured` | 未配置 `PEEKVIEW_API_KEY` | 配置 `PEEKVIEW_API_KEY` 并重启 MCP |
-| 双域名部署下全部 `/mcp` 请求返回 `401` | 未设置 `MCP_PUBLIC_URL`，导致 PRM `resource` 与 `expected_audience` 指向了 `PEEKVIEW_PUBLIC_URL` | 显式设置 `MCP_PUBLIC_URL=https://mcp.example.com` |
-| 授权确认页点击同意返回 `403 CSRF_ORIGIN_UNCONFIGURED` | `PEEKVIEW_OAUTH__ISSUER_URL` 与 `PEEKVIEW_SERVER__BASE_URL` 皆未配置 | 配置其一并重启 |
-| 客户端申请 `delete` 返回 `scope_forbidden` | 后端 `PEEKVIEW_OAUTH__ALLOWED_SCOPES` 默认仅含 `["read","write"]` | 保持保守策略并设 `MCP_OAUTH_SCOPES=read,write`，或按需在后端加入 `"delete"` |
+| `.well-known/*` 返回 `404` 或 `200 text/html` | `RECTEON_OAUTH__ENABLED` 未开启，请求落入 SPA | 设为 `true` 并重启 |
+| DCR / 公共客户端注册返回 `400 public_clients_disabled` | `RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS=false` | 设为 `true` |
+| 所有 `/mcp` OAuth 请求返回 `401`，后端日志见 `/introspect` 或 `/exchange` `403` | `RECTEON_API_KEY` 配置了限权 Key 或 OAuth 令牌 | 改用 §3.2 专用非管理员服务账号的全权 `rc_live_` Key |
+| 首个 `/mcp` 请求返回 `500` 且日志含 `MCP OAuth misconfigured` | 未配置 `RECTEON_API_KEY` | 配置 `RECTEON_API_KEY` 并重启 MCP |
+| 双域名部署下全部 `/mcp` 请求返回 `401` | 未设置 `MCP_PUBLIC_URL`，导致 PRM `resource` 与 `expected_audience` 指向了 `RECTEON_PUBLIC_URL` | 显式设置 `MCP_PUBLIC_URL=https://mcp.example.com` |
+| 授权确认页点击同意返回 `403 CSRF_ORIGIN_UNCONFIGURED` | `RECTEON_OAUTH__ISSUER_URL` 与 `RECTEON_SERVER__BASE_URL` 皆未配置 | 配置其一并重启 |
+| 客户端申请 `delete` 返回 `scope_forbidden` | 后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 默认仅含 `["read","write"]` | 保持保守策略并设 `MCP_OAUTH_SCOPES=read,write`，或按需在后端加入 `"delete"` |
 
 ## 8. 兼容性验证边界说明
 
-- **已通过真实双进程端到端验证（无 Mock）**：完整 OAuth 2.1 发现（AS / OIDC / PRM 根与 `/mcp` 路径插入）、DCR、CIMD 元数据解析与 SSRF 拦截、PKCE S256、登录与授权确认（含 CSRF 与 RFC 9207 `iss`）、RFC 8707 `resource`/`aud` 绑定、Refresh Token 轮换与 `persistent` 模式、MCP `initialize` / `tools/list`（含 `annotations` 与 `_meta.securitySchemes`）/ `get_profile` / 读 / 创建 / 删除及缺 `delete` scope 拒绝、Grant 撤销后即时 `401`、双用户并发隔离、专用非管理员服务账号 Key、`pv_` 旧模式兼容。
+- **已通过真实双进程端到端验证（无 Mock）**：完整 OAuth 2.1 发现（AS / OIDC / PRM 根与 `/mcp` 路径插入）、DCR、CIMD 元数据解析与 SSRF 拦截、PKCE S256、登录与授权确认（含 CSRF 与 RFC 9207 `iss`）、RFC 8707 `resource`/`aud` 绑定、Refresh Token 轮换与 `persistent` 模式、MCP `initialize` / `tools/list`（含 `annotations` 与 `_meta.securitySchemes`）/ `get_profile` / 读 / 创建 / 删除及缺 `delete` scope 拒绝、Grant 撤销后即时 `401`、双用户并发隔离、专用非管理员服务账号 Key、`rc_live_` 旧模式兼容。
 - **需在公网 HTTPS 环境由运维补验**：实际在 Google Gemini（Connected Apps）与 OpenAI ChatGPT（Custom MCP / Plugins）托管 Web 控制台上点击授权与对话调用（隔离沙盒无公网 HTTPS 入口与外部账号登录态，未做云端 UI 实点）。

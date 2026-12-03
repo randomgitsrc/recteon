@@ -19,9 +19,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.database import init_db
-from peekview.main import create_app
-from peekview.models import Entry, User
+from recteon.database import init_db
+from recteon.main import create_app
+from recteon.models import Entry, User
 from tests._team_helpers import auth, get_user, make_entry_direct, make_team, register_user
 
 
@@ -135,7 +135,7 @@ class TestBdd16:
             session.commit()
             file_id = fe.files[0].id
 
-        from peekview.models import Team
+        from recteon.models import Team
 
         with Session(engine) as session:
             t = session.get(Team, team.id)
@@ -210,7 +210,7 @@ class TestFreshDbFkTeam:
     def test_fk_delete_team_cascades_members_set_null_entries(self, tmp_path):
         db_path = tmp_path / "fresh.db"
         engine = init_db(db_path, run_migrations=True)
-        from peekview.models import Team, TeamMember
+        from recteon.models import Team, TeamMember
 
         team_id: int = 0
         with Session(engine) as session:
@@ -255,7 +255,7 @@ class TestFreshDbFkUser:
     def test_fk_delete_user_cascades_teams(self, tmp_path):
         db_path = tmp_path / "fresh2.db"
         engine = init_db(db_path, run_migrations=True)
-        from peekview.models import Team
+        from recteon.models import Team
 
         team_id: int = 0
         with Session(engine) as session:
@@ -288,7 +288,7 @@ class TestBdd26Explain:
     def test_bdd_26_explain_plan_index_hit_no_scan_on_team_members(self, tmp_path):
         db_path = tmp_path / "explain.db"
         engine = init_db(db_path, run_migrations=True)
-        from peekview.models import Team, TeamMember
+        from recteon.models import Team, TeamMember
 
         bob_id: int = 0
         team_id: int = 0

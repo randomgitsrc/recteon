@@ -9,16 +9,16 @@ export interface EntryRef {
 
 const HTTP_LOCALHOST = new Set(['localhost', '127.0.0.1', '::1']);
 
-export function parseEntryRef(ref: string, config: { peekviewUrl: string }): EntryRef {
+export function parseEntryRef(ref: string, config: { recteonUrl: string }): EntryRef {
   const input = ref.trim();
   if (!input) {
-    throw new EntryRefError('无法识别为 PeekView 链接或 slug');
+    throw new EntryRefError('无法识别为 Recteon 链接或 slug');
   }
 
   if (!input.includes('://') && !input.includes('/')) {
     return {
       kind: 'slug',
-      host: config.peekviewUrl.replace(/\/$/, ''),
+      host: config.recteonUrl.replace(/\/$/, ''),
       slug: input,
     };
   }
@@ -27,7 +27,7 @@ export function parseEntryRef(ref: string, config: { peekviewUrl: string }): Ent
   try {
     url = new URL(input);
   } catch {
-    throw new EntryRefError('无法识别为 PeekView 链接或 slug');
+    throw new EntryRefError('无法识别为 Recteon 链接或 slug');
   }
 
   if (url.protocol === 'http:') {
@@ -40,7 +40,7 @@ export function parseEntryRef(ref: string, config: { peekviewUrl: string }): Ent
 
   const rawPath = input.slice(input.indexOf(url.host) + url.host.length);
   if (rawPath.includes('..')) {
-    throw new EntryRefError('无法识别为 PeekView 链接');
+    throw new EntryRefError('无法识别为 Recteon 链接');
   }
 
   const shareToken = url.searchParams.get('share') || undefined;
@@ -50,7 +50,7 @@ export function parseEntryRef(ref: string, config: { peekviewUrl: string }): Ent
   if (pathname.startsWith('/api/v1/entries/')) {
     const rest = pathname.slice('/api/v1/entries/'.length);
     if (!rest.endsWith('/raw') || !rest) {
-      throw new EntryRefError('无法识别为 PeekView 链接');
+      throw new EntryRefError('无法识别为 Recteon 链接');
     }
     slug = rest.slice(0, -'/raw'.length);
   } else if (pathname.endsWith('/raw')) {
@@ -58,13 +58,13 @@ export function parseEntryRef(ref: string, config: { peekviewUrl: string }): Ent
   } else {
     const seg = pathname.slice(1);
     if (!seg || seg.includes('/')) {
-      throw new EntryRefError('无法识别为 PeekView 链接');
+      throw new EntryRefError('无法识别为 Recteon 链接');
     }
     slug = seg;
   }
 
   if (!slug) {
-    throw new EntryRefError('无法识别为 PeekView 链接');
+    throw new EntryRefError('无法识别为 Recteon 链接');
   }
 
   const result: EntryRef = {

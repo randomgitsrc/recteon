@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
-from peekview.storage import get_disk_path, validate_local_path
+from recteon.main import create_app
+from recteon.storage import get_disk_path, validate_local_path
 
 
 @pytest.fixture(scope="function")
@@ -36,7 +36,7 @@ async def client():
 @pytest.fixture(scope="function")
 async def auth_client(monkeypatch):
     """Client with API key authentication enabled."""
-    monkeypatch.setenv("PEEKVIEW_SERVER__API_KEY", "test-secret-key")
+    monkeypatch.setenv("RECTEON_SERVER__API_KEY", "test-secret-key")
     tmp_dir = Path(tempfile.mkdtemp())
     try:
         data_dir = tmp_dir / "data"
@@ -57,10 +57,10 @@ class TestPathTraversal:
 
     def test_dotdot_traversal_blocked(self, tmp_path):
         """.. sequences should not escape entry directory."""
-        from peekview.config import PeekConfig
-        from peekview.exceptions import ForbiddenPathError
+        from recteon.config import RecteonConfig
+        from recteon.exceptions import ForbiddenPathError
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.storage.data_dir = tmp_path
 
         # Attempt to traverse up with ..
@@ -69,9 +69,9 @@ class TestPathTraversal:
 
     def test_null_byte_injection_blocked(self, tmp_path):
         """Null bytes in paths should be rejected or sanitized."""
-        from peekview.config import PeekConfig
+        from recteon.config import RecteonConfig
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.storage.data_dir = tmp_path
 
         # Null byte injection attempt
@@ -87,10 +87,10 @@ class TestPathTraversal:
 
     def test_absolute_path_blocked(self, tmp_path):
         """Absolute paths should not escape entry directory."""
-        from peekview.config import PeekConfig
-        from peekview.exceptions import ForbiddenPathError
+        from recteon.config import RecteonConfig
+        from recteon.exceptions import ForbiddenPathError
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.storage.data_dir = tmp_path
 
         # Absolute path attempt
@@ -103,10 +103,10 @@ class TestSymlinkAttacks:
 
     def test_symlink_to_disallowed_path_blocked(self, tmp_path):
         """Symlinks pointing outside allowlist should be rejected."""
-        from peekview.config import PeekConfig
-        from peekview.exceptions import ForbiddenPathError
+        from recteon.config import RecteonConfig
+        from recteon.exceptions import ForbiddenPathError
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.storage.allowed_paths = [tmp_path]
 
         # Create a file outside allowlist
@@ -129,10 +129,10 @@ class TestSymlinkAttacks:
 
     def test_symlink_in_chain_blocked(self, tmp_path):
         """Direct symlinks in path should be blocked (parent dir symlinks may vary by platform)."""
-        from peekview.config import PeekConfig
-        from peekview.exceptions import ForbiddenPathError
+        from recteon.config import RecteonConfig
+        from recteon.exceptions import ForbiddenPathError
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.storage.allowed_paths = [tmp_path]
 
         # Create a real directory with a file
@@ -292,10 +292,10 @@ class TestFileUploadAbuse:
     @pytest.mark.asyncio
     async def test_oversized_file_rejected(self, client):
         """Files exceeding max size should be rejected."""
-        from peekview.config import PeekConfig
+        from recteon.config import RecteonConfig
 
         # Get the configured limit
-        config = PeekConfig()
+        config = RecteonConfig()
         max_size = config.limits.max_file_size
 
         # Create oversized content
@@ -315,9 +315,9 @@ class TestFileUploadAbuse:
     @pytest.mark.asyncio
     async def test_too_many_files_rejected(self, client):
         """More files than max_entry_files should be rejected."""
-        from peekview.config import PeekConfig
+        from recteon.config import RecteonConfig
 
-        config = PeekConfig()
+        config = RecteonConfig()
         max_files = config.limits.max_entry_files
 
         # Create too many files
@@ -337,9 +337,9 @@ class TestFileUploadAbuse:
     @pytest.mark.asyncio
     async def test_total_entry_size_rejected(self, client):
         """Total entry size exceeding max should be rejected."""
-        from peekview.config import PeekConfig
+        from recteon.config import RecteonConfig
 
-        config = PeekConfig()
+        config = RecteonConfig()
         max_entry_size = config.limits.max_entry_size
 
         # Create files that total exceed max_entry_size
@@ -751,7 +751,7 @@ class TestRateLimiting:
         """When rate limiting disabled, no 429 responses."""
         from pathlib import Path
 
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         data_dir = Path(tempfile.mkdtemp())
         db_path = Path(tempfile.mktemp(suffix=".db"))
@@ -779,9 +779,9 @@ class TestRateLimiting:
         """login limit should respect the config value passed to create_app."""
         from pathlib import Path
 
-        from peekview.main import create_app
+        from recteon.main import create_app
 
-        monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
+        monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
         data_dir = Path(tempfile.mkdtemp())
         db_path = Path(tempfile.mktemp(suffix=".db"))
         app = create_app(
@@ -811,9 +811,9 @@ class TestRateLimiting:
         """Captcha challenge endpoint should be rate limited."""
         from pathlib import Path
 
-        from peekview.main import create_app
+        from recteon.main import create_app
 
-        monkeypatch.setenv("PEEKVIEW_SERVER__RATE_LIMIT_ENABLED", "true")
+        monkeypatch.setenv("RECTEON_SERVER__RATE_LIMIT_ENABLED", "true")
         data_dir = Path(tempfile.mkdtemp())
         db_path = Path(tempfile.mktemp(suffix=".db"))
         app = create_app(

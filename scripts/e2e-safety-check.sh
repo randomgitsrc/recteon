@@ -4,13 +4,13 @@
 
 set -e
 
-PROD_DB="/home/kity/.peekview/peekview.db"
-DEBUG_DB="/tmp/peekview-debug/peekview.db"
+PROD_DB="/home/kity/.recteon/recteon.db"
+DEBUG_DB="/tmp/recteon-debug/recteon.db"
 
 # Check 6 函数定义（置于 Check 1 之前——bash 须先定义后调用）
 check_static_freshness() {
-    local src_dir="${PV_SRC_DIR:-frontend-v3/src}"
-    local static_index="${PV_STATIC_INDEX:-backend/peekview/static/index.html}"
+    local src_dir="${RC_SRC_DIR:-frontend/src}"
+    local static_index="${RC_STATIC_INDEX:-backend/recteon/static/index.html}"
     if [ ! -f "$static_index" ]; then
         echo "✗ FATAL: $static_index 不存在"
         echo "   请先运行: make build-frontend"
@@ -65,7 +65,7 @@ if [ -n "$PID" ]; then
         echo "✓ 调试服务使用独立数据库 (lsof)"
     # 方法 B: 检查进程 cmdline 中的 DB_PATH 环境变量
     elif tr '\0' '\n' < /proc/$PID/cmdline 2>/dev/null | grep -q "$DEBUG_DB" || \
-         cat /proc/$PID/environ 2>/dev/null | tr '\0' '\n' | grep -q "PEEKVIEW_STORAGE__DB_PATH=$DEBUG_DB"; then
+         cat /proc/$PID/environ 2>/dev/null | tr '\0' '\n' | grep -q "RECTEON_STORAGE__DB_PATH=$DEBUG_DB"; then
         echo "✓ 调试服务使用独立数据库 (cmdline)"
     # 方法 C: 实际查询 DB 内容验证隔离
     elif [ -f "$DEBUG_DB" ]; then
@@ -83,7 +83,7 @@ except: print('0')
     else
         echo "✗ FATAL: 调试服务未使用独立数据库!"
         echo "   期望: $DEBUG_DB"
-        echo "   实际: $(lsof -p $PID 2>/dev/null | grep 'peekview.db' | head -1)"
+        echo "   实际: $(lsof -p $PID 2>/dev/null | grep 'recteon.db' | head -1)"
         exit 1
     fi
 fi

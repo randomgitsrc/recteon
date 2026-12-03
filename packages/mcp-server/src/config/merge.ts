@@ -15,7 +15,7 @@ export function expandHome(p: string): string {
 }
 
 export interface MergedConfig {
-  peekviewUrl: string;
+  recteonUrl: string;
   publicUrl: string;
   /** Optional public base URL of the MCP server itself (overrides publicUrl for PRM & OAuth audience). */
   mcpPublicUrl?: string;
@@ -39,15 +39,15 @@ export interface MergedConfig {
 
 export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.ProcessEnv, configFilePath?: string): MergedConfig {
   // Required fields
-  const peekviewUrl = env.PEEKVIEW_URL ?? fileConfig?.peekview?.url;
-  const publicUrl = env.PEEKVIEW_PUBLIC_URL ?? fileConfig?.peekview?.public_url;
+  const recteonUrl = env.RECTEON_URL ?? fileConfig?.recteon?.url;
+  const publicUrl = env.RECTEON_PUBLIC_URL ?? fileConfig?.recteon?.public_url;
 
-  if (!peekviewUrl) {
-    throw new Error('Configuration error:\nPEEKVIEW_URL: Required\n\nRequired environment variables:\n- PEEKVIEW_URL: PeekView API base URL (internal)\n- PEEKVIEW_PUBLIC_URL: PeekView public URL (for user-facing links)');
+  if (!recteonUrl) {
+    throw new Error('Configuration error:\nRECTEON_URL: Required\n\nRequired environment variables:\n- RECTEON_URL: Recteon API base URL (internal)\n- RECTEON_PUBLIC_URL: Recteon public URL (for user-facing links)');
   }
 
   if (!publicUrl) {
-    throw new Error('Configuration error:\nPEEKVIEW_PUBLIC_URL: Required\n\nRequired environment variables:\n- PEEKVIEW_URL: PeekView API base URL (internal)\n- PEEKVIEW_PUBLIC_URL: PeekView public URL (for user-facing links)');
+    throw new Error('Configuration error:\nRECTEON_PUBLIC_URL: Required\n\nRequired environment variables:\n- RECTEON_URL: Recteon API base URL (internal)\n- RECTEON_PUBLIC_URL: Recteon public URL (for user-facing links)');
   }
 
   // Parse port - env > file > default
@@ -72,7 +72,7 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
   const logLevel = env.MCP_LOG_LEVEL ?? fileConfig?.logging?.level ?? 'info';
 
   // API key - env > file (file may be sensitive, so env takes precedence)
-  const apiKey = env.PEEKVIEW_API_KEY ?? fileConfig?.peekview?.api_key;
+  const apiKey = env.RECTEON_API_KEY ?? fileConfig?.recteon?.api_key;
 
   // Mode - env > file > default 'remote'
   const modeValue = env.MCP_MODE ?? fileConfig?.server?.mode ?? 'remote';
@@ -123,33 +123,33 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
     if (trustAllPaths) {
       // eslint-disable-next-line no-console
       console.warn(
-        '[peekview-mcp] WARNING: server.trust_all_paths=true is enabled.\n' +
+        '[recteon-mcp] WARNING: server.trust_all_paths=true is enabled.\n' +
         '  Directory allowlist is disabled; sensitive path filtering is best-effort only.\n' +
         '  It cannot protect every secret file. Do not use this on multi-user machines,\n' +
         '  remote MCP servers, untrusted prompts, or environments containing credentials.'
       );
       if (allowedPaths.length > 0) {
         // eslint-disable-next-line no-console
-        console.warn('[peekview-mcp] allowed_paths is configured but will be ignored because trust_all_paths=true.');
+        console.warn('[recteon-mcp] allowed_paths is configured but will be ignored because trust_all_paths=true.');
       }
     } else if (allowedPaths.length === 0) {
       // eslint-disable-next-line no-console
       console.warn(
-        '[peekview-mcp] local 模式未配置 allowed_paths，默认仅允许当前工作目录和系统临时目录。\n' +
+        '[recteon-mcp] local 模式未配置 allowed_paths，默认仅允许当前工作目录和系统临时目录。\n' +
         '  若作为系统服务（systemd/launchd）运行，cwd 可能是 / 等过大范围，\n' +
-        '  强烈建议在 ~/.peekview/mcp-config.yaml 的 server.allowed_paths 显式配置。'
+        '  强烈建议在 ~/.recteon/mcp-config.yaml 的 server.allowed_paths 显式配置。'
       );
     }
   }
 
   let configSource: 'file' | 'env' | 'default' = 'default';
   if (fileConfig) configSource = 'file';
-  if (env.PEEKVIEW_URL || env.MCP_PORT || env.MCP_MODE) configSource = 'env';
+  if (env.RECTEON_URL || env.MCP_PORT || env.MCP_MODE) configSource = 'env';
 
-  const configPath = fileConfig ? (process.env.HOME || process.env.USERPROFILE || '/tmp') + '/.peekview/mcp-config.yaml' : null;
+  const configPath = fileConfig ? (process.env.HOME || process.env.USERPROFILE || '/tmp') + '/.recteon/mcp-config.yaml' : null;
 
   return {
-    peekviewUrl: peekviewUrl.replace(/\/$/, ''),
+    recteonUrl: recteonUrl.replace(/\/$/, ''),
     publicUrl: publicUrl.replace(/\/$/, ''),
     port,
     host,

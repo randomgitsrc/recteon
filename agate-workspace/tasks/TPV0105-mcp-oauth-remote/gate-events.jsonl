@@ -1,7 +1,0 @@
-{"agate_version":"","contract_level":2,"event":"task_created","prev_hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","resolver":"","task_id":"TPV0105","ts":"2026-11-28T14:48:18.116986Z"}
-{"event":"state_transition","from":"","phase":"P0","prev_hash":"4d664d60bc50bb708ebd64e8ffc2e1ea712f3d6a24d73751fc49416c3b69d8fe","to":"P0","ts":"2026-11-28T14:57:41.628346Z"}
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"bf85332525d05b375af92d84f8259b061d5a2b19ce7d7455449d94a501a14d17","runner":"pre-commit","ts":"2026-11-28T14:57:41.771327Z"}
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"41adce40bed64c063d76859dc9918925030e7a25a70e44ccd73a662531bd4867","runner":"pre-commit","ts":"2026-11-28T15:27:40.135052Z"}
-{"event":"state_transition","from":"P0","phase":"P0","prev_hash":"a73e4e7b0ddf0e5c2f85a6672c059e50269ed5ea7342cb7966b1d9e4fd054180","to":"P0","ts":"2026-11-28T17:19:43.400810Z"}
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"d63ef302b12fff1f0fb70af7f3ffaafc74e245377d61bc7fac5e187f6431fa95","runner":"pre-commit","ts":"2026-11-28T17:19:43.528108Z"}
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"b0a645861194d2406b468e472e61a4250d50572687e7f81a2b065076bc9feb8e","runner":"pre-commit","ts":"2026-11-28T18:02:00.212175Z"}

@@ -10,8 +10,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.database import init_db
-from peekview.models import Entry
+from recteon.database import init_db
+from recteon.models import Entry
 
 
 def _init_legacy_db(tmp_path, user_version: int = 2):
@@ -41,7 +41,7 @@ def _init_legacy_db(tmp_path, user_version: int = 2):
 
 class TestBackfillArchiveDeleteAt:
     def test_bdd_27_legacy_archived_countdown_from_launch_date(self, tmp_path):
-        from peekview.database import backfill_archive_delete_at
+        from recteon.database import backfill_archive_delete_at
 
         engine, _db_path = _init_legacy_db(tmp_path)
         retention_days = 90
@@ -64,7 +64,7 @@ class TestBackfillArchiveDeleteAt:
         engine.dispose()
 
     def test_blocker3_backfill_keeps_user_version_and_is_idempotent(self, tmp_path):
-        from peekview.database import backfill_archive_delete_at
+        from recteon.database import backfill_archive_delete_at
 
         engine, _db_path = _init_legacy_db(tmp_path, user_version=2)
 

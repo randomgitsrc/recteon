@@ -1,6 +1,6 @@
-"""CLI tests for PeekView.
+"""CLI tests for Recteon.
 
-Tests for the peekview CLI commands including:
+Tests for the recteon CLI commands including:
 - serve (mocked)
 - create
 - get
@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 from click.testing import CliRunner
 
-from peekview.cli import cli
+from recteon.cli import cli
 
 
 @pytest.fixture
@@ -28,15 +28,15 @@ def runner():
 def isolated_fs(runner, monkeypatch, tmp_path):
     """Run in isolated filesystem with temporary database."""
     # Set temporary database path for CLI tests
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(tmp_path / "peekview.db"))
+    monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(tmp_path / "recteon.db"))
     # Force local mode (empty string = no remote URL)
-    monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "")
-    monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "")
+    monkeypatch.setenv("RECTEON_REMOTE__URL", "")
+    monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
     # Set temporary config directory
-    config_dir = tmp_path / ".peekview"
+    config_dir = tmp_path / ".recteon"
     config_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr("peekview.config.CONFIG_FILE", config_dir / "config.yaml")
+    monkeypatch.setattr("recteon.config.CONFIG_FILE", config_dir / "config.yaml")
     with runner.isolated_filesystem() as fs:
         yield fs
 
@@ -46,11 +46,11 @@ class TestCliBasics:
 
     def test_cli_version(self, runner):
         """CLI should report version."""
-        from peekview import __version__
+        from recteon import __version__
 
         result = runner.invoke(cli, ["--version"])
         assert result.exit_code == 0
-        assert "peekview" in result.output.lower()
+        assert "recteon" in result.output.lower()
         assert __version__ in result.output
 
     def test_cli_help(self, runner):
@@ -65,7 +65,7 @@ class TestCliBasics:
 
 
 class TestServeCommand:
-    """Tests for `peekview serve` command."""
+    """Tests for `recteon serve` command."""
 
     @patch("uvicorn.run")
     def test_serve_basic(self, mock_uvicorn, runner):
@@ -92,7 +92,7 @@ class TestServeCommand:
 
 
 class TestCreateCommand:
-    """Tests for `peekview create` command."""
+    """Tests for `recteon create` command."""
 
     def test_create_requires_summary(self, runner):
         """Create without summary should fail."""
@@ -272,7 +272,7 @@ class TestCreateCommand:
 
 
 class TestGetCommand:
-    """Tests for `peekview get` command."""
+    """Tests for `recteon get` command."""
 
     def test_get_nonexistent_entry(self, runner, isolated_fs):
         """Get non-existent entry should fail."""
@@ -324,7 +324,7 @@ class TestGetCommand:
 
 
 class TestListCommand:
-    """Tests for `peekview list` command."""
+    """Tests for `recteon list` command."""
 
     def test_list_empty(self, runner, isolated_fs):
         """List with no entries."""
@@ -390,7 +390,7 @@ class TestListCommand:
 
 
 class TestDeleteCommand:
-    """Tests for `peekview delete` command."""
+    """Tests for `recteon delete` command."""
 
     def test_delete_nonexistent_entry(self, runner, isolated_fs):
         """Delete non-existent entry should fail."""
@@ -550,7 +550,7 @@ class TestIntegrationWorkflow:
 
 
 class TestConfigCommand:
-    """Tests for `peekview config` command."""
+    """Tests for `recteon config` command."""
 
     def test_config_set_server_port(self, runner, isolated_fs):
         """config set server.port should work."""
@@ -575,9 +575,9 @@ class TestConfigCommand:
 
     def test_config_set_storage_data_dir(self, runner, isolated_fs):
         """config set storage.data_dir should work."""
-        result = runner.invoke(cli, ["config", "set", "storage.data_dir", "/tmp/peekview"])
+        result = runner.invoke(cli, ["config", "set", "storage.data_dir", "/tmp/recteon"])
         assert result.exit_code == 0
-        assert "Set storage.data_dir = /tmp/peekview" in result.output
+        assert "Set storage.data_dir = /tmp/recteon" in result.output
 
     def test_config_set_auth_allow_registration(self, runner, isolated_fs):
         """config set auth.allow_registration should work with bool conversion."""
@@ -620,11 +620,11 @@ class TestCliShortOptions:
 
     def test_cli_version_short(self, runner):
         """CLI should report version with -v."""
-        from peekview import __version__
+        from recteon import __version__
 
         result = runner.invoke(cli, ["-v"])
         assert result.exit_code == 0
-        assert "peekview" in result.output.lower()
+        assert "recteon" in result.output.lower()
         assert __version__ in result.output
 
     def test_cli_help_short(self, runner):
@@ -645,7 +645,7 @@ class TestCliShortOptions:
 class TestServiceInstallNoEnvVars:
     """Tests for service install NOT writing env vars to service file."""
 
-    @patch("peekview.cli._install_systemd_service")
+    @patch("recteon.cli._install_systemd_service")
     def test_service_install_no_host_port_in_env(self, mock_install, runner, isolated_fs):
         """service install should not pass host/port/data_dir to service file."""
         with patch("platform.system", return_value="Linux"):
@@ -660,7 +660,7 @@ class TestServiceInstallNoEnvVars:
 class TestServiceInstallWithConfig:
     """[DEPRECATED] Tests for service install reading from config file."""
 
-    @patch("peekview.cli._install_systemd_service")
+    @patch("recteon.cli._install_systemd_service")
     def test_service_install_reads_config_port(self, mock_install, runner, isolated_fs):
         """service install should not read port from config for env vars."""
         # Set config port

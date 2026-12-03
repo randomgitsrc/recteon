@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * PeekView MCP Server CLI - Service commands
+ * Recteon MCP Server CLI - Service commands
  */
 import { Command } from 'commander';
 import { spawn, execSync } from 'child_process';
@@ -20,9 +20,9 @@ export const serviceCommand = new Command('service')
 Systemd service management for Linux.
 
 Quick start:
-  peekview-mcp service install          # Install as user service (recommended, auto-detected)
-  peekview-mcp service start              # Start the service
-  peekview-mcp service status             # Check service status
+  recteon-mcp service install          # Install as user service (recommended, auto-detected)
+  recteon-mcp service start              # Start the service
+  recteon-mcp service status             # Check service status
 
 Service mode (auto-detected):
   By default, commands auto-detect which service exists (user or system).
@@ -33,15 +33,15 @@ Service mode (auto-detected):
 
 User vs System service:
   User service (default, no sudo):
-    Service file: ~/.config/systemd/user/peekview-mcp.service
+    Service file: ~/.config/systemd/user/recteon-mcp.service
     Recommended for personal use
 
   System service (requires sudo):
-    Service file: /etc/systemd/system/peekview-mcp.service
+    Service file: /etc/systemd/system/recteon-mcp.service
     Use only for shared servers
 
 Prerequisites:
-  1. Create config file: peekview-mcp config set peekview.url ...
+  1. Create config file: recteon-mcp config set recteon.url ...
   2. Systemd must be available (most Linux distributions)
 `);
 
@@ -63,7 +63,7 @@ export function getNodePath(): string {
 }
 
 function getServiceName(): string {
-  return 'peekview-mcp';
+  return 'recteon-mcp';
 }
 
 function getServicePath(userMode: boolean): string {
@@ -82,9 +82,9 @@ function isLegacyServiceFormat(servicePath: string): boolean {
     return false;
   }
   const content = readFileSync(servicePath, 'utf-8');
-  return content.includes('Environment="PEEKVIEW_URL') ||
-         content.includes('Environment="PEEKVIEW_PUBLIC_URL') ||
-         content.includes('Environment="PEEKVIEW_API_KEY');
+  return content.includes('Environment="RECTEON_URL') ||
+         content.includes('Environment="RECTEON_PUBLIC_URL') ||
+         content.includes('Environment="RECTEON_API_KEY');
 }
 
 /**
@@ -188,7 +188,7 @@ async function cleanupOldService(userMode: boolean): Promise<void> {
 
     // 2. Find and kill any lingering processes by name
     try {
-      const pids = execSync(`pgrep -f "peekview-mcp serve" 2>/dev/null || echo ""`, { encoding: 'utf-8' }).trim();
+      const pids = execSync(`pgrep -f "recteon-mcp serve" 2>/dev/null || echo ""`, { encoding: 'utf-8' }).trim();
       if (pids) {
         for (const pid of pids.split('\n')) {
           if (pid) {
@@ -251,23 +251,23 @@ async function cleanupOldService(userMode: boolean): Promise<void> {
 
 function getExecutablePath(): string {
   try {
-    // Try to find peekview-mcp in PATH
-    return execSync('which peekview-mcp', { encoding: 'utf-8' }).trim();
+    // Try to find recteon-mcp in PATH
+    return execSync('which recteon-mcp', { encoding: 'utf-8' }).trim();
   } catch {
     // Fallback to common locations
     const home = homedir();
     const candidates = [
-      join(home, '.npm-global', 'bin', 'peekview-mcp'),
-      join(home, '.local', 'bin', 'peekview-mcp'),
-      '/usr/local/bin/peekview-mcp',
-      '/usr/bin/peekview-mcp',
+      join(home, '.npm-global', 'bin', 'recteon-mcp'),
+      join(home, '.local', 'bin', 'recteon-mcp'),
+      '/usr/local/bin/recteon-mcp',
+      '/usr/bin/recteon-mcp',
     ];
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
         return candidate;
       }
     }
-    return 'peekview-mcp'; // Hope it's in PATH
+    return 'recteon-mcp'; // Hope it's in PATH
   }
 }
 
@@ -312,22 +312,22 @@ serviceCommand
         console.error('Error: No configuration file found.');
         console.error('');
         console.error('Please create a configuration first:');
-        console.error('  peekview-mcp config set peekview.url http://localhost:8080');
-        console.error('  peekview-mcp config set peekview.public_url http://localhost:8080');
+        console.error('  recteon-mcp config set recteon.url http://localhost:8080');
+        console.error('  recteon-mcp config set recteon.public_url http://localhost:8080');
         process.exit(1);
       }
 
       // Check required fields
-      if (!config.peekview?.url || !config.peekview?.public_url) {
+      if (!config.recteon?.url || !config.recteon?.public_url) {
         console.error('Error: Configuration incomplete.');
         console.error('');
         console.error('Required settings:');
-        console.error('  peekview.url');
-        console.error('  peekview.public_url');
+        console.error('  recteon.url');
+        console.error('  recteon.public_url');
         console.error('');
         console.error('Run:');
-        console.error('  peekview-mcp config set peekview.url http://localhost:8080');
-        console.error('  peekview-mcp config set peekview.public_url http://localhost:8080');
+        console.error('  recteon-mcp config set recteon.url http://localhost:8080');
+        console.error('  recteon-mcp config set recteon.public_url http://localhost:8080');
         process.exit(1);
       }
 
@@ -337,9 +337,9 @@ serviceCommand
       const currentUser = execSync('whoami', { encoding: 'utf-8' }).trim();
 
       // Get config values for environment variables
-      const peekviewUrl = config.peekview?.url || '';
-      const peekviewPublicUrl = config.peekview?.public_url || '';
-      const apiKey = config.peekview?.api_key || '';
+      const recteonUrl = config.recteon?.url || '';
+      const recteonPublicUrl = config.recteon?.public_url || '';
+      const apiKey = config.recteon?.api_key || '';
 
       // Check if service exists
       if (existsSync(servicePath)) {
@@ -357,7 +357,7 @@ serviceCommand
       const homeDir = homedir();
       const userDirective = userMode ? '' : `User=${currentUser}\n`;
       const serviceContent = `[Unit]
-Description=PeekView MCP Server
+Description=Recteon MCP Server
 After=network.target
 
 [Service]
@@ -386,10 +386,10 @@ WantedBy=default.target
         console.log(`✓ User service installed: ${servicePath}`);
         console.log('');
         console.log('To start:');
-        console.log(`  peekview-mcp service start`);
+        console.log(`  recteon-mcp service start`);
         console.log('');
         console.log('To check status:');
-        console.log(`  peekview-mcp service status`);
+        console.log(`  recteon-mcp service status`);
       } else {
         // System service requires sudo
         const tempPath = join('/tmp', `${getServiceName()}.service`);
@@ -402,7 +402,7 @@ WantedBy=default.target
         console.log(`✓ System service installed: ${servicePath}`);
         console.log('');
         console.log('To start:');
-        console.log(`  peekview-mcp service start --system`);
+        console.log(`  recteon-mcp service start --system`);
       }
     } catch (error) {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
@@ -587,7 +587,7 @@ serviceCommand
       if (existsSync(servicePath) && isLegacyServiceFormat(servicePath)) {
         console.log('⚠ WARNING: Service uses legacy format (Environment variables detected)');
         console.log('   This means config changes require "service install --force" to take effect.');
-        console.log('   Run "peekview-mcp service install --force" to migrate to new format.\n');
+        console.log('   Run "recteon-mcp service install --force" to migrate to new format.\n');
       } else if (existsSync(servicePath)) {
         console.log('✓ Service uses modern format (reads config from file at runtime)\n');
       }

@@ -12,9 +12,9 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.config import PeekAuth, PeekConfig, PeekOAuth, PeekServer, PeekStorage
-from peekview.main import create_app
-from peekview.oauth.cimd import clear_cimd_cache, fetch_cimd_metadata
+from recteon.config import RecteonAuth, RecteonConfig, RecteonOAuth, RecteonServer, RecteonStorage
+from recteon.main import create_app
+from recteon.oauth.cimd import clear_cimd_cache, fetch_cimd_metadata
 
 
 def _make_pkce_challenge(verifier: str) -> str:
@@ -31,20 +31,20 @@ def _create_app(
     cimd_enabled: bool = False,
     cimd_allowed_hosts: list[str] | None = None,
     refresh_token_rotation: str = "rotate",
-    issuer_url: str = "https://peek.example.com",
+    issuer_url: str = "https://hub.recteon.com",
 ):
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir, db_path=db_path),
-        server=PeekServer(
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
+        server=RecteonServer(
             api_key=server_api_key,
             rate_limit_enabled=False,
             base_url=issuer_url,
         ),
-        auth=PeekAuth(captcha_enabled=False),
-        oauth=PeekOAuth(
+        auth=RecteonAuth(captcha_enabled=False),
+        oauth=RecteonOAuth(
             enabled=True,
             issuer_url=issuer_url,
             client_registration=client_registration,
@@ -69,7 +69,7 @@ async def test_t001_openid_configuration_and_rfc9207_metadata(
     tmp_path: Path, master_key: str, accept_header: str
 ):
     app = _create_app(tmp_path, server_api_key=master_key)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://peek.example.com") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://hub.recteon.com") as ac:
         r_as = await ac.get(
             "/.well-known/oauth-authorization-server",
             headers={"Accept": accept_header},
@@ -85,7 +85,7 @@ async def test_t001_openid_configuration_and_rfc9207_metadata(
         as_body = r_as.json()
         oidc_body = r_oidc.json()
         assert as_body == oidc_body
-        assert as_body["issuer"] == "https://peek.example.com"
+        assert as_body["issuer"] == "https://hub.recteon.com"
         assert as_body["authorization_response_iss_parameter_supported"] is True
         assert "registration_endpoint" not in as_body
         assert "client_id_metadata_document_supported" not in as_body
@@ -106,7 +106,7 @@ async def test_t001_openid_configuration_mounted_before_spa_catchall(tmp_path: P
 @pytest.mark.asyncio
 @pytest.mark.parametrize("decision", ["approve", "deny"])
 async def test_t002_authorization_response_includes_exact_iss(tmp_path: Path, decision: str):
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     app = _create_app(tmp_path, issuer_url=issuer)
     redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
     challenge = _make_pkce_challenge("verifier-" + "a" * 40)
@@ -177,7 +177,7 @@ async def test_t002_authorization_response_includes_exact_iss(tmp_path: Path, de
 
 @pytest.mark.asyncio
 async def test_t003_dcr_disabled_by_default_and_enabled_in_dynamic_mode(tmp_path: Path):
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     disabled_app = _create_app(tmp_path / "disabled", client_registration="disabled", issuer_url=issuer)
     async with AsyncClient(transport=ASGITransport(app=disabled_app), base_url=issuer) as ac:
         r_reg = await ac.post(
@@ -198,7 +198,7 @@ async def test_t003_dcr_disabled_by_default_and_enabled_in_dynamic_mode(tmp_path
     )
     verifier = "dcr-verifier-" + "b" * 40
     challenge = _make_pkce_challenge(verifier)
-    redirect_uri = "https://oauth-redirect.googleusercontent.com/r/peekview-test"
+    redirect_uri = "https://oauth-redirect.googleusercontent.com/r/recteon-test"
 
     async with AsyncClient(transport=ASGITransport(app=dyn_app), base_url=issuer) as ac:
         meta = (await ac.get("/.well-known/oauth-authorization-server")).json()
@@ -302,7 +302,7 @@ async def test_t004_cimd_ssrf_blocks_loopback_and_private_hosts():
 @pytest.mark.asyncio
 async def test_t004_cimd_end_to_end_sync_and_admin_revocation(tmp_path: Path):
     clear_cimd_cache()
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     cimd_client_id = "https://chatgpt.com/oauth/client.json"
     redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
 
@@ -433,9 +433,9 @@ async def test_t004_cimd_end_to_end_sync_and_admin_revocation(tmp_path: Path):
 async def test_t005_rfc8707_resource_binds_aud_and_blocks_direct_api_access(tmp_path: Path):
     from jose import jwt
 
-    from peekview.oauth.store import get_oauth_signing_secret, resolve_access_token
+    from recteon.oauth.store import get_oauth_signing_secret, resolve_access_token
 
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     mcp_resource = "https://mcp.example.com/mcp"
     redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
     app = _create_app(tmp_path, issuer_url=issuer)
@@ -548,7 +548,7 @@ async def test_t005_rfc8707_resource_binds_aud_and_blocks_direct_api_access(tmp_
         )
         assert claims["aud"] == mcp_resource
 
-        # Token minted for MCP resource must NOT be accepted directly by peekview-api
+        # Token minted for MCP resource must NOT be accepted directly by recteon-api
         cred_api = resolve_access_token(app.state.engine, access_token, config=app.state.config)
         assert cred_api is None
 
@@ -589,7 +589,7 @@ async def test_t005_rfc8707_resource_binds_aud_and_blocks_direct_api_access(tmp_
 
 @pytest.mark.asyncio
 async def test_t007_persistent_refresh_token_reuses_same_rt_across_refreshes(tmp_path: Path):
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     redirect_uri = "https://oauth-redirect.googleusercontent.com/r/gemini-app"
     app = _create_app(
         tmp_path,
@@ -686,7 +686,7 @@ async def test_t007_persistent_refresh_token_reuses_same_rt_across_refreshes(tmp
 
 @pytest.mark.asyncio
 async def test_t008_introspect_expected_audience_and_multiuser_token_exchange(tmp_path: Path):
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     mcp_resource = "https://mcp.example.com/mcp"
     redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
     app = _create_app(tmp_path, issuer_url=issuer)
@@ -760,7 +760,7 @@ async def test_t008_introspect_expected_audience_and_multiuser_token_exchange(tm
             )
         ).status_code == 201
 
-        # Create a full-privilege pv_ API key for MCP server caller
+        # Create a full-privilege rc_live_ API key for MCP server caller
         key_resp = await ac.post(
             "/api/v1/apikeys",
             headers=alice_headers,
@@ -773,7 +773,7 @@ async def test_t008_introspect_expected_audience_and_multiuser_token_exchange(tm
         alice_mcp_tok, alice_grant_id = await _mint_mcp_token(ac, alice_jwt, "alice-1")
         bob_mcp_tok, _ = await _mint_mcp_token(ac, bob_jwt, "bob-1")
 
-        # 1. Introspect without expected_audience fails (default aud=peekview-api)
+        # 1. Introspect without expected_audience fails (default aud=recteon-api)
         r_default = await ac.post(
             "/api/v1/auth/oauth/introspect",
             headers=mcp_headers,
@@ -826,7 +826,7 @@ async def test_t008_introspect_expected_audience_and_multiuser_token_exchange(tm
         assert bob_downstream != bob_mcp_tok
         assert ex_bob.json()["username"] == "bob"
 
-        # Downstream token works against peekview-api with narrowed scope (read allowed, write 403)
+        # Downstream token works against recteon-api with narrowed scope (read allowed, write 403)
         assert (
             await ac.get("/api/v1/entries", headers={"Authorization": f"Bearer {alice_downstream}"})
         ).status_code == 200
@@ -876,7 +876,7 @@ async def test_review_cimd_rejects_oversized_streaming_body():
 async def test_closeout_non_admin_service_key_and_grant_revocation(tmp_path: Path):
     """Verify dedicated non-admin service account can introspect/exchange without admin access,
     and grant revocation immediately invalidates both inbound and exchanged downstream tokens."""
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     mcp_resource = "https://mcp.example.com/mcp"
     redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
     app = _create_app(tmp_path, issuer_url=issuer, client_registration="dynamic")
@@ -902,7 +902,7 @@ async def test_closeout_non_admin_service_key_and_grant_revocation(tmp_path: Pat
         svc_me = (await ac.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {svc_jwt}"})).json()
         assert svc_me["is_admin"] is False
 
-        # Service user creates a full-scope pv_ key (no scopes restriction)
+        # Service user creates a full-scope rc_live_ key (no scopes restriction)
         r_key = await ac.post(
             "/api/v1/apikeys",
             headers={"Authorization": f"Bearer {svc_jwt}"},
@@ -1021,10 +1021,10 @@ async def test_closeout_non_admin_service_key_and_grant_revocation(tmp_path: Pat
 
 @pytest.mark.asyncio
 async def test_service_account_cannot_cross_user_or_team_resource_boundaries(tmp_path: Path):
-    """Negative boundary test: the dedicated non-admin MCP service account pv_ key
+    """Negative boundary test: the dedicated non-admin MCP service account rc_live_ key
     must NOT read, list, or delete another user's private or team-scoped resources,
     must NOT call admin endpoints, and must NOT forge tokens without a valid subject_token."""
-    issuer = "https://peek.example.com"
+    issuer = "https://hub.recteon.com"
     app = _create_app(tmp_path, issuer_url=issuer, client_registration="dynamic")
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url=issuer) as ac:

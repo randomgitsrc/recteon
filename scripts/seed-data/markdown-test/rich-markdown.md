@@ -1,8 +1,8 @@
-# PeekView 完整开发手册
+# Recteon 完整开发手册
 
 > **版本**: 0.14.0 | **更新**: 2026-08-01 | **状态**: 活跃维护
 
-本文档是 PeekView 的完整开发参考，涵盖架构设计、API 规范、前端组件、MCP 集成和部署运维。
+本文档是 Recteon 的完整开发参考，涵盖架构设计、API 规范、前端组件、MCP 集成和部署运维。
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## 1. 项目概述
 
-PeekView 是一个面向 AI Agent 工作流的轻量级内容发布平台。核心价值主张：
+Recteon 是一个面向 AI Agent 工作流的轻量级内容发布平台。核心价值主张：
 
 - **可读**：结构化数据富渲染（表格/树/代码高亮），非纯文本堆砌
 - **可查**：FTS5 全文搜索 + 标签过滤 + 读取追踪
@@ -65,7 +65,7 @@ Authenticated → 公开 + 自己的私有
 Admin         → 全部可见
 ```
 
-认证方式优先级：`Authorization: Bearer` > Cookie `peekview_token` > `pv_` API Key
+认证方式优先级：`Authorization: Bearer` > Cookie `recteon_token` > `rc_live_` API Key
 
 ---
 
@@ -93,9 +93,9 @@ Admin         → 全部可见
 ### 2.2 后端分层
 
 ```
-backend/peekview/
+backend/recteon/
 ├── main.py           # App factory (create_app/get_app)
-├── config.py         # Pydantic Settings (PEEKVIEW_* env vars)
+├── config.py         # Pydantic Settings (RECTEON_* env vars)
 ├── database.py       # SQLite init, WAL, FTS5, migrations
 ├── models.py         # SQLModel Entry/File/User/ApiKey
 ├── auth.py           # JWT + bcrypt + API key
@@ -230,7 +230,7 @@ WHERE EXISTS(
 # JWT Cookie（浏览器自动携带）
 POST /api/v1/auth/login
 Body: { "username": "alice", "password": "..." }
-→ Set-Cookie: peekview_token=<jwt>; HttpOnly; SameSite=Lax
+→ Set-Cookie: recteon_token=<jwt>; HttpOnly; SameSite=Lax
 
 # Bearer Header（API 调用）
 GET /api/v1/entries
@@ -238,11 +238,11 @@ Authorization: Bearer <jwt>
 
 # API Key（Agent 长期凭证）
 GET /api/v1/entries
-Authorization: pv_xxxxxxxxxxxxxxxx
+Authorization: rc_live_xxxxxxxxxxxxxxxx
 ```
 
 API Key 安全：
-- 前缀 `pv_` 便于识别
+- 前缀 `rc_live_` 便于识别
 - HMAC-SHA256 hash 存储（不存明文）
 - 每用户最多 10 个
 - Global API key 中间件跳过 auth 端点
@@ -328,14 +328,14 @@ await client.callTool({
 ### 5.3 配置
 
 ```
-# 远程模式（连接远程 PeekView）
-PEEKVIEW_MCP__MODE=remote
-PEEKVIEW_MCP__API_URL=http://peekview.local:8080
-PEEKVIEW_MCP__API_KEY=pv_xxxxxxxx
+# 远程模式（连接远程 Recteon）
+RECTEON_MCP__MODE=remote
+RECTEON_MCP__API_URL=http://recteon.local:8080
+RECTEON_MCP__API_KEY=rc_live_xxxxxxxx
 
-# 本地模式（本机 PeekView）
-PEEKVIEW_MCP__MODE=local
-PEEKVIEW_MCP__ALLOWED_PATHS=/home/user/projects,/tmp/work
+# 本地模式（本机 Recteon）
+RECTEON_MCP__MODE=local
+RECTEON_MCP__ALLOWED_PATHS=/home/user/projects,/tmp/work
 ```
 
 ---
@@ -505,20 +505,20 @@ make lint             # 代码检查（ruff）
 ### 9.2 生产部署
 
 ```bash
-pipx install peekview
-peekview serve --host 0.0.0.0 --port 8080
+pipx install recteon
+recteon serve --host 0.0.0.0 --port 8080
 ```
 
 或 systemd：
 ```ini
 [Unit]
-Description=PeekView Server
+Description=Recteon Server
 After=network.target
 
 [Service]
 Type=simple
-User=peekview
-ExecStart=/home/peekview/.local/bin/peekview serve --host 0.0.0.0 --port 8080
+User=recteon
+ExecStart=/home/recteon/.local/bin/recteon serve --host 0.0.0.0 --port 8080
 Restart=always
 RestartSec=5
 
@@ -534,7 +534,7 @@ make bump-version NEW_VERSION=x.y.z    # 同步版本号 + commit + tag
 make pre-publish-quick                 # 快速检查
 make publish                           # 发布到 PyPI
 git push && git push origin vx.y.z     # 推送代码 + tag
-# 升级生产（人工）: pipx upgrade peekview && sudo systemctl restart peekview
+# 升级生产（人工）: pipx upgrade recteon && sudo systemctl restart recteon
 ```
 
 MCP 独立发布：
@@ -548,13 +548,13 @@ make publish-npm
 
 ```bash
 # WAL checkpoint
-sqlite3 ~/.peekview/peekview.db "PRAGMA wal_checkpoint(TRUNCATE);"
+sqlite3 ~/.recteon/recteon.db "PRAGMA wal_checkpoint(TRUNCATE);"
 
 # 完整性检查
-sqlite3 ~/.peekview/peekview.db "PRAGMA integrity_check; PRAGMA foreign_key_check;"
+sqlite3 ~/.recteon/recteon.db "PRAGMA integrity_check; PRAGMA foreign_key_check;"
 
 # 清理已删除 entry（软删除 → 物理删除）
-peekview delete <slug>
+recteon delete <slug>
 ```
 
 ---
@@ -567,11 +567,11 @@ A: Entry 代表一个已发布快照。如果允许原地修改，多 Agent 协�
 
 ### Q: 为什么用 SQLite 而不是 PostgreSQL？
 
-A: PeekView 定位是轻量级工具，单机部署。SQLite WAL 模式下读写并发足够（单写多读），运维零成本。FTS5 原生支持全文搜索，无需额外依赖。如果未来需要多实例部署，可以平滑迁移到 PostgreSQL（SQLModel 抽象层兼容）。
+A: Recteon 定位是轻量级工具，单机部署。SQLite WAL 模式下读写并发足够（单写多读），运维零成本。FTS5 原生支持全文搜索，无需额外依赖。如果未来需要多实例部署，可以平滑迁移到 PostgreSQL（SQLModel 抽象层兼容）。
 
 ### Q: 为什么 MCP 不暴露 updateEntry？
 
-A: PeekView 定位是"发布记录"而非"协作编辑"。Entry 代表一个已发布快照，语义上应该是创建或覆盖（publish），而非原地修改。`publish_files` 在 slug 已存在时走覆盖路径，相当于 immutable update（新快照替换旧快照），不需要单独的 partial update 能力。
+A: Recteon 定位是"发布记录"而非"协作编辑"。Entry 代表一个已发布快照，语义上应该是创建或覆盖（publish），而非原地修改。`publish_files` 在 slug 已存在时走覆盖路径，相当于 immutable update（新快照替换旧快照），不需要单独的 partial update 能力。
 
 ### Q: 为什么 CSP 允许 'unsafe-eval'？
 
@@ -621,4 +621,4 @@ A: 使用 `make debug-quick`（~20s 启动调试环境），然后在浏览器�
 
 ---
 
-*本文档由 PeekView seed-data 提供，用于验证 Markdown 渲染、滚动、TOC、代码高亮等效果。*
+*本文档由 Recteon seed-data 提供，用于验证 Markdown 渲染、滚动、TOC、代码高亮等效果。*

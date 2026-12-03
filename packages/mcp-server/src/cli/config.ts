@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * PeekView MCP Server CLI - Config commands
+ * Recteon MCP Server CLI - Config commands
  */
 import { Command } from 'commander';
 import { existsSync } from 'fs';
@@ -16,7 +16,7 @@ function getHomeDir(): string {
 }
 
 function getConfigFilePath(): string {
-  return join(getHomeDir(), '.peekview', 'mcp-config.yaml');
+  return join(getHomeDir(), '.recteon', 'mcp-config.yaml');
 }
 
 const DEFAULT_CONFIG = {
@@ -29,11 +29,11 @@ export const configCommand = new Command('config')
   .addHelpText('after', `
 Available configuration keys:
 
-  peekview.url          - MCP Server 调用 PeekView API 的地址（可以是内网或公网，只需要 MCP Server 能访问即可）
-                          示例: http://localhost:8080, http://10.0.0.5:8080, https://peek.example.com
+  recteon.url          - MCP Server 调用 Recteon API 的地址（可以是内网或公网，只需要 MCP Server 能访问即可）
+                          示例: http://localhost:8080, http://10.0.0.5:8080, https://hub.recteon.com
 
-  peekview.public_url   - 用户浏览器查看条目的公开地址（必须是用户浏览器能访问的地址）
-                          示例: https://peek.example.com, http://192.168.1.100:8080
+  recteon.public_url   - 用户浏览器查看条目的公开地址（必须是用户浏览器能访问的地址）
+                          示例: https://hub.recteon.com, http://192.168.1.100:8080
 
   server.port           - MCP Server 端口 (default: 33333)
 
@@ -48,24 +48,24 @@ Available configuration keys:
 
   logging.level           - 日志级别: debug|info|warn|error (default: info)
 
-Config file location: ~/.peekview/mcp-config.yaml
+Config file location: ~/.recteon/mcp-config.yaml
 
 local 模式 publish_files 路径规则：
   - 默认允许 cwd + 系统临时目录（如 Linux /tmp）
   - 不默认允许 $HOME
-  - 如需额外目录：peekview-mcp config allowed_path add /path/to/dir
-  - 完全本机自用：peekview-mcp config set server.trust_all_paths true（危险；denylist 仅 best-effort）
-  - 修改配置后需重启 service：peekview-mcp service restart
+  - 如需额外目录：recteon-mcp config allowed_path add /path/to/dir
+  - 完全本机自用：recteon-mcp config set server.trust_all_paths true（危险；denylist 仅 best-effort）
+  - 修改配置后需重启 service：recteon-mcp service restart
 
-注意: peekview.url 和 peekview.public_url 可以是不同的地址：
-  - peekview.url: 只需要 MCP Server 能访问 PeekView 即可（内网地址也可以）
-  - peekview.public_url: 必须能被用户的浏览器访问（如果用户在外网，需要用公网地址）
+注意: recteon.url 和 recteon.public_url 可以是不同的地址：
+  - recteon.url: 只需要 MCP Server 能访问 Recteon 即可（内网地址也可以）
+  - recteon.public_url: 必须能被用户的浏览器访问（如果用户在外网，需要用公网地址）
 `);
 
 // ── config set <key> <value> ────────────────────────────────────────────────
 configCommand
   .command('set')
-  .argument('<key>', 'Configuration key (e.g., peekview.url, server.port)')
+  .argument('<key>', 'Configuration key (e.g., recteon.url, server.port)')
   .argument('<value>', 'Configuration value')
   .description('Set a configuration value')
   .action((key: string, value: string) => {
@@ -95,8 +95,8 @@ configCommand
 
       saveConfigToFile(config);
       console.log(`✓ Set ${key} = ${value}`);
-      console.log(`  Config file: ~/.peekview/mcp-config.yaml`);
-      console.log(`  ⚠ Restart service to apply: peekview-mcp service restart`);
+      console.log(`  Config file: ~/.recteon/mcp-config.yaml`);
+      console.log(`  ⚠ Restart service to apply: recteon-mcp service restart`);
     } catch (error) {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);
@@ -106,7 +106,7 @@ configCommand
 // ── config get <key> ────────────────────────────────────────────────────────
 configCommand
   .command('get')
-  .argument('<key>', 'Configuration key (e.g., peekview.url)')
+  .argument('<key>', 'Configuration key (e.g., recteon.url)')
   .description('Get a configuration value')
   .action((key: string) => {
     try {
@@ -146,9 +146,9 @@ export function configListAction(): void {
   console.log('Configuration:');
   console.log('');
 
-  console.log('peekview:');
-  console.log(`  url:          ${config?.peekview?.url || '(not set)'}  # 必填：PeekView API 内部地址`);
-  console.log(`  public_url:   ${config?.peekview?.public_url || '(not set)'}  # 必填：公开访问地址`);
+  console.log('recteon:');
+  console.log(`  url:          ${config?.recteon?.url || '(not set)'}  # 必填：Recteon API 内部地址`);
+  console.log(`  public_url:   ${config?.recteon?.public_url || '(not set)'}  # 必填：公开访问地址`);
   console.log('');
 
   console.log('server:');
@@ -191,7 +191,7 @@ export function configListAction(): void {
   }
 
   console.log('Available config keys:');
-  console.log('  peekview.url, peekview.public_url');
+  console.log('  recteon.url, recteon.public_url');
   console.log('  server.port, server.host, server.cors_origins, server.mode, server.allowed_paths, server.trust_all_paths');
   console.log('  logging.level');
   console.log('');
@@ -205,7 +205,7 @@ export function configListAction(): void {
   console.log('  config verify                                                # 验证配置（连通性+认证）');
   console.log('  config unset <key>                                           # 删除配置值');
   console.log('');
-  console.log(`Config file: ~/.peekview/mcp-config.yaml`);
+  console.log(`Config file: ~/.recteon/mcp-config.yaml`);
 }
 
 configCommand
@@ -225,10 +225,10 @@ const allowedPathCmd = new Command('allowed_path')
   .description('Manage server.allowed_paths (append/remove/list)')
   .addHelpText('after', `
 Examples:
-  peekview-mcp config allowed_path add /home/kity/cclab
-  peekview-mcp config allowed_path add /tmp
-  peekview-mcp config allowed_path remove /home/kity/cclab
-  peekview-mcp config allowed_path list
+  recteon-mcp config allowed_path add /home/kity/cclab
+  recteon-mcp config allowed_path add /tmp
+  recteon-mcp config allowed_path remove /home/kity/cclab
+  recteon-mcp config allowed_path list
 `);
 
 allowedPathCmd
@@ -254,7 +254,7 @@ allowedPathCmd
       saveConfigToFile(config);
       console.log(`✓ Added ${resolved} to allowed_paths`);
       console.log(`  Current: ${current.join(':')}`);
-      console.log(`  Restart service to apply: peekview-mcp service restart`);
+      console.log(`  Restart service to apply: recteon-mcp service restart`);
     } catch (error) {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);
@@ -284,7 +284,7 @@ allowedPathCmd
       saveConfigToFile(config);
       console.log(`✓ Removed ${removePath} from allowed_paths`);
       console.log(`  Current: ${current.length > 0 ? current.join(':') : '(empty)'}`);
-      console.log(`  Restart service to apply: peekview-mcp service restart`);
+      console.log(`  Restart service to apply: recteon-mcp service restart`);
     } catch (error) {
       console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);
@@ -329,7 +329,7 @@ export function namespaceAdd(ns: string, containerPath: string, hostPath: string
   config.server.path_namespaces[ns][containerPath] = hostPath;
   saveConfigToFile(config);
   console.log(`✓ Added namespace ${ns}: ${containerPath} → ${hostPath}`);
-  console.log('  ⚠ Restart service to apply: peekview-mcp service restart');
+  console.log('  ⚠ Restart service to apply: recteon-mcp service restart');
 }
 
 export function namespaceRemove(ns: string, containerPath?: string, yes?: boolean): void {
@@ -379,12 +379,12 @@ const namespaceCmd = new Command('namespace')
   .description('Manage server.path_namespaces (add/remove/list)')
   .addHelpText('after', `
 Examples:
-  peekview-mcp config namespace add docker-a /opt/data ~/docker-data
-  peekview-mcp config namespace add docker-a /opt/cache ~/cache
-  peekview-mcp config namespace remove docker-a /opt/data
-  peekview-mcp config namespace remove docker-a --yes
-  peekview-mcp config namespace list
-  peekview-mcp config namespace list docker-a
+  recteon-mcp config namespace add docker-a /opt/data ~/docker-data
+  recteon-mcp config namespace add docker-a /opt/cache ~/cache
+  recteon-mcp config namespace remove docker-a /opt/data
+  recteon-mcp config namespace remove docker-a --yes
+  recteon-mcp config namespace list
+  recteon-mcp config namespace list docker-a
 `);
 
 namespaceCmd
@@ -450,42 +450,42 @@ export async function verifyAction(): Promise<void> {
 
   const config = loadConfigFromFile();
 
-  const peekviewUrl = config?.peekview?.url;
-  if (!peekviewUrl) {
-    console.log('❌ peekview.url 未配置（必填）');
+  const recteonUrl = config?.recteon?.url;
+  if (!recteonUrl) {
+    console.log('❌ recteon.url 未配置（必填）');
     process.exit(1);
   }
 
   try {
-    validateUrl(peekviewUrl, 'peekview.url');
+    validateUrl(recteonUrl, 'recteon.url');
   } catch (e) {
-    console.log(`❌ peekview.url 格式错误：${e instanceof Error ? e.message : e}`);
+    console.log(`❌ recteon.url 格式错误：${e instanceof Error ? e.message : e}`);
     allOk = false;
   }
 
   if (allOk) {
     try {
-      const res = await fetch(`${peekviewUrl}/health`, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(`${recteonUrl}/health`, { signal: AbortSignal.timeout(5000) });
       if (res.ok) {
-        console.log(`✅ peekview.url：${peekviewUrl} — 可达`);
+        console.log(`✅ recteon.url：${recteonUrl} — 可达`);
       } else {
-        console.log(`❌ peekview.url：${peekviewUrl} — 响应 ${res.status}`);
+        console.log(`❌ recteon.url：${recteonUrl} — 响应 ${res.status}`);
         allOk = false;
       }
     } catch {
-      console.log(`❌ peekview.url：${peekviewUrl} — 连接失败`);
+      console.log(`❌ recteon.url：${recteonUrl} — 连接失败`);
       allOk = false;
     }
   }
 
-  const apiKey = config?.peekview?.api_key;
+  const apiKey = config?.recteon?.api_key;
   if (allOk) {
     if (!apiKey) {
       console.log('⚠️  api_key 未配置（某些操作需要）');
     } else {
       const maskedKey = apiKey.slice(0, 6) + '...' + apiKey.slice(-4);
       try {
-        const res = await fetch(`${peekviewUrl}/api/v1/entries?per_page=1`, {
+        const res = await fetch(`${recteonUrl}/api/v1/entries?per_page=1`, {
           headers: { Authorization: `Bearer ${apiKey}` },
           signal: AbortSignal.timeout(5000),
         });
@@ -503,11 +503,11 @@ export async function verifyAction(): Promise<void> {
     }
   }
 
-  const publicUrl = config?.peekview?.public_url;
+  const publicUrl = config?.recteon?.public_url;
   if (publicUrl) {
-    console.log(`✅ peekview.public_url：${publicUrl}`);
+    console.log(`✅ recteon.public_url：${publicUrl}`);
   } else {
-    console.log('⚠️  peekview.public_url 未配置（可选）');
+    console.log('⚠️  recteon.public_url 未配置（可选）');
   }
 
   try {
@@ -574,12 +574,12 @@ export function unsetAction(key: string): void {
 
   saveConfigToFile(existing);
   console.log(`✓ 已删除 ${key}`);
-  console.log('  ⚠ Restart service to apply: peekview-mcp service restart');
+  console.log('  ⚠ Restart service to apply: recteon-mcp service restart');
 }
 
 configCommand
   .command('unset')
-  .argument('<key>', "Configuration key (e.g., peekview.url)")
+  .argument('<key>', "Configuration key (e.g., recteon.url)")
   .description('Remove a configuration value')
   .action((key: string) => {
     try {

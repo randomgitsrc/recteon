@@ -2,7 +2,7 @@
 
 > 单主架构 · 三层保活（cron / keepalive / screen 循环）· 5 项受管服务
 
-本文档是 SCNet 太原 tycs2 集群部署 DeepSeek Harness 的完整架构图与组件清单——只看这 4 张图就能在脑子里重建整个系统。所有图采用内嵌 SVG（主图另存为 `diagrams/arch-overview.svg` 可直接拖到浏览器查看），兼容 GitHub / PeekView / 任何现代 markdown 渲染器。
+本文档是 SCNet 太原 tycs2 集群部署 DeepSeek Harness 的完整架构图与组件清单——只看这 4 张图就能在脑子里重建整个系统。所有图采用内嵌 SVG（主图另存为 `diagrams/arch-overview.svg` 可直接拖到浏览器查看），兼容 GitHub / Recteon / 任何现代 markdown 渲染器。
 
 ## 1. 总体架构
 

@@ -25,18 +25,18 @@ def _server_port(worker_env):
 @pytest.fixture(scope="module")
 def server_url(tmp_path_factory):
     """Start a local server for testing and return its URL."""
-    data_dir = tmp_path_factory.mktemp("peekview_data")
+    data_dir = tmp_path_factory.mktemp("recteon_data")
     db_path = data_dir / "test.db"
     worker = os.environ.get("PYTEST_XDIST_WORKER")
     port = _server_port(worker)
     env = {
         **dict(subprocess.os.environ),
-        "PEEKVIEW_STORAGE__DATA_DIR": str(data_dir),
-        "PEEKVIEW_STORAGE__DB_PATH": str(db_path),
-        "PEEKVIEW_SERVER__PORT": str(port),
+        "RECTEON_STORAGE__DATA_DIR": str(data_dir),
+        "RECTEON_STORAGE__DB_PATH": str(db_path),
+        "RECTEON_SERVER__PORT": str(port),
     }
     proc = subprocess.Popen(
-        [sys.executable, "-m", "peekview", "serve", "--port", str(port)],
+        [sys.executable, "-m", "recteon", "serve", "--port", str(port)],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -82,7 +82,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(test_file),
                 "-s",
@@ -105,7 +105,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 "-s",
                 "Stdin entry",
@@ -133,7 +133,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(src_dir),
                 "-s",
@@ -162,7 +162,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(src_dir),
                 "-s",
@@ -188,7 +188,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(test_file),
                 "-s",
@@ -218,7 +218,7 @@ class TestCLIRemoteCreate:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 "-s",
                 "No auth test",
@@ -249,7 +249,7 @@ class TestCLIRemoteList:
                 [
                     sys.executable,
                     "-m",
-                    "peekview",
+                    "recteon",
                     "create",
                     str(test_file),
                     "-s",
@@ -268,7 +268,7 @@ class TestCLIRemoteList:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "list",
                 "--remote-url",
                 server_url,
@@ -287,7 +287,7 @@ class TestCLIRemoteList:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "list",
                 "-q",
                 "entry 0",
@@ -308,7 +308,7 @@ class TestCLIRemoteList:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "list",
                 "-t",
                 "test",
@@ -329,7 +329,7 @@ class TestCLIRemoteList:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "list",
                 "--remote-url",
                 server_url,
@@ -360,7 +360,7 @@ class TestCLIRemoteGet:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(test_file),
                 "-s",
@@ -385,7 +385,7 @@ class TestCLIRemoteGet:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "get",
                 test_entry_slug,
                 "--remote-url",
@@ -406,7 +406,7 @@ class TestCLIRemoteGet:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "get",
                 test_entry_slug,
                 "--remote-url",
@@ -429,7 +429,7 @@ class TestCLIRemoteGet:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "get",
                 "non-existent-slug-12345",
                 "--remote-url",
@@ -456,7 +456,7 @@ class TestCLIRemoteDelete:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "create",
                 str(test_file),
                 "-s",
@@ -479,7 +479,7 @@ class TestCLIRemoteDelete:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "delete",
                 test_entry_slug,
                 "--remote-url",
@@ -499,7 +499,7 @@ class TestCLIRemoteDelete:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "get",
                 test_entry_slug,
                 "--remote-url",
@@ -530,7 +530,7 @@ class TestCLIRemoteConfig:
                 [
                     sys.executable,
                     "-m",
-                    "peekview",
+                    "recteon",
                     "config",
                     "set",
                     "remote.url",
@@ -550,7 +550,7 @@ class TestCLIRemoteConfig:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "config",
                 "set",
                 "remote.api_key",
@@ -575,7 +575,7 @@ class TestCLIRemoteModeSwitching:
             [
                 sys.executable,
                 "-m",
-                "peekview",
+                "recteon",
                 "list",
                 "--remote-url",
                 "",  # Empty string = local mode
@@ -695,7 +695,7 @@ class TestCLIRemoteFixture:
         captured = _popen_capture(fake, monkeypatch, health_ok=True)
         gen = server_url.__wrapped__(tmp_path_factory)
         url = next(gen)
-        env_port = captured["kwargs"]["env"]["PEEKVIEW_SERVER__PORT"]
+        env_port = captured["kwargs"]["env"]["RECTEON_SERVER__PORT"]
         assert url == f"http://127.0.0.1:{env_port}"
         args = captured["args"][0]
         assert args[args.index("--port") + 1] == env_port

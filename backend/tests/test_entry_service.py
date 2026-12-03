@@ -2,11 +2,11 @@
 
 import pytest
 
-from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
-from peekview.database import init_db
-from peekview.exceptions import ForbiddenPathError, InvalidSlugError, NotFoundError
-from peekview.services.entry_service import EntryService
-from peekview.storage import StorageManager
+from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
+from recteon.database import init_db
+from recteon.exceptions import ForbiddenPathError, InvalidSlugError, NotFoundError
+from recteon.services.entry_service import EntryService
+from recteon.storage import StorageManager
 
 
 @pytest.fixture
@@ -17,16 +17,16 @@ def entry_service(tmp_path):
     data_dir.mkdir()
     engine = init_db(db_path)
 
-    config = PeekConfig(
-        storage=PeekStorage(data_dir=data_dir),
-        limits=PeekLimits(
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir),
+        limits=RecteonLimits(
             max_file_size=1024 * 1024,
             max_entry_files=50,
             max_entry_size=10 * 1024 * 1024,
             max_slug_length=64,
             max_summary_length=500,
         ),
-        server=PeekServer(base_url="http://localhost:8080"),
+        server=RecteonServer(base_url="http://localhost:8080"),
     )
     storage = StorageManager(config=config)
     return EntryService(engine=engine, storage=storage, config=config)
@@ -152,23 +152,23 @@ class TestCreateEntry:
         """When limits.default_expires_in is changed, it takes effect."""
         import datetime
 
-        from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
-        from peekview.database import init_db
+        from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
+        from recteon.database import init_db
 
         db_path = tmp_path / "test_custom.db"
         data_dir = tmp_path / "data_custom"
         data_dir.mkdir()
         engine = init_db(db_path)
 
-        config = PeekConfig(
-            storage=PeekStorage(data_dir=data_dir),
-            limits=PeekLimits(
+        config = RecteonConfig(
+            storage=RecteonStorage(data_dir=data_dir),
+            limits=RecteonLimits(
                 max_file_size=1024 * 1024,
                 max_entry_files=50,
                 max_entry_size=10 * 1024 * 1024,
                 default_expires_in="30d",
             ),
-            server=PeekServer(base_url="http://localhost:8080"),
+            server=RecteonServer(base_url="http://localhost:8080"),
         )
         storage = StorageManager(config=config)
         svc = EntryService(engine=engine, storage=storage, config=config)
@@ -320,7 +320,7 @@ class TestGetEntryService:
     def test_get_entry_service_from_app_state(self, tmp_path):
         """app.state.entry_service should be available and singleton per app."""
 
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         data_dir = tmp_path / "data"
         data_dir.mkdir()

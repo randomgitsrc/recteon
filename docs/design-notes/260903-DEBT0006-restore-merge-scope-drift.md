@@ -2,14 +2,14 @@
 
 > 状态：DRAFT（供排期讨论用，非正式登记文本——正式登记仍以 `agate-workspace/debt/tech-debt.md` 的 DEBT0006 条目为准）
 > 日期：2026-09-03
-> 范围：`_restore_merge`（`backend/peekview/services/admin_service.py:816-1073`）表覆盖范围与新增数据模型的对齐问题
+> 范围：`_restore_merge`（`backend/recteon/services/admin_service.py:816-1073`）表覆盖范围与新增数据模型的对齐问题
 > 关联：DEBT0006（2026-08-16 登记）、TPV0093（star-lifecycle）、TPV0095（team-visibility）
 
 ---
 
 ## 1. 问题
 
-`peekview admin backup` 的 restore 有两种模式：`replace`（整库替换）和 `merge`（合并导入，用于"从备份找回部分数据"场景）。`replace` 模式对新表天然安全——它是整个数据库文件级别的替换，不存在遗漏问题。
+`recteon admin backup` 的 restore 有两种模式：`replace`（整库替换）和 `merge`（合并导入，用于"从备份找回部分数据"场景）。`replace` 模式对新表天然安全——它是整个数据库文件级别的替换，不存在遗漏问题。
 
 `_restore_merge` 不同，它是逐表显式编码的：每张要恢复的表都对应一段手写的读取-重建-写入逻辑。这意味着**它只会恢复"写代码的人当时想到的表"**。
 

@@ -1,10 +1,10 @@
-# PeekView
+# Recteon
 
 > Agent 写，人看，Agent 也能读。
 
-PeekView 把 Agent 的产出变成可分享的页面：Agent 发布文件，人打开链接看到渲染精美的页面，其他 Agent 通过 API 或 MCP 读回原始内容。
+Recteon 把 Agent 的产出变成可分享的页面：Agent 发布文件，人打开链接看到渲染精美的页面，其他 Agent 通过 API 或 MCP 读回原始内容。
 
-[![Version](https://img.shields.io/badge/version-0.29.0-blue.svg)](https://github.com/randomgitsrc/peekview/releases)
+[![Version](https://img.shields.io/badge/version-0.29.0-blue.svg)](https://github.com/randomgitsrc/recteon/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Vue 3](https://img.shields.io/badge/vue-3.4+-green.svg)](https://vuejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -22,20 +22,20 @@ PeekView 把 Agent 的产出变成可分享的页面：Agent 发布文件，人�
 ## 快速开始
 
 ```bash
-pipx install peekview
-peekview serve                          # http://localhost:8080
-peekview create file.py -s "我的代码"    # → http://localhost:8080/wo-de-dai-ma
+pipx install recteon
+recteon serve                          # http://localhost:8080
+recteon create file.py -s "我的代码"    # → http://localhost:8080/wo-de-dai-ma
 ```
 
 接入 Agent（可选）：
 
 ```bash
-npm install -g @peekview/mcp-server
-peekview-mcp config set peekview.url http://localhost:8080
-peekview-mcp serve
+npm install -g @recteon/mcp-server
+recteon-mcp config set recteon.url http://localhost:8080
+recteon-mcp serve
 ```
 
-## 为什么选择 PeekView
+## 为什么选择 Recteon
 
 **对人** — 开箱即用的丰富渲染：
 
@@ -44,20 +44,20 @@ peekview-mcp serve
 
 **对 Agent** — 零摩擦的读回：
 
-- `get_entry`（MCP）接受任意 PeekView 链接——页面链接、`/raw` 链接、`?share=` 分享链接、裸 slug——跨 host 直接读取，返回净化后的结构化 JSON
+- `get_entry`（MCP）接受任意 Recteon 链接——页面链接、`/raw` 链接、`?share=` 分享链接、裸 slug——跨 host 直接读取，返回净化后的结构化 JSON
 - `GET /api/v1/entries/{slug}/raw` 返回结构化 JSON；公开条目免认证
 
 ## Agent 集成
 
-- **读**：把 PeekView 链接传给 `get_entry` 即可拿到干净内容——见 [MCP Server README](packages/mcp-server/README.md)
-- **写**：`publish_files`（MCP local）/ `create_entry`（MCP remote）/ `peekview create`（CLI）
+- **读**：把 Recteon 链接传给 `get_entry` 即可拿到干净内容——见 [MCP Server README](packages/mcp-server/README.md)
+- **写**：`publish_files`（MCP local）/ `create_entry`（MCP remote）/ `recteon create`（CLI）
 - **MCP 客户端**：Claude Code、OpenCode、Cursor、Google Gemini、OpenAI ChatGPT（支持可选 OAuth 2.1 远程接入）以及任何兼容 MCP 的工具
 
 ```json
 {
-  "peekview": {
+  "recteon": {
     "url": "http://localhost:33333/mcp",
-    "headers": { "Authorization": "Bearer pv_your_api_key" }
+    "headers": { "Authorization": "Bearer rc_live_your_api_key" }
   }
 }
 ```

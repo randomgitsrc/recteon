@@ -7,7 +7,7 @@ import type {
   OAuthTokens,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 
-export interface PeekViewOAuthClientProviderOptions {
+export interface RecteonOAuthClientProviderOptions {
   redirectUrl: string | URL | undefined;
   clientMetadata: OAuthClientMetadata;
   clientInformation?: OAuthClientInformationMixed;
@@ -39,10 +39,10 @@ interface PersistedOAuthState {
 /** Default state file (lives next to the MCP config file, never in the repo). */
 export function defaultOAuthStatePath(): string {
   const home = process.env.HOME || process.env.USERPROFILE || '/tmp';
-  return join(home, '.peekview', 'mcp-oauth-state.json');
+  return join(home, '.recteon', 'mcp-oauth-state.json');
 }
 
-export class PeekViewOAuthClientProvider implements OAuthClientProvider {
+export class RecteonOAuthClientProvider implements OAuthClientProvider {
   private readonly _redirectUrl: string | URL | undefined;
   private readonly _clientMetadata: OAuthClientMetadata;
   private readonly _onRedirect?: (url: URL) => void | Promise<void>;
@@ -53,7 +53,7 @@ export class PeekViewOAuthClientProvider implements OAuthClientProvider {
   private _tokens?: OAuthTokens;
   private _codeVerifier?: string;
 
-  constructor(options: PeekViewOAuthClientProviderOptions) {
+  constructor(options: RecteonOAuthClientProviderOptions) {
     this._redirectUrl = options.redirectUrl;
     this._clientMetadata = options.clientMetadata;
     this._clientInformation = options.clientInformation;

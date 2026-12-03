@@ -14,7 +14,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { PeekViewClient } from './client.js';
+import type { RecteonClient } from './client.js';
 import { classifyAuthorizationHeader } from './credential.js';
 import type { ServerConfig, SessionContext, ToolDefinition } from './types.js';
 import { toSDKResult } from './types.js';
@@ -32,7 +32,7 @@ const logger = pino({
 export function createMCPServer(tools: ToolDefinition[]): Server {
   const server = new Server(
     {
-      name: 'peekview-mcp-server',
+      name: 'recteon-mcp-server',
       version,
     },
     {
@@ -127,7 +127,7 @@ const sessionContext = new AsyncLocalStorage<SessionContext>();
 
 async function authenticate(
   req: express.Request,
-  client: PeekViewClient,
+  client: RecteonClient,
   oauthEnabled: boolean,
 ): Promise<
   { ok: true; userId: number; username: string; userToken: string }
@@ -137,7 +137,7 @@ async function authenticate(
 
   if (!oauthEnabled) {
     if (!classified || classified.kind !== 'API_KEY') {
-      return { ok: false, status: 401, error: 'Only PeekView API Key (pv_ prefix) is supported' };
+      return { ok: false, status: 401, error: 'Only Recteon API Key (rc_live_ prefix) is supported' };
     }
 
     try {
@@ -147,8 +147,8 @@ async function authenticate(
       }
       return { ok: true, userId: userInfo.id, username: userInfo.username, userToken: classified.token };
     } catch {
-      logger.warn('PeekView unreachable during auth');
-      return { ok: false, status: 503, error: 'PeekView unreachable, please try again later' };
+      logger.warn('Recteon unreachable during auth');
+      return { ok: false, status: 503, error: 'Recteon unreachable, please try again later' };
     }
   }
 
@@ -181,15 +181,15 @@ async function authenticate(
     };
   } catch (e) {
     // Distinguish "this server is misconfigured" from "the backend is down":
-    // reporting a missing PEEKVIEW_API_KEY as 503 would send operators chasing
+    // reporting a missing RECTEON_API_KEY as 503 would send operators chasing
     // an outage that does not exist.
     const message = e instanceof Error ? e.message : String(e);
-    if (/PEEKVIEW_API_KEY/.test(message)) {
+    if (/RECTEON_API_KEY/.test(message)) {
       logger.error({ err: message }, 'MCP OAuth misconfigured: missing introspection key');
       return { ok: false, status: 500, error: `MCP OAuth misconfigured: ${message}` };
     }
-    logger.warn('PeekView unreachable during auth');
-    return { ok: false, status: 503, error: 'PeekView unreachable, please try again later' };
+    logger.warn('Recteon unreachable during auth');
+    return { ok: false, status: 503, error: 'Recteon unreachable, please try again later' };
   }
 }
 
@@ -233,7 +233,7 @@ function isValidOrigin(origin: string | undefined, allowedOrigins: string[]): bo
 export function createExpressApp(
   tools: ToolDefinition[],
   config: ServerConfig,
-  client: PeekViewClient
+  client: RecteonClient
 ): express.Application {
   const app = express();
   const oauthEnabled = config.oauthEnabled === true;
@@ -242,7 +242,7 @@ export function createExpressApp(
   app.use(cors({
     origin: corsOrigins,
     methods: ['GET', 'POST', 'DELETE'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'mcp-session-id', 'MCP-Protocol-Version', 'X-Peekview-Namespace'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'mcp-session-id', 'MCP-Protocol-Version', 'X-Recteon-Namespace'],
     exposedHeaders: ['mcp-session-id', 'WWW-Authenticate'],
   }));
 
@@ -255,8 +255,8 @@ export function createExpressApp(
 
   if (oauthEnabled) {
     const buildPrmPayload = () => {
-      const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.peekviewUrl).replace(/\/$/, '');
-      const authServer = (config.oauthIssuerUrl || config.peekviewUrl).replace(/\/$/, '');
+      const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.recteonUrl).replace(/\/$/, '');
+      const authServer = (config.oauthIssuerUrl || config.recteonUrl).replace(/\/$/, '');
       return {
         resource: `${resourceBase}/mcp`,
         authorization_servers: [authServer],
@@ -286,7 +286,7 @@ export function createExpressApp(
     const auth = await authenticate(req, client, oauthEnabled);
     if (!auth.ok) {
       if (oauthEnabled && auth.status === 401) {
-        const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.peekviewUrl).replace(/\/$/, '');
+        const resourceBase = (config.mcpPublicUrl || config.publicUrl || config.recteonUrl).replace(/\/$/, '');
         const hasAuthHeader = Boolean(req.headers.authorization?.trim());
         const challenge = hasAuthHeader
           ? `Bearer resource_metadata="${resourceBase}/.well-known/oauth-protected-resource", error="invalid_token"`
@@ -297,7 +297,7 @@ export function createExpressApp(
       return;
     }
 
-    const rawNamespace = req.headers['x-peekview-namespace'] as string | undefined;
+    const rawNamespace = req.headers['x-recteon-namespace'] as string | undefined;
     const namespace = rawNamespace?.trim() || undefined;
 
     if (namespace && !config.pathNamespaces[namespace]) {
@@ -345,36 +345,36 @@ export function createExpressApp(
 
   // llms.txt redirect to GitHub raw (for remote Agent discovery)
   app.get('/llms.txt', async (_req, res) => {
-    res.redirect('https://github.com/randomgitsrc/peekview/blob/main/packages/mcp-server/llms.txt?raw=true');
+    res.redirect('https://github.com/randomgitsrc/recteon/blob/main/packages/mcp-server/llms.txt?raw=true');
   });
 
   // Health check
   app.get('/health', async (_req, res) => {
-    const isPeekViewHealthy = await client.ping();
+    const isRecteonHealthy = await client.ping();
 
     const healthResponse: {
       status: string;
       version: string;
-      peekview: string;
+      recteon: string;
       config: {
         source: string;
         path: string | null;
-        peekview_url: string;
+        recteon_url: string;
         public_url: string;
         api_key_configured: boolean;
         cwd: string;
         mode: string;
         allowed_paths: string[];
       };
-      peekview_error?: string;
+      recteon_error?: string;
     } = {
-      status: isPeekViewHealthy ? 'ok' : 'degraded',
+      status: isRecteonHealthy ? 'ok' : 'degraded',
       version,
-      peekview: isPeekViewHealthy ? 'ok' : 'unreachable',
+      recteon: isRecteonHealthy ? 'ok' : 'unreachable',
       config: {
         source: config.configSource,
         path: config.configPath,
-        peekview_url: config.peekviewUrl || '',
+        recteon_url: config.recteonUrl || '',
         public_url: config.publicUrl || '',
         api_key_configured: !!config.apiKey,
         cwd: process.cwd(),
@@ -383,8 +383,8 @@ export function createExpressApp(
       }
     };
 
-    if (!isPeekViewHealthy) {
-      healthResponse.peekview_error = `Failed to connect to PeekView at ${config.peekviewUrl}`;
+    if (!isRecteonHealthy) {
+      healthResponse.recteon_error = `Failed to connect to Recteon at ${config.recteonUrl}`;
       res.status(503).json(healthResponse);
       return;
     }

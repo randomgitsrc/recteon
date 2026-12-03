@@ -31,7 +31,7 @@
 cd ~/.local/share/opencode
 sqlite3 opencode.db "SELECT id, substr(slug,1,20), parent_id IS NULL as is_main, \
   datetime(time_created/1000,'unixepoch','+8 hours') FROM session \
-  WHERE directory LIKE '%peekview%' ORDER BY time_created DESC LIMIT 10;"
+  WHERE directory LIKE '%recteon%' ORDER BY time_created DESC LIMIT 10;"
 ```
 
 ### 3.2 找主会话 + 它的全部 subagent 子会话
@@ -39,7 +39,7 @@ sqlite3 opencode.db "SELECT id, substr(slug,1,20), parent_id IS NULL as is_main,
 ```bash
 # 主会话 = parent_id IS NULL 的那个（项目最早的顶层会话）
 sqlite3 opencode.db "SELECT id, slug, datetime(time_created/1000,'unixepoch','+8 hours') \
-  FROM session WHERE parent_id IS NULL AND directory LIKE '%peekview%';"
+  FROM session WHERE parent_id IS NULL AND directory LIKE '%recteon%';"
 
 # 子会话（subagents）：parent_id = 主会话 id
 sqlite3 opencode.db "SELECT s.id, substr(s.slug,1,30), \

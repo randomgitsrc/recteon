@@ -14,9 +14,9 @@
   - environment: 单实例/存储后端/隔离配置/版本信息
 
 隔离约束：
-  * --data-dir 严禁指向 ~/.peekview/
-  * 强制设置 PEEKVIEW_DEBUG_MODE=1、PEEKVIEW_AUTH__CAPTCHA_ENABLED=0、
-    PEEKVIEW_SERVER__RATE_LIMIT_ENABLED=0
+  * --data-dir 严禁指向 ~/.recteon/
+  * 强制设置 RECTEON_DEBUG_MODE=1、RECTEON_AUTH__CAPTCHA_ENABLED=0、
+    RECTEON_SERVER__RATE_LIMIT_ENABLED=0
   * 绝不访问 :8080、绝不读写生产数据库
 
 用法：
@@ -55,19 +55,19 @@ def _find_spec_safe(module_path: str) -> Any:
 
 
 def _oauth_ready() -> bool:
-    if _find_spec_safe("peekview.oauth.server") is None:
+    if _find_spec_safe("recteon.oauth.server") is None:
         return False
-    cfg_spec = _find_spec_safe("peekview.config")
+    cfg_spec = _find_spec_safe("recteon.config")
     if cfg_spec is None:
         return False
-    cfg_mod = importlib.import_module("peekview.config")
-    return hasattr(cfg_mod, "PeekOAuth")
+    cfg_mod = importlib.import_module("recteon.config")
+    return hasattr(cfg_mod, "RecteonOAuth")
 
 
 def _validate_data_dir(raw_dir: str | None) -> tuple[Path, tempfile.TemporaryDirectory[str] | None]:
-    prod_dir = (Path.home() / ".peekview").resolve()
+    prod_dir = (Path.home() / ".recteon").resolve()
     if raw_dir is None:
-        tmp_ctx = tempfile.TemporaryDirectory(prefix="peekview-revocation-latency-")
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="recteon-revocation-latency-")
         data_dir = (Path(tmp_ctx.name) / "data").resolve()
         return data_dir, tmp_ctx
 
@@ -186,44 +186,44 @@ def _measure_avg_verify_ms(new_client: Any, token: str, samples: int = 10) -> fl
 
 
 def run_measurements(data_dir: Path) -> dict[str, Any]:
-    db_path = data_dir.parent / "peekview.db"
+    db_path = data_dir.parent / "recteon.db"
     if data_dir.exists():
         shutil.rmtree(data_dir)
     if db_path.exists():
         db_path.unlink()
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    os.environ["PEEKVIEW_DEBUG_MODE"] = "1"
-    os.environ["PEEKVIEW_STORAGE__DATA_DIR"] = str(data_dir)
-    os.environ["PEEKVIEW_STORAGE__DB_PATH"] = str(db_path)
-    os.environ["PEEKVIEW_AUTH__CAPTCHA_ENABLED"] = "0"
-    os.environ["PEEKVIEW_SERVER__RATE_LIMIT_ENABLED"] = "0"
-    os.environ.pop("PEEKVIEW_SERVER__API_KEY", None)
-    os.environ.pop("PEEKVIEW_AUTH__SECRET_KEY", None)
+    os.environ["RECTEON_DEBUG_MODE"] = "1"
+    os.environ["RECTEON_STORAGE__DATA_DIR"] = str(data_dir)
+    os.environ["RECTEON_STORAGE__DB_PATH"] = str(db_path)
+    os.environ["RECTEON_AUTH__CAPTCHA_ENABLED"] = "0"
+    os.environ["RECTEON_SERVER__RATE_LIMIT_ENABLED"] = "0"
+    os.environ.pop("RECTEON_SERVER__API_KEY", None)
+    os.environ.pop("RECTEON_AUTH__SECRET_KEY", None)
 
     if str(BACKEND_DIR) not in sys.path:
         sys.path.insert(0, str(BACKEND_DIR))
 
     from fastapi.testclient import TestClient
 
-    from peekview import __version__
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
-    from peekview.main import create_app
+    from recteon import __version__
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
+    from recteon.main import create_app
 
     oauth_available = _oauth_ready()
     cfg_kwargs: dict[str, Any] = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
         # Consent-origin verification trusts deployment config only (never the
         # request Host header), so the isolated instance must declare its own base_url.
-        "server": PeekServer(rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(captcha_enabled=False, allow_registration=True),
+        "server": RecteonServer(rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(captcha_enabled=False, allow_registration=True),
         "debug_mode": True,
     }
     if oauth_available:
-        cfg_mod = importlib.import_module("peekview.config")
-        cfg_kwargs["oauth"] = cfg_mod.PeekOAuth(enabled=True, allow_public_clients=True)
+        cfg_mod = importlib.import_module("recteon.config")
+        cfg_kwargs["oauth"] = cfg_mod.RecteonOAuth(enabled=True, allow_public_clients=True)
 
-    config = PeekConfig(**cfg_kwargs)
+    config = RecteonConfig(**cfg_kwargs)
     app = create_app(data_dir=data_dir, db_path=db_path, config=config)
 
     def new_client() -> TestClient:
@@ -242,7 +242,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
         "instances": 1,
         "deployment_mode": "single-instance-in-process-asgi",
         "storage_backend": "sqlite-wal",
-        "peekview_version": __version__,
+        "recteon_version": __version__,
         "oauth_available": oauth_available,
         "oauth_enabled": oauth_available,
         "data_dir": str(data_dir),
@@ -271,10 +271,10 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
     )
     if k_resp.status_code != 201:
         raise RuntimeError(f"create apikey failed: {k_resp.status_code} {k_resp.text}")
-    pv_key = k_resp.json()["key"]
+    rc_live_key = k_resp.json()["key"]
     key_id = k_resp.json()["id"]
 
-    before_pv = new_client().get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+    before_pv = new_client().get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
     if before_pv.status_code != 200:
         raise RuntimeError(f"apikey pre-check failed: {before_pv.status_code}")
 
@@ -284,7 +284,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
         headers={"Authorization": f"Bearer {worker_jwt}"},
     )
     t1 = time.perf_counter()
-    after_pv = new_client().get("/api/v1/auth/me", headers={"Authorization": f"Bearer {pv_key}"})
+    after_pv = new_client().get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rc_live_key}"})
     t2 = time.perf_counter()
 
     if del_pv.status_code != 200:
@@ -297,7 +297,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
             "status": "measured",
             "method": {
                 "description": (
-                    "Create pv_ API key, confirm 200 on GET /api/v1/auth/me, revoke via "
+                    "Create rc_live_ API key, confirm 200 on GET /api/v1/auth/me, revoke via "
                     "DELETE /api/v1/apikeys/{key_id}, immediately verify rejection on GET /api/v1/auth/me."
                 ),
                 "revoke_endpoint": "DELETE /api/v1/apikeys/{key_id}",
@@ -400,7 +400,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
     )
     if k_base.status_code != 201:
         raise RuntimeError(f"baseline apikey failed: {k_base.status_code}")
-    baseline_pv_ms = _measure_avg_verify_ms(new_client, k_base.json()["key"])
+    baseline_rc_live_ms = _measure_avg_verify_ms(new_client, k_base.json()["key"])
     baseline_oauth_ms: float | None = None
 
     # 3. OAuth Grant revocation (and Client disable when OAuth AS is available)
@@ -530,7 +530,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
             {
                 "kind": "oauth_grant_revoke",
                 "status": "skipped",
-                "skip_reason": "OAuth AS modules (peekview.oauth.server / PeekOAuth) not yet implemented",
+                "skip_reason": "OAuth AS modules (recteon.oauth.server / RecteonOAuth) not yet implemented",
                 "method": {
                     "description": (
                         "Planned: authorize PKCE OAuth grant, revoke via "
@@ -617,7 +617,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
             "status": "measured",
             "method": {
                 "description": (
-                    "Create target user with active JWT + pv_ API key (+ OAuth AT when enabled), "
+                    "Create target user with active JWT + rc_live_ API key (+ OAuth AT when enabled), "
                     "disable via POST /api/v1/admin/users/{user_id}/disable, immediately verify "
                     "rejection across all active credentials on GET /api/v1/auth/me."
                 ),
@@ -648,7 +648,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
 
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "peekview_version": __version__,
+        "recteon_version": __version__,
         "isolation": {
             "data_dir": str(data_dir),
             "db_path": str(db_path),
@@ -662,7 +662,7 @@ def run_measurements(data_dir: Path) -> dict[str, Any]:
         "token_verification_latency_ms": {
             "samples": 10,
             "session_jwt_avg_ms": baseline_jwt_ms,
-            "api_key_avg_ms": baseline_pv_ms,
+            "api_key_avg_ms": baseline_rc_live_ms,
             "oauth_access_token_avg_ms": baseline_oauth_ms,
         },
     }
@@ -675,7 +675,7 @@ def _print_summary(report: dict[str, Any]) -> None:
     print("=" * 72)
     print(
         f"Environment: instances={env['instances']} backend={env['storage_backend']} "
-        f"version={env['peekview_version']} oauth_enabled={env['oauth_enabled']} "
+        f"version={env['recteon_version']} oauth_enabled={env['oauth_enabled']} "
         f"prod_touched={env['prod_touched']}"
     )
     print(f"Data dir: {env['data_dir']}")
@@ -687,19 +687,19 @@ def _print_summary(report: dict[str, Any]) -> None:
     ver = report["token_verification_latency_ms"]
     print(
         f"\n[Token Verification Avg ({ver['samples']} reqs)] "
-        f"jwt={ver['session_jwt_avg_ms']} ms | pv_={ver['api_key_avg_ms']} ms | "
+        f"jwt={ver['session_jwt_avg_ms']} ms | rc_live_={ver['api_key_avg_ms']} ms | "
         f"oauth={ver['oauth_access_token_avg_ms']}"
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Measure PeekView revocation latency in an isolated environment (BDD-21)."
+        description="Measure Recteon revocation latency in an isolated environment (BDD-21)."
     )
     parser.add_argument(
         "--data-dir",
         default=None,
-        help="Isolated data directory (must NOT point inside ~/.peekview/)",
+        help="Isolated data directory (must NOT point inside ~/.recteon/)",
     )
     parser.add_argument(
         "--json",

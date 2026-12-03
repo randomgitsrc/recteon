@@ -16,12 +16,12 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.database import _run_migrations, init_db
-from peekview.exceptions import PeekError
-from peekview.models import User
+from recteon.database import _run_migrations, init_db
+from recteon.exceptions import RecteonError
+from recteon.models import User
 
 try:
-    from peekview.database import check_schema
+    from recteon.database import check_schema
 except ImportError:
     # P4 will implement; stub for P3 TDD 真红灯
     def check_schema(engine):
@@ -29,10 +29,10 @@ except ImportError:
 
 
 try:
-    from peekview.exceptions import SchemaMismatchError
+    from recteon.exceptions import SchemaMismatchError
 except ImportError:
     # P4 will implement; stub for P3 TDD 真红灯 (tests inspect class attrs)
-    class SchemaMismatchError(PeekError):
+    class SchemaMismatchError(RecteonError):
         status_code = 500
         error_code = "SCHEMA_MISMATCH"
 
@@ -42,8 +42,8 @@ except ImportError:
             message = (
                 "Database schema is out of date. Missing columns:\n"
                 + "\n".join(parts)
-                + "\n\nRun: peekview service restart\n"
-                + "  (or restart peekview serve if not installed as a service)"
+                + "\n\nRun: recteon service restart\n"
+                + "  (or restart recteon serve if not installed as a service)"
             )
             super().__init__(message)
 
@@ -123,13 +123,13 @@ class TestCheckSchema:
         assert "users" in exc_info.value.missing_columns
 
     def test_error_inheritance(self):
-        """SchemaMismatchError must be a subclass of PeekError."""
-        assert issubclass(SchemaMismatchError, PeekError)
+        """SchemaMismatchError must be a subclass of RecteonError."""
+        assert issubclass(SchemaMismatchError, RecteonError)
 
     def test_error_message_hint(self):
         """Error message should guide user to restart service."""
         err = SchemaMismatchError({"users": ["is_admin"]})
-        assert "peekview service restart" in str(err)
+        assert "recteon service restart" in str(err)
 
     def test_empty_db_no_tables(self, tmp_path: Path):
         """Raw SQLite file with no tables should not raise."""
@@ -146,7 +146,7 @@ class TestInitDb:
     def test_no_migrations_when_false(self, tmp_path: Path):
         """init_db() default should NOT run migrations."""
         db_path = tmp_path / "test.db"
-        with patch("peekview.database._run_migrations") as mock_migrate:
+        with patch("recteon.database._run_migrations") as mock_migrate:
             engine = init_db(db_path)
             mock_migrate.assert_not_called()
         engine.dispose()
@@ -154,7 +154,7 @@ class TestInitDb:
     def test_run_migrations_true_calls_migrate(self, tmp_path: Path):
         """init_db(run_migrations=True) MUST run migrations."""
         db_path = tmp_path / "test.db"
-        with patch("peekview.database._run_migrations") as mock_migrate:
+        with patch("recteon.database._run_migrations") as mock_migrate:
             engine = init_db(db_path, run_migrations=True)
             mock_migrate.assert_called_once()
         engine.dispose()
@@ -180,7 +180,7 @@ class TestRunMigrations:
 
     def test_query_after_migration(self, tmp_path: Path):
         """select(User) should work after migration on old schema with existing data."""
-        from peekview.auth import hash_password
+        from recteon.auth import hash_password
 
         db_path = tmp_path / "test.db"
         engine = init_db(db_path)

@@ -1,12 +1,12 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: peekview-backend
-  namespace: peekview
+  name: recteon-backend
+  namespace: recteon
 spec:
   type: ClusterIP
   selector:
-    app: peekview
+    app: recteon
     component: backend
   ports:
     - name: http

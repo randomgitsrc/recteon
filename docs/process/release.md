@@ -1,6 +1,6 @@
 # 发布流程
 
-> 本文档定义 PeekView 的标准发布流程
+> 本文档定义 Recteon 的标准发布流程
 > 
 > **改进记录** (2026-05-06):
 > - 新增 `make bump-version` 自动更新版本号
@@ -72,8 +72,8 @@ make bump-version NEW_VERSION=x.y.z && make release
 
 | 产品 | 渠道 | 包名 | tag 格式 | 对应 workflow |
 |---|---|---|---|---|
-| PeekView | PyPI | `peekview` | `v0.28.0` | `publish.yml` |
-| MCP Server | npm | `@peekview/mcp-server` | `mcp-v0.12.0` | `publish-npm.yml` |
+| Recteon | PyPI | `recteon` | `v0.28.0` | `publish.yml` |
+| MCP Server | npm | `@recteon/mcp-server` | `mcp-v0.12.0` | `publish-npm.yml` |
 
 `make ship` 会**自上一个基线以来各自的产品目录是否有改动**，自动决定发哪个（或都发、都不发）：
 
@@ -82,7 +82,7 @@ make ship DRY=1     # 只打印计划，不动手（建议先跑）
 make ship           # 交互式：只对有改动的产品询问新版本号
 ```
 
-判定基线：peekview 用最近的 `v*` tag；mcp 用最近的 `mcp-v*` tag（若该 tag 悬空则回退到 `package.json` 当前版本的 bump 提交）。
+判定基线：recteon 用最近的 `v*` tag；mcp 用最近的 `mcp-v*` tag（若该 tag 悬空则回退到 `package.json` 当前版本的 bump 提交）。
 
 > **悬空 tag 的防御**：若某产品的 tag 被 rebase 掉（不在 main 祖先链上），`git describe` 找不到它，`ship` 会回退到「该版本 `package.json` 对应的 bump 提交」作基线，避免把已发布改动误算成未发布。（`mcp-v0.11.0`/`0.12.0` 曾如此，已于 2026-11-26 重指回链上。）
 
@@ -132,7 +132,7 @@ make debug
 
 # 关键检查点：确认数据隔离验证通过
 # - ✓ 调试环境条目数: 0 或测试数据
-# - ✓ 数据库路径: /tmp/peekview-debug/peekview.db
+# - ✓ 数据库路径: /tmp/recteon-debug/recteon.db
 
 # 人工验证 http://127.0.0.1:8888
 ```
@@ -165,7 +165,7 @@ curl -s http://127.0.0.1:8080/api/v1/entries | jq '.total'
 
 # 如果数量异常，暂停发布并调查
 # 清理命令（如有测试数据）:
-# peekview list --json | jq -r '.[] | select(.summary | test("(?i)(test|stdin|workflow)")) | .slug' | xargs -r peekview delete
+# recteon list --json | jq -r '.[] | select(.summary | test("(?i)(test|stdin|workflow)")) | .slug' | xargs -r recteon delete
 ```
 
 **发布前同步开发 venv 依赖** (T060 复盘教训):
@@ -192,8 +192,8 @@ make pre-publish
 # 1. 获取 PyPI API Token（只需执行一次）
 # 访问 https://pypi.org/manage/account/token/
 # 点击 "Add API token"
-# Token name: peekview-release (或自定义)
-# Scope: "Entire account" 或 "Project: peekview"
+# Token name: recteon-release (或自定义)
+# Scope: "Entire account" 或 "Project: recteon"
 # 复制生成的 token (pypi-xxxxxxxx)
 
 # 2. 配置 token（三选一）
@@ -210,7 +210,7 @@ echo 'export PYPI_API_TOKEN="pypi-xxxxxxxx"' >> ~/.bashrc
 make publish
 ```
 
-> **注意**：Makefile 的 `publish` target 会自动从 `~/.bash_env` 或 `~/.peekview/.release-env` 读取 token 作为 fallback，无需每次手动 export。推荐使用方式 B。
+> **注意**：Makefile 的 `publish` target 会自动从 `~/.bash_env` 或 `~/.recteon/.release-env` 读取 token 作为 fallback，无需每次手动 export。推荐使用方式 B。
 
 ### 5.4 发布工具链（twine / metadata 版本 / 受限环境）
 
@@ -236,7 +236,7 @@ pipx 启动时会清理旧日志，若它的 state 根不可写就崩。**这只
 PIPX_HOME="$(mktemp -d)" make publish
 ```
 
-> ⚠️ **必须单命令前置，不要 `export`**：`PIPX_HOME` 换的是**整个 pipx home**，不只是日志目录 —— 一旦 export，同一 shell 内 `pipx list` / `pipx upgrade peekview` 会认不到已装包（实测输出 `nothing has been installed with pipx`）。
+> ⚠️ **必须单命令前置，不要 `export`**：`PIPX_HOME` 换的是**整个 pipx home**，不只是日志目录 —— 一旦 export，同一 shell 内 `pipx list` / `pipx upgrade recteon` 会认不到已装包（实测输出 `nothing has been installed with pipx`）。
 >
 > ⚠️ 首次使用会在该目录重建 venv 并下载 twine（约 60 MB），属正常开销。
 
@@ -252,8 +252,8 @@ PIPX_HOME="$(mktemp -d)" make publish
 
 ```bash
 # 1. 升级 pipx 包
-pipx upgrade peekview
-peekview --version   # 确认版本号正确
+pipx upgrade recteon
+recteon --version   # 确认版本号正确
 
 # 2. ⚠️  重启前验证：检查生产数据库无测试数据
 curl -s http://127.0.0.1:8080/api/v1/entries | python3 -c "
@@ -268,13 +268,13 @@ else:
 "
 
 # 3. 用户确认后，手动重启生产服务
-# sudo systemctl restart peekview
+# sudo systemctl restart recteon
 
 # 4. 验证服务已更新
 curl -s http://127.0.0.1:8080/health   # 确认 version 是新版本
 ```
 
-**禁止**: 在任何脚本中自动执行 `sudo systemctl restart peekview`
+**禁止**: 在任何脚本中自动执行 `sudo systemctl restart recteon`
 
 ### 6. 创建并推送标签
 
@@ -319,15 +319,15 @@ make bump-version NEW_VERSION=0.1.21
 ```
 
 这会同时更新:
-- `backend/peekview/__init__.py`
+- `backend/recteon/__init__.py`
 - `backend/pyproject.toml`
-- `frontend-v3/package.json`
+- `frontend/package.json`
 
 **手动更新**（如果需要）:
 - `CHANGELOG.md` - 添加新版本记录
 - `INDEX.md` - 更新版本号引用
 
-> **注意**：`frontend-v3/src/views/EntryListView.vue` 中的版本号是**自动从 package.json 注入**的，不需要手动修改。
+> **注意**：`frontend/src/views/EntryListView.vue` 中的版本号是**自动从 package.json 注入**的，不需要手动修改。
 
 ### 快速迭代开发
 
@@ -345,17 +345,17 @@ make pre-publish-quick
 
 ```bash
 # 1. 检查 PyPI
-pip index versions peekview
+pip index versions recteon
 
 # 2. 检查 GitHub Tags
-open https://github.com/randomgitsrc/peekview/releases
+open https://github.com/randomgitsrc/recteon/releases
 
 # 3. 升级并验证版本
-pipx upgrade peekview
-peekview --version
+pipx upgrade recteon
+recteon --version
 
 # 4. 重启生产服务（⚠️ 必须手动执行，见第 5.5 节说明！pipx upgrade 不会自动重启）
-sudo systemctl restart peekview
+sudo systemctl restart recteon
 
 # 5. 验证生产服务已更新
 curl -s http://127.0.0.1:8080/health
@@ -367,7 +367,7 @@ curl -s http://127.0.0.1:8080/api/v1/entries | jq '.total'
 ```
 
 **⚠️ 关键**: `pipx upgrade` 只更新包文件，不重启正在运行的服务。
-必须手动 `sudo systemctl restart peekview`，否则服务仍运行旧版本。
+必须手动 `sudo systemctl restart recteon`，否则服务仍运行旧版本。
 
 ### 发布失败恢复
 
@@ -402,11 +402,11 @@ make debug-stop
 # 检查数据是否受损
 curl -s http://127.0.0.1:8080/api/v1/entries | jq '.total'
 
-# 如果有测试数据，清理（使用 peekview CLI）
-peekview list --json | jq -r '.[] | select(.summary | contains("TEST:")) | .slug' | xargs -r peekview delete
+# 如果有测试数据，清理（使用 recteon CLI）
+recteon list --json | jq -r '.[] | select(.summary | contains("TEST:")) | .slug' | xargs -r recteon delete
 
 # 重新配置调试服务，确保环境变量正确
-# 检查 scripts/dev-server.sh 中的 PEEKVIEW_STORAGE__* 变量
+# 检查 scripts/dev-server.sh 中的 RECTEON_STORAGE__* 变量
 ```
 
 ## Makefile 命令速查
@@ -490,7 +490,7 @@ make publish
 这是正常现象（Vite 的 content-hash）。发布时统一提交即可:
 ```bash
 git add -A
-git commit -m "chore(release): v$(cd backend && python3 -c 'from peekview import __version__; print(__version__)')"
+git commit -m "chore(release): v$(cd backend && python3 -c 'from recteon import __version__; print(__version__)')"
 ```
 
 ## 流程优化原理

@@ -1,1 +1,0 @@
-OK alt="Green dot" src="http://127.0.0.1:8888/api/v1/entries/t046-link-test/files/3/content"

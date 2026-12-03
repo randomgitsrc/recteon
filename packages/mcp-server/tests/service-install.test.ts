@@ -4,7 +4,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 
 const TEST_SERVICE_DIR = join(homedir(), '.config', 'systemd', 'user');
-const TEST_SERVICE_PATH = join(TEST_SERVICE_DIR, 'peekview-mcp-test.service');
+const TEST_SERVICE_PATH = join(TEST_SERVICE_DIR, 'recteon-mcp-test.service');
 
 describe('Service Install', () => {
   beforeAll(() => {
@@ -26,13 +26,13 @@ describe('Service Install', () => {
       // This test will fail until we update service.ts
       const serviceContent = `
 [Unit]
-Description=PeekView MCP Server
+Description=Recteon MCP Server
 After=network.target
 
 [Service]
 Type=simple
 User=testuser
-ExecStart=/path/to/node /path/to/peekview-mcp serve
+ExecStart=/path/to/node /path/to/recteon-mcp serve
 Restart=always
 RestartSec=5
 
@@ -41,9 +41,9 @@ WantedBy=default.target
 `;
 
       // Verify no Environment directives
-      expect(serviceContent).not.toContain('Environment="PEEKVIEW_URL');
-      expect(serviceContent).not.toContain('Environment="PEEKVIEW_PUBLIC_URL');
-      expect(serviceContent).not.toContain('Environment="PEEKVIEW_API_KEY');
+      expect(serviceContent).not.toContain('Environment="RECTEON_URL');
+      expect(serviceContent).not.toContain('Environment="RECTEON_PUBLIC_URL');
+      expect(serviceContent).not.toContain('Environment="RECTEON_API_KEY');
     });
 
     it('should include only ExecStart in Service section', () => {
@@ -51,7 +51,7 @@ WantedBy=default.target
 [Service]
 Type=simple
 User=testuser
-ExecStart=/path/to/node /path/to/peekview-mcp serve
+ExecStart=/path/to/node /path/to/recteon-mcp serve
 Restart=always
 RestartSec=5
 `;
@@ -67,12 +67,12 @@ RestartSec=5
     it('should detect legacy format with Environment variables', () => {
       const legacyContent = `
 [Unit]
-Description=PeekView MCP Server
+Description=Recteon MCP Server
 
 [Service]
 Type=simple
-Environment="PEEKVIEW_URL=http://localhost:8080"
-ExecStart=/path/to/node /path/to/peekview-mcp serve
+Environment="RECTEON_URL=http://localhost:8080"
+ExecStart=/path/to/node /path/to/recteon-mcp serve
 `;
 
       // Legacy format contains Environment directive
@@ -82,11 +82,11 @@ ExecStart=/path/to/node /path/to/peekview-mcp serve
     it('should detect modern format without Environment variables', () => {
       const modernContent = `
 [Unit]
-Description=PeekView MCP Server
+Description=Recteon MCP Server
 
 [Service]
 Type=simple
-ExecStart=/path/to/node /path/to/peekview-mcp serve
+ExecStart=/path/to/node /path/to/recteon-mcp serve
 `;
 
       // Modern format does NOT contain Environment directive
@@ -98,7 +98,7 @@ ExecStart=/path/to/node /path/to/peekview-mcp serve
     it('should validate config before installing', () => {
       // Mock config with invalid URL
       const invalidConfig = {
-        peekview: {
+        recteon: {
           url: '13001',  // Invalid - no protocol
           public_url: '13001'
         }
@@ -107,7 +107,7 @@ ExecStart=/path/to/node /path/to/peekview-mcp serve
       // Should throw validation error
       expect(() => {
         // This would be called by service install
-        if (!invalidConfig.peekview?.url?.startsWith('http')) {
+        if (!invalidConfig.recteon?.url?.startsWith('http')) {
           throw new Error('Invalid URL: must start with http:// or https://');
         }
       }).toThrow('Invalid URL');

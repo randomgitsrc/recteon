@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { getEntryTool } from '../src/tools/getEntry.js';
 import type { SessionContext } from '../src/types.js';
 
@@ -11,10 +11,10 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
 const config = {
-  peekviewUrl: 'http://localhost:8080',
+  recteonUrl: 'http://localhost:8080',
   publicUrl: 'http://localhost:8080',
   port: 33333,
   host: '0.0.0.0',
@@ -26,7 +26,7 @@ const config = {
   pathNamespaces: {},
 };
 
-const ctx: SessionContext = { userToken: 'pv_test_key', userId: 1, username: 'alice' };
+const ctx: SessionContext = { userToken: 'rc_live_test_key', userId: 1, username: 'alice' };
 
 const tool = () => getEntryTool(client, config);
 
@@ -73,7 +73,7 @@ function parseJson(text: string): any {
   return JSON.parse(text);
 }
 
-describe('get_entry 任意 PeekView 链接', () => {
+describe('get_entry 任意 Recteon 链接', () => {
   it('BDD-1 页面链接返回结构化 JSON 含内容', async () => {
     mockServer.use(
       http.get('https://example.com/api/v1/entries/my-slug/raw', () => {
@@ -130,7 +130,7 @@ describe('get_entry 任意 PeekView 链接', () => {
     const result = await tool().handler({ ref: 'my-slug' }, ctx);
 
     expect(result.isError).toBeFalsy();
-    expect(capturedAuth).toBe('Bearer pv_test_key');
+    expect(capturedAuth).toBe('Bearer rc_live_test_key');
     expect(parseJson(result.content[0].text).files[0].content).toBe('bare content');
   });
 
@@ -182,7 +182,7 @@ describe('get_entry 任意 PeekView 链接', () => {
     mockServer.use(
       http.get('https://example.com/api/v1/entries/pub/raw', ({ request }) => {
         capturedAuth = request.headers.get('Authorization');
-        capturedSource = request.headers.get('X-PeekView-Source') || '';
+        capturedSource = request.headers.get('X-Recteon-Source') || '';
         return HttpResponse.json(rawResponse('pub', 'Public', [textFile('p.md', 'public content')]));
       })
     );
@@ -195,7 +195,7 @@ describe('get_entry 任意 PeekView 链接', () => {
     expect(parseJson(result.content[0].text).files[0].content).toBe('public content');
   });
 
-  it('BDD-9 非 PeekView 响应 → 无法识别且不泄露响应体', async () => {
+  it('BDD-9 非 Recteon 响应 → 无法识别且不泄露响应体', async () => {
     mockServer.use(
       http.get('https://example.com/api/v1/entries/fake/raw', () => {
         return HttpResponse.json({ ok: true, data: 'SUPERSECRETBODY' });

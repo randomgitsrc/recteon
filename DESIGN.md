@@ -1,15 +1,15 @@
-# PeekView Design System
+# Recteon Design System
 
 This document records **design decisions** — why we chose these rules and what they are. Implementation details (token values, pixel specs, CSS variable names) live in code. When a component's padding changes, this document should not.
 
-**Single source of truth for tokens**: `frontend-v3/src/styles/variables.css`
+**Single source of truth for tokens**: `frontend/src/styles/variables.css`
 **Single source of truth for component specs**: component `.vue` files
 
 ---
 
 ## 1. Visual Theme & Atmosphere
 
-PeekView is a **developer-native, self-hosted rendering layer** for AI agent output. The interface should feel like a polished developer tool: precise, trustworthy, and slightly technical — not like a consumer app or a generic SaaS dashboard.
+Recteon is a **developer-native, self-hosted rendering layer** for AI agent output. The interface should feel like a polished developer tool: precise, trustworthy, and slightly technical — not like a consumer app or a generic SaaS dashboard.
 
 ### Key Attributes
 - **Clean**: No visual noise. Every element earns its place.
@@ -32,7 +32,7 @@ PeekView is a **developer-native, self-hosted rendering layer** for AI agent out
 
 ## 2. Color Roles
 
-This section defines what each color *means* and *why*. The complete token registry with exact values lives in `frontend-v3/src/styles/variables.css`.
+This section defines what each color *means* and *why*. The complete token registry with exact values lives in `frontend/src/styles/variables.css`.
 
 ### Primary Accents
 | Role | Token | Usage |
@@ -70,7 +70,7 @@ This section defines what each color *means* and *why*. The complete token regis
 - **30%** text
 - **10%** accent and status
 
-> **Token registry**: All token values (dark and light) are defined in `frontend-v3/src/styles/variables.css`. This section defines the color roles, token names, and semantic alias mapping only.
+> **Token registry**: All token values (dark and light) are defined in `frontend/src/styles/variables.css`. This section defines the color roles, token names, and semantic alias mapping only.
 
 ---
 
@@ -106,7 +106,7 @@ This section defines what each color *means* and *why*. The complete token regis
 ### Base Unit
 - **4px**. All padding, margins, gaps, and sizes should be multiples of 4px (except 1px borders).
 
-> **Spacing tokens** (`--space-1` through `--space-7`) and **layout dimension tokens** (`--header-height`, `--sidebar-width`, `--toc-width`) are defined in `frontend-v3/src/styles/variables.css`.
+> **Spacing tokens** (`--space-1` through `--space-7`) and **layout dimension tokens** (`--header-height`, `--sidebar-width`, `--toc-width`) are defined in `frontend/src/styles/variables.css`.
 
 ### Container
 - **Max width**: 1120px for marketing; 1280px for functional views.
@@ -143,7 +143,7 @@ This section defines what each color *means* and *why*. The complete token regis
 | Modal | Deep shadow + backdrop |
 | Preview window (landing only) | Deepest shadow |
 
-> **Shadow tokens** (`--shadow-sm`, `--shadow-md`) are defined in `frontend-v3/src/styles/variables.css`.
+> **Shadow tokens** (`--shadow-sm`, `--shadow-md`) are defined in `frontend/src/styles/variables.css`.
 
 ---
 
@@ -251,7 +251,7 @@ This section defines which components exist, what variants they support, and beh
 ### Motion Preferences
 - Respect `prefers-reduced-motion: reduce` — disable transforms and shimmers.
 
-> **Transition tokens** (`--transition-fast`, `--transition-medium`) are defined in `frontend-v3/src/styles/variables.css`.
+> **Transition tokens** (`--transition-fast`, `--transition-medium`) are defined in `frontend/src/styles/variables.css`.
 
 ---
 

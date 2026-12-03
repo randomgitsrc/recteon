@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 @pytest.fixture(scope="function")

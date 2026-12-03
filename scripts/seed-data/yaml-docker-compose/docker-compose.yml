@@ -2,12 +2,12 @@ version: "3.9"
 
 services:
   app:
-    image: peekview/backend:1.2.0
+    image: recteon/backend:1.2.0
     ports:
       - "8080:8080"
     environment:
-      - PEEKVIEW_STORAGE__DATA_DIR=/data
-      - PEEKVIEW_AUTH__SECRET_KEY=${SECRET_KEY}
+      - RECTEON_STORAGE__DATA_DIR=/data
+      - RECTEON_AUTH__SECRET_KEY=${SECRET_KEY}
       - REDIS_URL=redis://redis:6379/0
     volumes:
       - app-data:/data
@@ -33,13 +33,13 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - peekview-net
+      - recteon-net
 
   worker:
-    image: peekview/worker:1.2.0
+    image: recteon/worker:1.2.0
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - PEEKVIEW_STORAGE__DATA_DIR=/data
+      - RECTEON_STORAGE__DATA_DIR=/data
     volumes:
       - app-data:/data:ro
     depends_on:
@@ -51,7 +51,7 @@ services:
           cpus: "1.0"
           memory: 512M
     networks:
-      - peekview-net
+      - recteon-net
 
   redis:
     image: redis:7-alpine
@@ -64,7 +64,7 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - peekview-net
+      - recteon-net
 
   nginx:
     image: nginx:1.25-alpine
@@ -79,12 +79,12 @@ services:
     deploy:
       replicas: 1
     networks:
-      - peekview-net
+      - recteon-net
 
 volumes:
   app-data:
   redis-data:
 
 networks:
-  peekview-net:
+  recteon-net:
     driver: bridge

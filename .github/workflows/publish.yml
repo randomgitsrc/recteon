@@ -8,79 +8,16 @@ on:
   # GitHub Release 发布时触发
   release:
     types: [published]
-  # 手动触发（紧急情况或预发布占位验证）
+  # 手动触发（紧急情况）
   workflow_dispatch:
     inputs:
       version:
         description: "Version to publish (e.g. 0.1.0)"
         required: false
         type: string
-      placeholder:
-        description: "Publish recteon 0.0.1.dev0 pre-release placeholder to verify PyPI OIDC"
-        required: false
-        default: false
-        type: boolean
 
 jobs:
-  publish_placeholder:
-    if: github.event_name == 'workflow_dispatch' && inputs.placeholder == true
-    name: Publish recteon Placeholder (0.0.1.dev0)
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-
-    steps:
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install build
-        run: pip install build
-
-      - name: Build recteon 0.0.1.dev0 placeholder
-        run: |
-          mkdir -p /tmp/recteon-placeholder/recteon
-          cat << 'EOF' > /tmp/recteon-placeholder/pyproject.toml
-          [build-system]
-          requires = ["setuptools>=68"]
-          build-backend = "setuptools.build_meta"
-
-          [project]
-          name = "recteon"
-          version = "0.0.1.dev0"
-          description = "Rendered for humans. Structured for agents. (Pre-release placeholder)"
-          readme = "README.md"
-          license = { text = "MIT" }
-          requires-python = ">=3.10"
-
-          [project.urls]
-          Homepage = "https://recteon.com"
-          Repository = "https://github.com/randomgitsrc/recteon"
-          EOF
-          cat << 'EOF' > /tmp/recteon-placeholder/README.md
-          # Recteon
-
-          Rendered for humans. Structured for agents.
-
-          Turn code, docs, diagrams, and interactive HTML into clean shareable pages — with purified JSON and MCP built in for AI agents.
-
-          This is a pre-release placeholder (`0.0.1.dev0`). Full release coming soon at https://recteon.com.
-          EOF
-          cat << 'EOF' > /tmp/recteon-placeholder/recteon/__init__.py
-          """Recteon pre-release placeholder."""
-          __version__ = "0.0.1.dev0"
-          EOF
-          cd /tmp/recteon-placeholder && python3 -m build
-
-      - name: Publish placeholder to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: /tmp/recteon-placeholder/dist/
-
   publish:
-    if: github.event_name != 'workflow_dispatch' || inputs.placeholder != true
     name: Build & Publish to PyPI
     runs-on: ubuntu-latest
     environment: pypi
@@ -96,7 +33,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: frontend-v3/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -119,16 +56,16 @@ jobs:
 
       # ── 构建前端 ───────────────────────────
       - name: Install frontend dependencies
-        run: cd frontend-v3 && npm ci
+        run: cd frontend && npm ci
 
       - name: Build frontend
-        run: cd frontend-v3 && npm run build
+        run: cd frontend && npm run build
 
       - name: Copy frontend to backend static
         run: |
-          mkdir -p backend/peekview/static
-          rm -rf backend/peekview/static/*
-          cp -r frontend-v3/dist/* backend/peekview/static/
+          mkdir -p backend/recteon/static
+          rm -rf backend/recteon/static/*
+          cp -r frontend/dist/* backend/recteon/static/
 
       # ── 构建 Python 包 ─────────────────────
       - name: Install build dependencies

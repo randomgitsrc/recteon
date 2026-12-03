@@ -1,10 +1,10 @@
 /**
- * PeekView API HTTP Client - OAuth downstream token exchange & API key auth
+ * Recteon API HTTP Client - OAuth downstream token exchange & API key auth
  */
 import { createHash } from 'crypto';
 import { CREDENTIAL_PREFIXES } from './credential.js';
-import { defaultOAuthStatePath, PeekViewOAuthClientProvider } from './oauth-provider.js';
-import { PeekViewApiError } from './types.js';
+import { defaultOAuthStatePath, RecteonOAuthClientProvider } from './oauth-provider.js';
+import { RecteonApiError } from './types.js';
 import type {
   CreateEntryRequest,
   EntryRawResponse,
@@ -14,7 +14,7 @@ import type {
 } from './types.js';
 
 export interface ClientConfig {
-  peekviewUrl: string;
+  recteonUrl: string;
   oauthEnabled?: boolean;
   oauthClientId?: string;
   oauthClientSecret?: string;
@@ -26,11 +26,11 @@ export interface ClientConfig {
    * Where the rotated refresh/access token state is persisted so a restart does
    * not replay an already-rotated refresh token (which the AS treats as replay
    * and answers by revoking the whole grant chain).
-   * Defaults to ~/.peekview/mcp-oauth-state.json when OAuth is enabled.
+   * Defaults to ~/.recteon/mcp-oauth-state.json when OAuth is enabled.
    */
   oauthStatePath?: string;
   /**
-   * First-party `pv_` API key used as the *caller* when introspecting a
+   * First-party `rc_live_` API key used as the *caller* when introspecting a
    * client-provided OAuth access token. The introspection endpoint is
    * first-party-only by design (an `at_` token may not call it), so an
    * OAuth-only MCP deployment must supply this to validate inbound tokens.
@@ -38,7 +38,7 @@ export interface ClientConfig {
   apiKey?: string;
 }
 
-/** A downstream (aud=peekview-api) credential plus the identity it was minted for. */
+/** A downstream (aud=recteon-api) credential plus the identity it was minted for. */
 interface DownstreamGrant {
   accessToken: string;
   expiresAt: number;
@@ -60,7 +60,7 @@ const MAX_ERROR_BYTES = 1024 * 1024;
 const DOWNSTREAM_EXPIRY_SKEW_MS = 60_000;
 const MAX_EXCHANGED_CACHE_SIZE = 500;
 
-export class PeekViewClient {
+export class RecteonClient {
   private baseUrl: string;
   private oauthEnabled: boolean;
   private oauthClientId?: string;
@@ -73,10 +73,10 @@ export class PeekViewClient {
   private exchangeInFlight: Promise<DownstreamGrant | null> | null = null;
   private exchangedGrants = new Map<string, DownstreamGrant>();
   private issuedDownstreamTokens = new Map<string, number>();
-  private oauthProvider?: PeekViewOAuthClientProvider;
+  private oauthProvider?: RecteonOAuthClientProvider;
 
   constructor(config: ClientConfig) {
-    this.baseUrl = config.peekviewUrl;
+    this.baseUrl = config.recteonUrl;
     this.oauthEnabled = config.oauthEnabled === true;
     this.oauthClientId = config.oauthClientId;
     this.oauthClientSecret = config.oauthClientSecret;
@@ -89,10 +89,10 @@ export class PeekViewClient {
       const stateFilePath = this.oauthEnabled
         ? (config.oauthStatePath ?? defaultOAuthStatePath())
         : undefined;
-      this.oauthProvider = new PeekViewOAuthClientProvider({
+      this.oauthProvider = new RecteonOAuthClientProvider({
         redirectUrl: undefined,
         clientMetadata: {
-          client_name: 'PeekView MCP Server',
+          client_name: 'Recteon MCP Server',
           redirect_uris: [],
         },
         clientInformation: this.oauthClientId
@@ -147,7 +147,7 @@ export class PeekViewClient {
   }
 
   /**
-   * Exchange the MCP Server's refresh token for an aud=peekview-api access token.
+   * Exchange the MCP Server's refresh token for an aud=recteon-api access token.
    *
    * Single-flight: concurrent callers share one in-flight exchange, because the
    * AS rotates the refresh token on every call and treats a second use of the
@@ -220,7 +220,7 @@ export class PeekViewClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'X-PeekView-Source': 'mcp',
+          'X-Recteon-Source': 'mcp',
         },
         body: body.toString(),
         signal: controller.signal,
@@ -271,7 +271,7 @@ export class PeekViewClient {
     } catch (e) {
       clearTimeout(timeout);
       if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('PeekView connection timeout during token validation');
+        throw new Error('Recteon connection timeout during token validation');
       }
       return null;
     }
@@ -295,7 +295,7 @@ export class PeekViewClient {
     } catch (e) {
       clearTimeout(timeout);
       if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('PeekView connection timeout during token validation');
+        throw new Error('Recteon connection timeout during token validation');
       }
       return null;
     }
@@ -328,7 +328,7 @@ export class PeekViewClient {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${callerToken}`,
-          'X-PeekView-Source': 'mcp',
+          'X-Recteon-Source': 'mcp',
         },
         body: JSON.stringify({
           token: tokenUnderInspection,
@@ -363,7 +363,7 @@ export class PeekViewClient {
     } catch (e) {
       clearTimeout(timeout);
       if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('PeekView connection timeout during token introspection');
+        throw new Error('Recteon connection timeout during token introspection');
       }
       return null;
     }
@@ -422,7 +422,7 @@ export class PeekViewClient {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${callerToken}`,
-          'X-PeekView-Source': 'mcp',
+          'X-Recteon-Source': 'mcp',
         },
         body: JSON.stringify({
           subject_token: subjectToken,
@@ -468,7 +468,7 @@ export class PeekViewClient {
     } catch (e) {
       clearTimeout(timeout);
       if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('PeekView connection timeout during token exchange');
+        throw new Error('Recteon connection timeout during token exchange');
       }
       return null;
     }
@@ -486,12 +486,12 @@ export class PeekViewClient {
     incomingOAuthToken: string,
   ): Promise<{ id: number; username: string; downstreamToken: string } | null> {
     // The introspection endpoint is first-party-only: an `at_` token is rejected
-    // there by the permission model, so the caller credential must be a `pv_`
+    // there by the permission model, so the caller credential must be a `rc_live_`
     // API key. Without one, OAuth mode cannot validate inbound tokens at all —
     // fail loudly rather than appearing to work.
     if (!this.apiKey) {
       throw new Error(
-        'OAuth mode requires PEEKVIEW_API_KEY (a pv_ key) to introspect client tokens; ' +
+        'OAuth mode requires RECTEON_API_KEY (an rc_live_ key) to introspect client tokens; ' +
           'the introspection endpoint rejects OAuth tokens as callers',
       );
     }
@@ -516,7 +516,7 @@ export class PeekViewClient {
 
     // MCP 2026-07-28: "The MCP server MUST NOT pass through the token it received
     // from the MCP client." So the inbound token is NEVER sent as a Bearer
-    // credential. Instead this server authenticates as itself (`pv_` key) and
+    // credential. Instead this server authenticates as itself (`rc_live_` key) and
     // hands the token under inspection to the introspection endpoint in the body.
     const inboundUser = await this.introspectToken(
       incomingOAuthToken,
@@ -586,7 +586,7 @@ export class PeekViewClient {
     }
     const grant = await this.getDownstreamGrant();
     if (!grant) {
-      throw new PeekViewApiError(401, 'Invalid or expired OAuth access token');
+      throw new RecteonApiError(401, 'Invalid or expired OAuth access token');
     }
     return grant.accessToken;
   }
@@ -601,7 +601,7 @@ export class PeekViewClient {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${outboundToken}`,
-      'X-PeekView-Source': 'mcp',
+      'X-Recteon-Source': 'mcp',
     };
 
     const controller = new AbortController();
@@ -621,7 +621,7 @@ export class PeekViewClient {
         } catch {
           errorText = response.statusText;
         }
-        throw new PeekViewApiError(response.status, errorText || response.statusText);
+        throw new RecteonApiError(response.status, errorText || response.statusText);
       }
 
       if (response.status === 204) {
@@ -630,7 +630,7 @@ export class PeekViewClient {
 
       const contentType = response.headers.get('content-type');
       if (!contentType?.includes('application/json')) {
-        throw new PeekViewApiError(response.status, `Expected JSON response, got ${contentType}`);
+        throw new RecteonApiError(response.status, `Expected JSON response, got ${contentType}`);
       }
 
       return this.readJsonWithLimit(response, controller, MAX_RESPONSE_BYTES, 'response') as Promise<T>;
@@ -648,7 +648,7 @@ export class PeekViewClient {
     const contentLength = Number(response.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
       controller.abort();
-      throw new PeekViewApiError(response.status, `响应体过大（${context}）`);
+      throw new RecteonApiError(response.status, `响应体过大（${context}）`);
     }
 
     if (!response.body) {
@@ -666,7 +666,7 @@ export class PeekViewClient {
         if (total > maxBytes) {
           await reader.cancel();
           controller.abort();
-          throw new PeekViewApiError(response.status, `响应体过大（${context}）`);
+          throw new RecteonApiError(response.status, `响应体过大（${context}）`);
         }
         chunks.push(value);
       }
@@ -769,18 +769,18 @@ export class PeekViewClient {
 
     try {
       const response = await fetch(url, {
-        headers: { 'X-PeekView-Source': 'mcp' },
+        headers: { 'X-Recteon-Source': 'mcp' },
         redirect: 'manual',
         signal: controller.signal,
       });
 
       if (!response.ok) {
-        throw new PeekViewApiError(response.status, response.statusText);
+        throw new RecteonApiError(response.status, response.statusText);
       }
 
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        throw new Error(`无法识别为 PeekView entry（host=${base}, slug=${slug}）`);
+        throw new Error(`无法识别为 Recteon entry（host=${base}, slug=${slug}）`);
       }
 
       const data = await this.readJsonWithLimit(
@@ -814,7 +814,7 @@ export class PeekViewClient {
       !Array.isArray(obj.files) ||
       obj.files.length === 0
     ) {
-      throw new Error(`无法识别为 PeekView entry（host=${host}, slug=${slug}）`);
+      throw new Error(`无法识别为 Recteon entry（host=${host}, slug=${slug}）`);
     }
   }
 }

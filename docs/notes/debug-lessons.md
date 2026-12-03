@@ -1,4 +1,4 @@
-# PeekView 调试经验总结
+# Recteon 调试经验总结
 
 > 记录调试过程中的关键教训和最佳实践
 
@@ -11,21 +11,21 @@
 **原因**: 
 - Vite 生成带 content hash 的文件名（如 `index-BNOcl_Sl.js`）
 - 每次构建 hash 都会变
-- `backend/peekview/static/` 保留了旧文件，新文件复制后旧文件仍在
+- `backend/recteon/static/` 保留了旧文件，新文件复制后旧文件仍在
 - index.html 引用新文件名，但 wheel 同时包含新旧文件
 
 **解决**:
 ```makefile
 build-frontend:
-    rm -rf backend/peekview/static/*    # 关键：先清理
-    cp -r frontend-v3/dist/* backend/peekview/static/
+    rm -rf backend/recteon/static/*    # 关键：先清理
+    cp -r frontend/dist/* backend/recteon/static/
 ```
 
 **检查点**:
 ```bash
 # 确认 static 和 dist 文件数量一致
-ls frontend-v3/dist/ | wc -l
-ls backend/peekview/static/ | wc -l
+ls frontend/dist/ | wc -l
+ls backend/recteon/static/ | wc -l
 ```
 
 ---
@@ -34,27 +34,27 @@ ls backend/peekview/static/ | wc -l
 
 ### 教训 2: 不要停止用户的 pipx 服务
 
-**场景**: 用户通过 `pipx install peekview` 运行正式服务在 :8080
+**场景**: 用户通过 `pipx install recteon` 运行正式服务在 :8080
 **调试**: 开发代码运行在 :8888
 
 **正确做法**:
 ```bash
 # 调试服务配置
 PORT=8888
-DATA_DIR=/tmp/peekview-debug  # 隔离数据
+DATA_DIR=/tmp/recteon-debug  # 隔离数据
 
 # 启动命令（注意 __ 分隔符）
 cd backend
-PEEKVIEW_STORAGE__DATA_DIR=/tmp/peekview-debug/data \
-PEEKVIEW_STORAGE__DB_PATH=/tmp/peekview-debug/peek.db \
-  uvicorn peekview.main:get_app --host 127.0.0.1 --port 8888 --factory
+RECTEON_STORAGE__DATA_DIR=/tmp/recteon-debug/data \
+RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/peek.db \
+  uvicorn recteon.main:get_app --host 127.0.0.1 --port 8888 --factory
 ```
 
 **验证并存**:
 ```bash
-ps aux | grep peekview
+ps aux | grep recteon
 # 应看到两个服务:
-# - ~/.local/bin/peekview serve (pipx, :8080)
+# - ~/.local/bin/recteon serve (pipx, :8080)
 # - python3 -m uvicorn ... --port 8888 (调试)
 ```
 
@@ -154,7 +154,7 @@ make publish    # 经过验证后再发布
 ### 问题: 页面显示旧代码
 ```bash
 # 检查 static 文件时间戳
-ls -la backend/peekview/static/index.html
+ls -la backend/recteon/static/index.html
 # 如果不是刚修改的，重新运行 make debug-build
 ```
 
@@ -167,7 +167,7 @@ lsof -i :8888
 make debug-stop
 
 # 或强制清理
-pkill -f "uvicorn peekview.main.*8888"
+pkill -f "uvicorn recteon.main.*8888"
 ```
 
 ### 问题: E2E 测试失败
@@ -203,31 +203,31 @@ npx playwright test --ui
 
 ### 教训 4: 环境变量名必须与配置类结构匹配
 
-**问题**: `make debug-start` 启动的调试服务使用了生产数据库 `~/.peekview/peekview.db`，而非隔离的 `/tmp/peekview-debug/peekview.db`
+**问题**: `make debug-start` 启动的调试服务使用了生产数据库 `~/.recteon/recteon.db`，而非隔离的 `/tmp/recteon-debug/recteon.db`
 
 **根本原因**: 
-- `PeekConfig` 使用嵌套的 `PeekStorage` 类
+- `RecteonConfig` 使用嵌套的 `RecteonStorage` 类
 - Pydantic Settings 对于嵌套类需要 `__` 分隔符
-- 脚本错误地使用了 `PEEKVIEW_DB_PATH` 而非 `PEEKVIEW_STORAGE__DB_PATH`
+- 脚本错误地使用了 `RECTEON_DB_PATH` 而非 `RECTEON_STORAGE__DB_PATH`
 
 **配置结构**:
 ```python
-class PeekConfig(BaseSettings):
-    storage: PeekStorage  # 嵌套配置
+class RecteonConfig(BaseSettings):
+    storage: RecteonStorage  # 嵌套配置
 
-class PeekStorage(BaseSettings):
+class RecteonStorage(BaseSettings):
     db_path: Path         # 实际字段在此
 ```
 
 **错误 vs 正确**:
 ```bash
 # ❌ 错误（无效，仍使用默认值）
-PEEKVIEW_DB_PATH=/tmp/peekview-debug/peekview.db
-PEEKVIEW_DATA_DIR=/tmp/peekview-debug/data
+RECTEON_DB_PATH=/tmp/recteon-debug/recteon.db
+RECTEON_DATA_DIR=/tmp/recteon-debug/data
 
 # ✅ 正确（覆盖嵌套字段）
-PEEKVIEW_STORAGE__DB_PATH=/tmp/peekview-debug/peekview.db
-PEEKVIEW_STORAGE__DATA_DIR=/tmp/peekview-debug/data
+RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/recteon.db
+RECTEON_STORAGE__DATA_DIR=/tmp/recteon-debug/data
 ```
 
 **验证隔离**:
@@ -239,8 +239,8 @@ curl -s http://127.0.0.1:8888/api/v1/entries | jq '.items | length'
 curl -s http://127.0.0.1:8080/api/v1/entries | jq '.items | length'
 
 # 检查进程打开的数据库文件
-lsof -p $(pgrep -f "uvicorn.*8888") | grep peekview.db
-# 应该显示: /tmp/peekview-debug/peekview.db
+lsof -p $(pgrep -f "uvicorn.*8888") | grep recteon.db
+# 应该显示: /tmp/recteon-debug/recteon.db
 ```
 
 ---
@@ -251,7 +251,7 @@ lsof -p $(pgrep -f "uvicorn.*8888") | grep peekview.db
 
 **策略**: 
 
-1. **自动过期**: 调试服务已配置 `PEEKVIEW_CLEANUP__INTERVAL_SECONDS=600`，但仅对调试模式有效
+1. **自动过期**: 调试服务已配置 `RECTEON_CLEANUP__INTERVAL_SECONDS=600`，但仅对调试模式有效
 
 2. **命名约定**: 测试条目使用可识别的前缀/后缀
    ```bash
@@ -262,10 +262,10 @@ lsof -p $(pgrep -f "uvicorn.*8888") | grep peekview.db
 3. **批量清理前验证**:
    ```bash
    # 先列出要删除的内容，人工确认
-   peekview list -q "TEST:" --json | jq '.[].slug'
+   recteon list -q "TEST:" --json | jq '.[].slug'
    
    # 确认后再删除
-   peekview delete $(peekview list -q "TEST:" --json | jq -r '.[].slug')
+   recteon delete $(recteon list -q "TEST:" --json | jq -r '.[].slug')
    ```
 
 4. **生产数据保护**: 
@@ -276,11 +276,11 @@ lsof -p $(pgrep -f "uvicorn.*8888") | grep peekview.db
 
 ### 教训 6: dev-server.sh 必须使用正确的 Python 版本
 
-**问题**: `scripts/dev-server.sh` 使用 `python3 -m uvicorn` 启动调试服务，但 `python3` 可能解析到 hermes venv 的 Python 3.11，而 peekview 要求 Python 3.12+
+**问题**: `scripts/dev-server.sh` 使用 `python3 -m uvicorn` 启动调试服务，但 `python3` 可能解析到 hermes venv 的 Python 3.11，而 recteon 要求 Python 3.12+
 
 **根本原因**:
 - `which python3` 返回 hermes venv 的 Python 3.11
-- Python 3.11 没有安装 peekview（也不兼容），实际运行的是 pipx 安装的旧版本
+- Python 3.11 没有安装 recteon（也不兼容），实际运行的是 pipx 安装的旧版本
 - 旧版本没有 auth 端点，导致 E2E 测试失败
 
 **修复**:
@@ -289,7 +289,7 @@ lsof -p $(pgrep -f "uvicorn.*8888") | grep peekview.db
 PYTHON=""
 for cmd in python3.12 python3.13 python3; do
     if command -v "$cmd" &>/dev/null; then
-        if "$cmd" -c "import peekview" 2>/dev/null; then
+        if "$cmd" -c "import recteon" 2>/dev/null; then
             PYTHON="$cmd"
             break
         fi
@@ -299,7 +299,7 @@ done
 
 **验证**:
 ```bash
-# 启动后检查 Python 版本和 peekview 版本
+# 启动后检查 Python 版本和 recteon 版本
 curl -s http://127.0.0.1:8888/health | jq '.version'
 # 应该是本地开发版本（如 0.1.25），而非 pipx 旧版本
 ```
@@ -355,14 +355,14 @@ git_push_with_retry() {
 }
 
 # 或者使用 SSH 代替 HTTPS（如果可用）
-git remote set-url origin git@github.com:randomgitsrc/peekview.git
+git remote set-url origin git@github.com:randomgitsrc/recteon.git
 ```
 
 **发布检查点**:
 - [ ] 本地测试通过
 - [ ] 版本号已更新
 - [ ] CHANGELOG 已更新  
-- [ ] PyPI 发布成功（检查 https://pypi.org/project/peekview/）
+- [ ] PyPI 发布成功（检查 https://pypi.org/project/recteon/）
 - [ ] Git 推送成功
 - [ ] Tag 推送成功
 
@@ -461,15 +461,15 @@ api_key.last_used_at = now.replace(tzinfo=None)
 **问题**: pipx upgrade 到 0.1.27 后，`curl /health` 仍返回 0.1.24
 
 **原因**:
-- `pipx upgrade peekview` 只更新 venv 中的包文件
+- `pipx upgrade recteon` 只更新 venv 中的包文件
 - systemd 管理的进程仍在内存中运行旧代码
 - Python 进程不会自动重载已安装的包
 
 **解决**:
 ```bash
 # 发布后必须执行这两步
-pipx upgrade peekview
-sudo systemctl restart peekview   # 必须手动重启！
+pipx upgrade recteon
+sudo systemctl restart recteon   # 必须手动重启！
 
 # 验证
 curl -s http://127.0.0.1:8080/health  # 确认 version 字段已更新
@@ -486,7 +486,7 @@ curl -s http://127.0.0.1:8080/health  # 确认 version 字段已更新
 **问题**: 生产数据库出现 92 条 e2e- 前缀的测试条目和 5 个测试用户
 
 **原因**:
-- 某次 E2E 测试时调试服务配置错误，使用了默认的 `~/.peekview/peekview.db` 而非 `/tmp/peekview-debug/peekview.db`
+- 某次 E2E 测试时调试服务配置错误，使用了默认的 `~/.recteon/recteon.db` 而非 `/tmp/recteon-debug/recteon.db`
 - 或者 E2E 的 BASE_URL 指向了 8080（生产端口）而非 8888（调试端口）
 - 生产服务 v0.1.24 无认证，任何人可写入
 
@@ -505,7 +505,7 @@ if e2e > 0:
 
 **预防**:
 - debug-workflow.md 增加 E2E 后生产数据检查步骤
-- dev-server.sh 启动时验证 DB 路径不在 ~/.peekview/ 下
+- dev-server.sh 启动时验证 DB 路径不在 ~/.recteon/ 下
 
 ---
 

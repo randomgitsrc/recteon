@@ -21,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-TASK = Path("/home/kity/oclab/peekview/agate-workspace/tasks/"
+TASK = Path("/home/kity/oclab/recteon/agate-workspace/tasks/"
             "TPV0107-unified-auth-mcp-authorization")
 DESIGN = TASK / "P2-design.md"
 P1 = TASK / "P1-requirements.md"
@@ -442,9 +442,9 @@ def main() -> int:
           f"kind_tier/status_tier 的 read≡download；P1 表四 12 行中 read≠download 的行数={len(col_diff)}")
 
     print("\n=== CHECK-10: create_app().openapi() 58 端点总账对账 + 0 幻觉路径 + Z1 禁授校验 ===")
-    os.environ["PEEKVIEW_DEBUG_MODE"] = "1"
-    os.environ.setdefault("PEEKVIEW_AUTH__SECRET_KEY", "tpv0107-openapi-check-secret")
-    from peekview.main import create_app
+    os.environ["RECTEON_DEBUG_MODE"] = "1"
+    os.environ.setdefault("RECTEON_AUTH__SECRET_KEY", "tpv0107-openapi-check-secret")
+    from recteon.main import create_app
 
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)

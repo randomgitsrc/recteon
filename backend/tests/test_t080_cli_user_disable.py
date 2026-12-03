@@ -13,7 +13,7 @@ demote LastAdmin protection not yet implemented).
 import pytest
 from click.testing import CliRunner
 
-from peekview.cli import cli
+from recteon.cli import cli
 
 
 @pytest.fixture
@@ -23,13 +23,13 @@ def runner():
 
 @pytest.fixture
 def isolated_fs(runner, monkeypatch, tmp_path):
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("PEEKVIEW_STORAGE__DB_PATH", str(tmp_path / "peekview.db"))
-    monkeypatch.setenv("PEEKVIEW_REMOTE__URL", "")
-    monkeypatch.setenv("PEEKVIEW_REMOTE__API_KEY", "")
-    config_dir = tmp_path / ".peekview"
+    monkeypatch.setenv("RECTEON_STORAGE__DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("RECTEON_STORAGE__DB_PATH", str(tmp_path / "recteon.db"))
+    monkeypatch.setenv("RECTEON_REMOTE__URL", "")
+    monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
+    config_dir = tmp_path / ".recteon"
     config_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr("peekview.config.CONFIG_FILE", config_dir / "config.yaml")
+    monkeypatch.setattr("recteon.config.CONFIG_FILE", config_dir / "config.yaml")
     with runner.isolated_filesystem() as fs:
         yield fs
 
@@ -45,11 +45,11 @@ def _create_user(runner, username, password="pass123456", admin=False):
 def _make_admin(isolated_fs):
     from sqlmodel import Session, select
 
-    from peekview.config import PeekConfig
-    from peekview.database import check_schema, init_db
-    from peekview.models import User
+    from recteon.config import RecteonConfig
+    from recteon.database import check_schema, init_db
+    from recteon.models import User
 
-    config = PeekConfig()
+    config = RecteonConfig()
     engine = init_db(config.db_path)
     check_schema(engine)
     with Session(engine) as s:
@@ -73,11 +73,11 @@ def test_bdd_17_cli_disable_user_cannot_login(runner, isolated_fs):
 
     from sqlmodel import Session, select
 
-    from peekview.config import PeekConfig
-    from peekview.database import check_schema, init_db
-    from peekview.models import User
+    from recteon.config import RecteonConfig
+    from recteon.database import check_schema, init_db
+    from recteon.models import User
 
-    config = PeekConfig()
+    config = RecteonConfig()
     engine = init_db(config.db_path)
     check_schema(engine)
     with Session(engine) as s:
@@ -101,11 +101,11 @@ def test_bdd_18_cli_enable_user_can_login(runner, isolated_fs):
 
     from sqlmodel import Session, select
 
-    from peekview.config import PeekConfig
-    from peekview.database import check_schema, init_db
-    from peekview.models import User
+    from recteon.config import RecteonConfig
+    from recteon.database import check_schema, init_db
+    from recteon.models import User
 
-    config = PeekConfig()
+    config = RecteonConfig()
     engine = init_db(config.db_path)
     check_schema(engine)
     with Session(engine) as s:
@@ -126,11 +126,11 @@ def test_bdd_19_cli_demote_last_admin_refused(runner, isolated_fs):
 
     from sqlmodel import Session, select
 
-    from peekview.config import PeekConfig
-    from peekview.database import check_schema, init_db
-    from peekview.models import User
+    from recteon.config import RecteonConfig
+    from recteon.database import check_schema, init_db
+    from recteon.models import User
 
-    config = PeekConfig()
+    config = RecteonConfig()
     engine = init_db(config.db_path)
     check_schema(engine)
     with Session(engine) as s:
@@ -151,11 +151,11 @@ def test_bdd_24_cli_disable_last_admin_refused(runner, isolated_fs):
 
     from sqlmodel import Session, select
 
-    from peekview.config import PeekConfig
-    from peekview.database import check_schema, init_db
-    from peekview.models import User
+    from recteon.config import RecteonConfig
+    from recteon.database import check_schema, init_db
+    from recteon.models import User
 
-    config = PeekConfig()
+    config = RecteonConfig()
     engine = init_db(config.db_path)
     check_schema(engine)
     with Session(engine) as s:

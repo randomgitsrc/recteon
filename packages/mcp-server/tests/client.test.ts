@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 
 const mockServer = setupServer();
 
@@ -10,15 +10,15 @@ beforeAll(() => mockServer.listen());
 afterEach(() => mockServer.resetHandlers());
 afterAll(() => mockServer.close());
 
-const client = new PeekViewClient({ peekviewUrl: 'http://localhost:8080' });
+const client = new RecteonClient({ recteonUrl: 'http://localhost:8080' });
 
-describe('PeekViewClient', () => {
+describe('RecteonClient', () => {
   describe('validateToken', () => {
-    it('should return user info for valid pv_ token', async () => {
+    it('should return user info for valid rc_live_ token', async () => {
       mockServer.use(
         http.get('http://localhost:8080/api/v1/auth/me', ({ request }) => {
           const auth = request.headers.get('Authorization');
-          if (auth === 'Bearer pv_valid_key') {
+          if (auth === 'Bearer rc_live_valid_key') {
             return HttpResponse.json({
               id: 1,
               username: 'alice',
@@ -32,7 +32,7 @@ describe('PeekViewClient', () => {
         })
       );
 
-      const result = await client.validateToken('pv_valid_key');
+      const result = await client.validateToken('rc_live_valid_key');
       expect(result).toEqual({ id: 1, username: 'alice' });
     });
 
@@ -43,18 +43,18 @@ describe('PeekViewClient', () => {
         })
       );
 
-      const result = await client.validateToken('pv_invalid_key');
+      const result = await client.validateToken('rc_live_invalid_key');
       expect(result).toBeNull();
     });
 
-    it('should return null when PeekView is unreachable', async () => {
+    it('should return null when Recteon is unreachable', async () => {
       mockServer.use(
         http.get('http://localhost:8080/api/v1/auth/me', () => {
           return HttpResponse.error();
         })
       );
 
-      const result = await client.validateToken('pv_any_key');
+      const result = await client.validateToken('rc_live_any_key');
       expect(result).toBeNull();
     });
 
@@ -70,7 +70,7 @@ describe('PeekViewClient', () => {
       );
 
       try {
-        await client.validateToken('pv_timeout_test_key');
+        await client.validateToken('rc_live_timeout_test_key');
         // If we get here without throwing, the timeout didn't fire
         // This is expected since mockServer might not honor AbortController
       } catch (e: any) {
@@ -101,14 +101,14 @@ describe('PeekViewClient', () => {
 
       const result = await client.createEntry(
         { summary: 'Test', files: [{ filename: 'test.txt', content: 'Hello' }] },
-        'pv_alice_key'
+        'rc_live_alice_key'
       );
 
       expect(result.slug).toBe('test-entry');
-      expect(capturedAuth).toBe('Bearer pv_alice_key');
+      expect(capturedAuth).toBe('Bearer rc_live_alice_key');
     });
 
-    it('should throw PeekViewApiError on 401', async () => {
+    it('should throw RecteonApiError on 401', async () => {
       mockServer.use(
         http.post('http://localhost:8080/api/v1/entries', () => {
           return HttpResponse.json(
@@ -121,7 +121,7 @@ describe('PeekViewClient', () => {
       try {
         await client.createEntry(
           { summary: 'Test', files: [{ filename: 't.txt', content: 'x' }] },
-          'pv_bad_key'
+          'rc_live_bad_key'
         );
         expect.fail('Should have thrown');
       } catch (err: any) {
@@ -130,7 +130,7 @@ describe('PeekViewClient', () => {
       }
     });
 
-    it('should throw PeekViewApiError on 403', async () => {
+    it('should throw RecteonApiError on 403', async () => {
       mockServer.use(
         http.post('http://localhost:8080/api/v1/entries', () => {
           return HttpResponse.json(
@@ -143,7 +143,7 @@ describe('PeekViewClient', () => {
       try {
         await client.createEntry(
           { summary: 'Test', files: [{ filename: 't.txt', content: 'x' }] },
-          'pv_key'
+          'rc_live_key'
         );
         expect.fail('Should have thrown');
       } catch (err: any) {
@@ -172,9 +172,9 @@ describe('PeekViewClient', () => {
         })
       );
 
-      const result = await client.getEntry('test', 'pv_alice_key');
+      const result = await client.getEntry('test', 'rc_live_alice_key');
       expect(result.summary).toBe('Test Entry');
-      expect(capturedAuth).toBe('Bearer pv_alice_key');
+      expect(capturedAuth).toBe('Bearer rc_live_alice_key');
     });
   });
 
@@ -193,9 +193,9 @@ describe('PeekViewClient', () => {
         })
       );
 
-      const result = await client.listEntries('pv_alice_key');
+      const result = await client.listEntries('rc_live_alice_key');
       expect(result.items).toHaveLength(0);
-      expect(capturedAuth).toBe('Bearer pv_alice_key');
+      expect(capturedAuth).toBe('Bearer rc_live_alice_key');
     });
 
     it('should format tags as comma-separated', async () => {
@@ -212,7 +212,7 @@ describe('PeekViewClient', () => {
         })
       );
 
-      await client.listEntries('pv_key', 1, 20, undefined, ['foo', 'bar']);
+      await client.listEntries('rc_live_key', 1, 20, undefined, ['foo', 'bar']);
 
       expect(capturedUrl).toContain('tags=foo%2Cbar');
     });
@@ -228,13 +228,13 @@ describe('PeekViewClient', () => {
         })
       );
 
-      await client.deleteEntry('test', 'pv_alice_key');
-      expect(capturedAuth).toBe('Bearer pv_alice_key');
+      await client.deleteEntry('test', 'rc_live_alice_key');
+      expect(capturedAuth).toBe('Bearer rc_live_alice_key');
     });
   });
 
   describe('ping', () => {
-    it('should return true when PeekView is healthy', async () => {
+    it('should return true when Recteon is healthy', async () => {
       mockServer.use(
         http.get('http://localhost:8080/health', () => {
           return HttpResponse.json({ status: 'ok' });
@@ -245,7 +245,7 @@ describe('PeekViewClient', () => {
       expect(result).toBe(true);
     });
 
-    it('should return false when PeekView is unreachable', async () => {
+    it('should return false when Recteon is unreachable', async () => {
       mockServer.use(
         http.get('http://localhost:8080/health', () => {
           return new HttpResponse(null, { status: 503 });
@@ -276,14 +276,14 @@ describe('PeekViewClient', () => {
       file_url: `http://localhost:8080/api/v1/entries/bin/files/2/content`,
     });
 
-    it('BDD-8 请求无 Authorization，仅 X-PeekView-Source: mcp，恒带 purify=true', async () => {
+    it('BDD-8 请求无 Authorization，仅 X-Recteon-Source: mcp，恒带 purify=true', async () => {
       let capturedAuth: string | null = null;
       let capturedSource = '';
       let capturedUrl = '';
       mockServer.use(
         http.get('http://localhost:8080/api/v1/entries/pub/raw', ({ request }) => {
           capturedAuth = request.headers.get('Authorization');
-          capturedSource = request.headers.get('X-PeekView-Source') || '';
+          capturedSource = request.headers.get('X-Recteon-Source') || '';
           capturedUrl = request.url;
           return HttpResponse.json(rawResponse('pub', 'Public', [textFile('p.md', 'public')]));
         })
@@ -326,7 +326,7 @@ describe('PeekViewClient', () => {
       expect(result.files[0].content).toBeNull();
     });
 
-    it('BDD-7 私有 404 → PeekViewApiError(404)', async () => {
+    it('BDD-7 私有 404 → RecteonApiError(404)', async () => {
       mockServer.use(
         http.get('http://localhost:8080/api/v1/entries/priv/raw', () => {
           return new HttpResponse(null, { status: 404 });
@@ -338,7 +338,7 @@ describe('PeekViewClient', () => {
       );
     });
 
-    it('BDD-9 非 PeekView 响应拒绝且不泄露响应体', async () => {
+    it('BDD-9 非 Recteon 响应拒绝且不泄露响应体', async () => {
       mockServer.use(
         http.get('http://localhost:8080/api/v1/entries/fake/raw', () => {
           return HttpResponse.json({ ok: true, data: 'SUPERSECRETBODY' });
@@ -348,7 +348,7 @@ describe('PeekViewClient', () => {
       let error: Error | null = null;
       try {
         await client.fetchEntryRaw('http://localhost:8080', 'fake');
-        expect.fail('should reject non-PeekView response');
+        expect.fail('should reject non-Recteon response');
       } catch (e: any) {
         error = e;
       }
@@ -408,10 +408,10 @@ describe('PeekViewClient', () => {
         })
       );
 
-      const result = await client.fetchEntryRawAuthenticated('my-slug', 'pv_alice_key');
+      const result = await client.fetchEntryRawAuthenticated('my-slug', 'rc_live_alice_key');
 
       expect(result.files[0].content).toBe('hello');
-      expect(capturedAuth).toBe('Bearer pv_alice_key');
+      expect(capturedAuth).toBe('Bearer rc_live_alice_key');
     });
   });
 });

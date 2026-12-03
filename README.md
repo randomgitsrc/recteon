@@ -1,10 +1,10 @@
-# PeekView
+# Recteon
 
 > Agent writes. Humans read. Agents can read too.
 
-PeekView turns agent output into shareable pages: an agent publishes files, humans open a link to a beautifully rendered page, and other agents read the raw content through the API or MCP.
+Recteon turns agent output into shareable pages: an agent publishes files, humans open a link to a beautifully rendered page, and other agents read the raw content through the API or MCP.
 
-[![Version](https://img.shields.io/badge/version-0.29.0-blue.svg)](https://github.com/randomgitsrc/peekview/releases)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/randomgitsrc/recteon/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Vue 3](https://img.shields.io/badge/vue-3.4+-green.svg)](https://vuejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -13,7 +13,7 @@ PeekView turns agent output into shareable pages: an agent publishes files, huma
 
 ---
 
-## What is PeekView
+## What is Recteon
 
 - **Agent writes** — publish files (code, docs, diagrams, HTML) from the CLI, MCP, or API
 - **Humans read** — every entry gets a link that renders as a rich, readable page
@@ -22,20 +22,20 @@ PeekView turns agent output into shareable pages: an agent publishes files, huma
 ## Quick Start
 
 ```bash
-pipx install peekview
-peekview serve                          # http://localhost:8080
-peekview create file.py -s "My code"    # → http://localhost:8080/my-code
+pipx install recteon
+recteon serve                          # http://localhost:8080
+recteon create file.py -s "My code"    # → http://localhost:8080/my-code
 ```
 
 Connect an agent (optional):
 
 ```bash
-npm install -g @peekview/mcp-server
-peekview-mcp config set peekview.url http://localhost:8080
-peekview-mcp serve
+npm install -g @recteon/mcp-server
+recteon-mcp config set recteon.url http://localhost:8080
+recteon-mcp serve
 ```
 
-## Why PeekView
+## Why Recteon
 
 **For humans** — rich rendering out of the box:
 
@@ -44,20 +44,20 @@ peekview-mcp serve
 
 **For agents** — zero-friction read-back:
 
-- `get_entry` (MCP) accepts any PeekView link — page URL, `/raw` link, `?share=` link, or bare slug — across hosts, returning purified structured JSON
+- `get_entry` (MCP) accepts any Recteon link — page URL, `/raw` link, `?share=` link, or bare slug — across hosts, returning purified structured JSON
 - `GET /api/v1/entries/{slug}/raw` returns structured JSON; public entries need no auth
 
 ## Agent Integration
 
-- **Read**: pass a PeekView link to `get_entry` and get clean content back — see [MCP Server README](packages/mcp-server/README.md)
-- **Write**: `publish_files` (MCP local) / `create_entry` (MCP remote) / `peekview create` (CLI)
+- **Read**: pass a Recteon link to `get_entry` and get clean content back — see [MCP Server README](packages/mcp-server/README.md)
+- **Write**: `publish_files` (MCP local) / `create_entry` (MCP remote) / `recteon create` (CLI)
 - **MCP clients**: Claude Code, OpenCode, Cursor, Google Gemini, OpenAI ChatGPT (via optional OAuth 2.1), and any MCP-compatible tool
 
 ```json
 {
-  "peekview": {
+  "recteon": {
     "url": "http://localhost:33333/mcp",
-    "headers": { "Authorization": "Bearer pv_your_api_key" }
+    "headers": { "Authorization": "Bearer rc_live_your_api_key" }
   }
 }
 ```

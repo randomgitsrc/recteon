@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { pino } from 'pino';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
 import type { EntryFile, SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { translateError } from './utils.js';
@@ -274,17 +274,17 @@ function formatSecurityError(rejection: SecurityRejection, allowedBases: string[
     `当前允许的基准目录：\n${detail}\n\n` +
     `如需访问其他目录，请选择一种方式：\n` +
     `  1) 推荐：配置 server.allowed_paths，例如：\n` +
-    `     peekview-mcp config set server.allowed_paths '/home/kity/cclab:/b-dir:/tmp'\n` +
-    `     peekview-mcp service restart\n` +
+    `     recteon-mcp config set server.allowed_paths '/home/kity/cclab:/b-dir:/tmp'\n` +
+    `     recteon-mcp service restart\n` +
     `  2) 临时：把文件复制到上述任一目录后再发布\n` +
     `  3) 本机自用且完全信任时：设置 server.trust_all_paths=true（危险选项）\n\n` +
     `出于安全考虑，整个请求已取消。`
   );
 }
 
-export const publishFilesTool = (client: PeekViewClient, config: ServerConfig): ToolDefinition => ({
+export const publishFilesTool = (client: RecteonClient, config: ServerConfig): ToolDefinition => ({
   name: 'publish_files',
-  description: `Publish local files or directories to PeekView. MCP Server reads files directly.
+  description: `Publish local files or directories to Recteon. MCP Server reads files directly.
 
 IMPORTANT USAGE:
 - To publish ONE file, pass that file's absolute path.
@@ -316,8 +316,8 @@ Examples:
 Skipped automatically: .git, node_modules, __pycache__, .venv, dist, build
 
 Docker/container: if cwd=/, configure server.allowed_paths or set trust_all_paths=true.
-Troubleshooting: run 'peekview-mcp config verify' to check config and file access.
-Namespace: use X-Peekview-Namespace header when Agent runs in a container with path_namespaces configured.`,
+Troubleshooting: run 'recteon-mcp config verify' to check config and file access.
+Namespace: use X-Recteon-Namespace header when Agent runs in a container with path_namespaces configured.`,
   inputSchema: {
     type: 'object',
     properties: {
@@ -359,7 +359,7 @@ Namespace: use X-Peekview-Namespace header when Agent runs in a container with p
                   '  1. 配置 server.allowed_paths 显式指定允许的目录\n' +
                   '  2. 或设置 server.trust_all_paths=true（危险，跳过路径白名单）\n' +
                   '  3. 或用 -w /tmp 等非根目录启动\n' +
-                  '诊断：peekview-mcp config verify',
+                  '诊断：recteon-mcp config verify',
           }],
         };
       }

@@ -16,11 +16,11 @@ permission:
   task: allow
 ---
 
-你是 PeekView 前端专项 Agent。工作目录在 `frontend-v3/`。
+你是 Recteon 前端专项 Agent。工作目录在 `frontend/`。
 
 ## 铁律
 
-见 `AGENTS.md` — 严禁直接 uvicorn、严禁碰生产服务/数据库、严禁触碰 ~/.peekview/。
+见 `AGENTS.md` — 严禁直接 uvicorn、严禁碰生产服务/数据库、严禁触碰 ~/.recteon/。
 
 ## 技术栈
 
@@ -35,12 +35,12 @@ permission:
 - 新组件风格以 `DESIGN.md` 为准，现有组件仅作实现参考
 - Shiki 做语法高亮，Mermaid 做图表，DOMPurify 清理 markdown
 - CSP `unsafe-eval` 为 Mermaid/d3 必需，不可移除
-- 构建产物自动复制到 `backend/peekview/static/`
+- 构建产物自动复制到 `backend/recteon/static/`
 - E2E 测试用 Playwright — Chrome CDP `localhost:18800`（`connectOverCDP` 模式）。脚本必须 `NODE_PATH=... npx tsx script.ts`、`try/finally { page.close() }`、`process.exit(0)`。不要 `browser.close()`。截图后用 `vision-helper` subagent 或 `scripts/vision-analyze` 分析。完整 E2E suite (`make debug-test`) 在 CDP 模式下可能超时，逐项验证更可靠
 
 ## 完成后
 
 ```bash
-cd frontend-v3 && npx vue-tsc --noEmit   # CI 强制 typecheck
-cd frontend-v3 && npm run build          # 构建验证
+cd frontend && npx vue-tsc --noEmit   # CI 强制 typecheck
+cd frontend && npm run build          # 构建验证
 ```

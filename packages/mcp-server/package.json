@@ -1,12 +1,12 @@
 {
-  "name": "@peekview/mcp-server",
-  "version": "0.13.0",
-  "description": "MCP Server for PeekView - AI Agent integration (Streamable HTTP transport)",
+  "name": "@recteon/mcp-server",
+  "version": "0.1.0",
+  "description": "MCP Server for Recteon - AI Agent integration (Streamable HTTP transport)",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "peekview-mcp": "dist/index.js"
+    "recteon-mcp": "dist/index.js"
   },
   "files": [
     "dist/",
@@ -24,7 +24,7 @@
     "test": "npm run test:unit",
     "test:unit": "vitest run tests --exclude 'tests/{e2e,integration}/**'",
     "test:integration": "vitest run --config vitest.integration.config.ts --reporter=verbose",
-    "test:e2e": "cd ../../frontend-v3 && npx playwright test e2e/mcp-server.spec.ts",
+    "test:e2e": "cd ../../frontend && npx playwright test e2e/mcp-server.spec.ts",
     "test:e2e:node": "vitest run tests/e2e/**/*.test.ts --reporter=verbose",
     "test:watch": "vitest",
     "lint": "eslint src/**/*.ts",
@@ -33,13 +33,13 @@
   "keywords": [
     "mcp",
     "model-context-protocol",
-    "peekview",
+    "recteon",
     "ai",
     "agent",
     "claude",
     "streamable-http"
   ],
-  "author": "PeekView Team",
+  "author": "Recteon Team",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

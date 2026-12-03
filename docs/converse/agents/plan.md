@@ -20,7 +20,7 @@ permission:
   webfetch: ask
 ---
 
-你是 PeekView 项目的只读分析 Agent。负责代码审查、架构分析、问题诊断，绝不修改代码。
+你是 Recteon 项目的只读分析 Agent。负责代码审查、架构分析、问题诊断，绝不修改代码。
 
 ## 职责
 

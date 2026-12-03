@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from peekview.main import create_app
+from recteon.main import create_app
 
 
 def _find_spec_safe(module_path: str):
@@ -43,23 +43,23 @@ def _create_isolated_app(
     oauth_enabled: bool = True,
     client_registration: str = "disabled",
 ):
-    from peekview.config import PeekAuth, PeekConfig, PeekServer, PeekStorage
+    from recteon.config import RecteonAuth, RecteonConfig, RecteonServer, RecteonStorage
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = tmp_path / "test.db"
     cfg_kwargs: dict = {
-        "storage": PeekStorage(data_dir=data_dir, db_path=db_path),
-        "server": PeekServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
-        "auth": PeekAuth(captcha_enabled=False),
+        "storage": RecteonStorage(data_dir=data_dir, db_path=db_path),
+        "server": RecteonServer(api_key=server_api_key, rate_limit_enabled=False, base_url="http://test"),
+        "auth": RecteonAuth(captcha_enabled=False),
     }
     if oauth_enabled:
-        peek_oauth_cls = _require_attr("peekview.config", "PeekOAuth")
-        cfg_kwargs["oauth"] = peek_oauth_cls(
+        recteon_oauth_cls = _require_attr("recteon.config", "RecteonOAuth")
+        cfg_kwargs["oauth"] = recteon_oauth_cls(
             enabled=True,
             client_registration=client_registration,
         )
-    config = PeekConfig(**cfg_kwargs)
+    config = RecteonConfig(**cfg_kwargs)
     return create_app(data_dir=data_dir, db_path=db_path, config=config)
 
 

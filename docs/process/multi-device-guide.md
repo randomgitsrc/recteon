@@ -8,12 +8,12 @@
 
 ```bash
 # 使用 SSH（推荐，需配置 SSH key）
-git clone git@github.com:randomgitsrc/peekview.git
-cd peekview
+git clone git@github.com:randomgitsrc/recteon.git
+cd recteon
 
 # 或使用 HTTPS
-git clone https://github.com/randomgitsrc/peekview.git
-cd peekview
+git clone https://github.com/randomgitsrc/recteon.git
+cd recteon
 ```
 
 ### 2. 验证远程配置
@@ -21,8 +21,8 @@ cd peekview
 ```bash
 git remote -v
 # 应显示:
-# origin  git@github.com:randomgitsrc/peekview.git (fetch)
-# origin  git@github.com:randomgitsrc/peekview.git (push)
+# origin  git@github.com:randomgitsrc/recteon.git (fetch)
+# origin  git@github.com:randomgitsrc/recteon.git (push)
 ```
 
 ### 3. 安装依赖
@@ -36,7 +36,7 @@ cd backend && .venv/bin/python -m pytest tests/ -v  # 应显示通过
 
 **前端（Node.js 18+）:**
 ```bash
-cd frontend-v3
+cd frontend
 npm install
 # 验证 E2E（需先启动调试服务）
 make debug-start  # 从项目根目录
@@ -147,11 +147,11 @@ cat > docs/process/checkpoints/P1-T{task-id}/manual-checklist.md << 'EOF'
 EOF
 
 # 4. 实现单元测试（先提交，此时应失败）
-# 编辑 frontend-v3/src/__tests__/Xxx.spec.ts 或 backend/tests/test_xxx.py
+# 编辑 frontend/src/__tests__/Xxx.spec.ts 或 backend/tests/test_xxx.py
 
 # 5. 提交测试代码（失败状态是正常的！）
 git add docs/process/checkpoints/P1-T{task-id}/
-git add frontend-v3/src/__tests__/Xxx.spec.ts  # 或后端测试
+git add frontend/src/__tests__/Xxx.spec.ts  # 或后端测试
 git commit -m "[Task X][P1] 测试用例设计
 
 - test-cases.md: 5项测试用例
@@ -170,7 +170,7 @@ git push origin main
 
 # 2. 每个问题独立提交
 # 问题1修复:
-git add frontend-v3/src/components/Xxx.vue
+git add frontend/src/components/Xxx.vue
 git commit -m "[Task X][P2] 修复问题1: xxx
 
 - 修改文件: Xxx.vue:123
@@ -179,7 +179,7 @@ git commit -m "[Task X][P2] 修复问题1: xxx
 Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
 
 # 问题2修复:
-git add frontend-v3/src/components/Yyy.vue
+git add frontend/src/components/Yyy.vue
 git commit -m "[Task X][P2] 修复问题2: yyy
 
 - 修改文件: Yyy.vue:456
@@ -248,12 +248,12 @@ EOF
 # 编辑 CHANGELOG.md，添加 [Unreleased] 或新版本
 
 # 4. 检查版本号
-# 编辑 backend/pyproject.toml, backend/peekview/cli.py, frontend-v3/package.json
+# 编辑 backend/pyproject.toml, backend/recteon/cli.py, frontend/package.json
 
 # 5. 提交
 git add docs/process/checkpoints/P4-T{task-id}/
 git add CHANGELOG.md
-# 如更新版本号: git add backend/pyproject.toml backend/peekview/cli.py frontend-v3/package.json
+# 如更新版本号: git add backend/pyproject.toml backend/recteon/cli.py frontend/package.json
 git commit -m "[Task X][P4] 一致性检查与文档更新
 
 - consistency-check.md: 三方核对通过
@@ -270,7 +270,7 @@ git push origin main
 mkdir -p docs/process/checkpoints/P5-T{task-id}
 
 # 2. 构建验证
-cd frontend-v3
+cd frontend
 npm run build > ../docs/process/checkpoints/P5-T{task-id}/build-log.md 2>&1
 
 # 3. 端到端验证（实际启动服务）
@@ -283,7 +283,7 @@ make dev &
 cat > docs/process/checkpoints/P5-T{task-id}/e2e-verification.md << 'EOF'
 ## E2E 验证
 
-- [x] peekview serve 启动成功
+- [x] recteon serve 启动成功
 - [x] 首页访问正常: ![首页](e2e-homepage.png)
 - [x] 详情页访问正常
 EOF
@@ -328,8 +328,8 @@ git push origin --tags
 
 ```bash
 # 1. 克隆仓库
-git clone git@github.com:randomgitsrc/peekview.git
-cd peekview
+git clone git@github.com:randomgitsrc/recteon.git
+cd recteon
 
 # 2. 检出最新代码
 git pull origin main

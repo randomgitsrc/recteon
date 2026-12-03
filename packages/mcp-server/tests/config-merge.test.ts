@@ -16,8 +16,8 @@ describe('Config Merge', () => {
   describe('Priority: Env > File > Default', () => {
     it('should use defaults when no file and no env', () => {
       // Set required env vars
-      process.env.PEEKVIEW_URL = 'http://test:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://test:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
       // Other values use defaults
 
       const fileConfig: ConfigFileData | null = null;
@@ -30,8 +30,8 @@ describe('Config Merge', () => {
 
     it('should use file config when no env override', () => {
       // Set required env vars, but not port
-      process.env.PEEKVIEW_URL = 'http://test:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://test:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
       const fileConfig: ConfigFileData = {
         server: {
@@ -47,12 +47,12 @@ describe('Config Merge', () => {
     });
 
     it('should use env over file config', () => {
-      process.env.PEEKVIEW_URL = 'http://env-url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://env-public:8080';
+      process.env.RECTEON_URL = 'http://env-url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://env-public:8080';
       process.env.MCP_PORT = '55555';
 
       const fileConfig: ConfigFileData = {
-        peekview: {
+        recteon: {
           url: 'http://file-url:8080',
           public_url: 'http://file-public:8080',
         },
@@ -63,14 +63,14 @@ describe('Config Merge', () => {
 
       const result = mergeConfig(fileConfig, process.env);
 
-      expect(result.peekviewUrl).toBe('http://env-url:8080');
+      expect(result.recteonUrl).toBe('http://env-url:8080');
       expect(result.publicUrl).toBe('http://env-public:8080');
       expect(result.port).toBe(55555);
     });
 
     it('should merge partially - env overrides only specific keys', () => {
-      process.env.PEEKVIEW_URL = 'http://file-url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://file-public:8080';
+      process.env.RECTEON_URL = 'http://file-url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://file-public:8080';
       process.env.MCP_PORT = '66666';
       // MCP_HOST not set
 
@@ -90,44 +90,44 @@ describe('Config Merge', () => {
     });
 
     it('should remove trailing slash from URLs', () => {
-      process.env.PEEKVIEW_URL = 'http://example.com/';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public.com/';
+      process.env.RECTEON_URL = 'http://example.com/';
+      process.env.RECTEON_PUBLIC_URL = 'http://public.com/';
 
       const result = mergeConfig(null, process.env);
 
-      expect(result.peekviewUrl).toBe('http://example.com');
+      expect(result.recteonUrl).toBe('http://example.com');
       expect(result.publicUrl).toBe('http://public.com');
     });
 
-    it('should throw on missing required PEEKVIEW_URL', () => {
-      delete process.env.PEEKVIEW_URL;
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+    it('should throw on missing required RECTEON_URL', () => {
+      delete process.env.RECTEON_URL;
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
-      expect(() => mergeConfig(null, process.env)).toThrow('PEEKVIEW_URL');
+      expect(() => mergeConfig(null, process.env)).toThrow('RECTEON_URL');
     });
 
-    it('should throw on missing required PEEKVIEW_PUBLIC_URL', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      delete process.env.PEEKVIEW_PUBLIC_URL;
+    it('should throw on missing required RECTEON_PUBLIC_URL', () => {
+      process.env.RECTEON_URL = 'http://url:8080';
+      delete process.env.RECTEON_PUBLIC_URL;
 
-      expect(() => mergeConfig(null, process.env)).toThrow('PEEKVIEW_PUBLIC_URL');
+      expect(() => mergeConfig(null, process.env)).toThrow('RECTEON_PUBLIC_URL');
     });
 
-    it('should use PEEKVIEW_API_KEY from env', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
-      process.env.PEEKVIEW_API_KEY = 'pv_test_key';
+    it('should use RECTEON_API_KEY from env', () => {
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_API_KEY = 'rc_live_test_key';
 
       const result = mergeConfig(null, process.env);
 
-      expect(result.apiKey).toBe('pv_test_key');
+      expect(result.apiKey).toBe('rc_live_test_key');
     });
   });
 
   describe('CORS origins parsing', () => {
     it('should parse comma-separated origins', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
       process.env.MCP_CORS_ORIGINS = 'https://a.com,https://b.com';
 
       const result = mergeConfig(null, process.env);
@@ -136,8 +136,8 @@ describe('Config Merge', () => {
     });
 
     it('should use default * when no CORS env', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
       const result = mergeConfig(null, process.env);
 
@@ -147,8 +147,8 @@ describe('Config Merge', () => {
 
   describe('Logging level', () => {
     it('should use custom log level from env', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
       process.env.MCP_LOG_LEVEL = 'debug';
 
       const result = mergeConfig(null, process.env);
@@ -157,8 +157,8 @@ describe('Config Merge', () => {
     });
 
     it('should use log level from file', () => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
 
       const fileConfig: ConfigFileData = {
         logging: {
@@ -174,8 +174,8 @@ describe('Config Merge', () => {
 
   describe('mode / allowedPaths / trustAllPaths（双模式）', () => {
     beforeEach(() => {
-      process.env.PEEKVIEW_URL = 'http://url:8080';
-      process.env.PEEKVIEW_PUBLIC_URL = 'http://public:8080';
+      process.env.RECTEON_URL = 'http://url:8080';
+      process.env.RECTEON_PUBLIC_URL = 'http://public:8080';
     });
 
     it('默认 mode 为 remote', () => {

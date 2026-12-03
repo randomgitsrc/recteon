@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import inspect
 
-from peekview.services.share_service import ShareService
+from recteon.services.share_service import ShareService
 
 
 class TestBDDE1NoTextStyleQueries:
@@ -52,20 +52,20 @@ class TestBDDE2ViewCountAtomicIncrement:
 
         from sqlmodel import Session, select
 
-        from peekview.auth import hash_password
-        from peekview.config import PeekConfig
-        from peekview.database import init_db
-        from peekview.models import EntryShare, User
-        from peekview.services.entry_service import EntryService
-        from peekview.services.share_service import ShareService
-        from peekview.storage import StorageManager
+        from recteon.auth import hash_password
+        from recteon.config import RecteonConfig
+        from recteon.database import init_db
+        from recteon.models import EntryShare, User
+        from recteon.services.entry_service import EntryService
+        from recteon.services.share_service import ShareService
+        from recteon.storage import StorageManager
 
         db_path = tmp_path / "test.db"
         data_dir = tmp_path / "data"
         data_dir.mkdir()
 
         engine = init_db(db_path)
-        config = PeekConfig(data_dir=data_dir, db_path=db_path)
+        config = RecteonConfig(data_dir=data_dir, db_path=db_path)
         storage = StorageManager(config=config)
         entry_service = EntryService(engine=engine, storage=storage, config=config)
         share_service = ShareService(engine=engine, config=config)

@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from peekview.models import (
+from recteon.models import (
     CreateEntryRequest,
     DirCreate,
     Entry,

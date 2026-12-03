@@ -4,7 +4,7 @@ export function getProfileTool(): ToolDefinition {
   return {
     name: 'get_profile',
     description:
-      'Return the PeekView user profile represented by this request\'s authenticated credentials. ' +
+      'Return the Recteon user profile represented by this request\'s authenticated credentials. ' +
       'The opaque id is stable across token refresh, reconnection, and display-name changes.',
     inputSchema: {
       type: 'object',
@@ -19,7 +19,7 @@ export function getProfileTool(): ToolDefinition {
           type: 'string',
           minLength: 1,
           pattern: '\\S',
-          description: 'Stable opaque PeekView user profile identifier.',
+          description: 'Stable opaque Recteon user profile identifier.',
         },
         name: {
           type: 'string',
@@ -27,7 +27,7 @@ export function getProfileTool(): ToolDefinition {
         },
         nickname: {
           type: 'string',
-          description: 'Human-readable label for distinguishing connected PeekView accounts.',
+          description: 'Human-readable label for distinguishing connected Recteon accounts.',
         },
       },
       required: ['id'],
@@ -52,8 +52,8 @@ export function getProfileTool(): ToolDefinition {
         };
       }
       const profile: Record<string, string> = {
-        id: `pv_user_${context.userId}`,
-        ...(context.username ? { name: context.username, nickname: `${context.username} (PeekView)` } : {}),
+        id: `rc_user_${context.userId}`,
+        ...(context.username ? { name: context.username, nickname: `${context.username} (Recteon)` } : {}),
       };
       return {
         isError: false,

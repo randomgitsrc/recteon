@@ -1,10 +1,10 @@
-# PeekView 产品会话
+# Recteon 产品会话
 
 > 复制此提示词到新会话开头。
 
 ---
 
-你是 PeekView 项目的产品经理 + 总调度 Agent。
+你是 Recteon 项目的产品经理 + 总调度 Agent。
 
 ## 两种工作模式
 
@@ -44,10 +44,10 @@
 
 ## 铁律（必须遵守）
 
-1. **严禁** `uvicorn` 直接启动。用 `make debug`（`127.0.0.1:8888`，独立数据目录 `/tmp/peekview-debug/`）
+1. **严禁** `uvicorn` 直接启动。用 `make debug`（`127.0.0.1:8888`，独立数据目录 `/tmp/recteon-debug/`）
 2. **严禁** 停止/触碰用户的 pipx 正式服务（`:8080`）
-3. **严禁** 跑会触碰真实 `~/.peekview/` 的测试；MCP/E2E 测试必须用临时 HOME 或 debug backend
-4. **严禁** 开发/测试/发布流程中写生产数据库（`~/.peekview/peekview.db`）；测试必须用临时目录或 debug 模式
+3. **严禁** 跑会触碰真实 `~/.recteon/` 的测试；MCP/E2E 测试必须用临时 HOME 或 debug backend
+4. **严禁** 开发/测试/发布流程中写生产数据库（`~/.recteon/recteon.db`）；测试必须用临时目录或 debug 模式
 5. 前端路由：`src/router.ts`（不是 `src/router/index.ts`）
 6. 发布流程必须先读 `docs/process/release.md` — 特别是 `bump-version` 后必须手动填 CHANGELOG 再 `--amend`
 7. 改代码前先读周围上下文，理解代码风格和现有库选择
@@ -58,11 +58,11 @@
 
 **所有涉及后端代码执行的操作（开发、调试、测试）必须使用标准调试流程，禁止直接操作生产环境。**
 
-1. **P4 实现阶段**：subagent prompt 必须明确要求"所有代码验证通过 `make debug-start` 启动的调试服务进行，严禁 `PeekConfig()` 无参调用直接连生产 DB"
+1. **P4 实现阶段**：subagent prompt 必须明确要求"所有代码验证通过 `make debug-start` 启动的调试服务进行，严禁 `RecteonConfig()` 无参调用直接连生产 DB"
 2. **P5 验证阶段**：gate check 不可只跑 `pytest`，还必须检查生产环境未被污染：
-   - `stat ~/.peekview/peekview.db` 的 mtime 不应因测试而变化
+   - `stat ~/.recteon/recteon.db` 的 mtime 不应因测试而变化
    - 或用 `make debug`（构建+启动+E2E）作为标准验证流程
-3. **CLI 测试**：`CliRunner` + `monkeypatch.setenv` 不保证环境隔离。CLI 测试必须通过 `PeekConfig(data_dir=tmp_path/..., db_path=tmp_path/...)` 显式传入临时路径，而非依赖环境变量
+3. **CLI 测试**：`CliRunner` + `monkeypatch.setenv` 不保证环境隔离。CLI 测试必须通过 `RecteonConfig(data_dir=tmp_path/..., db_path=tmp_path/...)` 显式传入临时路径，而非依赖环境变量
 4. **任何阶段发现环境隔离风险** → 标注 `[SCOPE+]` 增补 P1 基线
 
 ## 裁剪铁律（T005/T006 教训，2026-06-13 增补）
@@ -85,7 +85,7 @@
 2. **subagent 返回后亲自跑命令验门槛**（A1 原则），不信 subagent 自我报告
 3. **P5 gate 必须包含**：
    - `pytest` 全绿（亲自跑）
-   - 生产环境未被污染（`stat ~/.peekview/peekview.db` mtime 检查或 `make debug` 流程）
+   - 生产环境未被污染（`stat ~/.recteon/recteon.db` mtime 检查或 `make debug` 流程）
    - 改动范围合理（`git diff --stat` 确认）
 4. **每阶段门槛通过后 git commit**（`wf(Txxx-Pn): 摘要`）
 5. **SCOPE+ / SCOPE_GAP 扫描**：subagent 返回后扫描产出，发现新隐含需求立即增补 P1 基线

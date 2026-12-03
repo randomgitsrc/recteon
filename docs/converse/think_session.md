@@ -1,4 +1,4 @@
-# PeekView 思考会话
+# Recteon 思考会话
 
 > 复制此提示词到新会话开头
 
@@ -52,10 +52,10 @@
 
 ## 铁律
 
-1. **严禁** `uvicorn` 直接启动。用 `make debug`（`127.0.0.1:8888`，独立数据目录 `/tmp/peekview-debug/`）
+1. **严禁** `uvicorn` 直接启动。用 `make debug`（`127.0.0.1:8888`，独立数据目录 `/tmp/recteon-debug/`）
 2. **严禁** 停止/触碰用户的 pipx 正式服务（`:8080`）
-3. **严禁** 跑会触碰真实 `~/.peekview/` 的测试；MCP/E2E 测试必须用临时 HOME 或 debug backend
-4. **严禁** 开发/测试/发布流程中写生产数据库（`~/.peekview/peekview.db`）；测试必须用临时目录或 debug 模式
+3. **严禁** 跑会触碰真实 `~/.recteon/` 的测试；MCP/E2E 测试必须用临时 HOME 或 debug backend
+4. **严禁** 开发/测试/发布流程中写生产数据库（`~/.recteon/recteon.db`）；测试必须用临时目录或 debug 模式
 
 ## 调试辅助
 
@@ -203,10 +203,10 @@ make check-version     # 版本一致性
 直接描述你的问题或想法，不需要指定角色。例如：
 
 ```
-> 我想讨论 PeekView 的 MCP 设计，有没有更好的架构方式？
+> 我想讨论 Recteon 的 MCP 设计，有没有更好的架构方式？
 > 帮我分析为什么最近 E2E 测试经常失败
-> 我们来脑暴一下 PeekView 下一个大版本的功能方向
-> 从安全角度，PeekView 最薄弱的环节是什么？
+> 我们来脑暴一下 Recteon 下一个大版本的功能方向
+> 从安全角度，Recteon 最薄弱的环节是什么？
 ```
 
 会话会自动根据问题特征选择合适的思维模式和视角。

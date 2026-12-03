@@ -21,7 +21,7 @@ import requests
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8888"
 
-if ":8080" in BASE or "peekview.ai" in BASE or "peek.gsis.top" in BASE:
+if ":8080" in BASE or "recteon.ai" in BASE or "peek.gsis.top" in BASE:
     print(f"FATAL: refusing to seed production ({BASE})")
     sys.exit(1)
 
@@ -145,7 +145,7 @@ def seed_oauth_client(admin_token: str | None) -> None:
 
     payload = {
         "client_id": "mcp",
-        "client_name": "PeekView MCP Server",
+        "client_name": "Recteon MCP Server",
         "redirect_uris": ["http://127.0.0.1:8889/callback"],
         "grant_types": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_method": "none",

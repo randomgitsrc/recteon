@@ -91,9 +91,9 @@ describe('CLI config verify + unset', () => {
 
   it('AC1: verify passes when all config is valid and backend reachable', async () => {
     saveConfigToFile({
-      peekview: {
+      recteon: {
         url: 'http://127.0.0.1:8080',
-        api_key: 'pv_validkey123',
+        api_key: 'rc_live_validkey123',
         public_url: 'http://example.com',
       }
     });
@@ -110,7 +110,7 @@ describe('CLI config verify + unset', () => {
   });
 
   it('AC2: verify fails when URL is unreachable', async () => {
-    saveConfigToFile({ peekview: { url: 'http://127.0.0.1:9999' } });
+    saveConfigToFile({ recteon: { url: 'http://127.0.0.1:9999' } });
 
     vi.stubGlobal('fetch', vi.fn()
       .mockRejectedValue(new Error('Connection refused'))
@@ -124,7 +124,7 @@ describe('CLI config verify + unset', () => {
 
   it('AC3: verify reports auth failure when api_key returns 401', async () => {
     saveConfigToFile({
-      peekview: { url: 'http://127.0.0.1:8080', api_key: 'pv_badkey' }
+      recteon: { url: 'http://127.0.0.1:8080', api_key: 'rc_live_badkey' }
     });
 
     vi.stubGlobal('fetch', vi.fn()
@@ -149,7 +149,7 @@ describe('CLI config verify + unset', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('AC5: verify exits early when peekview.url not set', async () => {
+  it('AC5: verify exits early when recteon.url not set', async () => {
     saveConfigToFile({ logging: { level: 'info' } });
 
     const fetchMock = vi.fn();
@@ -157,13 +157,13 @@ describe('CLI config verify + unset', () => {
 
     const { output, exitCode } = await captureVerifyResult();
     expect(output).toContain('❌');
-    expect(output).toMatch(/peekview\.url.*未配置|peekview\.url.*required/i);
+    expect(output).toMatch(/recteon\.url.*未配置|recteon\.url.*required/i);
     expect(exitCode).toBe(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('verify shows warning (not error) when api_key not configured', async () => {
-    saveConfigToFile({ peekview: { url: 'http://127.0.0.1:8080' } });
+    saveConfigToFile({ recteon: { url: 'http://127.0.0.1:8080' } });
 
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: true, status: 200 })
@@ -176,7 +176,7 @@ describe('CLI config verify + unset', () => {
   });
 
   it('verify validates URL format before making HTTP request', async () => {
-    saveConfigToFile({ peekview: { url: 'ftp://bad-url' } });
+    saveConfigToFile({ recteon: { url: 'ftp://bad-url' } });
 
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -190,7 +190,7 @@ describe('CLI config verify + unset', () => {
 
   it('verify treats 403 as valid authentication', async () => {
     saveConfigToFile({
-      peekview: { url: 'http://127.0.0.1:8080', api_key: 'pv_limitedkey' }
+      recteon: { url: 'http://127.0.0.1:8080', api_key: 'rc_live_limitedkey' }
     });
 
     vi.stubGlobal('fetch', vi.fn()
@@ -206,29 +206,29 @@ describe('CLI config verify + unset', () => {
   // ── unset tests ─────────────────────────────────────────────────────────
 
   it('AC6: unset removes existing key from config', () => {
-    saveConfigToFile({ peekview: { url: 'http://test', api_key: 'pv_key' } });
+    saveConfigToFile({ recteon: { url: 'http://test', api_key: 'rc_live_key' } });
 
-    const { exitCode } = captureUnsetResult('peekview.url');
+    const { exitCode } = captureUnsetResult('recteon.url');
 
     const config = loadConfigFromFile();
-    expect(config?.peekview?.url).toBeUndefined();
-    expect(config?.peekview?.api_key).toBe('pv_key');
+    expect(config?.recteon?.url).toBeUndefined();
+    expect(config?.recteon?.api_key).toBe('rc_live_key');
     expect(exitCode).toBe(0);
   });
 
   it('AC7: unset deletes empty section after removing last key', () => {
-    saveConfigToFile({ peekview: { url: 'http://test' } });
+    saveConfigToFile({ recteon: { url: 'http://test' } });
 
-    captureUnsetResult('peekview.url');
+    captureUnsetResult('recteon.url');
 
     const config = loadConfigFromFile();
-    expect(config?.peekview).toBeUndefined();
+    expect(config?.recteon).toBeUndefined();
   });
 
   it('AC8: unset of non-existent key exits 0 with friendly message', () => {
-    saveConfigToFile({ peekview: { api_key: 'pv_key' } });
+    saveConfigToFile({ recteon: { api_key: 'rc_live_key' } });
 
-    const { output, exitCode } = captureUnsetResult('peekview.url');
+    const { output, exitCode } = captureUnsetResult('recteon.url');
     expect(output).toMatch(/未设置|not set/i);
     expect(exitCode).toBe(0);
   });
@@ -240,7 +240,7 @@ describe('CLI config verify + unset', () => {
   });
 
   it('unset with no config file exits 0 with friendly message', () => {
-    const { output, exitCode } = captureUnsetResult('peekview.url');
+    const { output, exitCode } = captureUnsetResult('recteon.url');
     expect(output).toMatch(/未设置|not set/i);
     expect(exitCode).toBe(0);
   });

@@ -19,19 +19,19 @@ NC='\033[0m' # No Color
 # Configuration
 DEBUG_PORT=8888
 DEBUG_URL="http://127.0.0.1:${DEBUG_PORT}"
-TEST_DATA_DIR="/tmp/peekview-debug-remote-test"
+TEST_DATA_DIR="/tmp/recteon-debug-remote-test"
 
 # Python executable
 PYTHON_CMD="${PYTHON:-python3}"
 
-# Function to run peekview command
-run_peekview() {
-    if [ -f "$PROJECT_ROOT/backend/peekview/__init__.py" ]; then
+# Function to run recteon command
+run_recteon() {
+    if [ -f "$PROJECT_ROOT/backend/recteon/__init__.py" ]; then
         # Running from source
-        (cd "$PROJECT_ROOT/backend" && PYTHONPATH="$PROJECT_ROOT/backend" "$PYTHON_CMD" -m peekview "$@")
+        (cd "$PROJECT_ROOT/backend" && PYTHONPATH="$PROJECT_ROOT/backend" "$PYTHON_CMD" -m recteon "$@")
     else
         # Installed package
-        peekview "$@"
+        recteon "$@"
     fi
 }
 
@@ -91,7 +91,7 @@ test_remote_create_single_file() {
     echo_info "Testing: Create entry with single file..."
 
     local result
-    result=$(run_peekview create "$TEST_DATA_DIR/test.py" \
+    result=$(run_recteon create "$TEST_DATA_DIR/test.py" \
         -s "Remote Single File Test" \
         --remote-url "$DEBUG_URL" \
         --json-output 2>&1)
@@ -116,7 +116,7 @@ test_remote_create_directory() {
     echo_info "Testing: Create entry from directory..."
 
     local result
-    result=$(run_peekview create "$TEST_DATA_DIR/src" \
+    result=$(run_recteon create "$TEST_DATA_DIR/src" \
         -s "Remote Directory Test" \
         -t python -t javascript \
         --remote-url "$DEBUG_URL" \
@@ -141,7 +141,7 @@ test_remote_create_stdin() {
     echo_info "Testing: Create entry from stdin..."
 
     local result
-    result=$(echo 'console.log("from stdin")' | run_peekview create \
+    result=$(echo 'console.log("from stdin")' | run_recteon create \
         -s "Remote Stdin Test" \
         --from-stdin \
         --remote-url "$DEBUG_URL" \
@@ -166,7 +166,7 @@ test_remote_list() {
     echo_info "Testing: List entries..."
 
     local result
-    result=$(run_peekview list \
+    result=$(run_recteon list \
         --remote-url "$DEBUG_URL" \
         --json-output 2>&1)
 
@@ -186,7 +186,7 @@ test_remote_list_with_filter() {
     echo_info "Testing: List entries with tag filter..."
 
     local result
-    result=$(run_peekview list \
+    result=$(run_recteon list \
         -t python \
         --remote-url "$DEBUG_URL" \
         --json-output 2>&1)
@@ -206,7 +206,7 @@ test_remote_get() {
 
     # Get the first test entry
     local list_result
-    list_result=$(run_peekview list \
+    list_result=$(run_recteon list \
         --remote-url "$DEBUG_URL" \
         --json-output 2>&1)
 
@@ -219,7 +219,7 @@ test_remote_get() {
     fi
 
     local result
-    result=$(run_peekview get "$first_slug" \
+    result=$(run_recteon get "$first_slug" \
         --remote-url "$DEBUG_URL" \
         --json-output 2>&1)
 
@@ -237,7 +237,7 @@ test_remote_binary_skip() {
     echo_info "Testing: Binary file skip with warning..."
 
     local result
-    result=$(run_peekview create "$TEST_DATA_DIR" \
+    result=$(run_recteon create "$TEST_DATA_DIR" \
         -s "Binary Skip Test" \
         --remote-url "$DEBUG_URL" 2>&1)
 
@@ -254,7 +254,7 @@ test_remote_mode_indicator() {
     echo_info "Testing: Remote mode indicator in non-JSON mode..."
 
     local result
-    result=$(run_peekview list \
+    result=$(run_recteon list \
         --remote-url "$DEBUG_URL" 2>&1)
 
     if echo "$result" | grep -q "→ Remote mode:"; then
@@ -271,7 +271,7 @@ test_local_mode_explicit() {
     echo_info "Testing: Explicit local mode (empty --remote-url)..."
 
     local result
-    result=$(run_peekview list --remote-url "" 2>&1 || true)
+    result=$(run_recteon list --remote-url "" 2>&1 || true)
 
     if ! echo "$result" | grep -q "→ Remote mode:"; then
         echo_success "Explicit local mode test passed (no remote indicator)"
@@ -291,7 +291,7 @@ cleanup_test_entries() {
 
     for slug in "${TEST_ENTRIES[@]}"; do
         echo "  Deleting: $slug"
-        run_peekview delete "$slug" \
+        run_recteon delete "$slug" \
             --remote-url "$DEBUG_URL" \
             --yes 2>/dev/null || true
     done

@@ -5,7 +5,7 @@
 用法：
   python3 scripts/sync_versions.py                       # 从 VERSIONS.json 同步到所有文件
   python3 scripts/sync_versions.py --check               # 仅检查，不修改
-  python3 scripts/sync_versions.py --bump-peekview X.Y.Z # 更新 peekview 版本并同步
+  python3 scripts/sync_versions.py --bump-recteon X.Y.Z # 更新 recteon 版本并同步
   python3 scripts/sync_versions.py --bump-mcp X.Y.Z      # 更新 mcp_server 版本并同步
   python3 scripts/sync_versions.py --verbose             # 显示详细信息
 """
@@ -26,7 +26,7 @@ SEMVER = r"\d+\.\d+\.\d+"
 
 def read_versions() -> dict:
     if not VERSIONS_FILE.exists():
-        return {"peekview": "0.0.0", "mcp_server": "0.0.0"}
+        return {"recteon": "0.0.0", "mcp_server": "0.0.0"}
     return json.loads(VERSIONS_FILE.read_text())
 
 
@@ -42,23 +42,25 @@ Slot = tuple[str, str, str, int]  # (file_path, regex_pattern, version_key, max_
 
 
 SOURCE_SLOTS: list[Slot] = [
-    ("backend/pyproject.toml", rf'version = "{SEMVER}"', "peekview", 1),
-    ("backend/peekview/__init__.py", rf'__version__ = "{SEMVER}"', "peekview", 1),
-    ("frontend-v3/package.json", rf'"version": "{SEMVER}"', "peekview", 1),
+    ("backend/pyproject.toml", rf'version = "{SEMVER}"', "recteon", 1),
+    ("backend/recteon/__init__.py", rf'__version__ = "{SEMVER}"', "recteon", 1),
+    ("frontend/package.json", rf'"version": "{SEMVER}"', "recteon", 1),
     ("packages/mcp-server/package.json", rf'"version": "{SEMVER}"', "mcp_server", 1),
+    ("packages/recteon-mcp/package.json", rf'"version": "{SEMVER}"', "mcp_server", 1),
+    ("packages/recteon-mcp/package.json", rf'"@recteon/mcp-server": "{SEMVER}"', "mcp_server", 1),
 ]
 
 DOC_SLOTS: list[Slot] = [
     # README.md
-    ("README.md", rf"version-{SEMVER}-blue", "peekview", 0),
+    ("README.md", rf"version-{SEMVER}-blue", "recteon", 0),
     # INDEX.md
-    ("INDEX.md", rf"Backend/Frontend v{SEMVER}", "peekview", 0),
+    ("INDEX.md", rf"Backend/Frontend v{SEMVER}", "recteon", 0),
     ("INDEX.md", rf"MCP Server v{SEMVER}", "mcp_server", 0),
     # improvement-backlog.md
-    ("docs/roadmap/improvement-backlog.md", rf"Backend v{SEMVER}", "peekview", 0),
+    ("docs/roadmap/improvement-backlog.md", rf"Backend v{SEMVER}", "recteon", 0),
     ("docs/roadmap/improvement-backlog.md", rf"MCP Server v{SEMVER}", "mcp_server", 0),
     # backend/README.md health check version
-    ("backend/README.md", rf'"version": "{SEMVER}"', "peekview", 0),
+    ("backend/README.md", rf'"version": "{SEMVER}"', "recteon", 0),
 ]
 
 
@@ -111,7 +113,7 @@ def ensure_changelog(versions: dict, check_only: bool, verbose: bool) -> bool:
     content = changelog.read_text()
     all_ok = True
     entries = [
-        ("peekview", versions["peekview"], f"[{versions['peekview']}]"),
+        ("recteon", versions["recteon"], f"[{versions['recteon']}]"),
         ("mcp_server", versions["mcp_server"], f"[mcp-v{versions['mcp_server']}]"),
     ]
 
@@ -170,24 +172,24 @@ def main():
 示例：
   python3 scripts/sync_versions.py                      # 同步所有文件
   python3 scripts/sync_versions.py --check              # 仅检查
-  python3 scripts/sync_versions.py --bump-peekview 0.1.56  # bump + 同步
+  python3 scripts/sync_versions.py --bump-recteon 0.1.56  # bump + 同步
   python3 scripts/sync_versions.py --bump-mcp 0.8.5     # bump mcp + 同步
         """,
     )
     parser.add_argument("--check", action="store_true", help="只检查不修复")
     parser.add_argument("--verbose", action="store_true", help="显示详细输出")
-    parser.add_argument("--bump-peekview", metavar="X.Y.Z", help="更新 peekview 版本")
+    parser.add_argument("--bump-recteon", metavar="X.Y.Z", help="更新 recteon 版本")
     parser.add_argument("--bump-mcp", metavar="X.Y.Z", help="更新 mcp_server 版本")
     args = parser.parse_args()
 
     os.chdir(ROOT)
 
-    if args.bump_peekview or args.bump_mcp:
-        if args.bump_peekview:
-            if not verify_semver(args.bump_peekview):
-                print(f"❌ 无效版本号: {args.bump_peekview}")
+    if args.bump_recteon or args.bump_mcp:
+        if args.bump_recteon:
+            if not verify_semver(args.bump_recteon):
+                print(f"❌ 无效版本号: {args.bump_recteon}")
                 sys.exit(1)
-            bump_version("peekview", args.bump_peekview)
+            bump_version("recteon", args.bump_recteon)
         if args.bump_mcp:
             if not verify_semver(args.bump_mcp):
                 print(f"❌ 无效版本号: {args.bump_mcp}")
@@ -195,13 +197,13 @@ def main():
             bump_version("mcp_server", args.bump_mcp)
 
     versions = read_versions()
-    pv = versions.get("peekview", "0.0.0")
+    pv = versions.get("recteon", "0.0.0")
     mcp = versions.get("mcp_server", "0.0.0")
 
     mode = "检查模式" if args.check else "同步模式"
     print(f"{'=' * 52}")
     print(f"  版本同步  [{mode}]")
-    print(f"  peekview: v{pv}    mcp_server: v{mcp}")
+    print(f"  recteon: v{pv}    mcp_server: v{mcp}")
     print(f"{'=' * 52}")
     print()
 

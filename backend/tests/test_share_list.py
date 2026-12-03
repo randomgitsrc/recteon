@@ -12,7 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.models import EntryShare
+from recteon.models import EntryShare
 
 # --- Fixtures ---
 
@@ -24,7 +24,7 @@ async def client_and_app():
         data_dir = tmp_dir / "data"
         data_dir.mkdir()
         db_path = tmp_dir / "test.db"
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)

@@ -21,8 +21,8 @@ describe('Config', () => {
       delete process.env[key];
     }
     Object.assign(process.env, {
-      PEEKVIEW_URL: 'http://localhost:8080',
-      PEEKVIEW_PUBLIC_URL: 'http://localhost:8080',
+      RECTEON_URL: 'http://localhost:8080',
+      RECTEON_PUBLIC_URL: 'http://localhost:8080',
       HOME: testHome,
       USERPROFILE: testHome,
     });
@@ -33,10 +33,10 @@ describe('Config', () => {
     rmSync(testHome, { recursive: true, force: true });
   });
 
-  it('should load valid config without MCP_TOKEN and PEEKVIEW_API_KEY', () => {
+  it('should load valid config without MCP_TOKEN and RECTEON_API_KEY', () => {
     const config = loadConfig();
 
-    expect(config.peekviewUrl).toBe('http://localhost:8080');
+    expect(config.recteonUrl).toBe('http://localhost:8080');
     expect(config.publicUrl).toBe('http://localhost:8080');
     expect(config.port).toBe(33333);
     expect(config.host).toBe('0.0.0.0');
@@ -44,32 +44,32 @@ describe('Config', () => {
     expect(config.logLevel).toBe('info');
   });
 
-  it('should remove trailing slash from PEEKVIEW_URL', () => {
-    process.env.PEEKVIEW_URL = 'http://localhost:8080/';
+  it('should remove trailing slash from RECTEON_URL', () => {
+    process.env.RECTEON_URL = 'http://localhost:8080/';
 
     const config = loadConfig();
-    expect(config.peekviewUrl).toBe('http://localhost:8080');
+    expect(config.recteonUrl).toBe('http://localhost:8080');
   });
 
-  it('should remove trailing slash from PEEKVIEW_PUBLIC_URL', () => {
-    process.env.PEEKVIEW_PUBLIC_URL = 'https://peek.example.com/';
+  it('should remove trailing slash from RECTEON_PUBLIC_URL', () => {
+    process.env.RECTEON_PUBLIC_URL = 'https://hub.recteon.com/';
 
     const config = loadConfig();
-    expect(config.publicUrl).toBe('https://peek.example.com');
+    expect(config.publicUrl).toBe('https://hub.recteon.com');
   });
 
-  it('should throw on missing PEEKVIEW_URL', () => {
-    delete process.env.PEEKVIEW_URL;
-    delete process.env.PEEKVIEW_PUBLIC_URL;
+  it('should throw on missing RECTEON_URL', () => {
+    delete process.env.RECTEON_URL;
+    delete process.env.RECTEON_PUBLIC_URL;
 
-    expect(() => loadConfig()).toThrow('PEEKVIEW_URL');
+    expect(() => loadConfig()).toThrow('RECTEON_URL');
   });
 
-  it('should throw on missing PEEKVIEW_PUBLIC_URL', () => {
-    delete process.env.PEEKVIEW_PUBLIC_URL;
-    delete process.env.PEEKVIEW_URL;
+  it('should throw on missing RECTEON_PUBLIC_URL', () => {
+    delete process.env.RECTEON_PUBLIC_URL;
+    delete process.env.RECTEON_URL;
 
-    expect(() => loadConfig()).toThrow('PEEKVIEW_PUBLIC_URL');
+    expect(() => loadConfig()).toThrow('RECTEON_PUBLIC_URL');
   });
 
   it('should use custom port', () => {
@@ -95,12 +95,12 @@ describe('Config', () => {
     expect(config).toBeDefined();
   });
 
-  it('should NOT require PEEKVIEW_API_KEY', () => {
-    // PEEKVIEW_API_KEY is no longer a required config
-    delete process.env.PEEKVIEW_API_KEY;
+  it('should NOT require RECTEON_API_KEY', () => {
+    // RECTEON_API_KEY is no longer a required config
+    delete process.env.RECTEON_API_KEY;
 
     const config = loadConfig();
-    // Should not throw - PEEKVIEW_API_KEY removed from schema
+    // Should not throw - RECTEON_API_KEY removed from schema
     expect(config).toBeDefined();
   });
 });

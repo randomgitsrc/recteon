@@ -4,15 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from peekview.config import PeekConfig, PeekLimits, PeekServer, PeekStorage
+from recteon.config import RecteonConfig, RecteonLimits, RecteonServer, RecteonStorage
 
 
-class TestPeekLimits:
-    """Test PeekLimits configuration."""
+class TestRecteonLimits:
+    """Test RecteonLimits configuration."""
 
     def test_default_limits(self):
         """Default limits are reasonable."""
-        limits = PeekLimits()
+        limits = RecteonLimits()
         assert limits.max_file_size == 20_971_520  # 20MB
         assert limits.max_content_length == 1_048_576  # 1MB
         assert limits.max_entry_files == 50
@@ -22,7 +22,7 @@ class TestPeekLimits:
 
     def test_custom_limits(self):
         """Custom limits can be set."""
-        limits = PeekLimits(
+        limits = RecteonLimits(
             max_file_size=5_242_880,
             max_entry_files=100,
         )
@@ -32,80 +32,80 @@ class TestPeekLimits:
     def test_positive_validation(self):
         """Limits must be positive."""
         with pytest.raises(ValueError):
-            PeekLimits(max_file_size=0)
+            RecteonLimits(max_file_size=0)
         with pytest.raises(ValueError):
-            PeekLimits(max_file_size=-1)
+            RecteonLimits(max_file_size=-1)
 
     def test_entry_files_must_be_positive(self):
         """Entry file count must be positive."""
         with pytest.raises(ValueError):
-            PeekLimits(max_entry_files=0)
+            RecteonLimits(max_entry_files=0)
 
     def test_default_expires_in_default(self):
         """default_expires_in defaults to '15d'."""
-        limits = PeekLimits()
+        limits = RecteonLimits()
         assert limits.default_expires_in == "15d"
 
     def test_default_expires_in_custom(self):
         """default_expires_in can be set to a custom value."""
-        limits = PeekLimits(default_expires_in="30d")
+        limits = RecteonLimits(default_expires_in="30d")
         assert limits.default_expires_in == "30d"
 
     def test_default_expires_in_zero_is_valid(self):
         """default_expires_in='0' is valid (means never expire by default)."""
-        limits = PeekLimits(default_expires_in="0")
+        limits = RecteonLimits(default_expires_in="0")
         assert limits.default_expires_in == "0"
 
     def test_default_expires_in_invalid_falls_back(self, caplog):
         """Invalid default_expires_in triggers WARNING and falls back to '15d'."""
         import logging
 
-        caplog.set_level(logging.WARNING, logger="peekview.config")
-        limits = PeekLimits(default_expires_in="999999d")
+        caplog.set_level(logging.WARNING, logger="recteon.config")
+        limits = RecteonLimits(default_expires_in="999999d")
         assert limits.default_expires_in == "15d"
-        assert "Invalid PEEKVIEW_LIMITS__DEFAULT_EXPIRES_IN" in caplog.text
+        assert "Invalid RECTEON_LIMITS__DEFAULT_EXPIRES_IN" in caplog.text
         assert "Falling back to '15d'" in caplog.text
 
     def test_default_expires_in_env_var(self, monkeypatch):
-        """PEEKVIEW_LIMITS__DEFAULT_EXPIRES_IN env var flows through PeekConfig."""
-        monkeypatch.setenv("PEEKVIEW_LIMITS__DEFAULT_EXPIRES_IN", "7d")
-        config = PeekConfig()
+        """RECTEON_LIMITS__DEFAULT_EXPIRES_IN env var flows through RecteonConfig."""
+        monkeypatch.setenv("RECTEON_LIMITS__DEFAULT_EXPIRES_IN", "7d")
+        config = RecteonConfig()
         assert config.limits.default_expires_in == "7d"
 
 
-class TestPeekStorage:
-    """Test PeekStorage configuration."""
+class TestRecteonStorage:
+    """Test RecteonStorage configuration."""
 
     def test_default_paths(self, monkeypatch):
         """Default paths use home directory."""
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DATA_DIR", raising=False)
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DB_PATH", raising=False)
-        storage = PeekStorage()
-        assert storage.data_dir == Path.home() / ".peekview" / "data"
-        assert storage.db_path == Path.home() / ".peekview" / "peekview.db"
+        monkeypatch.delenv("RECTEON_STORAGE__DATA_DIR", raising=False)
+        monkeypatch.delenv("RECTEON_STORAGE__DB_PATH", raising=False)
+        storage = RecteonStorage()
+        assert storage.data_dir == Path.home() / ".recteon" / "data"
+        assert storage.db_path == Path.home() / ".recteon" / "recteon.db"
 
     def test_path_expansion(self):
         """Tilde expansion works in paths."""
-        storage = PeekStorage(data_dir="~/custom/data", db_path="~/custom/peekview.db")
+        storage = RecteonStorage(data_dir="~/custom/data", db_path="~/custom/recteon.db")
         assert storage.data_dir == Path.home() / "custom" / "data"
-        assert storage.db_path == Path.home() / "custom" / "peekview.db"
+        assert storage.db_path == Path.home() / "custom" / "recteon.db"
 
     def test_ignored_dirs(self, monkeypatch):
         """Default ignored directories."""
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DATA_DIR", raising=False)
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DB_PATH", raising=False)
-        storage = PeekStorage()
+        monkeypatch.delenv("RECTEON_STORAGE__DATA_DIR", raising=False)
+        monkeypatch.delenv("RECTEON_STORAGE__DB_PATH", raising=False)
+        storage = RecteonStorage()
         assert ".git" in storage.ignored_dirs
         assert "__pycache__" in storage.ignored_dirs
         assert "node_modules" in storage.ignored_dirs
 
 
-class TestPeekServer:
-    """Test PeekServer configuration."""
+class TestRecteonServer:
+    """Test RecteonServer configuration."""
 
     def test_defaults(self):
         """Default server settings."""
-        server = PeekServer()
+        server = RecteonServer()
         assert server.host == "127.0.0.1"
         assert server.port == 8080
         assert server.base_url == ""
@@ -113,50 +113,50 @@ class TestPeekServer:
 
     def test_custom_port(self):
         """Custom port can be set."""
-        server = PeekServer(port=3000)
+        server = RecteonServer(port=3000)
         assert server.port == 3000
 
     def test_port_validation(self):
         """Port must be valid."""
         with pytest.raises(ValueError):
-            PeekServer(port=0)
+            RecteonServer(port=0)
         with pytest.raises(ValueError):
-            PeekServer(port=70000)
+            RecteonServer(port=70000)
 
 
-class TestPeekConfig:
-    """Test main PeekConfig."""
+class TestRecteonConfig:
+    """Test main RecteonConfig."""
 
     def test_defaults(self):
         """Default configuration."""
-        config = PeekConfig()
-        assert isinstance(config.limits, PeekLimits)
-        assert isinstance(config.storage, PeekStorage)
-        assert isinstance(config.server, PeekServer)
+        config = RecteonConfig()
+        assert isinstance(config.limits, RecteonLimits)
+        assert isinstance(config.storage, RecteonStorage)
+        assert isinstance(config.server, RecteonServer)
 
     def test_data_dir_shortcut(self):
         """data_dir property works."""
-        config = PeekConfig()
+        config = RecteonConfig()
         assert config.data_dir == config.storage.data_dir
 
     def test_db_path_shortcut(self):
         """db_path property works."""
-        config = PeekConfig()
+        config = RecteonConfig()
         assert config.db_path == config.storage.db_path
 
     def test_build_view_url_auto(self):
         """Build view URL with auto-detected base."""
-        config = PeekConfig(server=PeekServer(host="localhost", port=8080))
+        config = RecteonConfig(server=RecteonServer(host="localhost", port=8080))
         assert config.build_view_url("test-slug") == "http://localhost:8080/test-slug"
 
     def test_build_view_url_custom(self):
         """Build view URL with custom base."""
-        config = PeekConfig(server=PeekServer(base_url="https://peekview.example.com"))
-        assert config.build_view_url("test-slug") == "https://peekview.example.com/test-slug"
+        config = RecteonConfig(server=RecteonServer(base_url="https://recteon.example.com"))
+        assert config.build_view_url("test-slug") == "https://recteon.example.com/test-slug"
 
     def test_ensure_directories(self, tmp_path):
         """Ensure directories creates paths."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path / "data"))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path / "data"))
         config.ensure_directories()
         assert config.data_dir.exists()
 
@@ -165,27 +165,27 @@ class TestEnvironmentVariables:
     """Test configuration via environment variables."""
 
     def test_server_host_env(self, monkeypatch):
-        """PEEKVIEW_SERVER__HOST sets host."""
-        monkeypatch.setenv("PEEKVIEW_SERVER__HOST", "0.0.0.0")
-        config = PeekConfig()
+        """RECTEON_SERVER__HOST sets host."""
+        monkeypatch.setenv("RECTEON_SERVER__HOST", "0.0.0.0")
+        config = RecteonConfig()
         assert config.server.host == "0.0.0.0"
 
     def test_server_port_env(self, monkeypatch):
-        """PEEKVIEW_SERVER__PORT sets port."""
-        monkeypatch.setenv("PEEKVIEW_SERVER__PORT", "3000")
-        config = PeekConfig()
+        """RECTEON_SERVER__PORT sets port."""
+        monkeypatch.setenv("RECTEON_SERVER__PORT", "3000")
+        config = RecteonConfig()
         assert config.server.port == 3000
 
     def test_limits_max_file_size_env(self, monkeypatch):
-        """PEEKVIEW_LIMITS__MAX_FILE_SIZE sets limit."""
-        monkeypatch.setenv("PEEKVIEW_LIMITS__MAX_FILE_SIZE", "20971520")
-        config = PeekConfig()
+        """RECTEON_LIMITS__MAX_FILE_SIZE sets limit."""
+        monkeypatch.setenv("RECTEON_LIMITS__MAX_FILE_SIZE", "20971520")
+        config = RecteonConfig()
         assert config.limits.max_file_size == 20971520
 
     def test_api_key_env(self, monkeypatch):
-        """PEEKVIEW_SERVER__API_KEY sets auth key."""
-        monkeypatch.setenv("PEEKVIEW_SERVER__API_KEY", "secret123")
-        config = PeekConfig()
+        """RECTEON_SERVER__API_KEY sets auth key."""
+        monkeypatch.setenv("RECTEON_SERVER__API_KEY", "secret123")
+        config = RecteonConfig()
         assert config.server.api_key == "secret123"
 
 
@@ -194,16 +194,16 @@ class TestLocalPathAllowlist:
 
     def test_no_allowlist_denies_all(self, monkeypatch):
         """Empty allowlist denies all local paths."""
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DATA_DIR", raising=False)
-        monkeypatch.delenv("PEEKVIEW_STORAGE__DB_PATH", raising=False)
-        config = PeekConfig()
+        monkeypatch.delenv("RECTEON_STORAGE__DATA_DIR", raising=False)
+        monkeypatch.delenv("RECTEON_STORAGE__DB_PATH", raising=False)
+        config = RecteonConfig()
         assert not config.is_local_path_allowed(Path("/tmp/test.py"))
 
     def test_path_in_allowlist(self, tmp_path):
         """Path within allowed directory is allowed."""
         allowed = tmp_path / "allowed"
         allowed.mkdir()
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         test_file = allowed / "test.py"
         test_file.write_text("# test")
         assert config.is_local_path_allowed(test_file)
@@ -215,7 +215,7 @@ class TestLocalPathAllowlist:
         outside = tmp_path / "outside" / "test.py"
         outside.parent.mkdir()
         outside.write_text("# test")
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         assert not config.is_local_path_allowed(outside)
 
     def test_nested_path_in_allowlist(self, tmp_path):
@@ -224,7 +224,7 @@ class TestLocalPathAllowlist:
         nested = allowed / "subdir" / "test.py"
         nested.parent.mkdir(parents=True)
         nested.write_text("# test")
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         assert config.is_local_path_allowed(nested)
 
     def test_symlink_resolved_path(self, tmp_path):
@@ -235,7 +235,7 @@ class TestLocalPathAllowlist:
         actual.write_text("# actual")
         link = tmp_path / "link.py"
         link.symlink_to(actual)
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         # Note: is_local_path_allowed resolves the path
         # so symlinks pointing to allowed paths are allowed
         assert config.is_local_path_allowed(link)
@@ -263,10 +263,10 @@ class TestConfigLimitsEndpoint:
         assert resp.status_code == 200
 
     async def test_config_limits_respects_env_var(self, monkeypatch, temp_data_dir, temp_db_path):
-        """GET /api/v1/config/limits reflects PEEKVIEW_LIMITS__DEFAULT_EXPIRES_IN."""
-        from peekview.main import create_app
+        """GET /api/v1/config/limits reflects RECTEON_LIMITS__DEFAULT_EXPIRES_IN."""
+        from recteon.main import create_app
 
-        monkeypatch.setenv("PEEKVIEW_LIMITS__DEFAULT_EXPIRES_IN", "7d")
+        monkeypatch.setenv("RECTEON_LIMITS__DEFAULT_EXPIRES_IN", "7d")
 
         # Use create_app with special env that doesn't read config file
         app = create_app(data_dir=temp_data_dir, db_path=temp_db_path)

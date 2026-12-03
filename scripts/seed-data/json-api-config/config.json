@@ -1,6 +1,6 @@
 {
   "service": {
-    "name": "peekview-api",
+    "name": "recteon-api",
     "version": "0.14.0",
     "port": 8080,
     "debug": false,
@@ -13,7 +13,7 @@
     ],
     "database": {
       "engine": "sqlite",
-      "path": "/data/peekview.db",
+      "path": "/data/recteon.db",
       "wal_mode": true,
       "busy_timeout": 5,
       "pool_size": 10,
@@ -73,7 +73,7 @@
         "stdout",
         "file"
       ],
-      "file_path": "/var/log/peekview/app.log",
+      "file_path": "/var/log/recteon/app.log",
       "rotation": {
         "max_bytes": 10485760,
         "backup_count": 5
@@ -104,7 +104,7 @@
         "bcrypt_rounds": 12
       },
       "api_key": {
-        "prefix": "pv_",
+        "prefix": "rc_live_",
         "max_per_user": 10,
         "hash_algorithm": "sha256"
       },

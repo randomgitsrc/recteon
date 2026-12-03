@@ -1,8 +1,8 @@
-# PeekView — 项目导航
+# Recteon — 项目导航
 
-> Backend/Frontend v0.29.0 · MCP Server v0.13.0
+> Backend/Frontend v0.1.0 · MCP Server v0.1.0
 
-PeekView 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP 发布内容，人在浏览器里查看格式化结果，其他 Agent 可通过 API 或 MCP 读回结构化内容。
+Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP 发布内容，人在浏览器里查看格式化结果，其他 Agent 可通过 API 或 MCP 读回结构化内容。
 
 ## 快速入口
 

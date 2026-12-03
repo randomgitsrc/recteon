@@ -9,7 +9,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, select
 
-from peekview.models import ApiKey, User, hash_api_key
+from recteon.models import ApiKey, User, hash_api_key
 
 # --- Fixtures ---
 
@@ -22,7 +22,7 @@ async def client_and_app():
         data_dir = tmp_dir / "data"
         data_dir.mkdir()
         db_path = tmp_dir / "test.db"
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
@@ -61,9 +61,9 @@ class TestCreateApiKey:
         assert resp.status_code == 201
         data = resp.json()
         assert data["name"] == "CI Bot"
-        assert data["key"].startswith("pv_")
+        assert data["key"].startswith("rc_live_")
         assert len(data["key"]) > 20
-        assert data["key_prefix"] == data["key"][:8]
+        assert data["key_prefix"] == data["key"][:12]
         assert data["expires_at"] is None
 
     async def test_create_key_with_expiry(self, client_and_app):

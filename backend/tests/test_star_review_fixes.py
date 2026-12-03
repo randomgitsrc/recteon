@@ -13,8 +13,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from peekview.main import create_app
-from peekview.models import Entry, EntryStar, User
+from recteon.main import create_app
+from recteon.models import Entry, EntryStar, User
 
 
 @pytest.fixture
@@ -216,7 +216,7 @@ class TestOrphanStarSweep:
 
     @pytest.mark.asyncio
     async def test_critical2_star_service_rejects_missing_entry(self, fix_client):
-        from peekview.exceptions import NotFoundError
+        from recteon.exceptions import NotFoundError
 
         star_service = fix_client._app.state.star_service
         with pytest.raises(NotFoundError):

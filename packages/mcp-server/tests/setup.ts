@@ -22,10 +22,10 @@ envVarsToClean.forEach((key) => {
 });
 
 // Isolate config file access during tests.
-// IMPORTANT: never rename or modify the user's real ~/.peekview/mcp-config.yaml.
-const testHome = mkdtempSync(join(tmpdir(), 'peekview-mcp-test-home-'));
-mkdirSync(join(testHome, '.peekview'), { recursive: true });
-process.env.PEEKVIEW_MCP_TEST_HOME = testHome;
+// IMPORTANT: never rename or modify the user's real ~/.recteon/mcp-config.yaml.
+const testHome = mkdtempSync(join(tmpdir(), 'recteon-mcp-test-home-'));
+mkdirSync(join(testHome, '.recteon'), { recursive: true });
+process.env.RECTEON_MCP_TEST_HOME = testHome;
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
 

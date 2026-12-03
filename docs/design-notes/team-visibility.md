@@ -2,7 +2,7 @@
 
 > 状态：APPROVED
 > 日期：2026-09-02
-> 范围：PeekView 新增「团队内可见」权限档位的完整设计，覆盖后端 / API / CLI / MCP / 前端五端
+> 范围：Recteon 新增「团队内可见」权限档位的完整设计，覆盖后端 / API / CLI / MCP / 前端五端
 > 关联：探针信号（跨 Agent 读取）、多 Agent 总线愿景
 > 评审：v2 起经 plan-eng（架构）+ plan-design（前端）双独立评审，10 + 8 项阻塞全部关闭；v4 为系统性重写终版（结构重组 + 补齐 CLI 章节，无新增设计决策）
 > 命名：2026-09-02 由 group 修订为 team（术语统一，非设计变更）
@@ -13,7 +13,7 @@
 
 ### 1.1 现状可见性模型
 
-PeekView 目前只有三档可见性：
+Recteon 目前只有三档可见性：
 
 | 档位 | 可见范围 | 实现 |
 |------|---------|------|
@@ -41,7 +41,7 @@ PeekView 目前只有三档可见性：
 
 - 不做 organization 层级租户模型（见 3.1）
 - 不做 team 内嵌套子结构
-- 不做实时通信 / 通知（PeekView 定位是发布记录，不是聊天）
+- 不做实时通信 / 通知（Recteon 定位是发布记录，不是聊天）
 
 ## 3. 核心设计决策
 
@@ -218,34 +218,34 @@ can_read_entry(session, entry, user_id, is_admin) -> bool
 
 ## 6. CLI 设计
 
-CLI 走 `_get_backend`（本地 `EntryService` 或远程 `PeekClient`），与 API 同契约。本地模式复用后端权限逻辑，远程模式透传 HTTP。
+CLI 走 `_get_backend`（本地 `EntryService` 或远程 `RecteonClient`），与 API 同契约。本地模式复用后端权限逻辑，远程模式透传 HTTP。
 
-### 6.1 新子命令：`peekview teams`
+### 6.1 新子命令：`recteon teams`
 
 列出当前用户的 team（发布前知情——agent / 脚本在 create 前先查自己属于哪些 team）：
 
 ```bash
-peekview teams                 # 文本输出：我拥有的 + 我加入的
-peekview teams --json          # JSON：{owned: [{slug, name}], joined: [...]}
+recteon teams                 # 文本输出：我拥有的 + 我加入的
+recteon teams --json          # JSON：{owned: [{slug, name}], joined: [...]}
 ```
 
-- 本地模式：当前用户身份解析与 `peekview user` 一致；远程模式：按已配置的 API key / 登录态
+- 本地模式：当前用户身份解析与 `recteon user` 一致；远程模式：按已配置的 API key / 登录态
 - 无参数、只读；无权（未登录）报错提示需认证
 
-### 6.2 `peekview create` 加 `--team`
+### 6.2 `recteon create` 加 `--team`
 
 ```bash
-peekview create -s "报告" --team proj-a path/to/file.md
+recteon create -s "报告" --team proj-a path/to/file.md
 ```
 
 - `--team {slug}`：发布到指定 team，等价于 API `team_id`
 - **与 `--visibility public` 冲突**：`--team` 非空时，若同时传 `--visibility public` → 报错退出（fail fast，提示"team 内容不可公开，已忽略 --visibility"由服务端强制私有，CLI 侧直接拒绝更清晰）——实现时二选一：CLI 校验互斥或直接让服务端强制；倾向 CLI 校验互斥，避免歧义
-- 校验与 API 一致：team 不存在 / 非成员 → 422 透传，错误信息含提示"先运行 `peekview teams` 查看你的 team"
+- 校验与 API 一致：team 不存在 / 非成员 → 422 透传，错误信息含提示"先运行 `recteon teams` 查看你的 team"
 
-### 6.3 `peekview list` 加 `--team`
+### 6.3 `recteon list` 加 `--team`
 
 ```bash
-peekview list --team proj-a     # 只列该 team 的 entry
+recteon list --team proj-a     # 只列该 team 的 entry
 ```
 
 - 与现有 `--status` / `--tag` 组合
@@ -253,8 +253,8 @@ peekview list --team proj-a     # 只列该 team 的 entry
 
 ### 6.4 help 文案
 
-- `peekview teams --help`："List your teams (owned + joined). Use before create --team."
-- `peekview create --help` 的 `--team` 选项描述："Team slug to publish to (visible to team members only). Run 'peekview teams' first. Conflicts with --visibility public."
+- `recteon teams --help`："List your teams (owned + joined). Use before create --team."
+- `recteon create --help` 的 `--team` 选项描述："Team slug to publish to (visible to team members only). Run 'recteon teams' first. Conflicts with --visibility public."
 
 ## 7. MCP 设计
 
@@ -306,8 +306,8 @@ TEAM VISIBILITY:
 
 ### 7.5 身份透传与全局 key
 
-- `pv_` 用户级 API key → `get_current_user` 解析出真实 user（`auth.py:180-186`）——团队身份透传成立
-- **全局 master key（无 `pv_` 前缀）**：现状 `files.py` 分支可读一切但 `get_entry` 却 404——锁为"全局 key 可读一切"（与现状 raw / file 行为一致），并补 `get_entry` 的全局 key 分支，消除不一致（顺带修 5.3 的存量 bug）
+- `rc_live_` 用户级 API key → `get_current_user` 解析出真实 user（`auth.py:180-186`）——团队身份透传成立
+- **全局 master key（无 `rc_live_` 前缀）**：现状 `files.py` 分支可读一切但 `get_entry` 却 404——锁为"全局 key 可读一切"（与现状 raw / file 行为一致），并补 `get_entry` 的全局 key 分支，消除不一致（顺带修 5.3 的存量 bug）
 
 ## 8. 前端设计
 
@@ -445,7 +445,7 @@ TEAM VISIBILITY:
 **v1（本设计范围）**：
 
 - 后端：迁移 + 数据模型 + teams API + entry team_id（create / PATCH）+ `can_read_entry` 收敛 7 处 + star 缺口修复 + share 404 化 + 存量 bug（`get_entry_by_api_key`）
-- CLI：`peekview teams` + `create --team` + `list --team`
+- CLI：`recteon teams` + `create --team` + `list --team`
 - 前端：/teams 管理页（含全部状态）+ explore Teams tab / chips / badge / 不可用态 + 表单三选一 + 移动端 tab + a11y
 - MCP：entry 侧 team 参数 + `list_teams` + 全局 key 分支补齐 + bump minor
 
@@ -469,7 +469,7 @@ TEAM VISIBILITY:
 5. team 生命周期：删除 team → entry 转 private 且数据完好（`PRAGMA foreign_key_check` + `integrity_check`）；owner 禁用 → team 冻结；owner 删除 → CASCADE 现状断言
 6. 迁移：旧库（无 teams 表、entries 无 team_id）升级启动成功、存量数据完好；`_run_migrations` 幂等
 7. 校验：team_id 非空强制 is_public=false；PATCH 改 team_id 的权限与转换；team 间迁移校验目标 team 属于本人；`--team` 与 `--visibility public` 冲突报错
-8. MCP：`pv_` key getEntry / listEntries team 身份生效；全局 master key 可读一切（含修好的 /download）；publish_files 带 team_id 不撞 422；`list_teams` 返回两分区
+8. MCP：`rc_live_` key getEntry / listEntries team 身份生效；全局 master key 可读一切（含修好的 /download）；publish_files 带 team_id 不撞 422；`list_teams` 返回两分区
 9. 竞态：团队成员被移除后立即读 entry 404；team 删除与 list_entries 并发不抛错
 10. 性能：list_entries team 聚合索引命中（EXPLAIN QUERY PLAN），无逐行子查询
 11. 前端（Playwright）：5-tab 移动端滚动；team chips 过滤；badge 两视图呈现；卡片 toggle 隐藏；`?team=` 对不存在 / 无权限 / 非成员统一呈现"团队不可用"单一态（响应无存在性信号）；编辑表单三态互转；/teams 管理页全状态
@@ -490,5 +490,5 @@ TEAM VISIBILITY:
 | A10 | 卡片 toggle 按钮 | team entry 隐藏 + store 守卫 |
 | A11 | 移动端 tab | 可横向滚动 tab 栏 + 触达 ≥44px，修订 DESIGN.md |
 | A12 | MCP 查询机制 | 否决 get(key) 通用查询——沿用"工具 + 参数"；特殊无参查询才新增独立只读工具（list_teams） |
-| A13 | 终端发布前知情 | MCP `list_teams` + CLI `peekview teams` + create / publish description 引导文案 |
+| A13 | 终端发布前知情 | MCP `list_teams` + CLI `recteon teams` + create / publish description 引导文案 |
 | A14 | CLI 可见性 | `create --team` 与 `--visibility public` 互斥报错（fail fast，倾向 CLI 侧校验） |

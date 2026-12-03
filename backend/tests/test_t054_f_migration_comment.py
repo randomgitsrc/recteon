@@ -6,7 +6,7 @@ Tests should FAIL (red) until P4 implementation.
 
 from __future__ import annotations
 
-from peekview.database import _run_migrations
+from recteon.database import _run_migrations
 
 
 class TestBDDF1MigrationCommentKeywords:

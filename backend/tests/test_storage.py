@@ -7,9 +7,9 @@ import hashlib
 
 import pytest
 
-from peekview.config import PeekConfig, PeekStorage
-from peekview.exceptions import ForbiddenPathError, StorageError
-from peekview.storage import (
+from recteon.config import RecteonConfig, RecteonStorage
+from recteon.exceptions import ForbiddenPathError, StorageError
+from recteon.storage import (
     compute_sha256,
     delete_entry_files,
     entry_file_exists,
@@ -31,7 +31,7 @@ class TestGetEntryDataDir:
 
     def test_returns_correct_path(self, tmp_path):
         """Returns path with entry ID."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         path = get_entry_data_dir(config, 42)
 
         assert path == tmp_path / "default" / "42"
@@ -42,28 +42,28 @@ class TestGetDiskPath:
 
     def test_simple_filename(self, tmp_path):
         """Simple filename without path."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         path = get_disk_path(config, 42, None, "main.py")
 
         assert path == tmp_path / "default" / "42" / "main.py"
 
     def test_with_subdirectory(self, tmp_path):
         """Filename with subdirectory."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         path = get_disk_path(config, 42, "src/main.py", "main.py")
 
         assert path == tmp_path / "default" / "42" / "src" / "main.py"
 
     def test_deep_nesting(self, tmp_path):
         """Deep directory nesting."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         path = get_disk_path(config, 42, "a/b/c/d/file.txt", "file.txt")
 
         assert path == tmp_path / "default" / "42" / "a" / "b" / "c" / "d" / "file.txt"
 
     def test_path_traversal_blocked(self, tmp_path):
         """Path traversal is blocked."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(ForbiddenPathError) as exc_info:
             get_disk_path(config, 42, "../../../etc/passwd", "passwd")
@@ -72,28 +72,28 @@ class TestGetDiskPath:
 
     def test_path_traversal_blocked_dotdot(self, tmp_path):
         """Multiple .. in path are blocked."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(ForbiddenPathError):
             get_disk_path(config, 42, "../secret.txt", "secret.txt")
 
     def test_path_traversal_in_filename(self, tmp_path):
         """Traversal in filename is blocked."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(ForbiddenPathError):
             get_disk_path(config, 42, None, "../../etc/passwd")
 
     def test_absolute_path_blocked(self, tmp_path):
         """Absolute paths are resolved and checked."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(ForbiddenPathError):
             get_disk_path(config, 42, "/etc/passwd", "passwd")
 
     def test_valid_nested_path(self, tmp_path):
         """Valid nested paths work."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         path = get_disk_path(config, 42, "lib/nested/file.py", "file.py")
 
         assert "lib/nested/file.py" in str(path)
@@ -113,7 +113,7 @@ class TestValidateLocalPath:
 
         allowed = tmp_path / "allowed"
         allowed.mkdir()
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
 
         with pytest.raises(ForbiddenPathError) as exc_info:
             validate_local_path(config, str(link))
@@ -126,7 +126,7 @@ class TestValidateLocalPath:
         file_path.write_text("secret")
 
         # Empty allowlist - no access allowed
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[]))
 
         with pytest.raises(ForbiddenPathError) as exc_info:
             validate_local_path(config, str(file_path))
@@ -140,7 +140,7 @@ class TestValidateLocalPath:
         file_path = allowed / "file.txt"
         file_path.write_text("content")
 
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         result = validate_local_path(config, str(file_path))
 
         assert result == file_path.resolve()
@@ -153,7 +153,7 @@ class TestValidateLocalPath:
         file_path = nested / "file.txt"
         file_path.write_text("content")
 
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
         result = validate_local_path(config, str(file_path))
 
         assert result == file_path.resolve()
@@ -164,7 +164,7 @@ class TestValidateLocalPath:
         allowed.mkdir()
         file_path = allowed / "missing.txt"
 
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
 
         with pytest.raises(FileNotFoundError):
             validate_local_path(config, str(file_path))
@@ -174,7 +174,7 @@ class TestValidateLocalPath:
         allowed = tmp_path / "allowed"
         allowed.mkdir()
 
-        config = PeekConfig(storage=PeekStorage(allowed_paths=[allowed]))
+        config = RecteonConfig(storage=RecteonStorage(allowed_paths=[allowed]))
 
         # Directory exists but validate_local_path only checks files
         # This will pass FileNotFoundError but may fail other checks
@@ -253,7 +253,7 @@ class TestStoreContent:
 
     def test_stores_file(self, tmp_path):
         """Content stored correctly."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         content = b"Hello, World!"
 
         disk_path, size, sha256 = store_content(config, 42, "test.txt", "test.txt", content)
@@ -265,7 +265,7 @@ class TestStoreContent:
 
     def test_creates_subdirectories(self, tmp_path):
         """Creates nested directories."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         store_content(config, 42, "src/main.py", "main.py", b"print('hello')")
 
@@ -274,7 +274,7 @@ class TestStoreContent:
 
     def test_blocks_traversal(self, tmp_path):
         """Blocks path traversal."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(ForbiddenPathError):
             store_content(config, 42, "../secret.txt", "secret.txt", b"data")
@@ -290,8 +290,8 @@ class TestStoreLocalFile:
         source = allowed / "source.txt"
         source.write_text("source content")
 
-        config = PeekConfig(
-            storage=PeekStorage(
+        config = RecteonConfig(
+            storage=RecteonStorage(
                 data_dir=tmp_path / "data",
                 allowed_paths=[allowed],
             )
@@ -309,8 +309,8 @@ class TestStoreLocalFile:
         source.write_text("secret")
 
         # No allowlist
-        config = PeekConfig(
-            storage=PeekStorage(
+        config = RecteonConfig(
+            storage=RecteonStorage(
                 data_dir=tmp_path / "data",
                 allowed_paths=[],
             )
@@ -328,8 +328,8 @@ class TestStoreLocalFile:
         link = tmp_path / "link.txt"
         link.symlink_to(target)
 
-        config = PeekConfig(
-            storage=PeekStorage(
+        config = RecteonConfig(
+            storage=RecteonStorage(
                 data_dir=tmp_path / "data",
                 allowed_paths=[allowed],
             )
@@ -376,7 +376,7 @@ class TestReadEntryFile:
 
     def test_reads_stored_file(self, tmp_path):
         """Reads file from entry."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         # Store first
         store_content(config, 42, "file.txt", "file.txt", b"content")
@@ -387,7 +387,7 @@ class TestReadEntryFile:
 
     def test_not_found(self, tmp_path):
         """Raises for missing file."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         with pytest.raises(FileNotFoundError):
             read_entry_file(config, 42, "missing.txt", "missing.txt")
@@ -398,7 +398,7 @@ class TestDeleteEntryFiles:
 
     def test_deletes_directory(self, tmp_path):
         """Deletes entire entry directory."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         # Create files
         store_content(config, 42, "a.txt", "a.txt", b"a")
@@ -414,7 +414,7 @@ class TestDeleteEntryFiles:
 
     def test_no_error_if_missing(self, tmp_path):
         """No error if directory doesn't exist."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         # Should not raise
         delete_entry_files(config, 999)
@@ -425,14 +425,14 @@ class TestEntryFileExists:
 
     def test_exists(self, tmp_path):
         """Returns True for existing file."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         store_content(config, 42, "file.txt", "file.txt", b"content")
 
         assert entry_file_exists(config, 42, "file.txt", "file.txt")
 
     def test_not_exists(self, tmp_path):
         """Returns False for missing file."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         assert not entry_file_exists(config, 42, "missing.txt", "missing.txt")
 
@@ -442,12 +442,12 @@ class TestGetEntrySize:
 
     def test_empty_entry(self, tmp_path):
         """Empty entry has size 0."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         assert get_entry_size(config, 42) == 0
 
     def test_sums_files(self, tmp_path):
         """Sums all file sizes."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         store_content(config, 42, "a.txt", "a.txt", b"12345")  # 5 bytes
         store_content(config, 42, "b.txt", "b.txt", b"abcde")  # 5 bytes
@@ -460,12 +460,12 @@ class TestGetEntryFileCount:
 
     def test_empty_entry(self, tmp_path):
         """Empty entry has count 0."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
         assert get_entry_file_count(config, 42) == 0
 
     def test_counts_files(self, tmp_path):
         """Counts all files."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         store_content(config, 42, "a.txt", "a.txt", b"a")
         store_content(config, 42, "sub/b.txt", "b.txt", b"b")
@@ -474,7 +474,7 @@ class TestGetEntryFileCount:
 
     def test_ignores_directories(self, tmp_path):
         """Only counts files."""
-        config = PeekConfig(storage=PeekStorage(data_dir=tmp_path))
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
 
         store_content(config, 42, "a.txt", "a.txt", b"a")
         # Directory is created automatically

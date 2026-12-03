@@ -1,10 +1,10 @@
-# PeekView 产品定位与差异化战略
+# Recteon 产品定位与差异化战略
 
 > 创建：2026-06-11
 > 最后更新：2026-06-29
 > 性质：产品方向文档，非技术规格
-> 背景：与 TokDoc 等同类工具对比后，对 PeekView 差异化路线的系统性思考
-> 2026-06-29 更新：基于两轮评审校准——①护城河四点交集叙事（review-peekview-expert）②single-shot 现实 + 数据驱动纪律（review-position-02）
+> 背景：与 TokDoc 等同类工具对比后，对 Recteon 差异化路线的系统性思考
+> 2026-06-29 更新：基于两轮评审校准——①护城河四点交集叙事（review-recteon-expert）②single-shot 现实 + 数据驱动纪律（review-position-02）
 
 ---
 
@@ -18,7 +18,7 @@ AI Agent 的工作方式产生了一个新问题，这个问题在 LLM 出现之
 
 两件事看起来相似，但驱动方式完全不同：
 - pastebin：人 → 粘贴 → 人看
-- PeekView 的目标：Agent 自主 → 发布 → 人看 + Agent 读
+- Recteon 的目标：Agent 自主 → 发布 → 人看 + Agent 读
 
 这个区别决定了产品的每一个设计决策。
 
@@ -44,9 +44,9 @@ AI Agent 的工作方式产生了一个新问题，这个问题在 LLM 出现之
 
 ## 三、差异化的核心命题
 
-**PeekView 不是"更好的 Pastebin"，而是"Agent 可写的高质量可分享渲染器"。**
+**Recteon 不是"更好的 Pastebin"，而是"Agent 可写的高质量可分享渲染器"。**
 
-> 2026-06-29 校准：原定位为"AI Agent 的输出基础设施"。经评审后认识到——"基础设施"暗示了尚未发生的多方协作行为。PeekView 今天的真身更小：一个 agent 生成内容 → 发布 → 人看一眼的单向管道。这个更小的真身恰恰是 Artifact 杀不死的（§四）。"基础设施"是 upside，不是地板。
+> 2026-06-29 校准：原定位为"AI Agent 的输出基础设施"。经评审后认识到——"基础设施"暗示了尚未发生的多方协作行为。Recteon 今天的真身更小：一个 agent 生成内容 → 发布 → 人看一眼的单向管道。这个更小的真身恰恰是 Artifact 杀不死的（§四）。"基础设施"是 upside，不是地板。
 
 这两个定位导向完全不同的产品决策：
 
@@ -64,25 +64,25 @@ AI Agent 的工作方式产生了一个新问题，这个问题在 LLM 出现之
 
 ## 四、已有的差异化基础
 
-PeekView 的护城河不是某一项能力，而是以下四者的**交集**——单独看每一项都有替代方案，但同时满足全部四点的只有 PeekView：
+Recteon 的护城河不是某一项能力，而是以下四者的**交集**——单独看每一项都有替代方案，但同时满足全部四点的只有 Recteon：
 
 **1. 跨厂商中立**
 
-PeekView 适用于任何 Agent——Claude Code、Codex、OpenCode、Cursor、Hermes，不绑定任何平台。MCP 是核心入口，Streamable HTTP transport、双模式（local/remote）、publish_files 绕过上下文污染——这些都是针对 Agent 工作方式量身设计的。
+Recteon 适用于任何 Agent——Claude Code、Codex、OpenCode、Cursor、Hermes，不绑定任何平台。MCP 是核心入口，Streamable HTTP transport、双模式（local/remote）、publish_files 绕过上下文污染——这些都是针对 Agent 工作方式量身设计的。
 
 特别是 local 模式的设计哲学：我们诊断出"2 分钟问题"的根因是文件内容经过 LLM 上下文，然后把 `publish_files` 设计成传路径而不是传内容，从根本上解决了这个问题。这不是一个工程技巧，而是对"LLM-in-the-loop"约束的深度理解。
 
 **2. 对组织外公开分享**
 
-分享链接（T027）支持对组织外的公开分享。平台内建的内容分享（如 Claude Code Artifacts）限于组织内部，而 PeekView 的链接可以发给任何人。
+分享链接（T027）支持对组织外的公开分享。平台内建的内容分享（如 Claude Code Artifacts）限于组织内部，而 Recteon 的链接可以发给任何人。
 
 **3. 持久快照（vs Artifact 的活进程窗口）**
 
-Artifact 是"一个活进程的窗口"——价值绑在"会话还在跑"上，看的是 agent 正在做的事。PeekView 是"一次发布动作的记录"——我做完了，这是结果。持久、可公开、可归属。
+Artifact 是"一个活进程的窗口"——价值绑在"会话还在跑"上，看的是 agent 正在做的事。Recteon 是"一次发布动作的记录"——我做完了，这是结果。持久、可公开、可归属。
 
-PeekView 在"活"这条轴上永远赢不了 Artifact（因为 Artifact 在会话里面，PeekView 在会话外面），但也不需要赢——持久快照是一个不同的价值。Artifact 的内容随会话消失，PeekView 的链接永久可访问。
+Recteon 在"活"这条轴上永远赢不了 Artifact（因为 Artifact 在会话里面，Recteon 在会话外面），但也不需要赢——持久快照是一个不同的价值。Artifact 的内容随会话消失，Recteon 的链接永久可访问。
 
-> **注意**：PeekView 的内容理论上可变（`update_entry` 覆盖式更新），但 URL 语义不明确——覆盖不留版本，旧内容丢失。这个中间态是未来版本化/时间契约的触发点，但当前实践中几乎没有更新，暂不需要处理。
+> **注意**：Recteon 的内容理论上可变（`update_entry` 覆盖式更新），但 URL 语义不明确——覆盖不留版本，旧内容丢失。这个中间态是未来版本化/时间契约的触发点，但当前实践中几乎没有更新，暂不需要处理。
 
 **4. 数据主权/自托管**
 
@@ -90,7 +90,7 @@ PeekView 在"活"这条轴上永远赢不了 Artifact（因为 Artifact 在会�
 
 ---
 
-> **交集的含义**：这四项单独看都不足以形成护城河（跨厂商有 Gist、公开分享有 pastebin、自托管有 PrivateBin），但同时满足全部四点的产品几乎不存在。PeekView 的生存空间就是这个交集——**它真实存在，但比最初设想的窄。更重要的是，这个交集不依赖"多 Agent 总线"——就算总线永远不发生，这四点交集依然是一个 Artifact 杀不死的小生态位。**
+> **交集的含义**：这四项单独看都不足以形成护城河（跨厂商有 Gist、公开分享有 pastebin、自托管有 PrivateBin），但同时满足全部四点的产品几乎不存在。Recteon 的生存空间就是这个交集——**它真实存在，但比最初设想的窄。更重要的是，这个交集不依赖"多 Agent 总线"——就算总线永远不发生，这四点交集依然是一个 Artifact 杀不死的小生态位。**
 
 ---
 
@@ -100,7 +100,7 @@ PeekView 在"活"这条轴上永远赢不了 Artifact（因为 Artifact 在会�
 
 ### 地板层（现在就做——这是真实在用的）
 
-PeekView 今天的真实使用形态是 **single-shot**：生成 → 发布 → 查看 →（也许）丢。把这条路做到无可挑剔：
+Recteon 今天的真实使用形态是 **single-shot**：生成 → 发布 → 查看 →（也许）丢。把这条路做到无可挑剔：
 
 #### 方向 1：冷打开链接体验
 
@@ -158,15 +158,15 @@ entry 列表显示来源账号（"哪个 Agent 发的"），支持按账号过�
 
 **❌ 在线编辑**
 
-这是 TokDoc 的路线，也是 Notion/语雀的路线。PeekView 的内容由 Agent 生成，编辑是 Agent 的事，不是 PeekView 的事。加在线编辑会把产品拖向"轻量文档工具"，失去 Agent 基础设施的定位。
+这是 TokDoc 的路线，也是 Notion/语雀的路线。Recteon 的内容由 Agent 生成，编辑是 Agent 的事，不是 Recteon 的事。加在线编辑会把产品拖向"轻量文档工具"，失去 Agent 基础设施的定位。
 
 **❌ 版本控制（当前）**
 
-Git 和 GitHub Gist 在这个方向已经做到极致。PeekView 有过期时间和内容替换已经够用。真正需要版本管理的内容，应该在 Git 里管，发布到 PeekView 的是最终产出，不是草稿。如果未来出现"内容被改写"的真实行为，再重新评估。
+Git 和 GitHub Gist 在这个方向已经做到极致。Recteon 有过期时间和内容替换已经够用。真正需要版本管理的内容，应该在 Git 里管，发布到 Recteon 的是最终产出，不是草稿。如果未来出现"内容被改写"的真实行为，再重新评估。
 
 **❌ 协作评论和审批流程**
 
-这是企业知识管理工具的领域（Confluence、语雀）。PeekView 不是文档协作平台。
+这是企业知识管理工具的领域（Confluence、语雀）。Recteon 不是文档协作平台。
 
 **❌ 为了"功能完整"而追赶 Gist/SnipShare**
 
@@ -174,11 +174,11 @@ fork、star、collections、密码保护——这些功能 Gist 已经做得很�
 
 **❌ 主动送达/通知/收件人管理**
 
-PeekView 是内容呈现层，不是消息路由层。链接本身就是解耦点——任何送达层（邮件、A2A 协议、Slack webhook、人手动转发）都能拿 PeekView 的链接去送达。PeekView 是信纸，不需要长出投递功能。
+Recteon 是内容呈现层，不是消息路由层。链接本身就是解耦点——任何送达层（邮件、A2A 协议、Slack webhook、人手动转发）都能拿 Recteon 的链接去送达。Recteon 是信纸，不需要长出投递功能。
 
 **❌ Live 更新/实时推送**
 
-Artifact 是"活进程的窗口"，PeekView 是"发布记录"。追"活"是去 Artifact 主场正面打，没胜算。
+Artifact 是"活进程的窗口"，Recteon 是"发布记录"。追"活"是去 Artifact 主场正面打，没胜算。
 
 ---
 
@@ -196,11 +196,11 @@ publish_files 传路径、Path Namespace 映射——这些设计都服务于同
 
 **原则 3：身份体系是内容可信度的基础**
 
-多 Agent 场景下，没有身份的内容是噪音。每个 entry 的来源账号、发布时间、关联上下文，是 PeekView 内容价值的一部分。身份不是认证功能，是内容质量的保障。
+多 Agent 场景下，没有身份的内容是噪音。每个 entry 的来源账号、发布时间、关联上下文，是 Recteon 内容价值的一部分。身份不是认证功能，是内容质量的保障。
 
 **原则 4：渲染是产品的门面**
 
-人最终看到的是渲染后的内容。代码高亮、Mermaid 图表、结构化报告——这些决定了"Agent 用 PeekView 发布内容"这件事在人类眼中的价值。渲染质量直接影响用户是否愿意把 PeekView 链接发给别人。
+人最终看到的是渲染后的内容。代码高亮、Mermaid 图表、结构化报告——这些决定了"Agent 用 Recteon 发布内容"这件事在人类眼中的价值。渲染质量直接影响用户是否愿意把 Recteon 链接发给别人。
 
 **原则 5：简单可用优先于功能完整**
 
@@ -212,9 +212,9 @@ MCP 工具的数量不代表能力。"选择越少，出错越少"——local �
 
 ---
 
-## 八、PeekView 赢的条件
+## 八、Recteon 赢的条件
 
-PeekView 的命运和 Agent 生态的发展深度绑定。它的差异化能否兑现价值，取决于：
+Recteon 的命运和 Agent 生态的发展深度绑定。它的差异化能否兑现价值，取决于：
 
 **赢的条件**：
 - AI Agent 工作流越来越普及，"让 Agent 的产出变成可分享的东西"变成高频需求
@@ -222,13 +222,13 @@ PeekView 的命运和 Agent 生态的发展深度绑定。它的差异化能否�
 - 用户开始关心"我的 Agent 做了什么"（可追溯性需求出现）
 
 **挑战**：
-- **平台内建内容分享（已发生）**：Claude Code Artifacts（2026-06-18）正面命中 PeekView 的核心叙事——不用把终端输出粘到 Slack，agent 原地生成可分享的 HTML/Markdown 页面。Artifact 吃掉了"已付费用 Claude Code 企业版、且只在组织内分享"的那部分用户
-- **赛道窄化**：PeekView 的真实生存空间是"跨厂商 + 公开分享 + 持久快照 + 自托管"的交集，比最初设想的窄。这不是否定项目，而是把增长预期校准到"小而精的自托管 Agent 重度用户"的现实规模
+- **平台内建内容分享（已发生）**：Claude Code Artifacts（2026-06-18）正面命中 Recteon 的核心叙事——不用把终端输出粘到 Slack，agent 原地生成可分享的 HTML/Markdown 页面。Artifact 吃掉了"已付费用 Claude Code 企业版、且只在组织内分享"的那部分用户
+- **赛道窄化**：Recteon 的真实生存空间是"跨厂商 + 公开分享 + 持久快照 + 自托管"的交集，比最初设想的窄。这不是否定项目，而是把增长预期校准到"小而精的自托管 Agent 重度用户"的现实规模
 - **轻量替代**：PreviewShip 等工具让 agent 通过 MCP 直接把 HTML 发布成预览链接，对偶尔需要的用户可能已经够用
 - **概念教育成本**："Agent 输出基础设施"比"pastebin"难理解得多
 - **战略与现实之间的裂缝**：战略描述的是多 agent 内容生态，实际在跑的是 single-shot 发即走。必须诚实承认这条裂缝，用数据而非愿景来驱动
 
-**核心押注**：未来真正重度使用 AI Agent 的用户，不会满足于在聊天框里看 Agent 的输出，他们需要的是一个可以持久化、可以分享、可以被其他 Agent 读取的内容层。PeekView 押注这类用户会越来越多，并且他们愿意为此自托管一套工具。但必须诚实：这部分用户是小众，增长不会爆发式，小而精是更现实的预期。**总线愿景是 upside，不是地板——PeekView 不需要总线来证明自己有存在理由。**
+**核心押注**：未来真正重度使用 AI Agent 的用户，不会满足于在聊天框里看 Agent 的输出，他们需要的是一个可以持久化、可以分享、可以被其他 Agent 读取的内容层。Recteon 押注这类用户会越来越多，并且他们愿意为此自托管一套工具。但必须诚实：这部分用户是小众，增长不会爆发式，小而精是更现实的预期。**总线愿景是 upside，不是地板——Recteon 不需要总线来证明自己有存在理由。**
 
 ---
 
@@ -236,11 +236,11 @@ PeekView 的命运和 Agent 生态的发展深度绑定。它的差异化能否�
 
 | 工具 | 关系 | 说明 |
 |------|------|------|
-| TokDoc | 互补，可集成 | TokDoc 做本地编辑管理，PeekView 做对外发布；TokDoc 的"线上绑定"功能可直接对接 |
-| GitHub Gist | 面向不同用户 | Gist 是开发者手动分享，PeekView 是 Agent 自动发布；使用场景不重叠 |
-| Pastebin/SnipShare | 弱竞争 | 功能上有重叠，但用户和使用方式不同；PeekView 不应追赶它们的功能列表 |
+| TokDoc | 互补，可集成 | TokDoc 做本地编辑管理，Recteon 做对外发布；TokDoc 的"线上绑定"功能可直接对接 |
+| GitHub Gist | 面向不同用户 | Gist 是开发者手动分享，Recteon 是 Agent 自动发布；使用场景不重叠 |
+| Pastebin/SnipShare | 弱竞争 | 功能上有重叠，但用户和使用方式不同；Recteon 不应追赶它们的功能列表 |
 | Notion/语雀 | 不竞争 | 完全不同赛道 |
-| Claude Code Artifacts | 直接威胁 | 正面命中 PeekView 核心叙事（agent 产出可分享页面），但限于 Team/Enterprise + org-only + 单会话产物。Artifact = 活进程窗口，PeekView = 持久发布记录——两者不同轴 |
+| Claude Code Artifacts | 直接威胁 | 正面命中 Recteon 核心叙事（agent 产出可分享页面），但限于 Team/Enterprise + org-only + 单会话产物。Artifact = 活进程窗口，Recteon = 持久发布记录——两者不同轴 |
 | PreviewShip | 轻量替代 | MCP + 部署组合，启动成本几乎为零，对偶尔需要的用户够用，但没有身份体系和渲染深度 |
 
 ---
@@ -251,11 +251,11 @@ PeekView 的命运和 Agent 生态的发展深度绑定。它的差异化能否�
 
 **1. 冷打开链接体验**（地板层——真实高频路径）
 
-加载速度、移动端、"这是什么 / 谁发的 / 什么时候"一眼清楚。这是用户接触 PeekView 的第一印象，做到无可挑剔。
+加载速度、移动端、"这是什么 / 谁发的 / 什么时候"一眼清楚。这是用户接触 Recteon 的第一印象，做到无可挑剔。
 
 **2. 渲染质量持续提升**（地板层——门面）
 
-继续打磨 Shiki / Markdown / Mermaid / PlantUML / HTML sandbox。这是让用户愿意把 PeekView 链接发给别人看的前提。
+继续打磨 Shiki / Markdown / Mermaid / PlantUML / HTML sandbox。这是让用户愿意把 Recteon 链接发给别人看的前提。
 
 **3. MCP 读取路径埋点**（探针层——判断总线的唯一信号源）
 

@@ -1,17 +1,17 @@
-# PeekView 统一认证与授权架构模型
+# Recteon 统一认证与授权架构模型
 
-本文档是 PeekView 统一身份认证、凭证限权与资源访问控制的唯一架构模型说明，涵盖 L1–L4 四层授权模型、六元实体生命周期、凭证分类单源表、58 个业务 API 与 6 个 MCP 工具的 Scope 推导全表，以及 API Key 兼容边界与无状态 JWT 失效语义缺口。
+本文档是 Recteon 统一身份认证、凭证限权与资源访问控制的唯一架构模型说明，涵盖 L1–L4 四层授权模型、六元实体生命周期、凭证分类单源表、58 个业务 API 与 6 个 MCP 工具的 Scope 推导全表，以及 API Key 兼容边界与无状态 JWT 失效语义缺口。
 
 ## 1. 四层授权模型（L1–L4）与验证位置
 
-PeekView 将访问控制严格拆分为四个正交层级，每层在代码库中有且仅有一个权威验证入口，杜绝散落判断与层级混用：
+Recteon 将访问控制严格拆分为四个正交层级，每层在代码库中有且仅有一个权威验证入口，杜绝散落判断与层级混用：
 
 | 层级 | 核心问题 | 唯一验证入口 | 职责与边界 |
 |---|---|---|---|
-| **L1 身份认证** | 这个请求是谁 | `backend/peekview/security/credential.py::classify` 与 `auth.py::resolve_principal` | 按优先级识别凭证类型（`CredentialKind`），解析主体与凭证作用域；判别失败不静默降级 |
-| **L2 凭证与授权关系** | 这个凭证被授予了什么 | `backend/peekview/security/credential_limit.py::credential_limit` | 归一化凭证 `scopes`（`normalize_scopes`），判定是否满足动作所需粗粒度 scope，并阻断 OAuth Token 访问禁授端点 |
-| **L3 用户资源权限** | 这个用户账户级能做什么 | `backend/peekview/security/user_permission.py::user_permission` | 唯一读取 `User.is_admin` 的位置；校验账户激活状态与动作集，输出授权域（`ALL` / `SELF` / `NONE`） |
-| **L4 资源访问决策** | 能否以这个身份访问这个资源 | `backend/peekview/security/access_decision.py::decide` | 唯一资源访问出口；联合 L3 ∧ L2 ∧ L4（`resource_policy`）求值，按失败层映射 HTTP 状态码 |
+| **L1 身份认证** | 这个请求是谁 | `backend/recteon/security/credential.py::classify` 与 `auth.py::resolve_principal` | 按优先级识别凭证类型（`CredentialKind`），解析主体与凭证作用域；判别失败不静默降级 |
+| **L2 凭证与授权关系** | 这个凭证被授予了什么 | `backend/recteon/security/credential_limit.py::credential_limit` | 归一化凭证 `scopes`（`normalize_scopes`），判定是否满足动作所需粗粒度 scope，并阻断 OAuth Token 访问禁授端点 |
+| **L3 用户资源权限** | 这个用户账户级能做什么 | `backend/recteon/security/user_permission.py::user_permission` | 唯一读取 `User.is_admin` 的位置；校验账户激活状态与动作集，输出授权域（`ALL` / `SELF` / `NONE`） |
+| **L4 资源访问决策** | 能否以这个身份访问这个资源 | `backend/recteon/security/access_decision.py::decide` | 唯一资源访问出口；联合 L3 ∧ L2 ∧ L4（`resource_policy`）求值，按失败层映射 HTTP 状态码 |
 
 ### 1.1 三大不变量（I1–I3）与 L2 / L3 分离约束
 
@@ -40,7 +40,7 @@ HTTP Request
 |---|---|---|---|---|
 | **User** | 自助注册（`POST /api/v1/auth/register`，首个用户自动为管理员）或管理员创建 | 自身（`users.id` 为主键，不归属任何其它实体） | 管理员禁用（`is_active=False`）或删除用户行 | 全部账户级能力由 L3（`is_active` + 授权域）表达；用户自身不携带资源 scope |
 | **Credential** | 各自签发者：`SESSION_JWT` 由登录端点签发；`API_KEY` 由 `POST /api/v1/apikeys` 创建；`OAUTH_ACCESS_TOKEN` 由 AS 令牌端点签发；`MASTER_KEY` 来自部署配置；`SHARE_TOKEN` / `SHARE_COOKIE` 由分享端点生成 | 必属于一个 `User`（`MASTER_KEY` 例外：为实例级旁路凭证，无 `User` 绑定） | 各自撤销链路：`SESSION_JWT` 依赖过期或用户禁用；`API_KEY` 依赖显式撤销或过期；`OAUTH_ACCESS_TOKEN` 依赖 `revoked_at` 即时撤销；`MASTER_KEY` 依赖变更部署配置；`SHARE_TOKEN` / `SHARE_COOKIE` 依赖撤销、过期或次数耗尽 | 由 `normalize_scopes(credential)` 归一后的 scope 集合决定；`MASTER_KEY` 为实例级旁路，不受用户体系约束 |
-| **Client** | 管理员（`POST /api/v1/admin/oauth/clients`）或动态客户端注册（仅当配置 `client_registration=dynamic` 时） | 不归属任何 `User`（Client 是第三方应用，而非用户个人资源） | 管理员删除（无自动过期概念） | 可请求的 scope 必须在 `PeekOAuth.allowed_scopes` 范围内；`redirect_uris` 白名单构成硬边界 |
+| **Client** | 管理员（`POST /api/v1/admin/oauth/clients`）或动态客户端注册（仅当配置 `client_registration=dynamic` 时） | 不归属任何 `User`（Client 是第三方应用，而非用户个人资源） | 管理员删除（无自动过期概念） | 可请求的 scope 必须在 `RecteonOAuth.allowed_scopes` 范围内；`redirect_uris` 白名单构成硬边界 |
 | **Grant** | 授权服务器 AS（仅当用户在授权确认页同意时创建；`EntryShare` 是针对单条 Entry 的既有 Grant 实现，经 `EntryShareAdapter` 与 `GrantLifecycle` 对齐） | 属于 `User`（`user_id`）且指向一个 `Client`（`client_id`）；`EntryShare` 由创建者（`created_by`）授予并绑定单个 `entry_id` | 用户撤销（`DELETE /api/v1/auth/oauth/grants/{id}`）、管理员实例级撤销、过期或 Refresh Token 重放触发整链撤销；`EntryShare` 由撤销、过期或 `max_views` 耗尽终止 | Grant 的 scope 集合受限于 Client 允许范围与用户在 L3 / L4 下实际能力的交集（I1）；Grant 绝不覆盖「不可授予」组端点 |
 | **Scope** | 非持久实体（无独立数据库表与 CRUD），由 AS 或 Key 配置在签发时写入 Grant / Credential 的字符串标签 | 无归属（仅作为权限标签存在） | 随承载它的 Grant 或 Credential 生命周期一并终止 | 取值域严格限定为 `{read, write, share, delete}` 四类粗粒度标签；`forbidden` 仅作为禁授端点哨兵，不进入 scope 值域 |
 | **Resource** | 用户通过业务端点创建（`POST /api/v1/entries`、`POST /api/v1/teams` 等） | 属于 `owner_id`；团队资源额外归属 `team_id` | 拥有者删除、管理员删除、TTL 过期（`expires_at`）或状态归档（`archived`） | 由 L4 `resource_policy` 表达（`is_public` / `owner` / `team_member` / `team_owner` / `admin_domain` / `grant`）；资源模型本身不含凭证信息 |
@@ -55,17 +55,17 @@ HTTP Request
 
 ### 3.1 凭证分类单源表（Python / Node 同源）
 
-后端 `backend/peekview/security/credential.py` 与 MCP Server `packages/mcp-server/src/credential.ts` 严格依据下表执行凭证判别（按优先级从高到低匹配，判别失败统一返回 `None`，不将非法输入降级当作合法凭证）：
+后端 `backend/recteon/security/credential.py` 与 MCP Server `packages/mcp-server/src/credential.ts` 严格依据下表执行凭证判别（按优先级从高到低匹配，判别失败统一返回 `None`，不将非法输入降级当作合法凭证）：
 
 | 优先级 | 载体位置 | 判定条件 | 凭证类型（`CredentialKind`） |
 |---|---|---|---|
-| 1 | `X-API-Key` 或 `Authorization: Bearer` | `startswith("pv_")` | `API_KEY` |
+| 1 | `X-API-Key` 或 `Authorization: Bearer` | `startswith("rc_live_")` | `API_KEY` |
 | 2 | `Authorization: Bearer` | `startswith("at_")` | `OAUTH_ACCESS_TOKEN` |
 | 3 | `Authorization: Bearer` | 三段式 base64url JWT 结构 | `SESSION_JWT`（解码时校验 `typ` 与 `aud`） |
 | 4 | `X-API-Key` 或裸 `Authorization` | 与 `config.server.api_key` 常量时间精确匹配 | `MASTER_KEY` |
 | 5 | `?share=` 查询参数 | 非空且长度不超过 64 字符 | `SHARE_TOKEN` |
-| 6 | `Cookie: peekview_share_<slug>` | 值为 8 字符有效前缀 | `SHARE_COOKIE` |
-| 7 | `Cookie: peekview_token` | 必须通过第 3 档 JWT 结构判别，否则忽略 | `SESSION_JWT` / `None` |
+| 6 | `Cookie: recteon_share_<slug>` | 值为 8 字符有效前缀 | `SHARE_COOKIE` |
+| 7 | `Cookie: recteon_token` | 必须通过第 3 档 JWT 结构判别，否则忽略 | `SESSION_JWT` / `None` |
 | — | 其余一切输入 | — | `None` |
 
 ### 3.2 L2 `normalize_scopes` 归一表与 Grant 生命周期
@@ -76,7 +76,7 @@ HTTP Request
 |---|---|---|---|
 | `SESSION_JWT` | 第一方登录会话 | 恒视为全权 | `ALL_SCOPES` |
 | `MASTER_KEY` | 实例级部署密钥 | 恒视为全权 | `ALL_SCOPES` |
-| `API_KEY` | `api_keys.scopes`（逗号分隔） | `NULL`（`None`）= 全权（兼容存量 `pv_`）；`""` = 显式空集（全拒） | `ALL_SCOPES` / 解析后 `frozenset` |
+| `API_KEY` | `api_keys.scopes`（逗号分隔） | `NULL`（`None`）= 全权（兼容存量 `rc_live_`）；`""` = 显式空集（全拒） | `ALL_SCOPES` / 解析后 `frozenset` |
 | `OAUTH_ACCESS_TOKEN` | `oauth_grants.scopes` | `None` = 缺省拒绝（I2）；`""` / `frozenset()` = 显式空集（全拒） | `None` / 解析后 `frozenset` |
 | `SHARE_TOKEN` / `SHARE_COOKIE` | `EntryShareAdapter` 固定声明 | 固定只读 | `frozenset({"read"})` |
 
@@ -86,7 +86,7 @@ HTTP Request
 
 ### 4.1 推导方法与风险分组汇总
 
-PeekView 不预设细粒度权限，而是从全部 58 个既有 HTTP API 操作的实际副作用与安全风险出发，划分为 4 个可授予的同质风险组，以及 3 个不可授予/匿名控制组（共 58 项）：
+Recteon 不预设细粒度权限，而是从全部 58 个既有 HTTP API 操作的实际副作用与安全风险出发，划分为 4 个可授予的同质风险组，以及 3 个不可授予/匿名控制组（共 58 项）：
 
 | 分组 / Scope | 端点数 | 同质风险依据 |
 |---|---|---|
@@ -179,12 +179,12 @@ MCP Server 暴露的 6 个工具仅覆盖后端 API 的只读、写入与删除�
 
 ## 5. 已知边界与失效语义声明
 
-### 5.1 API Key（`pv_`）兼容语义与全权边界（BDD-12）
+### 5.1 API Key（`rc_live_`）兼容语义与全权边界（BDD-12）
 
-1. **向后兼容策略**：数据库 `ApiKey`（表 `api_keys`）新增可空 `scopes` 列（默认 `NULL`）。存量及默认创建的 `pv_` API Key 其 `scopes` 为 `NULL`，在 `normalize_scopes()` 中映射为 `ALL_SCOPES`，无需重签即可继续通过 Bearer 与 `X-API-Key` 使用。若显式设置为空字符串 `""`，则归一为 `frozenset()` 并按 I2 拒绝作用域操作。
-1. **已接受的风险边界**：第一方 API Key（`pv_`）用于本地 CLI、自动化脚本与受信任个人集成，不经过第三方 OAuth 授权隔离。因此，当管理员账号创建默认 `scopes=NULL` 的 `pv_` Key 时，该 Key 持有与该管理员账户等效的完整权限（可访问 `/api/v1/admin/stats` 等管理端点）。同时，L4 资源隔离对 `pv_` 仍然严格生效：普通用户的 `pv_` Key 无法删除或读取他人私有资源（统一返回 `404`）。
+1. **向后兼容策略**：数据库 `ApiKey`（表 `api_keys`）新增可空 `scopes` 列（默认 `NULL`）。存量及默认创建的 `rc_live_` API Key 其 `scopes` 为 `NULL`，在 `normalize_scopes()` 中映射为 `ALL_SCOPES`，无需重签即可继续通过 Bearer 与 `X-API-Key` 使用。若显式设置为空字符串 `""`，则归一为 `frozenset()` 并按 I2 拒绝作用域操作。
+1. **已接受的风险边界**：第一方 API Key（`rc_live_`）用于本地 CLI、自动化脚本与受信任个人集成，不经过第三方 OAuth 授权隔离。因此，当管理员账号创建默认 `scopes=NULL` 的 `rc_live_` Key 时，该 Key 持有与该管理员账户等效的完整权限（可访问 `/api/v1/admin/stats` 等管理端点）。同时，L4 资源隔离对 `rc_live_` 仍然严格生效：普通用户的 `rc_live_` Key 无法删除或读取他人私有资源（统一返回 `404`）。
 
 ### 5.2 无状态 Session JWT 登出与改密失效缺口（BDD-15）
 
-1. **现存缺口说明**：PeekView 的网站会话采用无状态 HS256 JWT（`SESSION_JWT`，存放在 `peekview_token` Cookie 或 `Authorization: Bearer` 请求头）。调用登出端点 `POST /api/v1/auth/logout` 仅会清除浏览器客户端的 Cookie，**不会**在服务端建立 JWT 黑名单或吊销已签发的 token 字符串；同理，用户调用 `POST /api/v1/auth/change-password` 修改密码后，**既有未过期的 Session JWT 仍可在有效期内继续通过认证**。
-1. **唯一既有即时阻断路径与 OAuth 差异**：针对 `SESSION_JWT` 与 `pv_` API Key，服务端当前唯一的即时账户级失效手段是管理员禁用用户（`User.is_active = False`）。相比之下，新引入的第三方 `OAUTH_ACCESS_TOKEN` 采用数据库有状态校验（`oauth_tokens.revoked_at`），用户撤销授权或触发 Refresh Token 重放检测后可在下一次请求立即失效。该无状态 Session JWT 失效缺口已明确记录为既有设计输入，未在本次统一认证改造中擅自引入额外的 Session 黑名单表。
+1. **现存缺口说明**：Recteon 的网站会话采用无状态 HS256 JWT（`SESSION_JWT`，存放在 `recteon_token` Cookie 或 `Authorization: Bearer` 请求头）。调用登出端点 `POST /api/v1/auth/logout` 仅会清除浏览器客户端的 Cookie，**不会**在服务端建立 JWT 黑名单或吊销已签发的 token 字符串；同理，用户调用 `POST /api/v1/auth/change-password` 修改密码后，**既有未过期的 Session JWT 仍可在有效期内继续通过认证**。
+1. **唯一既有即时阻断路径与 OAuth 差异**：针对 `SESSION_JWT` 与 `rc_live_` API Key，服务端当前唯一的即时账户级失效手段是管理员禁用用户（`User.is_active = False`）。相比之下，新引入的第三方 `OAUTH_ACCESS_TOKEN` 采用数据库有状态校验（`oauth_tokens.revoked_at`），用户撤销授权或触发 Refresh Token 重放检测后可在下一次请求立即失效。该无状态 Session JWT 失效缺口已明确记录为既有设计输入，未在本次统一认证改造中擅自引入额外的 Session 黑名单表。

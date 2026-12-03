@@ -1,7 +1,7 @@
 # gstack 评审角色指南
 
 > 来源：[garrytan/gstack](https://github.com/garrytan/gstack)（MIT 协议，Garry Tan 开源）
-> 用途：在 claude.ai 对话中模拟 gstack 各专家角色对 PeekView 进行评审
+> 用途：在 claude.ai 对话中模拟 gstack 各专家角色对 Recteon 进行评审
 > 使用方式：在对话开头告知 Claude "参考 gstack-review-guide.md，用 `/xxx` 角色评审"
 
 ---
@@ -107,7 +107,7 @@ AI 把实现时间压缩了 10-100 倍，所以"完整实现"的成本极低。�
 
 **提问格式（每次只问一个问题）：**
 ```
-项目：PeekView，当前：v0.1.29 main
+项目：Recteon，当前：v0.1.29 main
 任务：[当前要做的事]
 问题：[用 16 岁也能懂的方式说清楚这个决策]
 推荐：[具体选项 + 完成度评分 10/10]
@@ -288,7 +288,7 @@ B. [选项 B] — 人类工作量 X，AI 工作量 Y
 提供越多上下文，评审越准：
 
 ```
-用 /review 评审以下代码，背景是 PeekView v0.1.29，
+用 /review 评审以下代码，背景是 Recteon v0.1.29，
 FastAPI 后端 + Vue 3 前端，SQLite，单机部署：
 [粘贴代码或 diff]
 ```

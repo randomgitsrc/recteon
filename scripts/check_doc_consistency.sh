@@ -15,18 +15,18 @@ cd "$(dirname "$0")/.."
 OLD_PATTERNS_FOUND=0
 
 # 检查 cli.py 中的 service install 配置
-if grep -n "PEEKVIEW_HOST=" backend/peekview/cli.py | grep -v "SERVER__HOST" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/peekview/cli.py: 发现旧格式 PEEKVIEW_HOST，应改为 PEEKVIEW_SERVER__HOST"
+if grep -n "RECTEON_HOST=" backend/recteon/cli.py | grep -v "SERVER__HOST" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_HOST，应改为 RECTEON_SERVER__HOST"
     OLD_PATTERNS_FOUND=1
 fi
 
-if grep -n "PEEKVIEW_PORT=" backend/peekview/cli.py | grep -v "SERVER__PORT" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/peekview/cli.py: 发现旧格式 PEEKVIEW_PORT，应改为 PEEKVIEW_SERVER__PORT"
+if grep -n "RECTEON_PORT=" backend/recteon/cli.py | grep -v "SERVER__PORT" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_PORT，应改为 RECTEON_SERVER__PORT"
     OLD_PATTERNS_FOUND=1
 fi
 
-if grep -n "PEEKVIEW_DATA_DIR=" backend/peekview/cli.py | grep -v "STORAGE__DATA_DIR" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/peekview/cli.py: 发现旧格式 PEEKVIEW_DATA_DIR，应改为 PEEKVIEW_STORAGE__DATA_DIR"
+if grep -n "RECTEON_DATA_DIR=" backend/recteon/cli.py | grep -v "STORAGE__DATA_DIR" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_DATA_DIR，应改为 RECTEON_STORAGE__DATA_DIR"
     OLD_PATTERNS_FOUND=1
 fi
 
@@ -36,7 +36,7 @@ DOC_FILES="README.md README.zh-CN.md CLAUDE.md backend/README.md docs/guides/DEP
 for file in $DOC_FILES; do
     if [ -f "$file" ]; then
         # 查找旧格式环境变量（不在示例代码块中说明旧格式的）
-        if grep -E "^\| \`PEEKVIEW_(DATA_DIR|DB_PATH|HOST|PORT|API_KEY|CORS_ORIGINS|ALLOWED_PATHS)\`" "$file" | grep -v "STORAGE__\|SERVER__\|CLEANUP__\|LIMITS__" > /dev/null 2>&1; then
+        if grep -E "^\| \`RECTEON_(DATA_DIR|DB_PATH|HOST|PORT|API_KEY|CORS_ORIGINS|ALLOWED_PATHS)\`" "$file" | grep -v "STORAGE__\|SERVER__\|CLEANUP__\|LIMITS__" > /dev/null 2>&1; then
             echo "  ✗ $file: 表格中发现旧格式环境变量，应使用 __ 分隔符"
             OLD_PATTERNS_FOUND=1
         fi
@@ -51,7 +51,7 @@ echo ""
 echo "→ 检查 systemd 服务配置..."
 
 if [ -f "docs/guides/DEPLOYMENT.md" ]; then
-    if grep "Environment=PEEKVIEW_HOST" docs/guides/DEPLOYMENT.md | grep -v "SERVER__HOST" > /dev/null 2>&1; then
+    if grep "Environment=RECTEON_HOST" docs/guides/DEPLOYMENT.md | grep -v "SERVER__HOST" > /dev/null 2>&1; then
         echo "  ✗ docs/guides/DEPLOYMENT.md: systemd 配置使用旧格式"
         OLD_PATTERNS_FOUND=1
     else
@@ -65,7 +65,7 @@ echo "=== 检查完成 ==="
 if [ $OLD_PATTERNS_FOUND -eq 1 ]; then
     echo ""
     echo "发现旧格式环境变量！请更新以下文档:"
-    echo "  - 环境变量格式: PEEKVIEW_DATA_DIR → PEEKVIEW_STORAGE__DATA_DIR"
+    echo "  - 环境变量格式: RECTEON_DATA_DIR → RECTEON_STORAGE__DATA_DIR"
     echo "  - 参考文档: docs/process/doc-sync-pipeline.md"
     exit 1
 else

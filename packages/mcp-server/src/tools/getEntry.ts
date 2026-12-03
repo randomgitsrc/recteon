@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PeekViewClient } from '../client.js';
+import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
 import { EntryRefError, parseEntryRef } from '../lib/entryRef.js';
 import { purifyContent } from '../lib/purify.js';
@@ -10,7 +10,7 @@ import type {
   ToolDefinition,
   ToolResult,
 } from '../types.js';
-import { PeekViewApiError } from '../types.js';
+import { RecteonApiError } from '../types.js';
 import { translateError } from './utils.js';
 
 const schema = z.object({
@@ -105,17 +105,17 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
   };
 }
 
-export const getEntryTool = (client: PeekViewClient, config?: ServerConfig): ToolDefinition => {
-  const effectiveConfig = config ?? { peekviewUrl: client.getBaseUrl() };
+export const getEntryTool = (client: RecteonClient, config?: ServerConfig): ToolDefinition => {
+  const effectiveConfig = config ?? { recteonUrl: client.getBaseUrl() };
   return {
     name: 'get_entry',
-    description: 'Get details of a PeekView entry from a page/raw/share URL or bare slug.',
+    description: 'Get details of a Recteon entry from a page/raw/share URL or bare slug.',
     inputSchema: {
       type: 'object',
       properties: {
         ref: {
           type: 'string',
-          description: 'PeekView page URL, raw URL, share URL, or bare slug',
+          description: 'Recteon page URL, raw URL, share URL, or bare slug',
         },
         file: {
           type: 'string',
@@ -146,7 +146,7 @@ export const getEntryTool = (client: PeekViewClient, config?: ServerConfig): Too
           }],
         };
       } catch (error) {
-        if (error instanceof PeekViewApiError && error.status === 404) {
+        if (error instanceof RecteonApiError && error.status === 404) {
           return {
             content: [{
               type: 'text',

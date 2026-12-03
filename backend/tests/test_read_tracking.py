@@ -14,7 +14,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from peekview.models import EntryRead
+from recteon.models import EntryRead
 
 # --- Fixtures ---
 
@@ -40,7 +40,7 @@ def tracking_session(tracking_engine):
 
 @pytest.fixture(scope="function")
 def read_tracking_service(tracking_engine):
-    from peekview.services.read_tracking_service import ReadTrackingService
+    from recteon.services.read_tracking_service import ReadTrackingService
 
     return ReadTrackingService(engine=tracking_engine)
 
@@ -52,7 +52,7 @@ async def client_and_app():
         data_dir = tmp_dir / "data"
         data_dir.mkdir()
         db_path = tmp_dir / "test.db"
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
@@ -286,7 +286,7 @@ class TestReadTrackingServiceRecordRead:
         from unittest.mock import patch
 
         future_time = datetime.now(timezone.utc) + timedelta(minutes=2)
-        with patch("peekview.services.read_tracking_service.datetime") as mock_dt:
+        with patch("recteon.services.read_tracking_service.datetime") as mock_dt:
             mock_dt.now.return_value = future_time
             mock_dt.side_effect = lambda *a, **kw: datetime(*a, **kw)
             read_tracking_service.record_read(
@@ -480,7 +480,7 @@ class TestAPIReadTracking:
         entry = await _create_entry(client, slug="mcp-channel-test", is_public=True)
         slug = entry["slug"]
 
-        await client.get(f"/api/v1/entries/{slug}", headers={"X-PeekView-Source": "mcp"})
+        await client.get(f"/api/v1/entries/{slug}", headers={"X-Recteon-Source": "mcp"})
         await _wait_for_async_write()
 
         with Session(app.state.engine) as session:
@@ -710,7 +710,7 @@ class TestAPIReadTracking:
         client, app = client_and_app
         await _create_entry(client, slug="mcp-list-test", is_public=True)
 
-        await client.get("/api/v1/entries", headers={"X-PeekView-Source": "mcp"})
+        await client.get("/api/v1/entries", headers={"X-Recteon-Source": "mcp"})
         await _wait_for_async_write()
 
         with Session(app.state.engine) as session:
@@ -742,7 +742,7 @@ class TestAPIReadTracking:
         await _wait_for_async_write()
 
         client.cookies.clear()
-        cookie_name = f"peekview_share_{slug}"
+        cookie_name = f"recteon_share_{slug}"
         client.cookies.set(cookie_name, share_token)
         await client.get(f"/api/v1/entries/{slug}")
         await _wait_for_async_write()

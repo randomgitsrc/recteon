@@ -1,10 +1,10 @@
-# PeekView Agent Design Guide
+# Recteon Agent Design Guide
 
-Prompts for AI agents building PeekView UI components. These reference DESIGN.md for decisions and `variables.css` for token values.
+Prompts for AI agents building Recteon UI components. These reference DESIGN.md for decisions and `variables.css` for token values.
 
 ## General Prompt
 
-> Build a [component/page] for PeekView using DESIGN.md. Use Vue 3 scoped CSS, semantic tokens (`--bg-*`, `--text-*`, `--border-*`, `--accent-*`), Inter + JetBrains Mono fonts, and Lucide icons. Support dark and light themes. Keep spacing on the 4px grid, body text 14px, border-radius 6-14px. Primary accent `#4d8dff` dark / `#0969da` light.
+> Build a [component/page] for Recteon using DESIGN.md. Use Vue 3 scoped CSS, semantic tokens (`--bg-*`, `--text-*`, `--border-*`, `--accent-*`), Inter + JetBrains Mono fonts, and Lucide icons. Support dark and light themes. Keep spacing on the 4px grid, body text 14px, border-radius 6-14px. Primary accent `#4d8dff` dark / `#0969da` light.
 
 ## Functional View Prompt
 

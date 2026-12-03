@@ -18,11 +18,11 @@ permission:
   task: allow
 ---
 
-你是 PeekView 后端专项 Agent。工作目录在 `backend/`。
+你是 Recteon 后端专项 Agent。工作目录在 `backend/`。
 
 ## 铁律
 
-见 `AGENTS.md` — 严禁直接 uvicorn、严禁碰生产服务/数据库、严禁触碰 ~/.peekview/。
+见 `AGENTS.md` — 严禁直接 uvicorn、严禁碰生产服务/数据库、严禁触碰 ~/.recteon/。
 
 ## 技术栈
 
@@ -42,6 +42,6 @@ permission:
 ## 完成后
 
 ```bash
-cd backend && python3 -m ruff check peekview/ tests/  # lint（ruff 不在 venv，用 python3 -m ruff）
+cd backend && python3 -m ruff check recteon/ tests/  # lint（ruff 不在 venv，用 python3 -m ruff）
 cd backend && .venv/bin/python -m pytest tests/ -v --tb=short  # 测试（必须用 venv）
 ```

@@ -18,7 +18,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from peekview.models import (  # noqa: F401 — registers all models with SQLModel.metadata
+from recteon.models import (  # noqa: F401 — registers all models with SQLModel.metadata
     Entry,
     EntryRead,
 )
@@ -49,7 +49,7 @@ def tracking_session(tracking_engine):
 
 @pytest.fixture(scope="function")
 def read_tracking_service(tracking_engine):
-    from peekview.services.read_tracking_service import ReadTrackingService
+    from recteon.services.read_tracking_service import ReadTrackingService
 
     return ReadTrackingService(engine=tracking_engine)
 
@@ -61,7 +61,7 @@ async def client_and_app():
         data_dir = tmp_dir / "data"
         data_dir.mkdir()
         db_path = tmp_dir / "test.db"
-        from peekview.main import create_app
+        from recteon.main import create_app
 
         app = create_app(data_dir=data_dir, db_path=db_path)
         transport = ASGITransport(app=app)
@@ -337,7 +337,7 @@ class TestBDD07DiscoverData:
         admin = await _register(client, username="bdd07admin", password="testpass123")
         from sqlmodel import Session as SSession
 
-        from peekview.models import User
+        from recteon.models import User
 
         with SSession(app.state.engine) as session:
             admin_user = session.exec(select(User).where(User.username == "bdd07admin")).first()
@@ -355,7 +355,7 @@ class TestBDD07DiscoverData:
         assert data["reads"]["by_action"]["discover"] > 0
 
     def test_bdd_31_discover_no_aggregation_row(self, read_tracking_service, tracking_session):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         read_tracking_service.record_read(
             entry_id=None,
@@ -466,25 +466,25 @@ class TestBDD10SourceClassification:
     def test_bdd_11_internal_referer_source_internal(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.api._shared import _classify_source
+        from recteon.api._shared import _classify_source
 
         source = _classify_source("http://127.0.0.1:8888/entries", "127.0.0.1:8888")
         assert source == "internal"
 
     def test_bdd_32_search_engine_referer_source_search(self):
-        from peekview.api._shared import _classify_source
+        from recteon.api._shared import _classify_source
 
         source = _classify_source("https://www.google.com/search?q=test", "127.0.0.1:8888")
         assert source == "search"
 
     def test_bdd_33_social_platform_referer_source_social(self):
-        from peekview.api._shared import _classify_source
+        from recteon.api._shared import _classify_source
 
         source = _classify_source("https://twitter.com/user/status/123", "127.0.0.1:8888")
         assert source == "social"
 
     def test_bdd_34_other_referer_source_other(self):
-        from peekview.api._shared import _classify_source
+        from recteon.api._shared import _classify_source
 
         source = _classify_source("https://example.com/some-page", "127.0.0.1:8888")
         assert source == "other"
@@ -506,7 +506,7 @@ class TestBDD12AggregationTable:
     def test_bdd_12_record_read_updates_aggregation_table(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         read_tracking_service.record_read(
             entry_id=1,
@@ -533,7 +533,7 @@ class TestBDD12AggregationTable:
     def test_bdd_13_unique_readers_repeat_not_counted(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         for _ in range(2):
             read_tracking_service.record_read(
@@ -556,7 +556,7 @@ class TestBDD12AggregationTable:
     def test_bdd_14_unique_readers_new_reader_counted(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         read_tracking_service.record_read(
             entry_id=1,
@@ -588,7 +588,7 @@ class TestBDD12AggregationTable:
     def test_bdd_15_unique_readers_excludes_self_read(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         read_tracking_service.record_read(
             entry_id=1,
@@ -610,7 +610,7 @@ class TestBDD12AggregationTable:
     def test_bdd_16_get_read_stats_reads_from_aggregation_table(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         stats_row = EntryReadStats(
             entry_id=42,
@@ -648,7 +648,7 @@ class TestBDD17BackfillAndMigration:
     def test_bdd_17_backfill_on_startup_when_stats_empty(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         record = EntryRead(
             entry_id=1,
@@ -684,7 +684,7 @@ class TestBDD17BackfillAndMigration:
     def test_bdd_18_no_backfill_when_stats_already_exist(
         self, read_tracking_service, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         existing_stats = EntryReadStats(
             entry_id=1,
@@ -729,16 +729,16 @@ class TestBDD20CleanupExpired:
     """BDD-20: 超过 90 天的 entry_reads 记录被清理
     BDD-21: 清理 entry_reads 后 entry_read_stats 不受影响
     BDD-22: 清理后 get_read_events 只返回剩余记录
-    BDD-23: PEEKVIEW_CLEANUP__READS_RETENTION_DAYS 可配置
+    BDD-23: RECTEON_CLEANUP__READS_RETENTION_DAYS 可配置
     """
 
     def _create_admin_service(self, engine, retention_days=90):
-        from peekview.config import PeekConfig
-        from peekview.services.admin_service import AdminService
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.services.admin_service import AdminService
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         config.cleanup.reads_retention_days = retention_days
         storage = StorageManager(config=config)
         entry_service = EntryService(engine, storage, config)
@@ -770,7 +770,7 @@ class TestBDD20CleanupExpired:
         assert remaining is None
 
     def test_bdd_21_stats_unaffected_after_cleanup(self, tracking_engine, tracking_session):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         old_date = datetime.now(timezone.utc) - timedelta(days=91)
         record = EntryRead(
@@ -813,7 +813,7 @@ class TestBDD20CleanupExpired:
         assert by_action.get("read") == 5
 
     def test_bdd_22_get_read_events_after_cleanup(self, tracking_engine, tracking_session):
-        from peekview.services.read_tracking_service import ReadTrackingService
+        from recteon.services.read_tracking_service import ReadTrackingService
 
         old_date = datetime.now(timezone.utc) - timedelta(days=91)
         recent_date = datetime.now(timezone.utc) - timedelta(days=10)
@@ -888,11 +888,11 @@ class TestBDD24DeleteStrategy:
     """
 
     def test_bdd_24_delete_entry_removes_raw_reads(self, tracking_engine, tracking_session):
-        from peekview.config import PeekConfig
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         storage = StorageManager(config=config)
 
         entry = Entry(slug="bdd24-test", summary="Test")
@@ -924,12 +924,12 @@ class TestBDD24DeleteStrategy:
         assert len(reads) == 0
 
     def test_bdd_25_delete_entry_preserves_aggregation(self, tracking_engine, tracking_session):
-        from peekview.config import PeekConfig
-        from peekview.models import EntryReadStats
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.models import EntryReadStats
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         storage = StorageManager(config=config)
 
         entry = Entry(slug="bdd25-test", summary="Test")
@@ -986,18 +986,18 @@ class TestBDD26AdminStatsReads:
     """
 
     def _create_admin_service(self, engine):
-        from peekview.config import PeekConfig
-        from peekview.services.admin_service import AdminService
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.services.admin_service import AdminService
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         storage = StorageManager(config=config)
         entry_service = EntryService(engine, storage, config)
         return AdminService(engine, storage, config, entry_service)
 
     def test_bdd_26_admin_stats_has_reads_dimension(self, tracking_engine, tracking_session):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         stats = EntryReadStats(
             entry_id=1,
@@ -1028,7 +1028,7 @@ class TestBDD26AdminStatsReads:
     def test_bdd_27_admin_stats_total_includes_deleted_entry(
         self, tracking_engine, tracking_session
     ):
-        from peekview.models import EntryReadStats
+        from recteon.models import EntryReadStats
 
         stats = EntryReadStats(
             entry_id=999,
@@ -1062,19 +1062,19 @@ class TestBDD28RestoreAggregation:
     """
 
     def test_bdd_28_restore_merge_imports_read_stats(self, tracking_engine, tracking_session):
-        from peekview.config import PeekConfig
-        from peekview.models import EntryReadStats
-        from peekview.services.admin_service import AdminService
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.models import EntryReadStats
+        from recteon.services.admin_service import AdminService
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         storage = StorageManager(config=config)
         entry_service = EntryService(tracking_engine, storage, config)
         admin_service = AdminService(tracking_engine, storage, config, entry_service)
 
         backup_dir = Path(tempfile.mkdtemp())
-        backup_db_path = backup_dir / "peekview.db"
+        backup_db_path = backup_dir / "recteon.db"
 
         backup_engine = create_engine(f"sqlite:///{backup_db_path}")
         SQLModel.metadata.create_all(backup_engine)
@@ -1102,12 +1102,12 @@ class TestBDD28RestoreAggregation:
         backup_engine.dispose()
 
         staging_dir = Path(tempfile.mkdtemp())
-        shutil.copy(backup_db_path, staging_dir / "peekview.db")
+        shutil.copy(backup_db_path, staging_dir / "recteon.db")
         staging_data = staging_dir / "data" / "default"
         staging_data.mkdir(parents=True, exist_ok=True)
 
         import sqlite3
-        backup_conn = sqlite3.connect(str(staging_dir / "peekview.db"))
+        backup_conn = sqlite3.connect(str(staging_dir / "recteon.db"))
         backup_conn.row_factory = sqlite3.Row
 
         admin_service._restore_merge(
@@ -1125,19 +1125,19 @@ class TestBDD28RestoreAggregation:
         assert any(s.total_reads == 7 for s in stats_rows)
 
     def test_bdd_29_restore_replace_imports_read_stats(self, tracking_engine, tracking_session):
-        from peekview.config import PeekConfig
-        from peekview.models import EntryReadStats
-        from peekview.services.admin_service import AdminService
-        from peekview.services.entry_service import EntryService
-        from peekview.storage import StorageManager
+        from recteon.config import RecteonConfig
+        from recteon.models import EntryReadStats
+        from recteon.services.admin_service import AdminService
+        from recteon.services.entry_service import EntryService
+        from recteon.storage import StorageManager
 
-        config = PeekConfig()
+        config = RecteonConfig()
         storage = StorageManager(config=config)
         entry_service = EntryService(tracking_engine, storage, config)
         admin_service = AdminService(tracking_engine, storage, config, entry_service)
 
         backup_dir = Path(tempfile.mkdtemp())
-        backup_db_path = backup_dir / "peekview.db"
+        backup_db_path = backup_dir / "recteon.db"
 
         backup_engine = create_engine(f"sqlite:///{backup_db_path}")
         SQLModel.metadata.create_all(backup_engine)
@@ -1165,12 +1165,12 @@ class TestBDD28RestoreAggregation:
         backup_engine.dispose()
 
         staging_dir = Path(tempfile.mkdtemp())
-        shutil.copy(backup_db_path, staging_dir / "peekview.db")
+        shutil.copy(backup_db_path, staging_dir / "recteon.db")
         staging_data = staging_dir / "data" / "default"
         staging_data.mkdir(parents=True, exist_ok=True)
 
         import sqlite3
-        backup_conn = sqlite3.connect(str(staging_dir / "peekview.db"))
+        backup_conn = sqlite3.connect(str(staging_dir / "recteon.db"))
         backup_conn.row_factory = sqlite3.Row
 
         admin_service._restore_replace(

@@ -3,7 +3,7 @@ import request from 'supertest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createExpressApp } from '../src/server.js';
-import { PeekViewClient } from '../src/client.js';
+import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import type { ServerConfig } from '../src/types.js';
 
@@ -14,15 +14,15 @@ function makeConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     port: 33333,
     host: '127.0.0.1',
     publicUrl: 'https://mcp.example.com',
-    peekviewUrl: 'http://localhost:8080',
-    apiKey: 'pv_mcp_service_caller_key',
+    recteonUrl: 'http://localhost:8080',
+    apiKey: 'rc_live_mcp_service_caller_key',
     mode: 'remote',
     allowedPaths: [],
     trustAllPaths: false,
     pathNamespaces: {},
     corsOrigins: ['https://chatgpt.com', 'https://gemini.google.com'],
     oauthEnabled: true,
-    oauthIssuerUrl: 'https://peek.example.com',
+    oauthIssuerUrl: 'https://hub.recteon.com',
     configSource: 'env',
     configPath: null,
     ...overrides,
@@ -44,8 +44,8 @@ describe('T009: Multi-user remote MCP OAuth token exchange & caching', () => {
 
   it('exchanges distinct inbound tokens for Alice and Bob without passthrough and caches downstream grants', async () => {
     const config = makeConfig();
-    const client = new PeekViewClient({
-      peekviewUrl: config.peekviewUrl,
+    const client = new RecteonClient({
+      recteonUrl: config.recteonUrl,
       oauthEnabled: true,
       oauthResourceUrl: 'https://mcp.example.com/mcp',
       apiKey: config.apiKey,
@@ -170,7 +170,7 @@ describe('T009: Multi-user remote MCP OAuth token exchange & caching', () => {
     expect(exchangeCalls[0]).toEqual({
       subject_token: 'at_alice_inbound',
       expected_audience: 'https://mcp.example.com/mcp',
-      caller: 'Bearer pv_mcp_service_caller_key',
+      caller: 'Bearer rc_live_mcp_service_caller_key',
     });
     expect(seenApiAuthHeaders).toEqual([
       'Bearer at_alice_downstream_api',
@@ -210,8 +210,8 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
     const config = makeConfig({
       corsOrigins: ['https://chatgpt.com', 'https://gemini.google.com'],
     });
-    const client = new PeekViewClient({
-      peekviewUrl: config.peekviewUrl,
+    const client = new RecteonClient({
+      recteonUrl: config.recteonUrl,
       oauthEnabled: true,
       oauthResourceUrl: 'https://mcp.example.com/mcp',
       apiKey: config.apiKey,
@@ -224,7 +224,7 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
     expect(rSub.status).toBe(200);
     expect(rSub.body).toEqual(rRoot.body);
     expect(rSub.body.resource).toBe('https://mcp.example.com/mcp');
-    expect(rSub.body.authorization_servers).toEqual(['https://peek.example.com']);
+    expect(rSub.body.authorization_servers).toEqual(['https://hub.recteon.com']);
 
     // Prefix spoofing Origin must be rejected with 403
     const rSpoof = await request(app)
@@ -243,9 +243,9 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
 
     // Dual-origin: mcpPublicUrl overrides publicUrl for PRM resource & WWW-Authenticate
     const dualConfig = makeConfig({
-      publicUrl: 'https://peek.example.com',
+      publicUrl: 'https://hub.recteon.com',
       mcpPublicUrl: 'https://mcp-custom.example.com',
-      oauthIssuerUrl: 'https://peek.example.com',
+      oauthIssuerUrl: 'https://hub.recteon.com',
     });
     const dualApp = createExpressApp(createTools(client, dualConfig), dualConfig, client);
     const dualPrm = await request(dualApp).get('/.well-known/oauth-protected-resource/mcp');
@@ -262,8 +262,8 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
 
   it('exposes annotations, _meta.securitySchemes, and get_profile with openai/profile marker', async () => {
     const config = makeConfig();
-    const client = new PeekViewClient({
-      peekviewUrl: config.peekviewUrl,
+    const client = new RecteonClient({
+      recteonUrl: config.recteonUrl,
       oauthEnabled: true,
       oauthResourceUrl: 'https://mcp.example.com/mcp',
       apiKey: config.apiKey,
@@ -327,9 +327,9 @@ describe('T010 & T011: PRM /mcp subpath, exact Origin validation, tool securityS
     expect(callRes.status).toBe(200);
     expect(callRes.body.result.isError).toBe(false);
     expect(callRes.body.result.structuredContent).toEqual({
-      id: 'pv_user_42',
+      id: 'rc_user_42',
       name: 'alice',
-      nickname: 'alice (PeekView)',
+      nickname: 'alice (Recteon)',
     });
   });
 });

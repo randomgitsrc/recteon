@@ -6,13 +6,13 @@
 
 ## 一、需求背景
 
-PeekView 当前支持 Mermaid 图表渲染（`frontend-v3/src/composables/useMermaid.ts` + `MermaidDiagram.vue`），但部分图表类型 Mermaid 表现力不足，PlantUML 在这些场景下渲染效果更好（更广的图表类型覆盖：类图、组件图、部署图、思维导图、甘特图、WBS、ER图等；对复杂图依赖 Graphviz dot 引擎做自动布局，处理大型图排版通常优于 Mermaid 内置布局算法）。计划目标：新增 PlantUML 渲染支持，架构上比照现有 Mermaid 实现。
+Recteon 当前支持 Mermaid 图表渲染（`frontend/src/composables/useMermaid.ts` + `MermaidDiagram.vue`），但部分图表类型 Mermaid 表现力不足，PlantUML 在这些场景下渲染效果更好（更广的图表类型覆盖：类图、组件图、部署图、思维导图、甘特图、WBS、ER图等；对复杂图依赖 Graphviz dot 引擎做自动布局，处理大型图排版通常优于 Mermaid 内置布局算法）。计划目标：新增 PlantUML 渲染支持，架构上比照现有 Mermaid 实现。
 
-**本次调研的一个结构性缺口**：以上"哪些图 Mermaid 表现不佳"是泛泛而谈的通用认知，没有结合 PeekView 实际场景确认具体是哪几类图、出现频率如何。这件事本身的优先级高于下面的技术路线选型——如果实际需要的只是"类图/组件图这类依赖 dot 布局的类型"，路线 B（自研解析+@viz-js/viz）的吸引力会显著上升（不需要官方引擎的完整语法覆盖）；如果需要时序图、甘特图等 dot 布局之外的类型，路线 B 不成立。**正式立项前应先做这个确认**，而不是直接跳到技术选型。
+**本次调研的一个结构性缺口**：以上"哪些图 Mermaid 表现不佳"是泛泛而谈的通用认知，没有结合 Recteon 实际场景确认具体是哪几类图、出现频率如何。这件事本身的优先级高于下面的技术路线选型——如果实际需要的只是"类图/组件图这类依赖 dot 布局的类型"，路线 B（自研解析+@viz-js/viz）的吸引力会显著上升（不需要官方引擎的完整语法覆盖）；如果需要时序图、甘特图等 dot 布局之外的类型，路线 B 不成立。**正式立项前应先做这个确认**，而不是直接跳到技术选型。
 
 ## 二、现有 Mermaid 架构（复用基础）
 
-调研结论：PeekView 现有 Mermaid 管线分三层，**展示层可以直接复用，不需要重写**：
+调研结论：Recteon 现有 Mermaid 管线分三层，**展示层可以直接复用，不需要重写**：
 
 | 层 | 文件 | 职责 | 与具体引擎的耦合度 |
 |---|---|---|---|
@@ -20,7 +20,7 @@ PeekView 当前支持 Mermaid 图表渲染（`frontend-v3/src/composables/useMer
 | 渲染引擎封装 | `useMermaid.ts` | 调 `mermaid.render()`，配置 `securityLevel: 'strict'`，返回 SVG 字符串，5秒超时 | 高，PlantUML 需要单独的 `usePlantUML.ts`，不能复用 |
 | 展示/交互组件 | `MermaidDiagram.vue` | pan-zoom（动态导入 `svg-pan-zoom`）、全屏、PNG 导出（canvas 解析原始 SVG 字符串，非 DOM 截图，避免污染） | **几乎为零**，接口是 `svgContent` 字符串 + `id`，与引擎无关，只要 PlantUML 渲染产出合规 SVG 字符串，可直接复用 |
 
-CSP 现状（`backend/peekview/main.py` 约141-148行）：`script-src 'self' 'unsafe-eval'`，为 Mermaid/d3 配置，**不含 `'wasm-unsafe-eval'`**。这是评估候选方案时的一个硬约束。
+CSP 现状（`backend/recteon/main.py` 约141-148行）：`script-src 'self' 'unsafe-eval'`，为 Mermaid/d3 配置，**不含 `'wasm-unsafe-eval'`**。这是评估候选方案时的一个硬约束。
 
 ## 三、候选技术路线（三条，均有真实参考案例支撑）
 
@@ -32,10 +32,10 @@ PlantUML 官方仓库可通过 `./gradlew clean teavm -Pfast` 编译出 `plantum
 - 官方 GitHub Releases 的 `js-plantuml-1.2026.6.zip`（预编译产物打包）实测 **30.5 MB**（含 demo/stdlib，非最终前端产物体积，但量级参考意义强）
 - PlantUML 官方文档原话：*"plantuml.js is several MB. A lazy-load strategy (only fetch when a plantuml block is detected) avoids impacting pages without diagrams."* —— 懒加载是官方明确建议，非可选项
 - TeaVM 用的是 **JS 后端**（产物文件名 `.js`），不是 WasmGC 后端，理论上不需要 `'wasm-unsafe-eval'`，现有 CSP 的 `'unsafe-eval'` 可能已够用 —— **此判断基于文档推断，未经实测，必须在正式实现前验证**
-- 官方仓库存在一份 `GITHUB_INTEGRATION.md`，是专门为"在第三方页面渲染用户 markdown 中的代码块"场景写的参考架构，和 PeekView 需求场景高度一致：
+- 官方仓库存在一份 `GITHUB_INTEGRATION.md`，是专门为"在第三方页面渲染用户 markdown 中的代码块"场景写的参考架构，和 Recteon 需求场景高度一致：
   - API 极简：仅 `plantumlLoad()` 初始化 + `render(lines, targetId)` 渲染（含 `{dark: true}` 选项）
   - **推荐架构是 iframe 沙箱 + postMessage**，不是像现有 Mermaid 那样直接在主文档 DOM 跑引擎。这与上面"现有 CSP 可能已够用"的判断是**两种互斥的应对路径，不是可叠加的双重保险**：如果直接嵌入主文档（路径1）且 CSP 验证够用，不需要 iframe；选 iframe 沙箱（路径2）则是不依赖 CSP 验证结果的保守选择，代价是数据需经 postMessage 异步传回，"直接复用 `MermaidDiagram.vue` 的 `v-html` 渲染模式"会变复杂。这是一个需要在 P2 二选一拍板的架构分歧点，不是两者都要做
-  - **明确的并发陷阱**：同一 JS 上下文连续渲染多张图必须串行等待前一张 SVG 出现在 DOM，引擎用共享内部状态，并发调用会静默覆盖结果 —— 如果 PeekView 一篇文档含多个 plantuml 代码块且不采用 iframe-per-diagram 隔离，会直接踩这个坑
+  - **明确的并发陷阱**：同一 JS 上下文连续渲染多张图必须串行等待前一张 SVG 出现在 DOM，引擎用共享内部状态，并发调用会静默覆盖结果 —— 如果 Recteon 一篇文档含多个 plantuml 代码块且不采用 iframe-per-diagram 隔离，会直接踩这个坑
 - CHANGELOG 显示官方仍在持续优化体积问题（v1.2026.3：`Exclude teavm/** resources in plantuml-mit-light`），说明这条路线还在演进中，非完全定型
 
 **成熟度判断**：plantuml.js 的稳定版本是 2026 年才发布（社区讨论原话："as of a two weeks ago, there is a stable version of plantuml.js"），集成案例少，工程稳定性明显低于 Mermaid（多年成熟使用）。
@@ -50,7 +50,7 @@ PlantUML 官方仓库可通过 `./gradlew clean teavm -Pfast` 编译出 `plantum
 
 ### 路线 C：服务端 Java 渲染（传统 plantuml.jar）
 
-参考案例：你自己的另一个仓库 `randomgitsrc/md2docx`（markdown 转 docx 的命令行工具），其 `scripts/plantuml-renderer.js` 是一份完整、经过三轮代码评审的实现。这条路线技术上成熟（PlantUML 官方原生支持方式），但定位完全不同——它是**批处理工具调用本地 Java + jar**，渲染出 PNG 静态图片再嵌入文档，不是浏览器实时交互渲染。对 PeekView（Web 应用、用户打开页面即时渲染）这种场景，意味着要在后端引入 Java 运行时、管理 jar 版本、处理服务端渲染队列——这是架构级改动，偏离"和 Mermaid 架构保持一致（纯客户端渲染）"的初始设想，**不建议作为 PeekView 的主选路线**，但其源码暴露的两个具体工程风险点对路线 A/B 同样有参考价值（见下节）。
+参考案例：你自己的另一个仓库 `randomgitsrc/md2docx`（markdown 转 docx 的命令行工具），其 `scripts/plantuml-renderer.js` 是一份完整、经过三轮代码评审的实现。这条路线技术上成熟（PlantUML 官方原生支持方式），但定位完全不同——它是**批处理工具调用本地 Java + jar**，渲染出 PNG 静态图片再嵌入文档，不是浏览器实时交互渲染。对 Recteon（Web 应用、用户打开页面即时渲染）这种场景，意味着要在后端引入 Java 运行时、管理 jar 版本、处理服务端渲染队列——这是架构级改动，偏离"和 Mermaid 架构保持一致（纯客户端渲染）"的初始设想，**不建议作为 Recteon 的主选路线**，但其源码暴露的两个具体工程风险点对路线 A/B 同样有参考价值（见下节）。
 
 ## 四、跨路线共通的风险点（与具体技术路线选择无关，必须在 P1/P2 验证）
 
@@ -67,11 +67,11 @@ PlantUML 官方仓库可通过 `./gradlew clean teavm -Pfast` 编译出 `plantum
 
 ### 4.2 渲染失败的降级策略
 
-路线 C 的实现里，无论 Java 未装、jar 下载失败、语法错误还是渲染超时（30秒上限），统一降级为展示原始代码块，不阻断整体转换流程。这是个稳妥、值得照搬的容错模式。PeekView 选择任何路线，都应确认：渲染失败时退回展示原始 plantuml 代码块（需要确认现有 `useMermaid.ts` 当前的失败处理逻辑是否已是同等级别，作为基线参照）。
+路线 C 的实现里，无论 Java 未装、jar 下载失败、语法错误还是渲染超时（30秒上限），统一降级为展示原始代码块，不阻断整体转换流程。这是个稳妥、值得照搬的容错模式。Recteon 选择任何路线，都应确认：渲染失败时退回展示原始 plantuml 代码块（需要确认现有 `useMermaid.ts` 当前的失败处理逻辑是否已是同等级别，作为基线参照）。
 
 ### 4.3 PlantUML 语法本身的易用性成本
 
-路线 C 实现里专门写了 `fixMultiElse()` 函数，处理一个具体陷阱：标准活动图允许一个 if 块内多个 else 分支，但 PlantUML 语法要求多分支必须用 elseif。这说明 PlantUML 语法本身存在一些不直观、容易写错的地方，不只是"画图能力强弱"的问题。如果 PeekView 用户需要手写 PlantUML 源码（而非工具生成），这是一个值得在文档/UI 提示里覆盖的易用性成本。
+路线 C 实现里专门写了 `fixMultiElse()` 函数，处理一个具体陷阱：标准活动图允许一个 if 块内多个 else 分支，但 PlantUML 语法要求多分支必须用 elseif。这说明 PlantUML 语法本身存在一些不直观、容易写错的地方，不只是"画图能力强弱"的问题。如果 Recteon 用户需要手写 PlantUML 源码（而非工具生成），这是一个值得在文档/UI 提示里覆盖的易用性成本。
 
 ## 五、三条路线对比汇总
 
@@ -80,20 +80,20 @@ PlantUML 官方仓库可通过 `./gradlew clean teavm -Pfast` 编译出 `plantum
 | 语法覆盖完整度 | 完整（官方引擎本体） | 受限于自研解析层覆盖范围，大概率不全 | 完整（官方引擎本体） |
 | 架构一致性（vs现有Mermaid） | 高，同为客户端渲染 | 高，同为客户端渲染 | 低，需引入服务端Java依赖 |
 | 包体积 | 大（官方文档承认"几MB"，需懒加载） | 待评估，理论上比完整引擎小 | 不涉及前端体积，但需服务端Java环境 |
-| 工程成熟度 | 新（2026年才稳定），案例少 | 有真实生产案例验证可行 | 成熟（官方原生方式），但路线C本身定位不符PeekView场景 |
+| 工程成熟度 | 新（2026年才稳定），案例少 | 有真实生产案例验证可行 | 成熟（官方原生方式），但路线C本身定位不符Recteon场景 |
 | CSP兼容性 | 推断兼容，待实测 | 待评估 | 不适用（非浏览器执行） |
 | 中文渲染 | 推断风险较低（浏览器字体），待实测 | 待评估 | 已知风险，需服务端装CJK字体 |
 | 实现工作量 | 中（复用展示层，新写引擎封装+架构权衡） | 高（需自研语法解析层） | 高（架构级改动，偏离现有设计） |
 
 ## 六、结论与建议
 
-需求方向成立，PlantUML 在特定图表类型上的表现力优势是真实的。技术上**优先评估路线 A（官方 plantuml.js）**，理由：架构一致性最高（复用现有 Mermaid 展示层成本最低）、语法覆盖最完整、且不存在路线 C 已知的服务端中文字体运维负担（路线 A 的中文渲染风险尚未实测，但至少不依赖"服务器是否装了CJK字体"这个明确的运维变量，见4.1节）。**路线 B 作为备选**，如果路线 A 在体积或成熟度上的风险被验证为不可接受，且 PeekView 实际需要的 PlantUML 图表类型主要是依赖 dot 布局的类型（类图、组件图等），路线 B 值得重新评估。路线 C 不建议作为主路线。
+需求方向成立，PlantUML 在特定图表类型上的表现力优势是真实的。技术上**优先评估路线 A（官方 plantuml.js）**，理由：架构一致性最高（复用现有 Mermaid 展示层成本最低）、语法覆盖最完整、且不存在路线 C 已知的服务端中文字体运维负担（路线 A 的中文渲染风险尚未实测，但至少不依赖"服务器是否装了CJK字体"这个明确的运维变量，见4.1节）。**路线 B 作为备选**，如果路线 A 在体积或成熟度上的风险被验证为不可接受，且 Recteon 实际需要的 PlantUML 图表类型主要是依赖 dot 布局的类型（类图、组件图等），路线 B 值得重新评估。路线 C 不建议作为主路线。
 
-**不建议直接立项进入 agate P0-P8 流程**。建议按以下顺序推进：第一步，确认 PeekView 实际需要 PlantUML 支持的具体图表类型和场景（见第一节末尾的结构性缺口），这件事决定路线 A/B 的取舍权重，应先于技术实测；第二步，补完 4.1 节遗留的中文渲染实测和 plantuml.js 在 PeekView 实际 CSP 策略下的加载实测（均可在有网络权限的开发环境几分钟内完成）。三项确认后，再决定是否正式创建任务（T0xx）并进入 P1 需求基线阶段——届时 iframe 沙箱 vs 直接嵌入主文档这个架构分歧点，应作为 P2 设计阶段的核心决策点，而非在预研阶段拍板。
+**不建议直接立项进入 agate P0-P8 流程**。建议按以下顺序推进：第一步，确认 Recteon 实际需要 PlantUML 支持的具体图表类型和场景（见第一节末尾的结构性缺口），这件事决定路线 A/B 的取舍权重，应先于技术实测；第二步，补完 4.1 节遗留的中文渲染实测和 plantuml.js 在 Recteon 实际 CSP 策略下的加载实测（均可在有网络权限的开发环境几分钟内完成）。三项确认后，再决定是否正式创建任务（T0xx）并进入 P1 需求基线阶段——届时 iframe 沙箱 vs 直接嵌入主文档这个架构分歧点，应作为 P2 设计阶段的核心决策点，而非在预研阶段拍板。
 
 ## 七、本次调研的方法论局限（诚实标注）
 
-- 路线A的体积数字（30.5MB）来自官方 Release 打包 zip，包含 demo/stdlib，不等于最终会被打进 PeekView 前端构建产物的精确体积，仅作量级参考
+- 路线A的体积数字（30.5MB）来自官方 Release 打包 zip，包含 demo/stdlib，不等于最终会被打进 Recteon 前端构建产物的精确体积，仅作量级参考
 - 路线A的CSP兼容性判断基于 TeaVM 文档对 JS 后端 vs WasmGC 后端的区分推断，未经实际加载测试验证
 - 路线B的核心私有包 `@markdown-viewer/draw-uml` 内部实现未能获取，其"自研解析"的判断基于依赖列表的间接推理，非直接代码证据
 - 4.1节中文渲染风险的"路线A风险更低"判断是基于渲染机制原理的推论（浏览器字体子系统 vs Java AWT），不是实测结果，是本次调研最大的遗留验证项

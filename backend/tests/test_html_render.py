@@ -14,9 +14,9 @@ import pytest
 from bs4 import BeautifulSoup
 from httpx import ASGITransport, AsyncClient
 
-from peekview.config import PeekConfig, PeekLimits
-from peekview.main import create_app
-from peekview.services.html_render_service import (
+from recteon.config import RecteonConfig, RecteonLimits
+from recteon.main import create_app
+from recteon.services.html_render_service import (
     _MAX_INJECT_IDS,
     SiblingFileData,
     _is_svg_file,
@@ -665,7 +665,7 @@ class TestPathNormalization:
 # TPV0104 — HTML sibling 注入预算与超限显式反馈（BDD-38 ~ BDD-41 / BDD-46）
 #
 # 取证通道（P2-design.md D7）：渲染结果 <body> 末尾的
-#   <script type="application/json" id="peekview-inject-report">
+#   <script type="application/json" id="recteon-inject-report">
 # 序列化必须把 `<` 转义成 \u003c（否则用户可控的 path 会提前闭合脚本块、
 # BS4 .string 只能取到半截、json.loads 抛 Unterminated string）。
 #
@@ -679,7 +679,7 @@ class TestPathNormalization:
 # 造件须覆写 max_entry_files（BDD-38 的 Given）：默认 50 时 POST 51 文件会被 413 拒绝。
 # ══════════════════════════════════════════════════════════════════════════════
 
-REPORT_ID = "peekview-inject-report"
+REPORT_ID = "recteon-inject-report"
 
 # P2-design.md D7 的 reason 六元闭集（锁定项：不得增删）
 REASONS = {
@@ -700,7 +700,7 @@ def _make_app_client(max_entry_files: int):
     app = create_app(
         data_dir=tmp_dir / "data",
         db_path=tmp_dir / "test.db",
-        config=PeekConfig(limits=PeekLimits(max_entry_files=max_entry_files)),
+        config=RecteonConfig(limits=RecteonLimits(max_entry_files=max_entry_files)),
     )
     transport = ASGITransport(app=app)
     return tmp_dir, AsyncClient(transport=transport, base_url="http://test")
@@ -825,7 +825,7 @@ class TestCountLimitSkipReport:
 
         读 `model_fields[...].default` 而非实例化（实例化会受 env 漂移）。
         """
-        declared = PeekLimits.model_fields["max_entry_files"].default
+        declared = RecteonLimits.model_fields["max_entry_files"].default
         assert declared - 1 > _MAX_INJECT_IDS, (
             f"_MAX_INJECT_IDS({_MAX_INJECT_IDS}) 必须严格小于 max_entry_files-1({declared - 1})，"
             "否则真实配置下超限分支永不触发"
@@ -1094,7 +1094,7 @@ class TestNoBudgetOverflowEquivalence:
 
 class TestCspUnchanged:
     def test_bdd_46_render_csp_still_allows_https(self):
-        from peekview.api.files import RENDER_CSP
+        from recteon.api.files import RENDER_CSP
 
         assert "https:" in RENDER_CSP
         assert "frame-ancestors 'self'" in RENDER_CSP
@@ -1102,7 +1102,7 @@ class TestCspUnchanged:
 
     @pytest.mark.asyncio
     async def test_bdd_46_render_response_csp_header_matches_constant(self):
-        from peekview.api.files import RENDER_CSP
+        from recteon.api.files import RENDER_CSP
 
         tmp_dir, client = _make_app_client(max_entry_files=10)
         try:

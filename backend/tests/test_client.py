@@ -1,4 +1,4 @@
-"""Unit tests for PeekClient HTTP client."""
+"""Unit tests for RecteonClient HTTP client."""
 
 import json
 from datetime import datetime
@@ -6,16 +6,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from peekview.client import PeekClient, RemoteEntry, RemoteFile
-from peekview.exceptions import NotFoundError, PeekError
+from recteon.client import RecteonClient, RemoteEntry, RemoteFile
+from recteon.exceptions import NotFoundError, RecteonError
 
 
-class TestPeekClient:
-    """Test PeekClient HTTP client."""
+class TestRecteonClient:
+    """Test RecteonClient HTTP client."""
 
     def test_init_default(self):
         """Test client initialization with default values."""
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         assert client.base_url == "https://example.com"
         assert client.timeout == 30
@@ -24,13 +24,13 @@ class TestPeekClient:
 
     def test_init_with_api_key(self):
         """Test client initialization with API key."""
-        client = PeekClient("https://example.com", api_key="sk-xxx")
+        client = RecteonClient("https://example.com", api_key="sk-xxx")
 
         assert client.headers == {"X-API-Key": "sk-xxx", "Authorization": "Bearer sk-xxx"}
 
     def test_init_with_options(self):
         """Test client initialization with all options."""
-        client = PeekClient(
+        client = RecteonClient(
             "https://example.com/",  # Trailing slash should be stripped
             api_key="sk-xxx",
             timeout=60,
@@ -43,7 +43,7 @@ class TestPeekClient:
 
     def test_parse_entry_success(self):
         """Test parsing valid entry response."""
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         data = {
             "id": 1,
@@ -83,16 +83,16 @@ class TestPeekClient:
 
     def test_parse_entry_missing_slug(self):
         """Test parsing entry with missing slug raises error."""
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         data = {"id": 1, "summary": "Test"}
 
-        with pytest.raises(PeekError, match="missing 'slug' field"):
+        with pytest.raises(RecteonError, match="missing 'slug' field"):
             client._parse_entry(data)
 
     def test_parse_entry_uses_server_url(self):
         """Test that server-returned URL is preferred."""
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         data = {
             "id": 1,
@@ -112,7 +112,7 @@ class TestPeekClient:
 
     def test_parse_entry_fallback_url(self):
         """Test URL fallback when server doesn't return URL."""
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         data = {
             "id": 1,
@@ -131,10 +131,10 @@ class TestPeekClient:
         assert entry.url == "https://example.com/test"
 
 
-class TestPeekClientRequests:
-    """Test PeekClient HTTP requests."""
+class TestRecteonClientRequests:
+    """Test RecteonClient HTTP requests."""
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_success(self, mock_post):
         """Test successful entry creation."""
         mock_response = Mock()
@@ -153,7 +153,7 @@ class TestPeekClientRequests:
         }
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com", api_key="sk-xxx")
+        client = RecteonClient("https://example.com", api_key="sk-xxx")
         result = client.create_entry(
             summary="Test entry",
             slug="new-entry",
@@ -171,7 +171,7 @@ class TestPeekClientRequests:
         assert call_args[1]["timeout"] == 30
         assert call_args[1]["verify"] is True
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_401_error(self, mock_post):
         """Test entry creation with authentication error."""
         mock_response = Mock()
@@ -181,12 +181,12 @@ class TestPeekClientRequests:
         }
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="Authentication failed"):
+        with pytest.raises(RecteonError, match="Authentication failed"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_create_entry_409_conflict(self, mock_post):
         """Test entry creation with slug conflict."""
         mock_response = Mock()
@@ -196,12 +196,12 @@ class TestPeekClientRequests:
         }
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="already exists"):
+        with pytest.raises(RecteonError, match="already exists"):
             client.create_entry(summary="Test", slug="existing")
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_list_entries_success(self, mock_get):
         """Test successful list entries."""
         mock_response = Mock()
@@ -231,7 +231,7 @@ class TestPeekClientRequests:
         }
         mock_get.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
         result = client.list_entries(q="test", tags=["python"], page=1, per_page=10)
 
         assert result["total"] == 2
@@ -246,7 +246,7 @@ class TestPeekClientRequests:
         assert call_args[1]["params"]["page"] == 1
         assert call_args[1]["params"]["per_page"] == 10
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_get_entry_success(self, mock_get):
         """Test successful get entry."""
         mock_response = Mock()
@@ -264,7 +264,7 @@ class TestPeekClientRequests:
         }
         mock_get.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
         result = client.get_entry("test-entry")
 
         assert isinstance(result, RemoteEntry)
@@ -277,26 +277,26 @@ class TestPeekClientRequests:
             verify=True,
         )
 
-    @patch("peekview.client.requests.get")
+    @patch("recteon.client.requests.get")
     def test_get_entry_404(self, mock_get):
         """Test get entry not found."""
         mock_response = Mock()
         mock_response.status_code = 404
         mock_get.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
         with pytest.raises(NotFoundError):
             client.get_entry("non-existent")
 
-    @patch("peekview.client.requests.delete")
+    @patch("recteon.client.requests.delete")
     def test_delete_entry_success(self, mock_delete):
         """Test successful delete entry."""
         mock_response = Mock()
         mock_response.status_code = 204
         mock_delete.return_value = mock_response
 
-        client = PeekClient("https://example.com", api_key="sk-xxx")
+        client = RecteonClient("https://example.com", api_key="sk-xxx")
         result = client.delete_entry("test-entry")
 
         assert result == {"ok": True}
@@ -308,7 +308,7 @@ class TestPeekClientRequests:
             verify=True,
         )
 
-    @patch("peekview.client.requests.delete")
+    @patch("recteon.client.requests.delete")
     def test_delete_entry_403(self, mock_delete):
         """Test delete entry permission denied."""
         mock_response = Mock()
@@ -316,16 +316,16 @@ class TestPeekClientRequests:
         mock_response.json.return_value = {"error": {"message": "Permission denied"}}
         mock_delete.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="Permission denied"):
+        with pytest.raises(RecteonError, match="Permission denied"):
             client.delete_entry("test-entry")
 
 
-class TestPeekClientErrorHandling:
+class TestRecteonClientErrorHandling:
     """Test error handling."""
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_with_detail(self, mock_post):
         """Test error handling with detailed message."""
         mock_response = Mock()
@@ -335,12 +335,12 @@ class TestPeekClientErrorHandling:
         }
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="Invalid slug format"):
+        with pytest.raises(RecteonError, match="Invalid slug format"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_without_detail(self, mock_post):
         """Test error handling without detail message."""
         mock_response = Mock()
@@ -348,12 +348,12 @@ class TestPeekClientErrorHandling:
         mock_response.json.return_value = {}
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="Server error"):
+        with pytest.raises(RecteonError, match="Server error"):
             client.create_entry(summary="Test")
 
-    @patch("peekview.client.requests.post")
+    @patch("recteon.client.requests.post")
     def test_handle_error_invalid_json(self, mock_post):
         """Test error handling with invalid JSON response."""
         mock_response = Mock()
@@ -361,7 +361,7 @@ class TestPeekClientErrorHandling:
         mock_response.json.side_effect = json.JSONDecodeError("test", "", 0)
         mock_post.return_value = mock_response
 
-        client = PeekClient("https://example.com")
+        client = RecteonClient("https://example.com")
 
-        with pytest.raises(PeekError, match="Server error"):
+        with pytest.raises(RecteonError, match="Server error"):
             client.create_entry(summary="Test")
