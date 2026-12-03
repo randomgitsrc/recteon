@@ -167,3 +167,30 @@ class TestShareSecurity:
         assert referrer_policy != "no-referrer", (
             "Referrer-Policy must NOT be 'no-referrer' for normal access"
         )
+
+    async def test_t004_display_endpoints_enforce_referrer_and_x_robots_tag(self, client_and_app):
+        """T004: Display/raw/file/share endpoints enforce Referrer-Policy: no-referrer and X-Robots-Tag: noindex, nofollow."""
+        client, _ = client_and_app
+        alice = await _register(client, "alice")
+        resp = await client.post(
+            "/api/v1/entries",
+            json={
+                "summary": "Display headers test",
+                "is_public": True,
+                "slug": "display-hdrs",
+                "files": [{"path": "note.md", "content": "# Hello"}],
+            },
+            headers=_auth(alice["access_token"]),
+        )
+        assert resp.status_code == 201
+        file_id = resp.json()["files"][0]["id"]
+
+        for url in [
+            "/api/v1/entries/display-hdrs/raw",
+            f"/api/v1/entries/display-hdrs/files/{file_id}/content",
+            "/display-hdrs/raw",
+        ]:
+            r = await client.get(url, follow_redirects=False)
+            assert r.status_code in (200, 302), f"{url} -> {r.status_code}"
+            assert r.headers.get("referrer-policy") == "no-referrer", f"{url} missing no-referrer"
+            assert r.headers.get("x-robots-tag") == "noindex, nofollow", f"{url} missing X-Robots-Tag"

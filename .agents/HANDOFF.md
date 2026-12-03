@@ -1,10 +1,10 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_A`（epoch `8`）已完成 **`T003`** 独立实施评审，状态置为 **`DONE`**。
-- **评审修复**：复核云端 CI（`47187198295`）与全量 pytest，发现 2 处 `ruff` import 排序及 4 个旧测试仍用 `http://test` 导致 `httpx` 不回传 `Secure` Cookie（`test_t082_errors.py`、`test_read_tracking_hardening.py`、`test_share_access.py`、`test_share_lifecycle.py`）；已修复并沉淀至 `.agents/PLAYBOOK.md`。
-- **任务进度**：4/19 完成（`T000`–`T003` DONE；`T004`–`T018` TODO）。
+- **最新切片**：`Account_A`（epoch `9`）已完成 **`T004`**（展示响应头加固：`Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`），置为 **`IN_REVIEW`**。
+- **核心改动**：`main.py` 中 `add_security_headers` 区分展示/文件/渲染/raw/slug 路由与前端门户路由，不再覆盖 `/render` 的 `no-referrer`，并为所有 `/api`、`/render`、`/raw`、`/files/*` 及非前端 `/{slug}` 展示路由统一注入 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`；`files.py` 同步补充 `X-Robots-Tag`；补充 BDD/TDD 单测。
+- **任务进度**：4 DONE（`T000`–`T003`），1 IN_REVIEW（`T004`），14 TODO（`T005`–`T018`）。
 
 ## 2. 健康度与下轮指令
-- **L1/L2 验证**：全量后端 pytest（含 SPA 桩，排除容器旧 SQLite FTS5 已知项）全部通过（退出码 `0`）；修改文件 `ruff` 0 告警。
-- **下轮唯一切入**：抢锁（`fencing_token: 9`）后认领 **`T004`**（展示响应头加固：`Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`），按 BDD/TDD 实施并实跑 `verify_cmd` 后置 `IN_REVIEW`。
+- **L1 验证**：`test_html_render*.py` + `test_share_*.py` 115/115 通过，`test_content_negotiation.py` + `test_tpv0107_wellknown.py` 44/44 通过，修改文件 `ruff` 0 告警。
+- **下轮唯一切入**：抢锁（`fencing_token: 10`）后优先评审 **`T004`**（含查云端 CI），通过置 `DONE` 并推进 **`T005`**。

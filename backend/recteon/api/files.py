@@ -524,6 +524,7 @@ async def render_html_file(
             "Content-Security-Policy": RENDER_CSP,
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
         },
     )
 

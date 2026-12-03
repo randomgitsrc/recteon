@@ -270,11 +270,21 @@ def create_app(
         response = await call_next(request)
         path = request.url.path
         is_render_route = path.endswith("/render") and "/files/" in path
+        is_raw_or_file_route = path.startswith("/api/v1/entries/") and (
+            path.endswith("/raw") or "/files/" in path
+        )
+        is_slug_display_route = (
+            not path.startswith("/api")
+            and path not in ("/", "/health", "/metrics", "/llms.txt")
+            and not path.startswith(("/assets", "/oauth", "/.well-known"))
+            and not _is_frontend_route(path.lstrip("/"))
+        )
         has_share_param = "share=" in request.url.query
         if path.startswith("/api") or path == "/health" or path == "/metrics":
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Cache-Control"] = "no-store"
-            if has_share_param:
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+            if has_share_param or is_render_route or is_raw_or_file_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
             else:
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -293,8 +303,9 @@ def create_app(
         ):
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
-            if has_share_param:
+            if has_share_param or is_slug_display_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
             else:
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response.headers["Content-Security-Policy"] = (
