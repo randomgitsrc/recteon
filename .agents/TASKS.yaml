@@ -7,7 +7,7 @@ tasks:
   - id: "T000"
     milestone: "M0-CI-Hygiene"
     title: "全局 CI 效率优化：前端 build artifact 跨 Job 复用、pytest -n auto 并发与缓存收敛"
-    status: "TODO"
+    status: "IN_REVIEW"
     depends_on: []
     fail_count: 0
     verify_cmd: "python3 scripts/sync_versions.py --check"
