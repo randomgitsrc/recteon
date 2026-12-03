@@ -1,4 +1,4 @@
-plan_version: 2
+plan_version: 3
 active_branch: "dev/auto-dev"
 base_from: "main"
 # 状态流转: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE (异常: BLOCKED)
@@ -150,7 +150,7 @@ tasks:
 
   - id: "T018"
     milestone: "M3-Agent-Release"
-    title: "全仓独立总审与发版门禁：后端/前端/MCP 全量回归 + 安装部署冒烟验证"
+    title: "L3 最终总体实际验证与发版门禁：真实打包安装 + 启动服务 + 全链路 API/安全头/OG/MCP 端到端实测 + 同步 AGENTS.md"
     status: "TODO"
     depends_on: ["T000", "T017"]
     fail_count: 0

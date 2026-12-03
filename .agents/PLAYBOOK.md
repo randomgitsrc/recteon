@@ -1,0 +1,31 @@
+# Recteon 活体工程手册（PLAYBOOK.md）
+
+> 本文件随开发轮次持续演进：记录当前有效的技术栈命令、架构红线、环境踩坑与经验教训。每轮新发现的稳定约束须及时补充于此，并在里程碑收口时同步持久仓级规则至根目录 `AGENTS.md`。
+
+## 1. 技术栈与标准验证命令
+- **Backend**（Python 3.10+ / CI 3.12 / FastAPI / SQLModel / SQLite WAL+FTS5 / Click / Authlib）
+  - 虚拟环境初始化（容器必备）：先 `unset PYTHONPATH`，再 `python3 -m venv .venv && .venv/bin/pip install -e './backend[test]'`
+  - 单测：`cd backend && python3 -m pytest tests/ -q --tb=short`
+  - 风格：`cd backend && ruff check recteon tests && mypy recteon`
+- **Frontend**（Vue 3 / TypeScript / Vite / Pinia / Shiki / DOMPurify / KaTeX / Mermaid）
+  - 类型与构建：`cd frontend && npx vue-tsc --noEmit && npm run build`
+  - 单测：`cd frontend && npm test`
+- **MCP Server**（Node.js >= 20 / TypeScript / Vitest，`packages/mcp-server` + `packages/recteon-mcp`）
+  - 构建与单测：`cd packages/mcp-server && npm run build && npm run test:unit`
+- **版本一致性校验**：`python3 scripts/sync_versions.py --check`
+
+## 2. 安全与架构硬红线
+- **Cookie 防降级**：全站 Cookie（含 Session 与 OAuth `state`）强制 `__Host-` 前缀（无 `Domain`、`Secure; HttpOnly; SameSite=Lax; Path=/`）。
+- **私密与声誉隔离**：展示页强制 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`；HTML 渲染返回 HTTP `Content-Security-Policy: sandbox allow-scripts allow-forms; form-action 'none'; base-uri 'none'; object-src 'none';`；非公开条目 OG 脱敏。
+- **零旧名残留**：纯 `recteon` / `RECTEON_*` / `~/.recteon/` / `rc_live_`，不兼容历史 `peekview`/`pv_`。
+
+## 3. 沙盒零弹窗与多账号锁操作规范
+- **所有 `git` 命令必须单条独立执行**（`clone`/`fetch`/`checkout`/`add`/`commit`/`pull`/`push`），严禁 `&&`、`;`、`||`、管道或 heredoc 拼接。
+- **禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及终端调 GitHub 写 API。
+- **防僵尸覆盖校验**：最终业务提交与解锁前，必须先单独执行 `git fetch origin dev/auto-dev`，核对 `origin/dev/auto-dev:.agents/lock.json` 的 `fencing_token` 与 `owner` 未被新节点接管；解锁时保留 `fencing_token` 数值不归零。
+
+## 4. 已验证环境踩坑与经验教训（持续追加）
+- **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
+- **SPA 测试前提**：后端 32 个 SPA catch-all 测试依赖 `frontend/dist/index.html`（被 `.gitignore` 忽略），跑全量后端 pytest 前必须先构建前端。
+- **沙盒 SQLite 版本**：Debian 沙盒自带 SQLite < 3.43，`TestFTS5ContentlessProbe.test_probe_true_on_modern_sqlite` 仅在本地失败，CI Ubuntu Python 3.12 正常通过。
+- **CI 防锁空跑**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/**"]` 与 `concurrency: cancel-in-progress`，修改 CI 时不可误删。
