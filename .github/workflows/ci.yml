@@ -10,8 +10,13 @@ on:
       - "chore/**"
       - "refactor/**"
       - "docs/**"
+      - "dev/**"
   pull_request:
     branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # ──────────────────────────────────────────

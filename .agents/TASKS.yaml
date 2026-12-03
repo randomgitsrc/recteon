@@ -1,9 +1,20 @@
+plan_version: 2
 active_branch: "dev/auto-dev"
 base_from: "main"
+# 状态流转: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE (异常: BLOCKED)
+# 约束: 实施者自测通过置 IN_REVIEW；独立实施评审通过后才允许置 DONE
 tasks:
+  - id: "T000"
+    milestone: "M0-CI-Hygiene"
+    title: "全局 CI 效率优化：前端 build artifact 跨 Job 复用、pytest -n auto 并发与缓存收敛"
+    status: "TODO"
+    depends_on: []
+    fail_count: 0
+    verify_cmd: "python3 scripts/sync_versions.py --check"
+
   - id: "T001"
     milestone: "M1-Cloud-Security"
-    title: "修复 DEBT0006：merge-restore schema 漂移与单元测试"
+    title: "修复 DEBT0006：merge-restore schema 漂移与单元测试，并更新设计笔记状态"
     status: "TODO"
     depends_on: []
     fail_count: 0
@@ -35,7 +46,7 @@ tasks:
 
   - id: "T005"
     milestone: "M1-Cloud-Security"
-    title: "HTML 渲染响应补充 HTTP Content-Security-Policy 沙箱头与安全顶栏契约"
+    title: "HTML 渲染响应补充 HTTP Content-Security-Policy 沙箱头与外层 40px 不可覆盖顶栏"
     status: "TODO"
     depends_on: ["T004"]
     fail_count: 0
@@ -75,9 +86,9 @@ tasks:
 
   - id: "T010"
     milestone: "M1-Cloud-Security"
-    title: "增加租户容量/文件数配额、管理员一键下架 API 与 Litestream R2 配置模板"
+    title: "租户配额、Cloud 分层限流、管理员一键下架 API 与 Litestream R2 配置及恢复演练"
     status: "TODO"
-    depends_on: ["T002", "T008"]
+    depends_on: ["T001", "T002", "T008"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_admin*.py tests/test_entries*.py -q --tb=short"
 
@@ -123,8 +134,24 @@ tasks:
 
   - id: "T016"
     milestone: "M3-Agent-Release"
-    title: "补齐 GHCR 官方预构建 Docker 镜像工作流（T071）与 robots.txt / security.txt"
+    title: "补齐 GHCR 预构建 Docker 镜像工作流（T071）、Cloudflare Pages 门户配置与 robots.txt / security.txt"
     status: "TODO"
     depends_on: ["T012", "T015"]
     fail_count: 0
     verify_cmd: "python3 scripts/sync_versions.py --check"
+
+  - id: "T017"
+    milestone: "M3-Agent-Release"
+    title: "全仓文档与目录治理：盘点更新 README/INDEX/llms.txt 并归档过时过程文档至 docs/archive/"
+    status: "TODO"
+    depends_on: ["T014", "T016"]
+    fail_count: 0
+    verify_cmd: "python3 scripts/sync_versions.py --check"
+
+  - id: "T018"
+    milestone: "M3-Agent-Release"
+    title: "全仓独立总审与发版门禁：后端/前端/MCP 全量回归 + 安装部署冒烟验证"
+    status: "TODO"
+    depends_on: ["T000", "T017"]
+    fail_count: 0
+    verify_cmd: "cd backend && python3 -m pytest tests/ -q --tb=short"
