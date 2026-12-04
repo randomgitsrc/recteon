@@ -176,6 +176,7 @@ tasks:
   - .github/workflows/ci.yml
   - .github/workflows/auto-pr.yml
   - backend/tests/test_t020_main_ci_gate.py
+  review_note: "epoch 55 独立复评（未通过，仍 IN_REVIEW）：实现主体正确且已对真实 API 复核——main 仅 47108523667/47114922899 两条 push run、最新仍 failure；PR #4 合流 78fbcf8a 零 run；47374196331 实为 jobs: [] 的回收空信号。但守卫有 3 条断言不承重：0-job 分支只 echo 不 exit 仍全绿；删掉空 MERGE_SHA 守卫仍全绿；整段后置校验删掉仍全绿（因断言只查文中存在 '--commit \"$MERGE_SHA\"' 等串）。另发现实现层 fail-open：`[ \"$JOBS\" -eq 0 ]` 在 JOBS 为空/非数字时返回 2、`if` 视为假且不触发 errexit，于是读不到 job 数会直接放行合并。本轮已修：auto-pr.yml 加 `case` 数值校验并 exit 1；守卫补「派发须在独立 step（合并 step 以 exit 0 结尾）」「空 SHA 须中止」「zero-job 须真 exit 1」「JOBS 须先验数值」4 条按位置切片的承重断言。变异 15 次（4 轮）全红，含『把派发塞进合并 step』这一真实失败模式；删掉非承重的 `|| echo unknown`。门禁：全量 pytest exit 0（串行 + -n auto）、ruff 干净、check-version 与 check_doc_consistency 均 0、全部 workflow run: 过 bash -n。因本轮改动含 CI 配置与测试代码，不在确定性白名单内，故不自行置 DONE。"
 - id: T021
   milestone: M5-CI-Governance
   title: 依赖漂移门禁：后端依赖仅设下界，上游 opentelemetry-api 1.46.0 破坏 fastapi native telemetry 使 CI 全量红灯

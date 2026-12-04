@@ -60,6 +60,10 @@
 - **`completed + success + jobs == 0` 是「运行被回收」的空信号，不是绿灯（T020）**：分支被 `gh pr merge --delete-branch` 删除后，其 `pull_request` 运行会变成 0 job 且 `conclusion` 可能为 `failure`（PR #4 实测 `47374196331`：`jobs: []`、`failure`、`pull_requests: []`）。网关必须先 `gh run view <id> --json jobs --jq '.jobs | length'` 验 0 再判红，任何「只看 conclusion」的门禁都可能把空运行当通过。
 - **workflow YAML 的断言守卫必须做变异验证，光「文件里有这串字符」不算（T020 实测）**：本轮 7 个变异里有 3 个（`mergeCommit` 拼错、删掉 `main` 非绿即 `exit 1`、把 `--commit "$MERGE_SHA"` 换成 `--branch main`）在初版断言下**仍然全绿**——因为断言只检查了整段文本里存在 `mergeCommit` / `exit 1`。改为「按位置切片 + 校验该分支体内含 `exit 1`」后才变红。**判据**：每条 YAML 守卫都要能通过「注入一个语义等价的破坏」验证，且切片范围要精确到子句。
 - **变异脚本里禁用 `git checkout -- <file>` 回滚（T020 惨痛）**：它会把**尚未提交**的正向实现一并丢弃，导致后续「恢复后基线应为绿」变成红、误判守卫失效。备份/回滚一律 `cp` 到 `.agate-tmp/` 下（`/tmp` 跨调用不保留），或在变异前先提交/`git stash`。
+- **「文本里存在某串字符」的断言会在语义被破坏时假绿（T020 复评实测）**：按位置切片仍不够——`echo` 后紧跟 `exit 1` 的切片会把「只 echo 不退出」判成通过；`case` 校验被整体删掉时若断言只查 `if` 体内的 `exit 1` 也照样绿。**判据**：每条断言都要绑定到「该子句自己是否生效」的最小切片（如 `if [ "$JOBS" -eq 0 ]` 到首个 `fi`、`case` 到 `esac`），并用**语义等价破坏**（不是换字符串）验证。
+- **`[ "$X" -eq 0 ]` 对空值/非数字是 fail-open（T020 实测）**：`bash -e` 下 `[ "" -eq 0 ]` 只往 stderr 写「需要整数表达式」并返回 2，`if` 条件返回 2 视为假且**不触发 errexit**，于是「读不到 job 数」会被当成「job 数非 0」直接放行合并。凡用整数比较做门禁，必须先 `case "$X" in '' | *[!0-9]*) exit 1 ;; esac` 显式拒绝不可解析值。
+- **Actions 的 `run:` 默认 `bash -e`，失败的命令替换本身就会让步骤失败**：给 `VAR=$(cmd)` 再加 `|| echo unknown` 属于**不是承重**的防御（删掉它没有测试会红，等于给守卫增加噪音）；要防的是「命令成功但输出不可用」，那由上面的显式数值校验覆盖。
+- **`gh workflow run --ref` 只接受分支/标签，不接受 SHA（T020 复核）**：想在 `main` 的**合流提交**上跑 CI，只能 `--ref main`，再按 `head_sha == mergeCommit.oid` 回捞 run。代价是：若期间又有别的合流把 `main` 推走，派发就落在新 HEAD 上，按旧 SHA 永远回捞不到，只能等超时（当前 90×10s）失败——**行为是 fail-closed 但不 fail-fast**，属已知局限而非缺陷；要 fail-fast 得在读 HEAD 后先比对 `MERGE_SHA`。
 
 ## 5. 领域技能索引（`.agents/skills/`）
 - **`.agents/PROTOCOL.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.1）》全文（三层解耦：核心原则 / 平台无关协议 / Harness 适配器与零冗余模板）。

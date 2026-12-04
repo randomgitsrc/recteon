@@ -84,6 +84,23 @@ class TestT020MainCiGate:
             "the non-success branch must exit non-zero, otherwise a red main still reports a green merge"
         )
 
+        between = raw[raw.index("gh pr merge") : raw.index(DISPATCH_CMD)]
+        assert "- name:" in between, (
+            "the dispatch must live in its own step: the merge step ends with `exit 0`, so anything "
+            "appended to that same run block would never execute"
+        )
+
+        before_dispatch = raw[: raw.index(DISPATCH_CMD)]
+        empty_sha_guard = before_dispatch[before_dispatch.index("MERGE_SHA=") :]
+        assert '-z "$MERGE_SHA"' in empty_sha_guard, (
+            "the merge commit lookup must be checked for emptiness: `--jq '.mergeCommit.oid // empty'` "
+            "yields an empty string when the field is missing"
+        )
+        assert "exit 1" in empty_sha_guard.split("fi")[0], (
+            "an empty merge SHA must abort instead of dispatching a run that cannot be attributed to "
+            "this merge"
+        )
+
     def test_bdd_3_auto_pr_keeps_pre_merge_gate_and_rejects_recycled_runs(self):
         """Given auto-pr.yml, Then it still requires a green push-event CI for the exact head SHA
         before merging, and refuses to merge on a run that has zero jobs."""
@@ -97,4 +114,20 @@ class TestT020MainCiGate:
         assert "jobs | length" in pre_merge, (
             "a completed run with zero jobs is a recycled/void signal (branch deleted) and must not be "
             "treated as evidence that CI passed"
+        )
+
+        job_count_gate = pre_merge[pre_merge.index("jobs | length") :]
+        zero_job_branch = job_count_gate[job_count_gate.index('if [ "$JOBS" -eq 0 ]') :]
+        assert "exit 1" in zero_job_branch.split("fi")[0], (
+            "reading the job count is not enough: the zero-job branch must abort the merge, otherwise a "
+            "recycled run still merges"
+        )
+        numeric_check = job_count_gate[: job_count_gate.index('if [ "$JOBS" -eq 0 ]')]
+        assert '*[!0-9]*' in numeric_check, (
+            "the job count must be validated as numeric before the comparison: `[ \"$JOBS\" -eq 0 ]` "
+            "with a non-numeric value only writes an error to stderr and evaluates false, so an "
+            "unreadable count would silently fall through to the merge"
+        )
+        assert "exit 1" in numeric_check, (
+            "an unreadable job count must abort, not fall through to the merge"
         )

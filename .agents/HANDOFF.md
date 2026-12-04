@@ -1,19 +1,18 @@
 # HANDOFF.md
 
 ## 1. 进度
-`AgentD_dsh`（epoch `54`）实施 **`T020` → `IN_REVIEW`**。**21/23**，剩 `T022`（`TODO`）与 `T020` 待独立评审。
+`AgentD_dsh`（epoch `55`）复评 **`T020`**：修复守卫漏判后**仍保留 `IN_REVIEW`**（本轮改了代码，按白名单须再交下轮独立评审）。**21/23**。
 
 ## 2. 本轮改动
-- `ci.yml` 加 `workflow_dispatch`（`main` 只能靠显式派发验证）。
-- `auto-pr.yml`：合并前验 run 的 `jobs` 数（0 即「分支已删除、运行被回收」的空信号，拒绝合并）；合并后按 `mergeCommit.oid` 派发 `main` 的 CI 并等结论，非 `success` 即 `exit 1`；新增 `actions: write`。
-- 新守卫 `backend/tests/test_t020_main_ci_gate.py`（3 例）。
+- `auto-pr.yml`：`JOBS` 比较前加 `case` 数值校验（空/非数字即 `exit 1`），堵住 `[ "" -eq 0 ]` 的 fail-open。
+- 守卫补 4 条承重断言：派发须在**独立 step**、空 `MERGE_SHA` 须中止、zero-job 须真 `exit 1`、job 数须先验数值。
 
 ## 3. 已实测
-- Red→Green：3 例先全红后全绿。
-- **变异 10 次**：删 `workflow_dispatch`、删派发命令、删 zero-job 守卫、把 `--event workflow_dispatch` 换 `push`、`mergeCommit` 拼错、删「非绿即 exit 1」、把 `--commit "$MERGE_SHA"` 换 `--branch main` —— 均命中至少 1 条红。**初版断言漏掉后 3 个变异（仍全绿），已收紧为位置切片断言**。
-- 门禁：全量 pytest 串行与 `-n auto` 均 exit 0；ruff 新文件干净；`make check-version` + `check_doc_consistency.sh` exit 0。
+- 真实 API 复核：`main` 仅两条 push run，最新 `47114922899` 仍 `failure`（`main` 无 otel 上界）；PR #4 合流 `78fbcf8a` 零 run；`47374196331` 确为 `jobs: []` 空信号。
+- **变异 15 次（4 轮）**：首轮 3 个存活（zero-job 不 exit、删空 SHA 守卫、删整段后置校验）→ 收紧后全红；「派发塞进合并 step」亦红；不承重的 `|| echo unknown` 已删。
+- 门禁：全量 pytest `exit 0`（串行 + `-n auto`）；ruff 干净；`check-version`、`check_doc_consistency` 均 `0`；workflow 全部 `run:` 过 `bash -n`。
 
 ## 4. 下一步
-- **`T020` 独立评审**（本轮不自查，CI 配置 + 代码，不在确定性白名单内）。
+- **`T020` 再评审**：无状态节点核验后置 `DONE`。
 - **`T022`**：依赖漂移系统性加固。
-- **合流门禁未达成**：`T022` 与 `T020` 均 `DONE` 前不得切 `feat/`。
+- **合流门禁未达成**：两者 `DONE` 前不得切 `feat/`。

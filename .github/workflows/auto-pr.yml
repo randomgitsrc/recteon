@@ -56,6 +56,12 @@ jobs:
                   exit 1
                 fi
                 JOBS=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs --jq '.jobs | length')
+                case "$JOBS" in
+                  '' | *[!0-9]*)
+                    echo "Could not read a job count for run $RUN_ID (got '$JOBS'); refusing to treat it as green."
+                    exit 1
+                    ;;
+                esac
                 if [ "$JOBS" -eq 0 ]; then
                   echo "Run $RUN_ID completed with zero jobs: recycled signal, not evidence of a green CI. Aborting merge."
                   exit 1
