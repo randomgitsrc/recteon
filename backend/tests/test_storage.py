@@ -480,3 +480,66 @@ class TestGetEntryFileCount:
         # Directory is created automatically
 
         assert get_entry_file_count(config, 42) == 1
+
+
+class TestT008StorageBackendAndLocalBackend:
+    """T008 BDD/TDD: Thin StorageBackend protocol/interface and LocalStorageBackend integration."""
+
+    def test_local_storage_backend_implements_storage_backend(self, tmp_path):
+        """Given LocalStorageBackend(data_dir=tmp_path), When checked against StorageBackend, Then it satisfies the interface and performs CRUD."""
+        from recteon.storage import LocalStorageBackend, StorageBackend
+
+        backend = LocalStorageBackend(data_dir=tmp_path)
+        assert isinstance(backend, StorageBackend)
+        assert backend.get_entry_data_dir(7) == tmp_path / "default" / "7"
+
+        path = backend.write_file(7, "main.py", b"print(1)", file_path="src/main.py")
+        assert path == tmp_path / "default" / "7" / "src" / "main.py"
+        assert backend.file_exists(7, "main.py", file_path="src/main.py") is True
+        assert backend.read_file(7, "main.py", file_path="src/main.py") == b"print(1)"
+        assert backend.get_entry_size(7) == 8
+        assert backend.get_entry_file_count(7) == 1
+
+        backend.delete_entry_files(7)
+        assert backend.file_exists(7, "main.py", file_path="src/main.py") is False
+        assert backend.get_entry_size(7) == 0
+        assert backend.get_entry_file_count(7) == 0
+
+    def test_local_storage_backend_blocks_path_traversal(self, tmp_path):
+        """Given LocalStorageBackend, When get_disk_path or write_file has '..' traversal, Then ForbiddenPathError is raised."""
+        from recteon.storage import LocalStorageBackend
+
+        backend = LocalStorageBackend(data_dir=tmp_path)
+        with pytest.raises(ForbiddenPathError):
+            backend.get_disk_path(7, "secret.txt", file_path="../secret.txt")
+        with pytest.raises(ForbiddenPathError):
+            backend.write_file(7, "../../etc/passwd", b"x")
+
+    def test_storage_manager_delegates_to_backend_and_supports_custom_backend(self, tmp_path):
+        """Given StorageManager with default or custom StorageBackend, When file operations run, Then calls delegate through backend."""
+        from recteon.storage import LocalStorageBackend, StorageBackend, StorageManager
+
+        config = RecteonConfig(storage=RecteonStorage(data_dir=tmp_path))
+        mgr = StorageManager(config=config)
+        assert isinstance(mgr.backend, LocalStorageBackend)
+        assert isinstance(mgr.backend, StorageBackend)
+
+        # Also works when initialized with data_dir only (fixes previous RecteonConfig() fallback bug)
+        isolated_dir = tmp_path / "isolated"
+        mgr_dir = StorageManager(data_dir=isolated_dir)
+        written = mgr_dir.write_file(99, "note.txt", b"hello")
+        assert written == isolated_dir / "default" / "99" / "note.txt"
+        assert mgr_dir.read_file(99, "note.txt") == b"hello"
+
+        # Custom backend injection
+        calls = []
+
+        class SpyBackend(LocalStorageBackend):
+            def write_file(self, entry_id, filename, content, file_path=None):
+                calls.append(("write_file", entry_id, filename, file_path))
+                return super().write_file(entry_id, filename, content, file_path=file_path)
+
+        spy = SpyBackend(data_dir=tmp_path)
+        mgr_custom = StorageManager(config=config, backend=spy)
+        mgr_custom.write_file(10, "a.txt", b"abc", file_path="dir/a.txt")
+        assert calls == [("write_file", 10, "a.txt", "dir/a.txt")]

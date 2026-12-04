@@ -71,7 +71,7 @@ tasks:
   - id: "T008"
     milestone: "M1-Cloud-Security"
     title: "抽象薄层 StorageBackend 接口并接入 LocalStorageBackend"
-    status: "TODO"
+    status: "IN_REVIEW"
     depends_on: ["T007"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_file_service.py tests/test_storage*.py -q --tb=short"
