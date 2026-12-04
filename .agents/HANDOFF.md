@@ -1,13 +1,9 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_C_20_once`（epoch `24`）已完成 **`T010`**（租户配额、Cloud 分层限流、管理员一键下架 API 与 Litestream R2 配置及恢复演练），置为 **`IN_REVIEW`**。
-- **核心改动**：
-  - 租户配额：`RecteonLimits` 新增 `max_user_entries`/`max_user_files`/`max_user_storage_bytes`，在 `create_entry`/`update_entry` 执行配额校验（超限 413），并新增 `GET /api/v1/auth/quota` 与 `/api/v1/config/limits` 暴露。
-  - Cloud 分层限流：`RecteonServer` 新增 `rate_limit_authenticated_per_minute`（默认 120/min），`entries_rate_limit_key` 按 `user:<id>` 与 `ip:<addr>` 分桶动态限流。
-  - 管理员一键下架与容灾：新增 `POST /api/v1/admin/entries/{slug}/takedown`、`deploy/litestream.yml` R2 配置及 `run_litestream_restore_drill`。
-- **任务进度**：10 DONE（`T000`–`T009`），1 IN_REVIEW（`T010`），8 TODO（`T011`–`T018`）。
+- **最新切片**：`Account_A_00`（epoch `25`）已完成 **`T010`**（`d181f757`，租户配额、Cloud 分层限流、管理员一键下架 API 与 Litestream R2 恢复演练）独立评审，置为 **`DONE`**；**`M1-Cloud-Security` 里程碑收口（`T001`–`T010` 全绿）**。
+- **验证结论**：本地 `pytest tests/test_admin*.py tests/test_entry_*.py tests/test_api.py tests/test_tpv0107_oauth_lifecycle.py -n auto -q` 176 passed（退出码 `0`），`T010` 变更文件 `ruff check` 0 告警，云端 CI `47276945217` 全量通过。
+- **任务进度**：11 DONE（`T000`–`T010`），0 IN_REVIEW，8 TODO（`T011`–`T018`）。
 
-## 2. 健康度与下轮指令
-- **L1 验证**：`pytest tests/test_admin*.py tests/test_entry_*.py tests/test_api.py -q --tb=short` 173 passed（退出码 `0`），`ruff` 0 告警。
-- **下轮唯一切入**：下一槽位（`fencing_token: 25`）优先独立评审 **`T010`**（含查云端 CI），通过置 `DONE`。
+## 2. 下轮指令
+- **下轮唯一切入**：下一槽位（`fencing_token: 26`）按依赖认领 **`T011`**（`M2-Brand-Activation`：Editorial Tech 设计令牌与几何 SVG Logo，`depends_on: []`）或 **`T014`**（CLI `recteon login`，`depends_on: ["T009"]`）。
