@@ -91,11 +91,13 @@ recteon --version
 
 ### 方式四：Docker 部署（可选）
 
-**预构建镜像（推荐）**：`v*` tag 或 release 发布时，`.github/workflows/docker-publish.yml` 会构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR：
+**预构建镜像（推荐）**：`.github/workflows/docker-publish.yml` 在 `v*` tag 推送、release 发布或手动触发时，构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR。镜像 tag 由 `docker/metadata-action` 生成：`{{version}}`（如 `0.1.0`）与 `{{major}}.{{minor}}`（如 `0.1`）。
+
+> `latest` 仅在**默认分支**（`main`）构建时附加；由于该 workflow 只由 tag/release 触发，实际发布**不会**产生 `latest`。请显式指定版本号拉取。
 
 ```bash
-docker run -d -p 8080:8080 -v recteon-data:/data ghcr.io/randomgitsrc/recteon:latest
-# MCP Server 镜像：ghcr.io/randomgitsrc/recteon-mcp:latest
+docker run -d -p 8080:8080 -v recteon-data:/data ghcr.io/randomgitsrc/recteon:0.1.0
+# MCP Server 镜像：ghcr.io/randomgitsrc/recteon-mcp:0.1.0
 ```
 
 **本地构建**：

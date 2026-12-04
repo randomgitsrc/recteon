@@ -14,7 +14,7 @@
 
 ### 文档
 
-- **全仓文档与目录治理（T017）**：新增 `docs/archive/`，归档 4 份过时文档（`multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`）；`INDEX.md` 同步目录清单与归档说明（移除指向不存在的 `agate-workspace/archived/`、`docs/process/archived/` 的描述）；`DESIGN.md` 与 `docs/guides/agent-design-guide.md` 的颜色描述对齐令牌真相源（`#FF4F00` 单一强调色、semantic alias 实际名称）；`docs/guides/DEPLOYMENT.md` 补齐 GHCR 预构建镜像用法与根 `Dockerfile` 说明；`docs/process/doc-sync-pipeline.md` 版本权威源更正为 `VERSIONS.json`
+- **全仓文档与目录治理（T017）**：新增 `docs/archive/`，归档 4 份过时文档（`multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`）；`INDEX.md` 同步目录清单与归档说明（移除指向不存在的 `agate-workspace/archived/`、`docs/process/archived/` 的描述）；`DESIGN.md` 与 `docs/guides/agent-design-guide.md` 的颜色描述对齐令牌真相源（`#FF4F00` 单一强调色、semantic alias 实际名称）；`docs/guides/DEPLOYMENT.md` 补齐 GHCR 预构建镜像用法与根 `Dockerfile` 说明（镜像须按 `{{version}}` tag 显式拉取——该 workflow 仅由 tag/release 触发，`latest` 只在默认分支构建时附加，实际发布不会产生）；`docs/process/doc-sync-pipeline.md` 版本权威源更正为 `VERSIONS.json`
 - `README.zh-CN.md` 版本 badge 由 `0.29.0` 修正为 `0.1.0`，并把该文件纳入 `scripts/sync_versions.py` 的 `DOC_SLOTS`，避免再次漂移
 
 
