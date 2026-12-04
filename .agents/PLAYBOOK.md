@@ -35,5 +35,7 @@
 - **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 61），新增非 OAuth 路由后需同步更新该基准值。
 - **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
 
+- **沙盒 Node 版本与 Vitest**：本地沙盒 Node 为 v18.20.4（`jsdom@29` 依赖 Node >= 20），纯文件/令牌 Vitest 单测可在文件顶加 `// @vitest-environment node` 或用 `npx vitest run --environment node` 运行，CI Node 20 全量通过。
+
 ## 5. 领域技能索引（`.agents/skills/`）
 - **`.agents/skills/goal-protocol-v6.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.0）》全文归档（多槽位错峰接力、45 分钟固定租约、毒丸熔断、确定性评审白名单、L1/L2/L3 与零弹窗红线）。

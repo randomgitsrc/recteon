@@ -91,7 +91,7 @@ tasks:
 - id: T011
   milestone: M2-Brand-Activation
   title: '落地 Editorial Tech 设计令牌（#FAF9F6 / #0E0F11 / #FF4F00 / Inter + JetBrains Mono）与几何 SVG Logo'
-  status: TODO
+  status: IN_REVIEW
   depends_on: []
   fail_count: 0
   verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
