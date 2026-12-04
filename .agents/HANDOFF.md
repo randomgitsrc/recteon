@@ -1,9 +1,11 @@
 # HANDOFF.md
 
 ## 1. 进度摘要
-- **最新切片**：`AgentD_dsh`（epoch `49`）修复 **`T019`**（测试 HOME 隔离缺陷），登记 **`T020`**（`main` CI 缺口）为 `TODO`。- **T019 根因**：`auth.SECRET_KEY_FILE` 导入期绑定 `Path.home()/".recteon"/".secret_key"`，而 `conftest.py` 只隔离 `CONFIG_FILE`/`RECTEON_STORAGE__*`，**从未隔离 HOME**。15 个密钥落盘用例真实写入 `~/.recteon/`（违反铁律 3），只读 HOME 下报 `OSError: [Errno 30]`，曾被误判为沙盒假失败。
-- **T019 修复**：conftest 加 session 级 `isolate_user_home`（`setenv HOME` 覆盖惰性 `Path.home()` + 重绑 `auth`/`admin_service` 导入期常量），加 `tests/test_home_isolation.py` 4 条 BDD 守护。
-- **验证**：`pytest tests/ -q` 在**真实 HOME** 下 exit 0（不再靠 `HOME=/tmp` 绕行）；`-n auto` 亦 exit 0；`ruff` 全绿。
+- **最新切片**：`AgentD_dsh`（epoch `50`）复评 **`T019`** 未通过，已补漏并保持 `IN_REVIEW`。
+- **结论**：方向正确、真实 HOME 下全量 `pytest` exit 0 且零写入，但**漏一处导入期别名**：`admin_service` 顶部 `from recteon.config import CONFIG_FILE` 按值复制真实 `~/.recteon/config.yaml`；`isolate_user_home` 只重绑 `SECRET_KEY_FILE`、`isolate_config_file` 只 patch 源模块，故 `create_backup` fallback 仍读**开发者真实配置**。
+- **补漏**：conftest 追加 `admin_module."CONFIG_FILE"` 重绑；新增守护 `test_no_module_level_home_path_escapes_isolation`（覆盖 4 个常量），测试顶部显式 import 使绑定发生在 collection 期，消除顺序偶然性。
+- **验证**：串行与 `-n auto` 均 exit 0（真实 HOME）；删修复该守护**确定变红**；`ruff` 全绿；`~/.recteon/` 未被创建。
+
 ## 2. 下一步
-- **`T019` → `IN_REVIEW`**：改了 `conftest.py` 与新增测试，须下轮独立复核（重点：HOME 重定向是否造成假通过）。
-- **`T020`**：`GITHUB_TOKEN` 合并抑制 `main` push，合流后 `main` 零 CI，最近结论仍为 12-03 `failure`。
+- **`T019` 需下轮独立评审**：改了 `conftest.py` 与守护测试，白名单不可自评 `DONE`。重点复核 `checked` 表是否覆盖全部模块级 `Path.home()` 常量。
+- **`T020`**（`TODO`）：`GITHUB_TOKEN` 合并抑制 `main` push，`main` 零 CI。
