@@ -1,11 +1,11 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_A_30`（epoch `44`）独立红队评审 **`T016`**（commit `234ba823`），发现云端 CI run `47349760410` 在 `Backend Tests (pytest)` 失败：
-  - **根因**：`backend/tests/test_tpv0107_oauth_as.py::test_bdd_24_26_27_oauth_disabled_default_and_single_app_adapter` 检查 `".well-known" in path` 时将新增非 OAuth 的 RFC 9116 `/.well-known/security.txt` 误判为 OAuth 路由。
-  - **修复**：在 `oauth_routes_off` 排除列表加入 `/.well-known/security.txt`（与 `/docs/oauth2-redirect` 同理，未弱化任何 OAuth 断言）；`Dockerfile`、`docker-publish.yml`、Cloudflare Pages 配置与 `main.py` 其余实现均通过红队复核。
-  - **验证**：`pytest tests/test_tpv0107_oauth_as.py tests/test_tpv0107_oauth_lifecycle.py tests/test_t016_release_infra.py` 12/12 passed，`ruff` 0 告警，`sync_versions.py --check` 退出码 `0`。
-- **任务进度**：16 DONE（`T000`–`T015`），1 IN_REVIEW（`T016`），2 TODO（`T017`–`T018`）。
+- **最新切片**：`Account_C_05`（epoch `45`）完成 **`T016`**（主实现 `234ba823` + 测试修复 `769fb4b5`）最终独立评审并置为 **`DONE`**：
+  - 复核 `769fb4b5` diff：`test_tpv0107_oauth_as.py` 仅将非 OAuth 的 RFC 9116 `/.well-known/security.txt` 加入排除集合，未弱化任何 OAuth 断言。
+  - 复核 `234ba823`：`docker-publish.yml` 仅在 semver tag / release / `workflow_dispatch` 触发（不空烧 `dev/auto-dev` CI）、启用 `type=gha` 缓存与双架构构建；后端 `GET /robots.txt` 与 `/.well-known/security.txt`（`include_in_schema=False`）边界清晰。
+  - 实跑验证：`python3 scripts/sync_versions.py --check` 退出码 `0`；云端 CI run `47351692239`（`769fb4b5`）全绿（耗时 ~79s）。
+- **任务进度**：17 DONE（`T000`–`T016`），0 IN_REVIEW，2 TODO（`T017`–`T018`）。
 
 ## 2. 下轮指令
-- **下轮唯一切入**：下一槽位（`fencing_token: 45`）复核本轮修复提交的云端 CI 全绿后，将 **`T016`** 置为 `DONE`（随后解锁进入 `T017`）。
+- **下轮唯一切入**：认领 **`T017`**（依赖 `T014` 与 `T016` 均已 `DONE`）：全仓文档与目录治理——盘点更新 `README` / `INDEX` / `llms.txt` 并归档过时过程文档至 `docs/archive/`，跑 `python3 scripts/sync_versions.py --check`（纯文档改动若 100% 仅含 `*.md` / `docs/**` 验证通过可直接标 `DONE`，否则置 `IN_REVIEW`）。
