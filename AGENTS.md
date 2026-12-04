@@ -158,16 +158,16 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 - **静态文件双路径**：`main.py:_setup_static_files` 优先 serve `frontend/dist/`（开发），其次 `recteon/static/`（pipx 安装包）。但 `make debug-start` 启动前强制检查 `backend/recteon/static/index.html`，缺失直接退出——所以改前端后必须 `make build-frontend`（不是只 `npm run build`）
 - **vite dev 代理陷阱**：`npm run dev`（vite :5173）把 `/api` 代理到 `localhost:8080`（**生产** backend），会读写生产数据会被读写。前端开发走 `make debug`（:8888 隔离数据）
 - **DI 模式**：`request.app.state.entry_service`（非模块级全局变量）
-- **认证三层**：JWT httpOnly Cookie (`recteon_token`) + Bearer header + `rc_live_` API key。优先级：`Authorization` header > Cookie > API key
+- **认证三层**：JWT httpOnly Cookie（全站 `__Host-` 前缀，如 `__Host-recteon_token`，`Secure; HttpOnly; SameSite=Lax; Path=/`）+ Bearer header + `rc_live_` API key；`RECTEON_MODE=cloud` 强制关闭匿名写入。优先级：`Authorization` header > Cookie > API key
 - **权限模型**：Anonymous→仅公开；Authenticated→公开+自己私有；Admin→全部可见。私有 entry 对非 owner 返回 404（非 403），防 slug 枚举
 - **配置**：`RECTEON_*` 环境变量，`__` 分隔嵌套（如 `RECTEON_STORAGE__DATA_DIR`）
-- **CSP**：主应用 `script-src 'self' 'unsafe-eval'`（Mermaid/d3 的 `new Function()` 必需，不可移除）。HTML render 路由返回独立宽松 CSP + `sandbox="allow-scripts allow-forms"`（无 `allow-same-origin`，iframe opaque origin 无法访问主页面凭据）
+- **CSP**：主应用 `script-src 'self' 'unsafe-eval'`（Mermaid/d3 的 `new Function()` 必需，不可移除）。HTML render 路由返回 HTTP `Content-Security-Policy: sandbox allow-scripts allow-forms; form-action 'none'; base-uri 'none'; object-src 'none';`；展示页强制 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`；非公开条目 OG 脱敏为 `Private Artifact on Recteon`
 - **sibling 注入**：后端 BS4 实现（`html_render_service.py`），CSS/JS/img/favicon 内联注入。前端只传 file IDs，不 fetch 内容
 - **DOMPurify**：清理 markdown 输出。Mermaid 源码不走 DOM（用 `Map` 传递）。含 `-->` 的属性会被 DOMPurify 删除
 - **MCP 双模式**：`remote`（A→B→C，暴露 create_entry/get/list/delete）| `local`（A=B→C，暴露 publish_files/get/list/delete）
 - **MCP 不暴露 updateEntry 的理由**：Recteon 定位是"发布记录"而非"协作编辑"。entry 代表一个已发布快照，语义上应该是创建或覆盖（publish），而非原地修改。`publish_files` 在+已有 entry 时走覆盖路径，相当于 immutable update（新快照替换旧快照），不需要单独的 partial update 能力。如果未来出现"多 Agent 协作编辑同一 entry"的真实场景，再重新评估。
 - **数据库**：SQLite WAL + FTS5，时间戳 timezone-aware UTC（`datetime.now(timezone.utc)`）
-- **Agent 读路径**：`GET /api/v1/entries/{slug}/raw` 返回结构化 JSON（文本文件含 content；二进制 content=null + file_url）。公开免认证，私有需 API key。短链接 `/{slug}/raw` → 302 重定向
+- **Agent 读路径**：`GET /api/v1/entries/{slug}/raw` 返回结构化 JSON（文本文件含 content；二进制 content=null + file_url）。公开免认证，私有需 API key。短链接 `/{slug}/raw` → 302 重定向；零摩擦 Markdown 直链 `GET /{slug}.md`（根 `README.md` → `index.md` → 首个 markdown，无则 404）；MCP 暴露 `recteon://entry/{slug}` 资源（`resources/list` + `resources/read`）
 - **Playwright/Vision**：Chrome CDP `localhost:18800`，`connectOverCDP` 模式。脚本必须 `try/finally { page.close() }` + `process.exit(0)`。不要 `browser.close()`（会杀 Chrome）。截图后用 vision-helper subagent 分析
 - **`make debug-verify-isolation`**：依赖生产 :8080 在线——不在线就用 `sqlite3 /tmp/recteon-debug/recteon.db "SELECT COUNT(*) FROM entries"` 手动验证
 - **`make debug` E2E**：完整 E2E suite 在 CDP 模式下可能超时（>5min）。优先用自定义 Playwright 脚本逐项验证
@@ -186,7 +186,7 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 - local_path 必须 allowlist + symlink 先检查再 resolve（后端拒绝 symlink，MCP 用 realpath 跟随后检查）
 - `rc_live_` API key：HMAC-SHA256 hash 存储，最多 10 个/用户
 - Entry 私有访问对非 owner 返回 404（非 403），防止 slug 枚举
-- Global API key 中间件跳过 auth 端点，数据端点受保护
+- Global API key 中间件跳过 auth 端点及单段短链 `/{slug}/raw`、`/{slug}.md`（路由内执行条目级鉴权），数据端点受保护
 - FTS5 查询净化仅转义引号，复杂语法错误被 try/except 静默吞掉返回空结果
 
 ## 走 agate 工作流（非平凡任务）

@@ -149,7 +149,7 @@ tasks:
 - id: T018
   milestone: M3-Agent-Release
   title: L3 最终总体实际验证与发版门禁：真实打包安装 + 启动服务 + 全链路 API/安全头/OG/MCP 端到端实测 + 同步 AGENTS.md
-  status: TODO
+  status: DONE
   depends_on:
   - T000
   - T017
