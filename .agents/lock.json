@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 12,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Account_A_15",
+  "task_id": "acquiring",
+  "fencing_token": 13,
+  "acquired_at": "2026-12-04T00:29:45Z",
+  "heartbeat_at": "2026-12-04T00:29:45Z",
+  "expire_at": "2026-12-04T00:54:45Z"
 }
