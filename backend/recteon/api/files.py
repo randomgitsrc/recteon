@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 RENDER_CSP = (
+    "sandbox allow-scripts allow-forms; "
     "default-src 'unsafe-inline' 'unsafe-eval' blob: data: https:; "
     "script-src 'unsafe-inline' 'unsafe-eval' blob: data: https:; "
     "style-src 'unsafe-inline' blob: data: https:; "
@@ -53,7 +54,9 @@ RENDER_CSP = (
     "worker-src blob:; "
     "frame-src 'none'; "
     "frame-ancestors 'self'; "
-    "form-action 'none';"
+    "form-action 'none'; "
+    "base-uri 'none'; "
+    "object-src 'none';"
 )
 
 _LANGUAGE_TO_MIME = {

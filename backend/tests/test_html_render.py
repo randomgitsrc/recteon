@@ -234,6 +234,24 @@ class TestRenderCSPDetails:
         assert "'self'" in csp
 
 
+    @pytest.mark.asyncio
+    async def test_t005_render_csp_enforces_http_sandbox_and_hardening_directives(self, client):
+        """T005: Render CSP must include HTTP sandbox allow-scripts allow-forms, form-action 'none', base-uri 'none', object-src 'none'."""
+        slug, files = await _create_entry(
+            client,
+            [
+                {"path": "index.html", "content": SIMPLE_HTML},
+            ],
+        )
+        resp = await client.get(_render_url(slug, files[0]["id"]))
+        assert resp.status_code == 200
+        csp = resp.headers.get("content-security-policy", "")
+        assert "sandbox allow-scripts allow-forms" in csp
+        assert "form-action 'none'" in csp
+        assert "base-uri 'none'" in csp
+        assert "object-src 'none'" in csp
+
+
 # ── Group 4: Sibling injection ─────────────────────────────────────────
 
 
