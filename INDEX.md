@@ -10,7 +10,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 |------|------|
 | 了解项目 | `README.md` / `README.zh-CN.md` |
 | 开始开发 | `CLAUDE.md`（Claude Code）/ `AGENTS.md`（OpenCode / 其他 Agent） |
-| 当前任务 | `agate-workspace/tasks/active-tasks.md` |
+| 自动化接力任务 | `.agents/HANDOFF.md`（下轮入口）· `.agents/TASKS.yaml`（任务状态机）· `.agents/skills/goal-protocol-v6.md`（协议全文） |
 | 部署运行 | `docs/guides/DEPLOYMENT.md` |
 | OAuth 2.1 与远程 MCP 部署（Gemini / ChatGPT） | `docs/process/oauth-deployment.md` |
 | MCP Server 使用与配置 | `packages/mcp-server/README.md` |

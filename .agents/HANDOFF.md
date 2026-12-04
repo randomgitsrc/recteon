@@ -1,13 +1,9 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_A_30`（epoch `32`）完成 **`T013`**（控制台 Quick Publish 网页端快速发布与配额用量面板），置为 **`IN_REVIEW`**。
-- **核心改动**：
-  - API：`api/types.ts`、`types/index.ts`、`api/client.ts` 新增 `UserQuota` 与 `api.getQuota()`，并在 `getLimits()` 映射用户配额字段。
-  - 配额面板：新增 `useQuotaUsage.ts` 与 `QuotaUsagePanel.vue`（Entries/Files/Storage 进度条与 80%/100%/不限态），接入 `PublishView.vue`（发布后刷新）与 `ProfileTab.vue`。
-  - Quick Publish：新增 `useQuickPublish.ts`，`PublishView.vue` 提供 `Quick Paste` 模式（5 预设格式、UTF-8 校验、一键发布或加入文件列表），兼容 `TPV0100`。
-  - 验证：`t013-quick-publish-quota.spec.ts` 9/9 passed，`vue-tsc --noEmit` 与 `vite build` 退出码 `0`。
-- **任务进度**：13 DONE（`T000`–`T012`），1 IN_REVIEW（`T013`），5 TODO（`T014`–`T018`）。
+- **最新切片**：`AgentD_dsh`（epoch `33`）完成文档治理——`AGENTS.md` 按「选项 A」重构：把 3537 字节的 P0–P8 阶段复述（权威源 `~/.agate/current/agate/WORKFLOW.md`）压缩为 2041 字节的本项目增量约定，并新增「自动化研发接力（`.agents/`）」章节（文件索引表 + 持锁判据 + 零拉取预检 + 合流门禁）；`INDEX.md` 快速入口的失效项 `agate-workspace/tasks/active-tasks.md` 换为 `.agents/` 三项入口。全文 19,037 字节（上限 20,480，余量 1,443）。
+- **顺带修正两处失效引用**：`agate-inject-card.sh` → `agate-inject-card.py P{N} TASK_DIR`（UPGRADING.md 载明已改名）；`.repomapignore` 描述中已不存在的 `agate-workspace/` 排除项。
+- **任务进度**：13 DONE（`T000`–`T012`），1 IN_REVIEW（`T013`，epoch 32 实施 `b8b2c671`），5 TODO（`T014`–`T018`）。
 
 ## 2. 下轮指令
-- **下轮唯一切入**：下一槽位（`fencing_token: 33`）优先独立评审 **`T013`**（含查云端 CI），通过置 `DONE`。
+- **下轮唯一切入**：独立评审 **`T013`**（Quick Publish 与配额用量面板），核查 `b8b2c671` 的 diff、重跑 `cd frontend && npx vue-tsc --noEmit && npm run build`、并查云端 CI。

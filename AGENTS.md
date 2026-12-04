@@ -90,7 +90,7 @@ NODE_PATH=/home/kity/.nvm/versions/node/v24.15.0/lib/node_modules npx tsx script
 ## 代码地图（REPOMAP.md）
 
 - `REPOMAP.md` 是 repomap-lite skill（零依赖正则版）生成的符号索引（顶层函数/类/嵌套），**不提交**（已加入 .gitignore），需要时现场生成，不要手动维护
-- 排除范围由 `.repomapignore` 控制（**已提交**，当前排除 `agate-workspace/`）；调整后需重跑全量生成
+- 排除范围由 `.repomapignore` 控制（**已提交**）；调整后需重跑全量生成
 - 用法：加载 `repomap-lite` skill，按 SKILL.md 执行（`python3 .../repomap_lite.py -o REPOMAP.md`，单文件增量用 `--update-file`）
 
 ## 调试流程
@@ -191,41 +191,45 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 
 ## 走 agate 工作流（非平凡任务）
 
-**开始前必读 `agate-workspace/tasks/active-tasks.md`**，无进行中任务再启动新任务。
+规则权威源：[agate](https://github.com/randomgitsrc/agateon) 的 `~/.agate/current/agate/WORKFLOW.md`——P0–P8 阶段定义、裁剪规则、gate 判据、派发协议均以该文件为准，本节只记本项目的增量约定。
 
-**任务编号**：进行中/新任务用 `TPV{编号}`（如 `TPV0090`，项目代号 PV，agate v0.40.0 起强制 `^T[A-Z]{2}\d+$`）；已完成任务保留旧编号 `Txxx` 不变（历史记录）。
-
-**启动 Task 前必须完成环境自检**：`docs/process/env-check-protocol.md`（5 项全 PASS 才进 P1）
-
-非平凡任务走 [agate](https://github.com/randomgitsrc/agateon) 工作流（规则在 `~/.agate/`）。主 Agent 只做四件事：写P0-brief、派发 subagent、验 gate、更新状态。不亲自写代码或产出。派发前为每个 subagent 写 `P{N}-dispatch-context-{role}.md`（每个角色独立文件），AGATE_CARD 用 `agate-inject-card.sh` 注入，禁止手写。
-
-**阶段链 P0-P8（默认全走，裁剪须有理由）**：
-- **P0** 主 Agent 亲自写 `P0-brief.md`：任务简报 + 环境约束 + 已知风险 + 裁剪倾向
-- **P1** 需求基线：质疑需求、识别隐含依赖、BDD 验收条件（Given/When/Then）。评审不可裁（agent≠main）
-- **P2** 方案设计：**不可裁剪**。`design_trivial`/`follows_existing_pattern` 可简化（1 候选方案），不可省略。**agate v0.45.0 起 backend 域任务 P2 强制派发 plan-eng-review 评审**（C8 映射对齐，此前 backend+low 无触发角色但 gate 硬性要求 P2-review.md——TPV0090 复盘 M1，官方已修复）；frontend 域仍派 plan-design-review
-- **P3** TDD 测试：默认保留，仅 risk=low 且满足以下之一时才跳：①配置类任务无可测试行为 ②≤3 行且有现成覆盖。medium/high risk 必须走 TDD 红灯
-- **P4** 代码实现
-- **P5** 技术验证：pytest 全绿 + 测试环境隔离正常。建议跑全量测试套件；预存失败登记到 `known-failures.md`（WARNING 级，不阻断推进）
-- **P6** 验收：**不可裁剪**。BDD 逐条实跑+证据；UI 必须 Playwright 实跑+截图。`no_behavior_change` 可简化，不可省略
-- **P7** 一致性检查（多文件改动时）
-- **P8** 发布准备：releaser 只产出文件（不 commit/tag）；主 Agent gate 通过后亲自 bump-version + commit + tag。版本/CHANGELOG 双路径检查（暂存区或最近 5 commit，WARNING 级）
-
-**关键约束**：
+- **任务编号**：新任务用 `TPV{编号}`（项目代号 PV，agate v0.40.0 起强制 `^T[A-Z]{2}\d+$`）；已完成任务保留旧 `Txxx` 编号不变
+- **启动前**：完成 `docs/process/env-check-protocol.md` 的 5 项环境自检，全 PASS 才进 P1；并读 `{AGATE_WORKSPACE}/tasks/active-tasks.md` 确认无进行中任务
+- **主 Agent 职责**：只做四件事——写 P0-brief、派发 subagent、验 gate、更新状态；不亲自写代码或产出
+- **派发**：每个角色写独立 `P{N}-dispatch-context-{role}.md`，AGATE_CARD 用 `agate-inject-card.py P{N} TASK_DIR` 注入，禁止手写
 - **gate 判定**：主 Agent 亲自跑命令，绝不信 subagent 自我报告
-- **gate_commands 引用 Makefile**：P2 的 `gate_commands` 建议使用 `make test-quick` / `make debug-test` 等 Makefile target，不手写裸命令。Makefile 是测试命令的唯一真相源
-- **[SCOPE+]**：任何阶段发现新隐含需求 → 增补 P1 基线 + 定向回补
-- **P4/P7 交叉核对**：P4 的 `[DESIGN_GAP:]` 必须在 P7 被转抄 + 配对 `[DESIGN_GAP_REVIEWED:]`
-- **裁剪风险**：涉及 schema 变更/安全/多端 → P6 不可跳；「任务简单」不是合法裁剪理由
-- **机制交叉**：≥2 个子系统交互/时序依赖/跨层影响的改动必须走完整 agate，不可裁剪
-- **dispatch-context 必含 `## 未验证断言` 节**：列出派发时**非源码直读、非实测**的推断（含待验证命令）；无则写「无」。把「先证后说」从自觉变成产出面一次点名（TPV0104 教训：把推演当事实一路传到 P6.5 才被 judge 拦下）
+- **gate_commands 引用 Makefile**：用 `make test-quick` / `make debug-test` 等 target，不手写裸命令——Makefile 是测试命令的唯一真相源
+- **dispatch-context 必含 `## 未验证断言` 节**：列出派发时非源码直读、非实测的推断（含待验证命令），无则写「无」（TPV0104 教训：把推演当事实一路传到 P6.5 才被 judge 拦下）
 - **orchestrator-log 必写**：派发前写 NEXT、gate 失败写 GATE FAIL + DIAGNOSIS、subagent 失败写 SUBAGENT FAIL、流程决策写 DECISION——缺任一条视为不合规
+- **裁剪红线**：涉及 schema 变更/安全/多端 → P6 不可跳；「任务简单」不是合法裁剪理由；≥2 个子系统交互/时序依赖/跨层影响的改动必须走完整流程
+- **P4/P7 交叉核对**：P4 的 `[DESIGN_GAP:]` 必须在 P7 被转抄并配对 `[DESIGN_GAP_REVIEWED:]`
+- **`[SCOPE+]` 贯穿反馈**：任何阶段发现新隐含需求 → 翻译成 BDD 增补进 P1 基线，按「定向回补」决定哪些已完成阶段需局部更新
+
+## 自动化研发接力（`.agents/`）
+
+非平凡的批量推进走 `.agents/` 状态机（集成分支 `dev/auto-dev`，多平台槽位错峰接力）。
+
+| 文件 | 作用 |
+|------|------|
+| `.agents/GOAL.md` | 北极星目标、Anti-Goals、L1/L2/L3 验收标准 |
+| `.agents/TASKS.yaml` | 微任务状态机（`TODO → IN_PROGRESS → IN_REVIEW → DONE`，异常 `BLOCKED`） |
+| `.agents/PLAYBOOK.md` | 活体工程手册（≤200 行：命令、红线、环境踩坑） |
+| `.agents/HANDOFF.md` | 交接快照（≤800 字，每轮覆盖重写不追加） |
+| `.agents/lock.json` | 45 分钟固定租约 + 单调 `fencing_token` 防冲突锁 |
+| `.agents/PROGRESS.jsonl` | 追加式审计账本（每轮 1 行） |
+| `.agents/skills/goal-protocol-v6.md` | 协议全文，含各平台节点提示词模板 |
+
+- **持锁唯一判据**：非强推 `git push origin dev/auto-dev` 返回 `0`。push 失败后**严禁** `pull`／`rebase`／`merge`／`--force` 或重新提交——那是唯一能绕过 Git CAS 造出双锁的路径
+- **零拉取预检**：拉库前先用 GitHub Contents API 读远端 `lock.json`，未过期 `locked` 则零 clone 直接退出
+- **开始前必读** `.agents/HANDOFF.md`（下轮唯一入口）与 `.agents/lock.json`
+- **合流门禁**：`TASKS.yaml` 全部 `DONE` 且云端 CI 全绿，才切 `feat/` 分支触发 `auto-pr.yml`
 
 ## 详细参考
 
 - 完整配置和规范：`CLAUDE.md`
 - 前端设计系统：`DESIGN.md`
-- 开发流程：`~/.agate/current/agate/WORKFLOW.md`（P0-P8，需求基线+验收闭环，[agate](https://github.com/randomgitsrc/agateon)）
-- 预存失败登记模板：`~/.agate/current/agate/assets/templates/known-failures-template.md`（P5 发现预存失败时拷贝到 `agate-workspace/tasks/{TPVxxxx}/known-failures.md`）
+- agate 开发流程：`~/.agate/current/agate/WORKFLOW.md`
+- 预存失败登记模板：`~/.agate/current/agate/assets/templates/known-failures-template.md`（P5 发现预存失败时拷贝到 `{AGATE_WORKSPACE}/tasks/{TPVxxxx}/known-failures.md`）
 - 调试流程：`docs/process/debug-workflow.md`
 - 发布流程：`docs/process/release.md`
 - 升级指南：`docs/process/upgrading.md`（破坏性变更 / 升级顺序，按版本追加）
