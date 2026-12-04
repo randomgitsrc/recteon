@@ -106,7 +106,7 @@ tasks:
 - id: T013
   milestone: M2-Brand-Activation
   title: 控制台 Quick Publish 网页端快速发布与配额用量面板
-  status: IN_REVIEW
+  status: DONE
   depends_on:
   - T010
   - T011
