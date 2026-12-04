@@ -1,18 +1,22 @@
 # HANDOFF.md
 
-## 1. 进度
-`AgentD_dsh`（epoch `55`）复评 **`T020`**：修复守卫漏判后**仍保留 `IN_REVIEW`**（本轮改了代码，按白名单须再交下轮独立评审）。**21/23**。
+## 1. 本期目标已收口
 
-## 2. 本轮改动
-- `auto-pr.yml`：`JOBS` 比较前加 `case` 数值校验（空/非数字即 `exit 1`），堵住 `[ "" -eq 0 ]` 的 fail-open。
-- 守卫补 4 条承重断言：派发须在**独立 step**、空 `MERGE_SHA` 须中止、zero-job 须真 `exit 1`、job 数须先验数值。
+**`goal_status: COMPLETED`**（2026-12-05T05:15:00Z）。定时调度已停用，无槽位再唤醒。
 
-## 3. 已实测
-- 真实 API 复核：`main` 仅两条 push run，最新 `47114922899` 仍 `failure`（`main` 无 otel 上界）；PR #4 合流 `78fbcf8a` 零 run；`47374196331` 确为 `jobs: []` 空信号。
-- **变异 15 次（4 轮）**：首轮 3 个存活（zero-job 不 exit、删空 SHA 守卫、删整段后置校验）→ 收紧后全红；「派发塞进合并 step」亦红；不承重的 `|| echo unknown` 已删。
-- 门禁：全量 pytest `exit 0`（串行 + `-n auto`）；ruff 干净；`check-version`、`check_doc_consistency` 均 `0`；workflow 全部 `run:` 过 `bash -n`。
+23 个任务：**22 DONE / 1 DEFERRED / 0 IN_REVIEW**。T000–T018 随 PR #4 合入 `main` 发布 v0.1.0；T019/T020/T021 随 `feat/release-hotfix-t019-t021` 二次合入。
 
-## 4. 下一步
-- **`T020` 再评审**：无状态节点核验后置 `DONE`。
-- **`T022`**：依赖漂移系统性加固。
-- **合流门禁未达成**：两者 `DONE` 前不得切 `feat/`。
+## 2. 两项人工决定
+
+- **T020 直接置 DONE**：已过 4 轮 15 次变异测试，CI `47421104458`(head `f364ce97`) 4/4 success，按用户决定不再追加评审。
+- **T022 移出当期**：标 `DEFERRED`，完整技术判断已转 `docs/roadmap/improvement-backlog.md` 第 59 项，不丢信息。
+
+## 3. 合入的三处真实缺陷（均带守卫测试）
+
+- **T019**：测试写穿用户 `~/.recteon/`（违反铁律 3），根因是模块级 `Path.home()` 导入期绑定。
+- **T021**：`opentelemetry-api 1.46.0` 破坏 fastapi telemetry，每个请求 `TypeError`。
+- **T020**：`main` 合流后从不跑 CI（`GITHUB_TOKEN` 合并抑制 push 事件）。
+
+## 4. 若重启
+
+遗留见 `docs/roadmap/improvement-backlog.md`。重启前须先补编排体系缺失的「目标达成即终止」机制——本期因缺它，目标达成后又空转 8 个 epoch。
