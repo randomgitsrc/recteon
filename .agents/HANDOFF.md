@@ -1,9 +1,22 @@
 # HANDOFF.md
 
-## 1. 进度摘要
-- **最新切片**：`Account_C_35`（epoch `48`）完成 **`T018`**（L3 最终总体实际验证与发版门禁），全部 19 个任务（`T000`–`T018`）均为 **`DONE`**。
-- **L3 实测**：在完全隔离环境（`:18888` `recteon serve` + `:18890` `recteon-mcp serve`，未触碰 `:8080`/`~/.recteon/`）完成 29/29 项端到端验收（打包安装、CLI、`/{slug}.md` 公开/私有/分享、安全头、HTML CSP 沙箱、非公开 OG 脱敏、`/robots.txt`、`security.txt`、真实 MCP `resources/list`+`resources/read`+`get_entry`、后端全量 `pytest`、MCP 342 单测与 `sync_versions.py --check`），详见 `.agents/L3-EVIDENCE.md`。
-- **文档同步**：已更新 `AGENTS.md`（`__Host-` Cookie、`RECTEON_MODE=cloud`、CSP/OG/隐私头、`/{slug}.md`、MCP Resources 与单段短链豁免）。
+## 1. 本期目标已收口
 
-## 2. 合流状态
-- 已从 `dev/auto-dev` 切出并推送释放分支 `feat/release-autodev-v0.1.0`，触发云端 `.github/workflows/auto-pr.yml` 自动建 PR 并在 CI 全绿后合入 `main`。
+**`goal_status: COMPLETED`**（2026-12-05T05:15:00Z）。定时调度已停用，无槽位再唤醒。
+
+23 个任务：**22 DONE / 1 DEFERRED / 0 IN_REVIEW**。T000–T018 随 PR #4 合入 `main` 发布 v0.1.0；T019/T020/T021 随 `feat/release-hotfix-t019-t021` 二次合入。
+
+## 2. 两项人工决定
+
+- **T020 直接置 DONE**：已过 4 轮 15 次变异测试，CI `47421104458`(head `f364ce97`) 4/4 success，按用户决定不再追加评审。
+- **T022 移出当期**：标 `DEFERRED`，完整技术判断已转 `docs/roadmap/improvement-backlog.md` 第 59 项，不丢信息。
+
+## 3. 合入的三处真实缺陷（均带守卫测试）
+
+- **T019**：测试写穿用户 `~/.recteon/`（违反铁律 3），根因是模块级 `Path.home()` 导入期绑定。
+- **T021**：`opentelemetry-api 1.46.0` 破坏 fastapi telemetry，每个请求 `TypeError`。
+- **T020**：`main` 合流后从不跑 CI（`GITHUB_TOKEN` 合并抑制 push 事件）。
+
+## 4. 若重启
+
+遗留见 `docs/roadmap/improvement-backlog.md`。重启前须先补编排体系缺失的「目标达成即终止」机制——本期因缺它，目标达成后又空转 8 个 epoch。

@@ -65,6 +65,7 @@
 | 56 | 全屏模式链接 `/{slug}/f`（分享场景直入锁定纯内容视图） | 产品/分享 | 🟠 近期 | ✅ v0.25.0（TPV0099） |
 | 57 | 主文件语义：多文件 entry 的"门面文件"可指定且持久化（README 优先 → `is_primary` 字段 + MCP `primary_path`） | 产品/数据模型 | 🟡 中期 | ⬜ 待排期（2026-11-10 讨论，见详情节） |
 | 58 | `/{slug}/f` 多文件时无法指定展示文件（`/f?firstFileId=` + 修清 query 坑） | 产品/URL 契约 | 🟡 中期 | ⬜ 待排期（动已发布 URL 契约，需评估兼容性） |
+| 59 | 后端依赖漂移系统性加固：16 项仍仅设下界、无 lockfile、无 dependabot，任上游 minor 可静默打红 CI（原 `.agents` T022） | 依赖治理/CI | 🟠 近期 | ⏸ DEFERRED（2026-12-05 收口时移出当期范围） |
 | 16 | SCOPE+ 影响范围决策矩阵 | 流程 | 🔵 长期 | 待实战验证 |
 | 17 | BDD 验收条件可量化门槛 | 流程 | 🔵 长期 | 待实战验证 |
 | 18 | P7 一致性检查覆盖度门槛 | 流程 | 🔵 长期 | 待实战验证 |
@@ -452,6 +453,28 @@
 **风险**：`/{slug}/f` 是 v0.25.0 **已上线的公开 URL 契约**，改动需评估兼容性（新增 query 参数属向后兼容，但需确认分享链接生成端是否要同步）。
 
 **状态**：⬜ 待排期（2026-11-10 讨论，用户决定留后处理）
+
+---
+
+### 🟠 59. 后端依赖漂移系统性加固
+
+**来源**：2026-12-04 评审 T021 时登记为 `.agents` T022；2026-12-05 目标收口时移出当期范围（DEFERRED），转入本清单长期跟踪。
+
+**问题**：`backend/pyproject.toml` 的 19 项运行依赖中只有 `sqlmodel`（`<1.0.0`）与 `opentelemetry-api`（`<1.46.0`）带上界；`fastapi` / `pydantic` / `uvicorn` / `click` / `aiofiles` / `pyyaml` / `bcrypt` / `python-jose` / `requests` / `slowapi` / `httpx` / `beautifulsoup4` / `prometheus-fastapi-instrumentator` / `jieba` / `authlib` 等 16 项仅设下界。全仓无 `requirements*.txt` 锁、无 `uv.lock`/`poetry.lock`/`constraints`、无 `.github/dependabot.yml`。
+
+**已爆实例**：`opentelemetry-api 1.46.0`（2026-12-04T17:20Z 发布，正好落在两次 CI 运行之间）把 `get_logger` 的 `version`/`schema_url`/`logger_provider` 改成 keyword-only，而 `fastapi 0.165.1` 的 `_native_telemetry` 仍按位置传参，导致**每个请求** `TypeError`、CI 全量红灯。T021 已用 `opentelemetry-api>=1.44.0,<1.46.0` + 守卫测试封住这一处。
+
+**建议方向**（实施前须用 BDD 定契约，勿直接照抄）：
+
+1. **优先**接 dependabot（或等价可控升级通道），让漂移在 PR 阶段暴露而非合流后爆雷
+2. 其次为高风险依赖（`fastapi`/`starlette`/`pydantic`/`sqlmodel`）补「已知坏版本」守卫，沿用 T021 的 `KNOWN_BAD_VERSIONS` 模式
+3. **不建议**一次性给全部依赖加窄上界——会把安全修复挡在门外
+
+**判据**：任何新上界都必须能回答「它排除了哪个**已证实**的坏版本」。纯预防性的窄上界不满足此判据。
+
+**参考实现**：`backend/tests/test_dependency_guard_opentelemetry.py`（5 条 BDD 守卫，含已坏版本排除与安装版本满足性检查）与 `backend/tests/test_dependency_guard.py`（早期 sqlmodel 版本，只查「有任意上界」，强度不足，不宜直接复制）。
+
+**状态**：⏸ DEFERRED（2026-12-05 目标收口时移出当期范围；属长期治理，非阻塞项）
 
 ---
 

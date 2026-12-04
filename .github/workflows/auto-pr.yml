@@ -12,6 +12,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: auto-pr-${{ github.ref }}
@@ -43,14 +44,26 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           for i in $(seq 1 60); do
-            RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json status,conclusion --jq '.[0] // empty')
+            RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
+              RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
               STATUS=$(echo "$RUN_JSON" | jq -r '.status')
               CONCLUSION=$(echo "$RUN_JSON" | jq -r '.conclusion')
               echo "CI status=$STATUS conclusion=$CONCLUSION"
               if [ "$STATUS" = "completed" ]; then
                 if [ "$CONCLUSION" != "success" ]; then
                   echo "CI failed ($CONCLUSION), aborting merge."
+                  exit 1
+                fi
+                JOBS=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs --jq '.jobs | length')
+                case "$JOBS" in
+                  '' | *[!0-9]*)
+                    echo "Could not read a job count for run $RUN_ID (got '$JOBS'); refusing to treat it as green."
+                    exit 1
+                    ;;
+                esac
+                if [ "$JOBS" -eq 0 ]; then
+                  echo "Run $RUN_ID completed with zero jobs: recycled signal, not evidence of a green CI. Aborting merge."
                   exit 1
                 fi
                 gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
@@ -60,4 +73,36 @@ jobs:
             sleep 10
           done
           echo "Timed out waiting for CI."
+          exit 1
+
+      - name: Verify CI on main for the merge commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          MERGE_SHA=$(gh pr view "$PR_NUM" --repo "${{ github.repository }}" --json mergeCommit --jq '.mergeCommit.oid // empty')
+          if [ -z "$MERGE_SHA" ]; then
+            echo "No mergeCommit recorded for PR #$PR_NUM; cannot verify main."
+            exit 1
+          fi
+          echo "Verifying main at merge commit $MERGE_SHA"
+          gh workflow run ci.yml --ref main
+          for i in $(seq 1 90); do
+            RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
+            if [ -n "$RUN_JSON" ]; then
+              RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
+              STATUS=$(echo "$RUN_JSON" | jq -r '.status')
+              CONCLUSION=$(echo "$RUN_JSON" | jq -r '.conclusion')
+              echo "main CI status=$STATUS conclusion=$CONCLUSION"
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" != "success" ]; then
+                  echo "main CI failed ($CONCLUSION) for $MERGE_SHA."
+                  exit 1
+                fi
+                echo "main CI green for $MERGE_SHA."
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for CI on main."
           exit 1

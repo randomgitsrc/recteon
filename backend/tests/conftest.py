@@ -8,6 +8,50 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, SQLModel, create_engine
 
+_REAL_USER_HOME = Path.home()
+
+
+@pytest.fixture(scope="session")
+def real_user_home() -> Path:
+    """The actual user home directory, captured before HOME is redirected."""
+    return _REAL_USER_HOME
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolate_user_home(tmp_path_factory):
+    """Redirect HOME so no test can write into the real ~/.recteon/.
+
+    Several modules resolve their persistence paths from Path.home():
+    auth.SECRET_KEY_FILE is even bound at import time, and the captcha
+    secret / admin backup paths resolve lazily. Pointing HOME at a
+    throwaway directory covers the lazy ones; the import-time bindings
+    must be rebound explicitly.
+
+    Note that rebinding must be done on *every* module holding an
+    import-time snapshot, because ``from recteon.config import
+    CONFIG_FILE`` creates an independent alias that ``setenv`` and a
+    rebind of the origin module cannot reach.
+    """
+    fake_home = tmp_path_factory.mktemp("home")
+    mp = pytest.MonkeyPatch()
+    mp.setenv("HOME", str(fake_home))
+
+    import recteon.auth as auth_module
+    import recteon.services.admin_service as admin_module
+
+    mp.setattr(auth_module, "SECRET_KEY_FILE", fake_home / ".recteon" / ".secret_key")
+    mp.setattr(admin_module, "SECRET_KEY_FILE", fake_home / ".recteon" / ".secret_key")
+    mp.setattr(admin_module, "CONFIG_FILE", fake_home / ".recteon" / "config.yaml")
+    # admin_service imports CONFIG_FILE by value at import time, so this alias
+    # keeps pointing at the real home even after recteon.config is patched by
+    # isolate_config_file. Left unpatched, _read_config_file_for_backup would
+    # read (and create_backup would embed) the developer's real config.yaml.
+
+    try:
+        yield fake_home
+    finally:
+        mp.undo()
+
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
