@@ -19,7 +19,7 @@ from recteon.api._shared import (
     _user_or_master_credential,
 )
 from recteon.api.files import _sanitize_filename
-from recteon.api.rate_limit import entries_rate_limit, limiter
+from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, limiter
 from recteon.auth import get_current_user, require_auth
 from recteon.exceptions import AuthenticationError, NotFoundError, ParameterValidationError
 from recteon.models import (
@@ -156,7 +156,7 @@ def _check_share_cookie(
 
 
 @router.post("", status_code=201)
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def create_entry(
     data: CreateEntryRequest,
     request: Request,
@@ -517,7 +517,7 @@ async def get_entry_reads(
 
 
 @router.patch("/{slug}")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def update_entry(
     slug: str,
     data: EntryUpdate,
@@ -578,7 +578,7 @@ async def update_entry(
 
 
 @router.delete("/{slug}")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def delete_entry(
     slug: str,
     request: Request,
@@ -610,7 +610,7 @@ async def delete_entry(
 
 
 @router.post("/{slug}/star")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def star_entry(
     slug: str,
     request: Request,
@@ -635,7 +635,7 @@ async def star_entry(
 
 
 @router.delete("/{slug}/star")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def unstar_entry(
     slug: str,
     request: Request,

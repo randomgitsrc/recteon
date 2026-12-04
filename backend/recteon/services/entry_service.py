@@ -39,6 +39,7 @@ from recteon.models import (
     TeamMember,
     TeamRef,
     User,
+    UserQuotaResponse,
 )
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import SESSION_FULL_SCOPES, Credential, CredentialKind
@@ -365,6 +366,13 @@ class EntryService:
 
         # Validate limits
         self._validate_limits(files_info)
+        if effective_user_id is not None and not is_api_key_auth:
+            self._validate_user_quota(
+                user_id=effective_user_id,
+                added_entries=1,
+                added_files=len(files_info),
+                added_bytes=sum(f.get("size", 0) for f in files_info),
+            )
 
         # Visibility: anonymous users cannot create private entries (service-layer enforcement)
         if effective_user_id is None:
@@ -1017,6 +1025,33 @@ class EntryService:
                 share_service = self._get_share_service()
                 revoked_shares = share_service.revoke_all_for_entry(entry_id, session=session)
 
+            # Pre-collect files to add and validate tenant quota before mutating disk/DB
+            pending_add_infos = self._collect_files(add_files or [], add_dirs or [])
+            if pending_add_infos:
+                for fi in pending_add_infos:
+                    if fi.get("size", 0) > self.config.limits.max_file_size:
+                        raise PayloadTooLargeError(
+                            f"File too large: {fi['filename']} ({fi['size']} > {self.config.limits.max_file_size})"
+                        )
+                removed_count = 0
+                removed_bytes = 0
+                if remove_file_ids:
+                    for fid in remove_file_ids:
+                        fr = session.exec(
+                            select(File).where(File.id == fid, File.entry_id == entry_id)
+                        ).first()
+                        if fr:
+                            removed_count += 1
+                            removed_bytes += fr.size or 0
+                if entry.owner_id is not None and not is_api_key_auth:
+                    self._validate_user_quota(
+                        user_id=entry.owner_id,
+                        added_entries=0,
+                        added_files=len(pending_add_infos) - removed_count,
+                        added_bytes=sum(f.get("size", 0) for f in pending_add_infos) - removed_bytes,
+                        session=session,
+                    )
+
             # Remove files (DB records + disk)
             if remove_file_ids:
                 for fid in remove_file_ids:
@@ -1186,7 +1221,13 @@ class EntryService:
         self._cleanup_reads(entry_id)
         self.storage.delete_entry_files(entry_id)
 
-    def _delete_with_tombstone(self, session: Session, entry: Entry, deleted_by: str) -> None:
+    def _delete_with_tombstone(
+        self,
+        session: Session,
+        entry: Entry,
+        deleted_by: str,
+        reason: str = "author_deleted",
+    ) -> None:
         """Delete an entry inside the given session (same transaction).
 
         If the entry has ≥1 live star, create an EntryTombstone (reason
@@ -1211,7 +1252,7 @@ class EntryService:
                 cover=None,
                 deleted_by=deleted_by,
                 deleted_at=datetime.now(timezone.utc),
-                reason="author_deleted",
+                reason=reason,
             )
             session.add(tombstone)
             session.flush()  # obtain tombstone.id for binding
@@ -1402,6 +1443,89 @@ class EntryService:
                 raise PayloadTooLargeError(
                     f"File too large: {f['filename']} ({f['size']} > {self.config.limits.max_file_size})"
                 )
+
+    def get_user_quota(
+        self, user_id: int, session: Session | None = None
+    ) -> UserQuotaResponse:
+        """Compute active entry count, file count, and storage bytes for a user."""
+        def _query(sess: Session) -> UserQuotaResponse:
+            used_entries = sess.exec(
+                select(func.count(Entry.id)).where(
+                    Entry.owner_id == user_id,
+                    Entry.status != EntryStatus.ARCHIVED,
+                )
+            ).one()
+            row = sess.exec(
+                select(
+                    func.count(File.id),
+                    func.coalesce(func.sum(File.size), 0),
+                )
+                .select_from(File)
+                .join(Entry, File.entry_id == Entry.id)
+                .where(
+                    Entry.owner_id == user_id,
+                    Entry.status != EntryStatus.ARCHIVED,
+                )
+            ).one()
+            used_files = int(row[0] or 0)
+            used_bytes = int(row[1] or 0)
+            return UserQuotaResponse(
+                used_entries=int(used_entries or 0),
+                max_entries=self.config.limits.max_user_entries,
+                used_files=used_files,
+                max_files=self.config.limits.max_user_files,
+                used_storage_bytes=used_bytes,
+                max_storage_bytes=self.config.limits.max_user_storage_bytes,
+            )
+
+        if session is not None:
+            return _query(session)
+        with Session(self.engine) as sess:
+            return _query(sess)
+
+    def _validate_user_quota(
+        self,
+        user_id: int,
+        added_entries: int = 0,
+        added_files: int = 0,
+        added_bytes: int = 0,
+        session: Session | None = None,
+    ) -> None:
+        """Enforce per-user tenant quotas on entries, files, and total storage bytes."""
+        quota = self.get_user_quota(user_id, session=session)
+        if (
+            quota.max_entries > 0
+            and added_entries > 0
+            and quota.used_entries + added_entries > quota.max_entries
+        ):
+            raise PayloadTooLargeError(
+                f"User entry quota exceeded: {quota.used_entries + added_entries} > {quota.max_entries}",
+                limit_type="user_entries",
+                max_bytes=quota.max_entries,
+                actual_bytes=quota.used_entries + added_entries,
+            )
+        if (
+            quota.max_files > 0
+            and added_files > 0
+            and quota.used_files + added_files > quota.max_files
+        ):
+            raise PayloadTooLargeError(
+                f"User file quota exceeded: {quota.used_files + added_files} > {quota.max_files}",
+                limit_type="user_files",
+                max_bytes=quota.max_files,
+                actual_bytes=quota.used_files + added_files,
+            )
+        if (
+            quota.max_storage_bytes > 0
+            and added_bytes > 0
+            and quota.used_storage_bytes + added_bytes > quota.max_storage_bytes
+        ):
+            raise PayloadTooLargeError(
+                f"User storage quota exceeded: {quota.used_storage_bytes + added_bytes} > {quota.max_storage_bytes}",
+                limit_type="user_storage_bytes",
+                max_bytes=quota.max_storage_bytes,
+                actual_bytes=quota.used_storage_bytes + added_bytes,
+            )
 
     def _resolve_username(self, session: Session, owner_id: int | None) -> str | None:
         """Resolve username for an owner_id. Returns None for anonymous entries."""

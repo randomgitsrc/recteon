@@ -68,6 +68,21 @@ class RecteonLimits(BaseSettings):
         default="15d",
         description="Default expiration duration for new entries (e.g., '15d', '7d', '1h'). Use '0' for no expiration (defaults to never).",
     )
+    max_user_entries: int = Field(
+        default=500,
+        ge=0,
+        description="Maximum number of active entries per user (0 = unlimited)",
+    )
+    max_user_files: int = Field(
+        default=2000,
+        ge=0,
+        description="Maximum total files across active entries per user (0 = unlimited)",
+    )
+    max_user_storage_bytes: int = Field(
+        default=524_288_000,  # 500MB
+        ge=0,
+        description="Maximum total storage bytes across active entries per user (0 = unlimited)",
+    )
 
     @field_validator("default_expires_in", mode="after")
     @classmethod
@@ -183,6 +198,10 @@ class RecteonServer(BaseSettings):
         default=10,
         description="Rate limit for login/register attempts (per minute per IP)",
     )
+    rate_limit_authenticated_per_minute: int = Field(
+        default=120,
+        description="Rate limit for authenticated write requests in tiered/cloud mode (per minute per user)",
+    )
 
     @field_validator("port")
     @classmethod
@@ -191,7 +210,7 @@ class RecteonServer(BaseSettings):
             raise ValueError("Port must be between 1 and 65535")
         return v
 
-    @field_validator("rate_limit_per_minute", "rate_limit_login_per_minute")
+    @field_validator("rate_limit_per_minute", "rate_limit_login_per_minute", "rate_limit_authenticated_per_minute")
     @classmethod
     def validate_positive_rate(cls, v: int) -> int:
         if v <= 0:

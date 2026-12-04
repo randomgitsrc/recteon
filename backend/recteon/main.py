@@ -180,6 +180,7 @@ def create_app(
     rate_limit_enabled: bool | None = None,
     rate_limit_login_per_minute: int | None = None,
     rate_limit_per_minute: int | None = None,
+    rate_limit_authenticated_per_minute: int | None = None,
     config: RecteonConfig | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application.
@@ -219,6 +220,8 @@ def create_app(
         loaded_config.server.rate_limit_login_per_minute = rate_limit_login_per_minute
     if rate_limit_per_minute is not None:
         loaded_config.server.rate_limit_per_minute = rate_limit_per_minute
+    if rate_limit_authenticated_per_minute is not None:
+        loaded_config.server.rate_limit_authenticated_per_minute = rate_limit_authenticated_per_minute
     app.state.config = loaded_config
 
     # Maintain backward-compatible local variable
@@ -502,6 +505,7 @@ def create_app(
     # --- Rate limit binding (dynamic, respects config values) ---
     from recteon.api.rate_limit import (
         set_captcha_rate_limit,
+        set_entries_authenticated_rate_limit,
         set_entries_rate_limit,
         set_login_rate_limit,
         set_oauth_admin_rate_limit,
@@ -517,6 +521,9 @@ def create_app(
 
     entries_limit = f"{config.server.rate_limit_per_minute}/minute"
     set_entries_rate_limit(entries_limit)
+
+    entries_auth_limit = f"{config.server.rate_limit_authenticated_per_minute}/minute"
+    set_entries_authenticated_rate_limit(entries_auth_limit)
 
     # OAuth AS surface: token / consent / admin-client endpoints are reachable
     # without a session and each does several DB round-trips, so they get the

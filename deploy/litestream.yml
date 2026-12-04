@@ -1,0 +1,23 @@
+# Litestream continuous SQLite WAL replication to Cloudflare R2 (S3-compatible)
+# Usage:
+#   litestream replicate -config deploy/litestream.yml
+#   litestream restore -config deploy/litestream.yml -if-db-not-exists /data/recteon.db
+
+dbs:
+  - path: ${RECTEON_STORAGE__DB_PATH:-/data/recteon.db}
+    meta-path: /data/.litestream-meta
+    monitor-interval: 1s
+    checkpoint-interval: 1m
+    busy-timeout: 5s
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_R2_BUCKET:-recteon-cloud-backups}
+        path: wal/recteon.db
+        endpoint: https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com
+        region: auto
+        access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+        secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
+        sync-interval: 1s
+        retention: 168h
+        snapshot-interval: 24h
+        force-path-style: true

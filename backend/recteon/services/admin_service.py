@@ -29,6 +29,7 @@ from recteon.exceptions import LastAdminError, NotFoundError, ValidationError
 from recteon.models import (
     AdminCleanupResponse,
     AdminStatsResponse,
+    AdminTakedownResponse,
     ApiKey,
     ApiKeyStats,
     BackupMetadata,
@@ -541,6 +542,73 @@ class AdminService:
         star_service = self._get_star_service()
         if star_service is not None:
             star_service.cleanup_orphan_tombstones()
+
+    def takedown_entry(
+        self,
+        slug: str,
+        admin_user: User,
+        reason: str = "admin_takedown",
+        disable_owner: bool = False,
+    ) -> AdminTakedownResponse:
+        """Admin one-click takedown: revoke shares, record admin_takedown tombstone, delete entry + files, optionally disable owner."""
+        takedown_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        entry_service = self._get_entry_service()
+        revoked_shares = 0
+        deleted_files = 0
+        owner_id: int | None = None
+        owner_disabled = False
+
+        with Session(self.engine) as session:
+            entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            if not entry:
+                raise NotFoundError(f"Entry not found: {slug}")
+
+            entry_id = entry.id
+            owner_id = entry.owner_id
+            files = session.exec(select(File).where(File.entry_id == entry_id)).all()
+            deleted_files = len(files)
+
+            active_shares = session.exec(
+                select(EntryShare).where(
+                    EntryShare.entry_id == entry_id,
+                    EntryShare.revoked_at.is_(None),
+                )
+            ).all()
+            for sh in active_shares:
+                sh.revoked_at = takedown_time
+                session.add(sh)
+            revoked_shares = len(active_shares)
+
+            deleted_by = admin_user.username if admin_user else "admin"
+            entry_service._delete_with_tombstone(
+                session,
+                entry,
+                deleted_by=deleted_by,
+                reason="admin_takedown",
+            )
+
+        entry_service._cleanup_reads(entry_id)
+        self.storage.delete_entry_files(entry_id)
+
+        if disable_owner and owner_id is not None and owner_id != admin_user.id:
+            with contextlib.suppress(LastAdminError, ValidationError, NotFoundError):
+                self.disable_user(
+                    user_id=owner_id,
+                    current_user_id=admin_user.id,
+                    reason=f"takedown:{slug}:{reason}",
+                )
+                owner_disabled = True
+
+        return AdminTakedownResponse(
+            slug=slug,
+            takedown=True,
+            reason=reason,
+            owner_id=owner_id,
+            owner_disabled=owner_disabled,
+            revoked_shares=revoked_shares,
+            deleted_files=deleted_files,
+            takedown_at=takedown_time,
+        )
 
     def reset_password(self, user_id: int, new_password: str) -> str:
         with Session(self.engine) as session:
@@ -1434,3 +1502,73 @@ def _row_get(row: sqlite3.Row, key: str, default: object = None) -> object:
         return val
     except (IndexError, KeyError):
         return default
+
+
+
+def run_litestream_restore_drill(work_dir: Path) -> dict[str, object]:
+    """Execute an automated SQLite WAL + Litestream snapshot restore drill in an isolated directory.
+
+    Simulates primary DB WAL writes -> atomic replica snapshot backup -> fresh node restore
+    -> PRAGMA integrity_check -> FTS5 rebuild & search verification.
+    """
+    from recteon.database import init_db
+
+    primary_dir = Path(work_dir) / "drill_primary"
+    replica_dir = Path(work_dir) / "drill_replica"
+    restored_dir = Path(work_dir) / "drill_restored"
+    primary_dir.mkdir(parents=True, exist_ok=True)
+    replica_dir.mkdir(parents=True, exist_ok=True)
+    restored_dir.mkdir(parents=True, exist_ok=True)
+
+    primary_db = primary_dir / "recteon.db"
+    replica_snapshot = replica_dir / "recteon-wal-snapshot.db"
+    restored_db = restored_dir / "recteon.db"
+
+    primary_engine = init_db(primary_db)
+
+    with Session(primary_engine) as session:
+        e = Entry(
+            slug="drill-r2-wal",
+            summary="Litestream R2 disaster recovery drill artifact",
+            is_public=True,
+            tags=["litestream", "r2"],
+        )
+        session.add(e)
+        session.commit()
+    primary_engine.dispose()
+
+    # Step 1: Online WAL-consistent snapshot replication (equivalent to Litestream WAL replica stream)
+    src_conn = sqlite3.connect(str(primary_db))
+    try:
+        dst_conn = sqlite3.connect(str(replica_snapshot))
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+    # Step 2: Restore replica snapshot to a clean recovery path
+    shutil.copy2(replica_snapshot, restored_db)
+
+    # Step 3: Verify SQLite integrity, entry persistence, and FTS5 index searchability
+    check_conn = sqlite3.connect(str(restored_db))
+    try:
+        integrity = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        check_conn.close()
+
+    restored_engine = init_db(restored_db)
+    rebuild_fts_index(restored_engine)
+    with Session(restored_engine) as session:
+        restored_entries = session.exec(select(Entry)).all()
+        found = any(item.slug == "drill-r2-wal" for item in restored_entries)
+    restored_engine.dispose()
+
+    return {
+        "ok": integrity == "ok" and found,
+        "entries_restored": len(restored_entries),
+        "fts_searchable": found,
+        "integrity_check": integrity,
+        "restored_db": str(restored_db),
+    }

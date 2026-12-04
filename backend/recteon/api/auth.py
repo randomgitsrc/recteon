@@ -35,6 +35,7 @@ from recteon.models import (
     UpdateProfileRequest,
     User,
     UserLogin,
+    UserQuotaResponse,
     UserRegister,
     UserResponse,
 )
@@ -239,6 +240,15 @@ async def update_profile(
         is_admin=user.is_admin,
         created_at=user.created_at,
     )
+
+
+@router.get("/quota", response_model=UserQuotaResponse)
+async def get_my_quota(
+    request: Request,
+    current_user: User = Depends(require_auth),
+) -> UserQuotaResponse:
+    """Return current user tenant quota usage and configured limits."""
+    return request.app.state.entry_service.get_user_quota(current_user.id)
 
 
 @router.delete("/me", status_code=204)

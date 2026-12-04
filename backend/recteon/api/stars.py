@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request
 
 from recteon.api._shared import _user_or_master_credential
-from recteon.api.rate_limit import entries_rate_limit, limiter
+from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, limiter
 from recteon.auth import require_auth
 from recteon.models import StarBatchRemoveRequest, User
 
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/v1/stars", tags=["stars"])
 
 
 @router.get("")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def list_my_stars(
     request: Request,
     filter: str = Query("all", description="all | active | expiring | expired"),
@@ -32,7 +32,7 @@ async def list_my_stars(
 
 
 @router.delete("")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def remove_stars(
     request: Request,
     body: StarBatchRemoveRequest,

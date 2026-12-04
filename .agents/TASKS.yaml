@@ -81,7 +81,7 @@ tasks:
 - id: T010
   milestone: M1-Cloud-Security
   title: 租户配额、Cloud 分层限流、管理员一键下架 API 与 Litestream R2 配置及恢复演练
-  status: TODO
+  status: IN_REVIEW
   depends_on:
   - T001
   - T002

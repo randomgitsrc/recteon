@@ -55,6 +55,9 @@ class PublicLimitsConfig(BaseModel):
     max_entry_size: int
     max_slug_length: int
     max_summary_length: int
+    max_user_entries: int = 0
+    max_user_files: int = 0
+    max_user_storage_bytes: int = 0
 
 
 class PublicDiagramConfig(BaseModel):
@@ -88,6 +91,9 @@ async def get_limits_config(request: Request) -> PublicLimitsConfig:
         max_entry_size=limits.max_entry_size,
         max_slug_length=limits.max_slug_length,
         max_summary_length=limits.max_summary_length,
+        max_user_entries=limits.max_user_entries,
+        max_user_files=limits.max_user_files,
+        max_user_storage_bytes=limits.max_user_storage_bytes,
     )
 
 

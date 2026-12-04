@@ -1435,3 +1435,34 @@ class RestoreResult(SQLModel):
     conflicts_resolved: int
     fts_rebuilt: bool
     version_check: str = "compatible"
+
+
+class UserQuotaResponse(SQLModel):
+    """Tenant quota usage and configured limits for current user."""
+
+    used_entries: int = 0
+    max_entries: int = 0
+    used_files: int = 0
+    max_files: int = 0
+    used_storage_bytes: int = 0
+    max_storage_bytes: int = 0
+
+
+class AdminTakedownRequest(SQLModel):
+    """Request body for admin one-click entry takedown."""
+
+    reason: str = Field(default="admin_takedown", min_length=1, max_length=500)
+    disable_owner: bool = Field(default=False)
+
+
+class AdminTakedownResponse(UtcSerializeMixin):
+    """Response for admin one-click entry takedown."""
+
+    slug: str
+    takedown: bool = True
+    reason: str
+    owner_id: int | None = None
+    owner_disabled: bool = False
+    revoked_shares: int = 0
+    deleted_files: int = 0
+    takedown_at: datetime
