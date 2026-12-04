@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "AgentD_dsh",
-  "task_id": "T019",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 50,
-  "acquired_at": "2026-12-04T17:37:40Z",
-  "heartbeat_at": "2026-12-04T18:03:36Z",
-  "expire_at": "2026-12-04T18:48:36Z"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
