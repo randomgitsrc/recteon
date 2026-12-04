@@ -158,12 +158,12 @@ tasks:
 - id: T019
   milestone: M4-Test-Isolation
   title: 测试套件 HOME 隔离：auth.SECRET_KEY_FILE 导入期绑定真实 $HOME，导致 pytest 写穿 ~/.recteon/（违反铁律 3）
-  status: IN_REVIEW
+  status: DONE
   depends_on:
   - T018
   fail_count: 0
   verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short
-  review_note: "epoch 50 复评未通过并补漏：admin_service 顶部 `from recteon.config import CONFIG_FILE` 按值复制真实 ~/.recteon/config.yaml，原修复未重绑该别名，create_backup fallback 仍读开发者真实配置。已补 setattr 与覆盖 4 个模块级常量的守护，并在测试顶部显式 import 保证 collection 期绑定（否则守护假绿）。"
+  review_note: "epoch 51 独立评审通过：真 HOME 下全量 pytest exit 0 且 ~/.recteon/ 未被创建；4 条守护去掉修复即红（admin_service.CONFIG_FILE 变异确认唯一失败项）；checked 表覆盖全部模块级 Path.home() 常量（auth.SECRET_KEY_FILE、config.CONFIG_FILE、admin_service.SECRET_KEY_FILE/CONFIG_FILE）。同轮修复 CI 红灯真因：opentelemetry-api 1.46.0 将 get_logger 参数改为 keyword-only，fastapi 0.165.1 native telemetry 仍按位置传参，导致每个请求 TypeError（含 test_cli_remote 的 Server failed to start 级联）；已在 backend/pyproject.toml 加 opentelemetry-api>=1.44.0,<1.46.0，dry-run 全新解析确认收敛到 1.45.3。"
 - id: T020
   milestone: M5-CI-Governance
   title: 合流后 main 分支 CI 门禁缺口：GITHUB_TOKEN 合并的 push 不触发 CI，main 最新必跑结果为 failure，且 auto-pr 会合并零 job 的失败 PR 运行
@@ -172,3 +172,12 @@ tasks:
   - T019
   fail_count: 0
   verify_cmd: make check-version && bash scripts/check_doc_consistency.sh
+- id: T021
+  milestone: M5-CI-Governance
+  title: 依赖漂移门禁：后端依赖仅设下界，上游 opentelemetry-api 1.46.0 破坏 fastapi native telemetry 使 CI 全量红灯
+  status: IN_REVIEW
+  depends_on:
+  - T020
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short
+  review_note: "epoch 51 实施：backend/pyproject.toml 依赖表无任何上界或 lock 文件，任一上游 minor 可静默打断 CI。本轮根因 opentelemetry-api 1.46.0（2026-12-04T17:20Z 发布）把 get_logger 改为 keyword-only，fastapi 0.165.1 的 _native_telemetry 仍按位置传参 → 每个请求 TypeError。已加上界 pin；待评审整体依赖上界/锁定策略。"
