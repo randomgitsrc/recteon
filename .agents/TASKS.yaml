@@ -123,7 +123,7 @@ tasks:
 - id: T015
   milestone: M3-Agent-Release
   title: 新增 GET /{slug}.md 零摩擦直链与 MCP resources/list + resources/read 支持
-  status: IN_REVIEW
+  status: DONE
   depends_on:
   - T004
   fail_count: 0
