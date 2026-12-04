@@ -12,6 +12,11 @@
 - **`GET /{slug}.md` 零摩擦直链**：只读返回 entry 的 markdown 文件（`text/markdown; charset=utf-8`），选取顺序为根 `README.md` → 根 `index.md` → 契约序首个 markdown 文件；无 markdown 条目返回 404，私有条目仍需 `?share=` 或登录态，响应固定带 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`
 - **MCP Resources**：新增 `recteon://entry/{slug}` 资源，支持 `resources/list`（列出可见条目，分页 100/页、上限 200）与 `resources/read`（markdown 条目返回 `text/markdown`，其余返回结构化 JSON）；未知/私有 slug 返回 JSON-RPC 错误，非法 URI 返回 `-32602`
 
+### 修复
+
+- **依赖漂移导致 CI 全量红灯（T021）**：上游 `opentelemetry-api` 1.46.0 于 2026-12-04T17:20Z 发布，把 `opentelemetry.logs.get_logger` 的 `instrumenting_library_version` / `logger_provider` 改为 keyword-only，而 `fastapi` 0.165.1 的 native telemetry 仍按位置传参，导致**每个 HTTP 请求**抛 `TypeError`（连带 `test_cli_remote` 的 `Server failed to start` 级联假象）。已在 `backend/pyproject.toml` 加上界 `opentelemetry-api>=1.44.0,<1.46.0`，并以 `pip install --dry-run --ignore-installed` 确认全新解析收敛到 1.45.3、构建出的 wheel `Requires-Dist` 同样带该上界
+- **新增依赖漂移守卫（T021）**：`backend/tests/test_dependency_guard_opentelemetry.py`（BDD-16）机械校验该上界存在且**排除**已知破坏版本 1.46.0；比既有 sqlmodel 守卫更强的点是它也拒绝「有上界但过宽」（如 `<2.0.0` 仍放行 1.46.0），已实测「放宽即红」
+
 ### 文档
 
 - **全仓文档与目录治理（T017）**：新增 `docs/archive/`，归档 4 份过时文档（`multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`）；`INDEX.md` 同步目录清单与归档说明（移除指向不存在的 `agate-workspace/archived/`、`docs/process/archived/` 的描述）；`DESIGN.md` 与 `docs/guides/agent-design-guide.md` 的颜色描述对齐令牌真相源（`#FF4F00` 单一强调色、semantic alias 实际名称）；`docs/guides/DEPLOYMENT.md` 补齐 GHCR 预构建镜像用法与根 `Dockerfile` 说明（镜像须按 `{{version}}` tag 显式拉取——该 workflow 仅由 tag/release 触发，`latest` 只在默认分支构建时附加，实际发布不会产生）；`docs/process/doc-sync-pipeline.md` 版本权威源更正为 `VERSIONS.json`

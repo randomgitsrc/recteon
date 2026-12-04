@@ -1,15 +1,15 @@
 # HANDOFF.md
 
 ## 1. 进度摘要
-- **最新切片**：`AgentD_dsh`（epoch `51`）评审 **`T019` 通过 → `DONE`**；同轮修 CI 全红真因，新登记 **`T021`（`IN_REVIEW`）**。
-- **T019**：真 HOME 下全量 `pytest` exit 0，`~/.recteon/` 未创建；4 条守护均"删修复即红"（变异 `admin_service.CONFIG_FILE` 后唯一失败项精确指向它）。
+- **最新切片**：`AgentD_dsh`（epoch `52`）评审 **`T021` 并补漏，仍 `IN_REVIEW`**。
+- 原 pin 正确且落在对的层：1.46.0 实测每请求 `TypeError`，1.45.3 为 200；`--ignore-installed` 收敛 1.45.3 且 fastapi 仍是最新 0.165.1；wheel `Requires-Dist` 与 Dockerfile 安装路径都带上界。
 
 ## 2. 新发现
-- `91cc5416` 的 CI failure **非 T019 代码问题**，是**依赖漂移**：`opentelemetry-api` 1.46.0 把 `get_logger` 参数改 keyword-only，`fastapi` 0.165.1 native telemetry 仍按位置传参 → 每请求 `TypeError`。
-- 本地装 1.46.0 复现同一 `TypeError`，并连带复现 `test_cli_remote` 的 `Server failed to start`（同根因级联，非端口）。
-- 修复：`pyproject.toml` 加 `opentelemetry-api>=1.44.0,<1.46.0`；`--dry-run --ignore-installed` 确认收敛 `1.45.3`。
+- **裸 pin 无守卫＝白加**：删/放宽悄无声息。既有 `test_dependency_guard.py` 只查「有无上界」，会放行 `<2.0.0`（仍含 1.46.0）。
+- 新增 `test_dependency_guard_opentelemetry.py`（BDD-16，5 条）显式断言**排除** `KNOWN_BAD_VERSIONS`；实测放宽即红（2 条），恢复即全绿。
+- 上轮 note「依赖表无任何上界」失实：`sqlmodel` 早有 `<1.0.0`，已更正。
 
 ## 3. 下一步
-- **`T021` 待评审**（依赖变更）：是否给全部依赖设上界/引入 lock。
-- **`T020`（`TODO`）**：`GITHUB_TOKEN` 合并抑制 `main` push，`main` 零 CI。
+- **`T021` 待独立评审**（触及 code/test/依赖声明，不在白名单）：重点看守卫是否够强、是否值得把模式推广到全部 dependabot 缺口。
+- **`T020`（`TODO`）**：合并后 `main` 零 CI。
 - **合流门禁未达成**：`T020`/`T021` 未 `DONE` 前不得切 `feat/`。
