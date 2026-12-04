@@ -705,22 +705,21 @@ async def download_entry_files(
                 raise
             entry = cookie_result
 
-    # Create zip in memory (empty zip when the entry has no files — a download
-    # of an accessible entry is always 200; clients decide how to handle an
-    # empty archive).
-    zip_buffer = io.BytesIO()
-    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for file_record in entry.files:
-            # Get the actual disk path
-            disk_path = service.storage.get_disk_path(
-                entry.id, file_record.path or file_record.filename
-            )
-            if disk_path.exists():
-                # Use stored path or filename for zip entry
-                arcname = file_record.path or file_record.filename
-                zf.write(disk_path, arcname=arcname)
+    # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
+    def _build_entry_zip() -> io.BytesIO:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for file_record in entry.files:
+                disk_path = service.storage.get_disk_path(
+                    entry.id, file_record.path or file_record.filename
+                )
+                if disk_path.exists():
+                    arcname = file_record.path or file_record.filename
+                    zf.write(disk_path, arcname=arcname)
+        buf.seek(0)
+        return buf
 
-    zip_buffer.seek(0)
+    zip_buffer = await asyncio.to_thread(_build_entry_zip)
 
     filename = _sanitize_filename(f"{entry.slug}.zip")
 

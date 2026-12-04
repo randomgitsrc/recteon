@@ -76,15 +76,27 @@ async def _record_read_async(
         host = request.base_url.hostname
         source = _classify_source(referer, host)
     try:
-        app_state.read_tracking_service.record_read(
-            entry_id=entry_id,
-            entry_owner_id=entry_owner_id,
-            action=action,
-            channel=channel,
-            reader_id=reader_id,
-            reader_ip=reader_ip,
-            source=source,
-        )
+        rts = app_state.read_tracking_service
+        if hasattr(rts, "enqueue_read"):
+            rts.enqueue_read(
+                entry_id=entry_id,
+                entry_owner_id=entry_owner_id,
+                action=action,
+                channel=channel,
+                reader_id=reader_id,
+                reader_ip=reader_ip,
+                source=source,
+            )
+        else:
+            rts.record_read(
+                entry_id=entry_id,
+                entry_owner_id=entry_owner_id,
+                action=action,
+                channel=channel,
+                reader_id=reader_id,
+                reader_ip=reader_ip,
+                source=source,
+            )
     except Exception as e:
         logger.warning("Failed to record read event: %s", e)
 

@@ -750,3 +750,60 @@ class TestAPIReadTracking:
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead).where(EntryRead.channel == "share")).all()
             assert len(records) >= 1
+
+
+class TestT007AsyncReadAggregationAndZipOffload:
+    """T007: ZIP export offloads via asyncio.to_thread() and entry_reads supports async buffered aggregation & flush."""
+
+    @pytest.mark.asyncio
+    async def test_t007_zip_export_offloads_to_thread(self, client_and_app, monkeypatch):
+        import asyncio
+
+        import recteon.api.entries as entries_mod
+
+        client, _ = client_and_app
+        user = await _register(client, "zip_thread_user")
+        entry = await _create_entry(
+            client,
+            auth_token=user["access_token"],
+            slug="zip-thread-test",
+            files=[{"path": "hello.txt", "content": "hello world"}],
+        )
+
+        called_funcs = []
+        orig_to_thread = asyncio.to_thread
+
+        async def spy_to_thread(func, *args, **kwargs):
+            called_funcs.append(getattr(func, "__name__", str(func)))
+            return await orig_to_thread(func, *args, **kwargs)
+
+        monkeypatch.setattr(entries_mod.asyncio, "to_thread", spy_to_thread)
+
+        resp = await client.get(f"/api/v1/entries/{entry['slug']}/download")
+        assert resp.status_code == 200
+        assert len(called_funcs) >= 1, "download_zip must offload ZIP assembly via asyncio.to_thread()"
+
+    @pytest.mark.asyncio
+    async def test_t007_async_buffered_read_aggregation_and_flush(self, read_tracking_service, tracking_engine):
+        """Given multiple rapid enqueue_read events in the same window, When flushed, Then they aggregate into 1 row with summed count."""
+        assert hasattr(read_tracking_service, "enqueue_read"), "ReadTrackingService must implement enqueue_read"
+        assert hasattr(read_tracking_service, "flush_pending_reads"), "ReadTrackingService must implement flush_pending_reads"
+
+        for _ in range(5):
+            read_tracking_service.enqueue_read(
+                entry_id=42,
+                entry_owner_id=1,
+                action="read",
+                channel="api",
+                reader_id=2,
+                reader_ip="127.0.0.1",
+                source="direct",
+            )
+
+        flushed = await read_tracking_service.flush_pending_reads()
+        assert flushed == 1
+
+        stats = read_tracking_service.get_read_stats(42)
+        assert stats.total_count == 5
+        assert stats.unique_readers == 1
+        assert stats.by_action.get("read") == 5
