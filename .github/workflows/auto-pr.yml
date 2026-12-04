@@ -85,7 +85,7 @@ jobs:
             exit 1
           fi
           echo "Verifying main at merge commit $MERGE_SHA"
-          gh workflow run ci.yml --ref main
+          gh workflow run ci.yml --repo "${{ github.repository }}" --ref main
           for i in $(seq 1 90); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then

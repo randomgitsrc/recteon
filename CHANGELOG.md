@@ -18,6 +18,7 @@
 - **放弃零 job 的假绿灯（T020）**：合并前置校验现读取目标 run 的 `jobs` 数，为 0 则判定为「分支已删除、运行被回收」的空信号并拒绝合并，不再把 `completed + success + 0 jobs` 当作通过证据
 - **依赖漂移导致 CI 全量红灯（T021）**：上游 `opentelemetry-api` 1.46.0 于 2026-12-04T17:20Z 发布，把 `opentelemetry.logs.get_logger` 的 `instrumenting_library_version` / `logger_provider` 改为 keyword-only，而 `fastapi` 0.165.1 的 native telemetry 仍按位置传参，导致**每个 HTTP 请求**抛 `TypeError`（连带 `test_cli_remote` 的 `Server failed to start` 级联假象）。已在 `backend/pyproject.toml` 加上界 `opentelemetry-api>=1.44.0,<1.46.0`，并以 `pip install --dry-run --ignore-installed` 确认全新解析收敛到 1.45.3、构建出的 wheel `Requires-Dist` 同样带该上界
 - **新增依赖漂移守卫（T021）**：`backend/tests/test_dependency_guard_opentelemetry.py`（BDD-16）机械校验该上界存在且**排除**已知破坏版本 1.46.0；比既有 sqlmodel 守卫更强的点是它也拒绝「有上界但过宽」（如 `<2.0.0` 仍放行 1.46.0），已实测「放宽即红」
+- **`auto-pr` 合并后校验必失败（T020 补丁）**：该 job 不 `checkout`，`gh` 无法从 git remote 推断仓库，而 `gh workflow run ci.yml --ref main` 是全文件唯一漏写 `--repo` 的调用，实际执行时以 `fatal: not a git repository` 退出——观测于 run `47427786518`（PR #5），merge 已成功落地却把整条 post-merge 门禁报成红色。现补上 `--repo "${{ github.repository }}"`，并新增 BDD-4 守卫：逐行断言 `auto-pr.yml` 中每个 `gh` 调用都显式带 `--repo`（该 job 无 `checkout` 是断言前提），回退该参数即红
 
 ### 文档
 
