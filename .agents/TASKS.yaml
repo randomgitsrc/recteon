@@ -47,7 +47,7 @@ tasks:
   - id: "T005"
     milestone: "M1-Cloud-Security"
     title: "HTML 渲染响应补充 HTTP Content-Security-Policy 沙箱头与外层 40px 不可覆盖顶栏"
-    status: "IN_REVIEW"
+    status: "DONE"
     depends_on: ["T004"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_html_render*.py -q --tb=short"
