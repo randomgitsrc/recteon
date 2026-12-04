@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 38,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Account_C_manual",
+  "task_id": "docs-move-protocol-md",
+  "fencing_token": 39,
+  "acquired_at": "2026-12-04T12:20:10Z",
+  "heartbeat_at": "2026-12-04T12:20:10Z",
+  "expire_at": "2026-12-04T13:05:10Z"
 }
