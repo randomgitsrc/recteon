@@ -59,25 +59,53 @@ def _is_frontend_route(path: str) -> bool:
     return path.startswith("users/")
 
 
-def _slug_exists(request: Request, slug: str) -> bool:
+def _get_live_entry(request: Request, slug: str):
     from sqlmodel import Session, select
 
     from recteon.models import Entry, EntryStatus
 
     engine = request.app.state.engine
     with Session(engine) as session:
-        entry = session.exec(
+        return session.exec(
             select(Entry).where(
                 Entry.slug == slug,
                 Entry.status != EntryStatus.ARCHIVED,
             )
         ).first()
-        return entry is not None
+
+
+def _slug_exists(request: Request, slug: str) -> bool:
+    return _get_live_entry(request, slug) is not None
 
 
 def _inject_link(html: bytes, slug: str) -> bytes:
     link_tag = f'<link rel="alternate" type="application/json" href="/api/v1/entries/{slug}/raw" />'
     return html.replace(b"</head>", f"{link_tag}\n</head>".encode())
+
+
+def _inject_og_meta(html: bytes, entry) -> bytes:
+    import html as html_lib
+
+    is_public = bool(
+        entry is not None
+        and getattr(entry, "is_public", False)
+        and getattr(entry, "team_id", None) is None
+    )
+    if is_public:
+        raw_title = (getattr(entry, "summary", None) or getattr(entry, "slug", "") or "Recteon").strip()
+        og_title = html_lib.escape(raw_title, quote=True)
+        og_desc = "Rendered for humans. Structured for agents."
+    else:
+        og_title = "Private Artifact on Recteon"
+        og_desc = "Sign in or use a valid share link to view this artifact on Recteon."
+
+    meta_tags = (
+        f'<meta property="og:title" content="{og_title}" />\n'
+        f'<meta property="og:description" content="{og_desc}" />\n'
+        f'<meta name="twitter:card" content="summary" />\n'
+        f'<meta name="twitter:title" content="{og_title}" />'
+    )
+    return html.replace(b"</head>", f"{meta_tags}\n</head>".encode())
 
 
 @asynccontextmanager
@@ -152,6 +180,7 @@ def create_app(
     rate_limit_enabled: bool | None = None,
     rate_limit_login_per_minute: int | None = None,
     rate_limit_per_minute: int | None = None,
+    rate_limit_authenticated_per_minute: int | None = None,
     config: RecteonConfig | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application.
@@ -191,6 +220,8 @@ def create_app(
         loaded_config.server.rate_limit_login_per_minute = rate_limit_login_per_minute
     if rate_limit_per_minute is not None:
         loaded_config.server.rate_limit_per_minute = rate_limit_per_minute
+    if rate_limit_authenticated_per_minute is not None:
+        loaded_config.server.rate_limit_authenticated_per_minute = rate_limit_authenticated_per_minute
     app.state.config = loaded_config
 
     # Maintain backward-compatible local variable
@@ -270,11 +301,21 @@ def create_app(
         response = await call_next(request)
         path = request.url.path
         is_render_route = path.endswith("/render") and "/files/" in path
+        is_raw_or_file_route = path.startswith("/api/v1/entries/") and (
+            path.endswith("/raw") or "/files/" in path
+        )
+        is_slug_display_route = (
+            not path.startswith("/api")
+            and path not in ("/", "/health", "/metrics", "/llms.txt")
+            and not path.startswith(("/assets", "/oauth", "/.well-known"))
+            and not _is_frontend_route(path.lstrip("/"))
+        )
         has_share_param = "share=" in request.url.query
         if path.startswith("/api") or path == "/health" or path == "/metrics":
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Cache-Control"] = "no-store"
-            if has_share_param:
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+            if has_share_param or is_render_route or is_raw_or_file_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
             else:
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -293,8 +334,9 @@ def create_app(
         ):
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
-            if has_share_param:
+            if has_share_param or is_slug_display_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
             else:
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response.headers["Content-Security-Policy"] = (
@@ -347,7 +389,11 @@ def create_app(
                 or path.startswith("/health")
             ):
                 pass
-            elif path.endswith("/raw") and "/" not in path[1:-4]:
+            elif (
+                path.endswith("/raw") and "/" not in path[1:-4]
+            ) or (path.endswith(".md") and "/" not in path[1:]):
+                # /{slug}/raw and /{slug}.md shortlinks both enforce entry-level
+                # access in their route handler; the master key must not shadow them.
                 return await call_next(request)
 
             # Skip auth for API key management endpoints (require JWT)
@@ -463,6 +509,7 @@ def create_app(
     # --- Rate limit binding (dynamic, respects config values) ---
     from recteon.api.rate_limit import (
         set_captcha_rate_limit,
+        set_entries_authenticated_rate_limit,
         set_entries_rate_limit,
         set_login_rate_limit,
         set_oauth_admin_rate_limit,
@@ -478,6 +525,9 @@ def create_app(
 
     entries_limit = f"{config.server.rate_limit_per_minute}/minute"
     set_entries_rate_limit(entries_limit)
+
+    entries_auth_limit = f"{config.server.rate_limit_authenticated_per_minute}/minute"
+    set_entries_authenticated_rate_limit(entries_auth_limit)
 
     # OAuth AS surface: token / consent / admin-client endpoints are reachable
     # without a session and each does several DB round-trips, so they get the
@@ -566,11 +616,28 @@ def create_app(
 
     # Raw shortlink redirect: /{slug}/raw → /api/v1/entries/{slug}/raw
     # Must be registered before _setup_static_files to avoid SPA catch-all
+    from fastapi import Depends
     from fastapi.responses import RedirectResponse
+
+    from recteon.auth import resolve_principal
 
     @app.get("/{slug}/raw")
     async def raw_shortlink(slug: str):
         return RedirectResponse(url=f"/api/v1/entries/{slug}/raw", status_code=302)
+
+    # Zero-friction markdown direct link: /{slug}.md serves the entry's markdown
+    # file as text/markdown (T015). Registered before the SPA catch-all so the
+    # ".md" suffix is never swallowed as an entry slug.
+    @app.get("/{slug}.md")
+    async def entry_markdown_direct(
+        request: Request,
+        slug: str,
+        share: str | None = None,
+        principal=Depends(resolve_principal),
+    ):
+        from recteon.api.files import resolve_entry_markdown
+
+        return await resolve_entry_markdown(request, slug, share=share, principal=principal)
 
     # llms.txt redirect to GitHub raw (for remote Agent discovery)
     @app.get("/llms.txt")
@@ -579,6 +646,28 @@ def create_app(
             url="https://github.com/randomgitsrc/recteon/blob/main/llms.txt?raw=true",
             status_code=302,
         )
+
+    # Instance-level robots.txt & RFC 9116 security.txt (excluded from OpenAPI schema)
+    from fastapi.responses import PlainTextResponse
+
+    @app.get("/robots.txt", include_in_schema=False)
+    async def robots_txt():
+        return PlainTextResponse(
+            "User-agent: *\nDisallow: /\n",
+            media_type="text/plain; charset=utf-8",
+        )
+
+    @app.get("/.well-known/security.txt", include_in_schema=False)
+    async def security_txt(request: Request):
+        base = (config.server.base_url or str(request.base_url)).rstrip("/")
+        body = (
+            "Contact: https://github.com/randomgitsrc/recteon/security/advisories/new\n"
+            "Expires: 2027-12-31T23:59:59Z\n"
+            "Preferred-Languages: en, zh\n"
+            f"Canonical: {base}/.well-known/security.txt\n"
+            "Policy: https://github.com/randomgitsrc/recteon/security/policy\n"
+        )
+        return PlainTextResponse(body, media_type="text/plain; charset=utf-8")
 
     # Prometheus /metrics endpoint (must be before SPA catch-all)
     if config.metrics.enabled and app.state.instrumentator is not None:
@@ -664,15 +753,18 @@ def _setup_static_files(app: FastAPI) -> None:
                 index_path = frontend_dist / "index.html"
                 html = index_path.read_bytes()
 
-                if not _is_frontend_route(path) and _slug_exists(request, path):
-                    html = _inject_link(html, path)
-                    link_value = (
-                        f'</api/v1/entries/{path}/raw>; rel="alternate"; type="application/json"'
-                    )
-                    return HTMLResponse(
-                        content=html,
-                        headers={"Link": link_value},
-                    )
+                if not _is_frontend_route(path):
+                    live_entry = _get_live_entry(request, path)
+                    html = _inject_og_meta(html, live_entry)
+                    if live_entry is not None:
+                        html = _inject_link(html, path)
+                        link_value = (
+                            f'</api/v1/entries/{path}/raw>; rel="alternate"; type="application/json"'
+                        )
+                        return HTMLResponse(
+                            content=html,
+                            headers={"Link": link_value},
+                        )
 
                 return HTMLResponse(content=html)
 

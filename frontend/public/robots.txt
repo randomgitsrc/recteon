@@ -1,0 +1,6 @@
+# recteon.com static portal crawler policy
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /oauth/
+Disallow: /admin/

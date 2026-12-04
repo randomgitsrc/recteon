@@ -1,0 +1,157 @@
+plan_version: 3
+active_branch: dev/auto-dev
+base_from: main
+tasks:
+- id: T000
+  milestone: M0-CI-Hygiene
+  title: 全局 CI 效率优化：前端 build artifact 跨 Job 复用、pytest -n auto 并发与缓存收敛
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: python3 scripts/sync_versions.py --check
+- id: T001
+  milestone: M1-Cloud-Security
+  title: 修复 DEBT0006：merge-restore schema 漂移与单元测试，并更新设计笔记状态
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_admin*.py tests/test_cli*.py -q --tb=short
+- id: T002
+  milestone: M1-Cloud-Security
+  title: 新增 RECTEON_MODE (self-hosted/cloud) 配置与云端强制登录写入守卫
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_config*.py tests/test_auth.py -q --tb=short
+- id: T003
+  milestone: M1-Cloud-Security
+  title: 全站 Cookie 强制 __Host- 前缀并补充单测验证
+  status: DONE
+  depends_on:
+  - T002
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_auth.py tests/test_tpv0107_csrf.py -q --tb=short
+- id: T004
+  milestone: M1-Cloud-Security
+  title: '展示响应头加固：Referrer-Policy: no-referrer 与 X-Robots-Tag: noindex, nofollow'
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_html_render*.py tests/test_share_*.py -q --tb=short
+- id: T005
+  milestone: M1-Cloud-Security
+  title: HTML 渲染响应补充 HTTP Content-Security-Policy 沙箱头与外层 40px 不可覆盖顶栏
+  status: DONE
+  depends_on:
+  - T004
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_html_render*.py -q --tb=short
+- id: T006
+  milestone: M1-Cloud-Security
+  title: 动态 OG 元信息对非公开条目脱敏（Private Artifact on Recteon）
+  status: DONE
+  depends_on:
+  - T004
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_entry_*.py tests/test_api.py -q --tb=short
+- id: T007
+  milestone: M1-Cloud-Security
+  title: SQLite busy_timeout=5000、ZIP 导出 asyncio.to_thread() 与 entry_reads 异步聚合刷盘
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_database.py tests/test_read_tracking*.py -q --tb=short
+- id: T008
+  milestone: M1-Cloud-Security
+  title: 抽象薄层 StorageBackend 接口并接入 LocalStorageBackend
+  status: DONE
+  depends_on:
+  - T007
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_file_service.py tests/test_storage*.py -q --tb=short
+- id: T009
+  milestone: M1-Cloud-Security
+  title: Cloud Mode 接入 GitHub OAuth 与 Google OAuth 登录回调端点
+  status: DONE
+  depends_on:
+  - T002
+  - T003
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_auth.py -q --tb=short
+- id: T010
+  milestone: M1-Cloud-Security
+  title: 租户配额、Cloud 分层限流、管理员一键下架 API 与 Litestream R2 配置及恢复演练
+  status: DONE
+  depends_on:
+  - T001
+  - T002
+  - T008
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_admin*.py tests/test_entry_*.py tests/test_api.py -q --tb=short
+- id: T011
+  milestone: M2-Brand-Activation
+  title: '落地 Editorial Tech 设计令牌（#FAF9F6 / #0E0F11 / #FF4F00 / Inter + JetBrains Mono）与几何 SVG Logo'
+  status: DONE
+  depends_on: []
+  fail_count: 0
+  verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
+- id: T012
+  milestone: M2-Brand-Activation
+  title: 官网门户双视图 Hero（Human / Agent JSON 本地切换）与远程 MCP 一键接入引导
+  status: DONE
+  depends_on:
+  - T011
+  fail_count: 0
+  verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
+- id: T013
+  milestone: M2-Brand-Activation
+  title: 控制台 Quick Publish 网页端快速发布与配额用量面板
+  status: DONE
+  depends_on:
+  - T010
+  - T011
+  fail_count: 0
+  verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
+- id: T014
+  milestone: M2-Brand-Activation
+  title: CLI 新增 recteon login 浏览器 OAuth 回调写凭证及未登录防静默上传公网保护
+  status: DONE
+  depends_on:
+  - T009
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_cli.py -q --tb=short
+- id: T015
+  milestone: M3-Agent-Release
+  title: 新增 GET /{slug}.md 零摩擦直链与 MCP resources/list + resources/read 支持
+  status: DONE
+  depends_on:
+  - T004
+  fail_count: 0
+  verify_cmd: cd packages/mcp-server && npm run build && npm run test:unit
+- id: T016
+  milestone: M3-Agent-Release
+  title: 补齐 GHCR 预构建 Docker 镜像工作流（T071）、Cloudflare Pages 门户配置与 robots.txt / security.txt
+  status: DONE
+  depends_on:
+  - T012
+  - T015
+  fail_count: 0
+  verify_cmd: python3 scripts/sync_versions.py --check
+- id: T017
+  milestone: M3-Agent-Release
+  title: 全仓文档与目录治理：盘点更新 README/INDEX/llms.txt 并归档过时过程文档至 docs/archive/
+  status: DONE
+  depends_on:
+  - T014
+  - T016
+  fail_count: 0
+  verify_cmd: python3 scripts/sync_versions.py --check
+- id: T018
+  milestone: M3-Agent-Release
+  title: L3 最终总体实际验证与发版门禁：真实打包安装 + 启动服务 + 全链路 API/安全头/OG/MCP 端到端实测 + 同步 AGENTS.md
+  status: DONE
+  depends_on:
+  - T000
+  - T017
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short

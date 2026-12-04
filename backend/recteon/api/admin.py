@@ -9,6 +9,8 @@ from recteon.exceptions import ValidationError
 from recteon.models import (
     AdminCleanupResponse,
     AdminStatsResponse,
+    AdminTakedownRequest,
+    AdminTakedownResponse,
     DisableUserRequest,
     ResetPasswordRequest,
     User,
@@ -113,3 +115,20 @@ async def reset_user_password(
         user_id=user_id, new_password=data.new_password
     )
     return {"new_password": new_password}
+
+
+@router.post("/entries/{slug}/takedown", response_model=AdminTakedownResponse)
+async def takedown_entry(
+    slug: str,
+    request: Request,
+    body: AdminTakedownRequest | None = None,
+    admin: User = Depends(require_admin),
+) -> AdminTakedownResponse:
+    reason = body.reason if body and body.reason else "admin_takedown"
+    disable_owner = body.disable_owner if body else False
+    return request.app.state.admin_service.takedown_entry(
+        slug=slug,
+        admin_user=admin,
+        reason=reason,
+        disable_owner=disable_owner,
+    )

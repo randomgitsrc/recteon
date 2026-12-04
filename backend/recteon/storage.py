@@ -5,6 +5,7 @@ Handles file operations with:
 - Path validation (traversal protection)
 - Directory structure preservation
 - SHA256 content hashing
+- Thin StorageBackend protocol & LocalStorageBackend implementation
 """
 
 import contextlib
@@ -13,11 +14,32 @@ import logging
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from recteon.config import RecteonConfig
 from recteon.exceptions import ForbiddenPathError, StorageError
 
 logger = logging.getLogger(__name__)
+
+
+def _entry_data_dir_for_base(data_dir: Path, entry_id: int) -> Path:
+    return data_dir / "default" / str(entry_id)
+
+
+def _disk_path_for_base(
+    data_dir: Path,
+    entry_id: int,
+    file_path: str | None,
+    filename: str,
+) -> Path:
+    base = _entry_data_dir_for_base(data_dir, entry_id).resolve()
+    rel_path = file_path if file_path else filename
+    target = (base / rel_path).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        raise ForbiddenPathError(f"Path escapes entry directory: {file_path or filename}") from None
+    return target
 
 
 def get_entry_data_dir(config: RecteonConfig, entry_id: int) -> Path:
@@ -30,7 +52,7 @@ def get_entry_data_dir(config: RecteonConfig, entry_id: int) -> Path:
     Returns:
         Path to entry data directory
     """
-    return config.data_dir / "default" / str(entry_id)
+    return _entry_data_dir_for_base(config.data_dir, entry_id)
 
 
 def get_disk_path(
@@ -56,29 +78,7 @@ def get_disk_path(
     Raises:
         ForbiddenPathError: If path escapes entry directory
     """
-    # Base directory for this entry
-    base = get_entry_data_dir(config, entry_id)
-    base = base.resolve()
-
-    # Determine the relative path to use
-    if file_path:  # noqa: SIM108
-        # file_path includes filename
-        rel_path = file_path
-    else:
-        # Just the filename
-        rel_path = filename
-
-    # Compute the full path
-    target = (base / rel_path).resolve()
-
-    # SECURITY: Validate path doesn't escape entry directory
-    # After resolve(), check target starts with base
-    try:
-        target.relative_to(base)
-    except ValueError:
-        raise ForbiddenPathError(f"Path escapes entry directory: {file_path or filename}") from None
-
-    return target
+    return _disk_path_for_base(config.data_dir, entry_id, file_path, filename)
 
 
 def validate_local_path(
@@ -405,19 +405,153 @@ def get_entry_file_count(config: RecteonConfig, entry_id: int) -> int:
     return count
 
 
+@runtime_checkable
+class StorageBackend(Protocol):
+    """Thin storage backend interface for entry artifact persistence."""
+
+    def get_entry_data_dir(self, entry_id: int) -> Path:
+        ...
+
+    def get_disk_path(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> Path:
+        ...
+
+    def write_file(
+        self,
+        entry_id: int,
+        filename: str,
+        content: bytes,
+        file_path: str | None = None,
+    ) -> Path:
+        ...
+
+    def read_file(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> bytes:
+        ...
+
+    def delete_entry_files(self, entry_id: int) -> None:
+        ...
+
+    def file_exists(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> bool:
+        ...
+
+    def get_entry_size(self, entry_id: int) -> int:
+        ...
+
+    def get_entry_file_count(self, entry_id: int) -> int:
+        ...
+
+
+class LocalStorageBackend:
+    """Local filesystem implementation of StorageBackend."""
+
+    def __init__(self, data_dir: Path):
+        self.data_dir = Path(data_dir)
+
+    def get_entry_data_dir(self, entry_id: int) -> Path:
+        return _entry_data_dir_for_base(self.data_dir, entry_id)
+
+    def get_disk_path(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> Path:
+        return _disk_path_for_base(self.data_dir, entry_id, file_path, filename)
+
+    def write_file(
+        self,
+        entry_id: int,
+        filename: str,
+        content: bytes,
+        file_path: str | None = None,
+    ) -> Path:
+        target = self.get_disk_path(entry_id, filename, file_path)
+        write_file_atomic(target, content)
+        return target
+
+    def read_file(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> bytes:
+        disk_path = self.get_disk_path(entry_id, filename, file_path)
+        if not disk_path.exists():
+            raise FileNotFoundError(f"File not found: {disk_path}")
+        return read_file_content(disk_path)
+
+    def delete_entry_files(self, entry_id: int) -> None:
+        entry_dir = self.get_entry_data_dir(entry_id)
+        if entry_dir.exists():
+            try:
+                shutil.rmtree(entry_dir)
+                logger.info(f"Deleted entry directory: {entry_dir}")
+            except OSError as e:
+                logger.error(f"Failed to delete entry directory: {entry_dir} ({e})")
+                raise StorageError(f"Failed to delete entry files: {e}") from e
+
+    def file_exists(
+        self,
+        entry_id: int,
+        filename: str,
+        file_path: str | None = None,
+    ) -> bool:
+        try:
+            disk_path = self.get_disk_path(entry_id, filename, file_path)
+            return disk_path.is_file()
+        except ForbiddenPathError:
+            return False
+
+    def get_entry_size(self, entry_id: int) -> int:
+        entry_dir = self.get_entry_data_dir(entry_id)
+        if not entry_dir.exists():
+            return 0
+        total = 0
+        for path in entry_dir.rglob("*"):
+            if path.is_file():
+                total += path.stat().st_size
+        return total
+
+    def get_entry_file_count(self, entry_id: int) -> int:
+        entry_dir = self.get_entry_data_dir(entry_id)
+        if not entry_dir.exists():
+            return 0
+        count = 0
+        for path in entry_dir.rglob("*"):
+            if path.is_file():
+                count += 1
+        return count
+
+
 class StorageManager:
-    """High-level storage manager that wraps storage functions with config.
+    """High-level storage manager that delegates file persistence to a StorageBackend."""
 
-    This provides a class-based interface for services that need
-    to interact with file storage.
-    """
-
-    def __init__(self, config: RecteonConfig | None = None, data_dir: Path | None = None):
+    def __init__(
+        self,
+        config: RecteonConfig | None = None,
+        data_dir: Path | None = None,
+        backend: StorageBackend | None = None,
+    ):
         """Initialize storage manager.
 
         Args:
             config: Recteon configuration (uses data_dir from config)
             data_dir: Direct path to data directory (alternative to config)
+            backend: Optional custom StorageBackend instance (defaults to LocalStorageBackend)
         """
         if config:
             self.config = config
@@ -425,12 +559,19 @@ class StorageManager:
         elif data_dir:
             self.config = None
             self.data_dir = data_dir
+        elif backend is not None and hasattr(backend, "data_dir"):
+            self.config = None
+            self.data_dir = backend.data_dir
         else:
-            raise ValueError("Either config or data_dir must be provided")
+            raise ValueError("Either config, data_dir, or backend must be provided")
+
+        self.backend: StorageBackend = (
+            backend if backend is not None else LocalStorageBackend(self.data_dir)
+        )
 
     def get_entry_data_dir(self, entry_id: int) -> Path:
         """Get the data directory for an entry."""
-        return self.data_dir / "default" / str(entry_id)
+        return self.backend.get_entry_data_dir(entry_id)
 
     def get_disk_path(
         self,
@@ -439,7 +580,7 @@ class StorageManager:
         file_path: str | None = None,
     ) -> Path:
         """Calculate the disk storage path for a file."""
-        return get_disk_path(self.config or RecteonConfig(), entry_id, file_path, filename)
+        return self.backend.get_disk_path(entry_id, filename, file_path=file_path)
 
     def write_file(
         self,
@@ -449,7 +590,7 @@ class StorageManager:
         file_path: str | None = None,
     ) -> Path:
         """Write file content for an entry."""
-        return store_content(self.config or RecteonConfig(), entry_id, file_path, filename, content)[0]
+        return self.backend.write_file(entry_id, filename, content, file_path=file_path)
 
     def read_file(
         self,
@@ -458,11 +599,11 @@ class StorageManager:
         file_path: str | None = None,
     ) -> bytes:
         """Read a file from an entry."""
-        return read_entry_file(self.config or RecteonConfig(), entry_id, file_path, filename)
+        return self.backend.read_file(entry_id, filename, file_path=file_path)
 
     def delete_entry_files(self, entry_id: int) -> None:
         """Delete all files for an entry."""
-        delete_entry_files(self.config or RecteonConfig(), entry_id)
+        self.backend.delete_entry_files(entry_id)
 
     def file_exists(
         self,
@@ -471,15 +612,15 @@ class StorageManager:
         file_path: str | None = None,
     ) -> bool:
         """Check if a file exists in an entry."""
-        return entry_file_exists(self.config or RecteonConfig(), entry_id, file_path, filename)
+        return self.backend.file_exists(entry_id, filename, file_path=file_path)
 
     def get_entry_size(self, entry_id: int) -> int:
         """Get total size of all files in an entry."""
-        return get_entry_size(self.config or RecteonConfig(), entry_id)
+        return self.backend.get_entry_size(entry_id)
 
     def get_entry_file_count(self, entry_id: int) -> int:
         """Get number of files in an entry."""
-        return get_entry_file_count(self.config or RecteonConfig(), entry_id)
+        return self.backend.get_entry_file_count(entry_id)
 
     def compute_sha256(self, content: bytes) -> str:
         """Compute SHA256 hash of content."""

@@ -26,6 +26,8 @@ Three packages:
 ## Agent Read-Back & Discovery
 
 - **Raw JSON**: `GET /api/v1/entries/{slug}/raw` and `GET /{slug}/raw` (supports `?purify=true` to strip inline base64 payloads).
+- **Markdown Direct Link**: `GET /{slug}.md` returns the entry's markdown file as `text/markdown` (root `README.md`, else root `index.md`, else the first markdown file); 404 when the entry has no markdown.
+- **MCP Resources**: `recteon://entry/{slug}` via `resources/list` + `resources/read` — markdown entries read back as `text/markdown`, others as structured JSON.
 - **Fullscreen View**: `GET /{slug}/f` for distraction-free HTML/diagram/document presentation.
 - **Content Negotiation**: `GET /{slug}` with `Accept: application/json` (when `text/html` is not preferred) returns structured JSON directly.
 - **Self-Description**: HTML pages include `<link rel="alternate" type="application/json" href="/api/v1/entries/{slug}/raw" />` and HTTP `Link` header.

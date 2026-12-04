@@ -14,6 +14,7 @@ from fastapi import Request
 from recteon.models import User
 from recteon.security.credential import (
     SESSION_FULL_SCOPES,
+    SHARE_COOKIE_PREFIX,
     Credential,
     CredentialKind,
     classify,
@@ -32,7 +33,7 @@ def _detect_channel(request: Request, slug: str | None = None) -> str:
     if "share=" in str(request.url.query):
         return "share"
     if slug:
-        cookie_name = f"recteon_share_{slug}"
+        cookie_name = f"{SHARE_COOKIE_PREFIX}{slug}"
         if request.cookies.get(cookie_name):
             return "share"
     return "api"
@@ -75,15 +76,27 @@ async def _record_read_async(
         host = request.base_url.hostname
         source = _classify_source(referer, host)
     try:
-        app_state.read_tracking_service.record_read(
-            entry_id=entry_id,
-            entry_owner_id=entry_owner_id,
-            action=action,
-            channel=channel,
-            reader_id=reader_id,
-            reader_ip=reader_ip,
-            source=source,
-        )
+        rts = app_state.read_tracking_service
+        if hasattr(rts, "enqueue_read"):
+            rts.enqueue_read(
+                entry_id=entry_id,
+                entry_owner_id=entry_owner_id,
+                action=action,
+                channel=channel,
+                reader_id=reader_id,
+                reader_ip=reader_ip,
+                source=source,
+            )
+        else:
+            rts.record_read(
+                entry_id=entry_id,
+                entry_owner_id=entry_owner_id,
+                action=action,
+                channel=channel,
+                reader_id=reader_id,
+                reader_ip=reader_ip,
+                source=source,
+            )
     except Exception as e:
         logger.warning("Failed to record read event: %s", e)
 

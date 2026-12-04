@@ -170,6 +170,17 @@ describe('renderUrl 拼接', () => {
 
 // ─── iframe sandbox 属性（凭据隔离）──────────────────────────────────────────
 describe('iframe sandbox 属性', () => {
+
+  it('T005: 渲染外层 40px 不可覆盖沙箱顶栏（位于 iframe 之外）', async () => {
+    const wrapper = mount(HtmlViewer, {
+      props: { content: SIMPLE_HTML, fileId: 10, slug: 'my-slug' },
+    })
+    const topbar = wrapper.find('[data-testid="sandbox-top-bar"]')
+    expect(topbar.exists()).toBe(true)
+    expect(topbar.classes()).toContain('html-sandbox-topbar')
+    expect(topbar.text()).toContain('SANDBOX')
+  })
+
   it('sandbox 含 allow-scripts 和 allow-forms，不含危险权限', async () => {
     const wrapper = mount(HtmlViewer, {
       props: { ...DEFAULT_PROPS },

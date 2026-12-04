@@ -1,7 +1,9 @@
 """Tests for database initialization and management."""
 
+import sqlite3
 from pathlib import Path
 
+import pytest
 from sqlalchemy import Engine, text
 from sqlmodel import Session
 
@@ -405,6 +407,10 @@ class TestRebuildFtsIndex:
 class TestFTS5ContentlessProbe:
     """Runtime probe for FTS5 contentless_delete support."""
 
+    @pytest.mark.skipif(
+        sqlite3.sqlite_version_info < (3, 43, 0),
+        reason="SQLite < 3.43 does not support FTS5 contentless_delete=1",
+    )
     def test_probe_true_on_modern_sqlite(self, tmp_path: Path):
         from recteon.database import _fts5_supports_contentless_delete
 

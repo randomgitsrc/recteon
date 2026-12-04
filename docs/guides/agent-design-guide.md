@@ -4,7 +4,7 @@ Prompts for AI agents building Recteon UI components. These reference DESIGN.md 
 
 ## General Prompt
 
-> Build a [component/page] for Recteon using DESIGN.md. Use Vue 3 scoped CSS, semantic tokens (`--bg-*`, `--text-*`, `--border-*`, `--accent-*`), Inter + JetBrains Mono fonts, and Lucide icons. Support dark and light themes. Keep spacing on the 4px grid, body text 14px, border-radius 6-14px. Primary accent `#4d8dff` dark / `#0969da` light.
+> Build a [component/page] for Recteon using DESIGN.md. Use Vue 3 scoped CSS, semantic tokens (`--bg-primary` / `--bg-secondary` / `--bg-tertiary`, `--text-primary` / `--text-secondary` / `--text-tertiary`, `--border-color`, `--accent-color` / `--accent-hover`), Inter + JetBrains Mono fonts, and Lucide icons. Support dark and light themes. Keep spacing on the 4px grid (`--space-1`–`--space-7`), body text 14px (`--font-sm`), border-radius from `--radius-sm|md|lg`. Primary accent `#FF4F00` in both themes.
 
 ## Functional View Prompt
 

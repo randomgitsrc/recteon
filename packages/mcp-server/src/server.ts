@@ -15,6 +15,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import type { RecteonClient } from './client.js';
+import { registerEntryResources } from './resources.js';
 import { classifyAuthorizationHeader } from './credential.js';
 import type { ServerConfig, SessionContext, ToolDefinition } from './types.js';
 import { toSDKResult } from './types.js';
@@ -29,7 +30,7 @@ const logger = pino({
     : undefined,
 });
 
-export function createMCPServer(tools: ToolDefinition[]): Server {
+export function createMCPServer(tools: ToolDefinition[], client?: RecteonClient): Server {
   const server = new Server(
     {
       name: 'recteon-mcp-server',
@@ -38,9 +39,14 @@ export function createMCPServer(tools: ToolDefinition[]): Server {
     {
       capabilities: {
         tools: {},
+        ...(client ? { resources: {} } : {}),
       },
     }
   );
+
+  if (client) {
+    registerEntryResources(server, client, () => sessionContext.getStore());
+  }
 
   const defaultToolMeta = (toolName: string) => {
     if (toolName === 'delete_entry') {
@@ -321,7 +327,7 @@ export function createExpressApp(
       enableJsonResponse: true,
     });
 
-    const server = createMCPServer(tools);
+    const server = createMCPServer(tools, client);
     await server.connect(transport);
 
     await sessionContext.run(ctx, () =>

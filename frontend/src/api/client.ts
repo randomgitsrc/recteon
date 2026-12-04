@@ -1,6 +1,6 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits } from '@/types'
-import type { EntryResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse } from './types'
+import type { Entry, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
+import type { EntryResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
 
@@ -224,13 +224,30 @@ class RecteonAPI {
   async getLimits(): Promise<PublishLimits> {
     const response = await this.client.get<PublicLimitsApiResponse>('/config/limits')
     const data = response.data
-    return {
+    const result: PublishLimits = {
       defaultExpiresIn: data.default_expires_in,
       maxFileSize: data.max_file_size,
       maxEntryFiles: data.max_entry_files,
       maxEntrySize: data.max_entry_size,
       maxSlugLength: data.max_slug_length,
       maxSummaryLength: data.max_summary_length,
+    }
+    if (data.max_user_entries !== undefined) result.maxUserEntries = data.max_user_entries
+    if (data.max_user_files !== undefined) result.maxUserFiles = data.max_user_files
+    if (data.max_user_storage_bytes !== undefined) result.maxUserStorageBytes = data.max_user_storage_bytes
+    return result
+  }
+
+  async getQuota(): Promise<UserQuota> {
+    const response = await this.client.get<UserQuotaApiResponse>('/auth/quota')
+    const data = response.data
+    return {
+      usedEntries: data.used_entries,
+      maxEntries: data.max_entries,
+      usedFiles: data.used_files,
+      maxFiles: data.max_files,
+      usedStorageBytes: data.used_storage_bytes,
+      maxStorageBytes: data.max_storage_bytes,
     }
   }
 

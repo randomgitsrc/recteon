@@ -153,6 +153,18 @@ export interface PublishLimits {
   maxEntrySize: number
   maxSlugLength: number
   maxSummaryLength: number
+  maxUserEntries?: number
+  maxUserFiles?: number
+  maxUserStorageBytes?: number
+}
+
+export interface UserQuota {
+  usedEntries: number
+  maxEntries: number
+  usedFiles: number
+  maxFiles: number
+  usedStorageBytes: number
+  maxStorageBytes: number
 }
 
 export interface PublishResult {

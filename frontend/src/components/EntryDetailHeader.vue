@@ -2,7 +2,7 @@
   <!-- Mobile sticky header -->
   <div v-if="isMobile" v-show="!zenMode" class="mobile-sticky-header">
     <router-link to="/" class="mobile-logo-link" aria-label="Back to home">
-      <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
     </router-link>
     <span class="sticky-title two-line">{{ entryTitle }}</span>
     <AuthButton v-if="authState === 'anonymous'" page-type="functional" mobile-override="true" @sign-in="$emit('open-login')" />
@@ -13,7 +13,7 @@
   <header v-if="isDesktop" v-show="!zenMode" class="detail-header">
     <div class="title-row">
       <router-link to="/" class="detail-logo" title="Back to home">
-        <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="8" fill="var(--c-accent)"/><path d="M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
         <span class="detail-logo-word">Recteon</span>
       </router-link>
       <span class="brand-sep"></span>

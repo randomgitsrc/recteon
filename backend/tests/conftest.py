@@ -11,9 +11,14 @@ from sqlmodel import Session, SQLModel, create_engine
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
-    """Reset rate limiter storage between tests to prevent cross-test rate limiting."""
+    """Reset rate limiter storage and enabled state between tests to prevent cross-test leakage."""
     from recteon.api.rate_limit import limiter
 
+    if limiter._limiter and limiter._limiter.storage:
+        with contextlib.suppress(Exception):
+            limiter._limiter.storage.reset()
+    yield
+    limiter.enabled = False
     if limiter._limiter and limiter._limiter.storage:
         with contextlib.suppress(Exception):
             limiter._limiter.storage.reset()

@@ -27,10 +27,15 @@ def load_config_file() -> dict[str, Any]:
 
 
 def save_config_file(config: dict[str, Any]) -> None:
-    """Save configuration to YAML config file."""
+    """Save configuration to YAML config file with 0600 permissions to protect credentials."""
+    import contextlib
+    import os
+
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         yaml.dump(config, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+    with contextlib.suppress(OSError):
+        os.chmod(CONFIG_FILE, 0o600)
 
 
 class RecteonLimits(BaseSettings):
@@ -67,6 +72,21 @@ class RecteonLimits(BaseSettings):
     default_expires_in: str = Field(
         default="15d",
         description="Default expiration duration for new entries (e.g., '15d', '7d', '1h'). Use '0' for no expiration (defaults to never).",
+    )
+    max_user_entries: int = Field(
+        default=500,
+        ge=0,
+        description="Maximum number of active entries per user (0 = unlimited)",
+    )
+    max_user_files: int = Field(
+        default=2000,
+        ge=0,
+        description="Maximum total files across active entries per user (0 = unlimited)",
+    )
+    max_user_storage_bytes: int = Field(
+        default=524_288_000,  # 500MB
+        ge=0,
+        description="Maximum total storage bytes across active entries per user (0 = unlimited)",
     )
 
     @field_validator("default_expires_in", mode="after")
@@ -183,6 +203,10 @@ class RecteonServer(BaseSettings):
         default=10,
         description="Rate limit for login/register attempts (per minute per IP)",
     )
+    rate_limit_authenticated_per_minute: int = Field(
+        default=120,
+        description="Rate limit for authenticated write requests in tiered/cloud mode (per minute per user)",
+    )
 
     @field_validator("port")
     @classmethod
@@ -191,7 +215,7 @@ class RecteonServer(BaseSettings):
             raise ValueError("Port must be between 1 and 65535")
         return v
 
-    @field_validator("rate_limit_per_minute", "rate_limit_login_per_minute")
+    @field_validator("rate_limit_per_minute", "rate_limit_login_per_minute", "rate_limit_authenticated_per_minute")
     @classmethod
     def validate_positive_rate(cls, v: int) -> int:
         if v <= 0:
@@ -337,6 +361,23 @@ class RecteonAuth(BaseSettings):
         default=1_200_000,  # 20 min
         description="Redeem token TTL in milliseconds",
     )
+    # ─── Cloud OAuth social login (GitHub / Google) ─────────────────────
+    github_client_id: str = Field(
+        default="",
+        description="GitHub OAuth App Client ID for Cloud social login",
+    )
+    github_client_secret: str = Field(
+        default="",
+        description="GitHub OAuth App Client Secret for Cloud social login",
+    )
+    google_client_id: str = Field(
+        default="",
+        description="Google OAuth 2.0 Client ID for Cloud social login",
+    )
+    google_client_secret: str = Field(
+        default="",
+        description="Google OAuth 2.0 Client Secret for Cloud social login",
+    )
 
     @field_validator("token_expire_days")
     @classmethod
@@ -471,10 +512,21 @@ class RecteonConfig(BaseSettings):
     diagram: RecteonDiagram = Field(default_factory=RecteonDiagram)
     metrics: RecteonMetrics = Field(default_factory=RecteonMetrics)
     oauth: RecteonOAuth = Field(default_factory=RecteonOAuth)
+    mode: Literal["self-hosted", "cloud"] = Field(
+        default="self-hosted",
+        description="Deployment mode: 'self-hosted' or 'cloud' (cloud disables anonymous writes)",
+    )
     debug_mode: bool = Field(
         default=False,
         description="Debug mode: isolates storage to /tmp/recteon-debug/ to protect production data",
     )
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
 
     def __init__(self, **kwargs: Any) -> None:
         """Initialize config with file overrides (env vars have highest priority)."""
@@ -531,6 +583,8 @@ class RecteonConfig(BaseSettings):
                 kwargs[key] = value
 
         super().__init__(**kwargs)
+        if self.mode == "cloud":
+            self.auth.allow_anonymous_create = False
 
     @property
     def data_dir(self) -> Path:

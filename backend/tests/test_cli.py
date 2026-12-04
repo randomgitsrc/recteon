@@ -673,3 +673,309 @@ class TestServiceInstallWithConfig:
             call_args = mock_install.call_args
             assert call_args[0][0] is True  # user_mode
             assert call_args[0][1] is False  # force
+
+
+class TestT014CliOAuthLoginAndPublicUploadGuard:
+    """T014 BDD tests: browser OAuth CLI login callback + 0600 credentials + unauthenticated public upload guard."""
+
+    def test_bdd_1_browser_oauth_login_writes_0600_credentials(self, runner, isolated_fs, monkeypatch, tmp_path):
+        """Given recteon login --provider github --no-browser, When browser hits local callback with valid state & token, Then config.yaml saves token with 0600 permissions."""
+        import stat
+        import threading
+        import urllib.request
+        from urllib.parse import parse_qs, urlencode, urlparse
+
+        import yaml
+
+        from recteon import config as cfg_mod
+
+        config_path = cfg_mod.CONFIG_FILE
+        callback_result = {}
+        threads = []
+
+        def fake_on_auth_url(auth_url: str) -> None:
+            parsed = urlparse(auth_url)
+            qs = parse_qs(parsed.query)
+            cb_url = qs["cli_callback"][0]
+            cli_state = qs["cli_state"][0]
+            callback_result["auth_url"] = auth_url
+
+            def _hit_callback():
+                target = f"{cb_url}?{urlencode({'token': 'jwt_cli_oauth_token', 'state': cli_state, 'username': 'alice_oauth'})}"
+                with urllib.request.urlopen(target, timeout=5) as resp:
+                    callback_result["status"] = resp.status
+                    callback_result["body"] = resp.read().decode("utf-8")
+
+            t = threading.Thread(target=_hit_callback, daemon=True)
+            threads.append(t)
+            t.start()
+
+        monkeypatch.setattr("recteon.cli._on_oauth_browser_url", fake_on_auth_url)
+
+        result = runner.invoke(
+            cli,
+            [
+                "login",
+                "--remote-url",
+                "https://hub.recteon.com",
+                "--provider",
+                "github",
+                "--no-browser",
+                "--timeout",
+                "10",
+            ],
+        )
+        for t in threads:
+            t.join(timeout=5)
+        assert result.exit_code == 0, f"CLI login failed: {result.output}"
+        assert callback_result.get("status") == 200
+        assert "alice_oauth" in result.output
+
+        saved = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        assert saved["remote"]["url"] == "https://hub.recteon.com"
+        assert saved["remote"]["token"] == "jwt_cli_oauth_token"
+        assert stat.S_IMODE(config_path.stat().st_mode) == 0o600
+
+    def test_bdd_2_browser_oauth_callback_rejects_mismatched_state(self, runner, isolated_fs, monkeypatch):
+        """Given mismatched state in local callback, Then callback returns 400 and CLI does not save credentials."""
+        import threading
+        import urllib.error
+        import urllib.request
+        from urllib.parse import parse_qs, urlencode, urlparse
+
+        from recteon import config as cfg_mod
+
+        callback_status = {}
+        threads = []
+
+        def fake_on_auth_url(auth_url: str) -> None:
+            parsed = urlparse(auth_url)
+            qs = parse_qs(parsed.query)
+            cb_url = qs["cli_callback"][0]
+
+            def _hit_bad_callback():
+                target = f"{cb_url}?{urlencode({'token': 'stolen_token', 'state': 'wrong-state'})}"
+                try:
+                    urllib.request.urlopen(target, timeout=5)
+                except urllib.error.HTTPError as e:
+                    callback_status["status"] = e.code
+
+            t = threading.Thread(target=_hit_bad_callback, daemon=True)
+            threads.append(t)
+            t.start()
+
+        monkeypatch.setattr("recteon.cli._on_oauth_browser_url", fake_on_auth_url)
+
+        result = runner.invoke(
+            cli,
+            [
+                "login",
+                "--remote-url",
+                "https://hub.recteon.com",
+                "--provider",
+                "google",
+                "--no-browser",
+                "--timeout",
+                "2",
+            ],
+        )
+        for t in threads:
+            t.join(timeout=5)
+        assert result.exit_code != 0
+        assert callback_status.get("status") == 400
+        if cfg_mod.CONFIG_FILE.exists():
+            assert "stolen_token" not in cfg_mod.CONFIG_FILE.read_text(encoding="utf-8")
+
+    def test_bdd_3_unauthenticated_public_remote_create_is_blocked_unless_authenticated_or_explicit(
+        self, runner, isolated_fs, monkeypatch
+    ):
+        """Given no token/api_key and public remote URL, When recteon create runs, Then blocked before upload; allowed with token or --allow-anonymous or localhost."""
+        from datetime import datetime, timezone
+
+        from recteon.client import RecteonClient, RemoteEntry
+
+        called = []
+
+        class StubClient(RecteonClient):
+            def create_entry(self, *args, **kwargs):
+                called.append(self.base_url)
+                now = datetime.now(timezone.utc)
+                return RemoteEntry(
+                    id=1,
+                    slug="demo-slug",
+                    url=f"{self.base_url}/demo-slug",
+                    summary="ok",
+                    status="active",
+                    tags=[],
+                    files=[],
+                    expires_at=None,
+                    created_at=now,
+                    updated_at=now,
+                )
+
+        monkeypatch.setattr("recteon.cli.RecteonClient", StubClient)
+        monkeypatch.delenv("RECTEON_REMOTE__TOKEN", raising=False)
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "")
+
+        # 1. Public remote URL without credentials -> blocked before network call
+        res_blocked = runner.invoke(
+            cli,
+            ["create", "-s", "secret doc", "--remote-url", "https://hub.recteon.com"],
+        )
+        assert res_blocked.exit_code != 0
+        assert "recteon login" in res_blocked.output
+        assert len(called) == 0
+
+        # 2. Explicit --allow-anonymous -> allowed
+        res_anon = runner.invoke(
+            cli,
+            [
+                "create",
+                "-s",
+                "public doc",
+                "--remote-url",
+                "https://hub.recteon.com",
+                "--allow-anonymous",
+            ],
+        )
+        assert res_anon.exit_code == 0, res_anon.output
+        assert len(called) == 1
+
+        # 3. Localhost/loopback remote URL without credentials -> allowed
+        res_local_http = runner.invoke(
+            cli,
+            ["create", "-s", "local dev", "--remote-url", "http://127.0.0.1:8080"],
+        )
+        assert res_local_http.exit_code == 0, res_local_http.output
+        assert len(called) == 2
+
+        # 4. Authenticated with API key -> allowed on public URL
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "rc_live_test_key")
+        res_auth = runner.invoke(
+            cli,
+            ["create", "-s", "authed doc", "--remote-url", "https://hub.recteon.com"],
+        )
+        assert res_auth.exit_code == 0, res_auth.output
+        assert len(called) == 3
+
+    def test_bdd_4_is_public_remote_url_helper_classifies_hosts_safely(self):
+        """Given various URLs, _is_public_remote_url distinguishes public hosts from loopback/private hosts."""
+        from recteon.cli import _is_public_remote_url
+
+        assert _is_public_remote_url("https://hub.recteon.com") is True
+        assert _is_public_remote_url("https://example.org/recteon") is True
+        assert _is_public_remote_url("http://127.0.0.1:8080") is False
+        assert _is_public_remote_url("http://localhost:8080") is False
+        assert _is_public_remote_url("http://[::1]:8080") is False
+        assert _is_public_remote_url("http://192.168.1.10:8080") is False
+        assert _is_public_remote_url("http://10.0.0.5:8080") is False
+
+    def test_bdd_5_backend_cli_callback_rejects_non_loopback_open_redirect(self):
+        """Given a non-loopback cli_callback URL, _validate_cli_callback_url raises ValidationError to prevent open redirect."""
+        from recteon.api.auth import _validate_cli_callback_url
+        from recteon.exceptions import ValidationError
+
+        assert _validate_cli_callback_url("http://127.0.0.1:45678/callback") == "http://127.0.0.1:45678/callback"
+        assert _validate_cli_callback_url("http://localhost:45678/callback") == "http://localhost:45678/callback"
+        with pytest.raises(ValidationError):
+            _validate_cli_callback_url("https://evil.example/callback")
+        with pytest.raises(ValidationError):
+            _validate_cli_callback_url("http://127.0.0.1:45678/other")
+
+    @pytest.mark.asyncio
+    async def test_bdd_6_backend_oauth_callback_redirects_to_cli_loopback_with_token(self, tmp_path, monkeypatch):
+        """Given a login started with cli_callback/cli_state, When the provider callback completes, Then the server 302-redirects to the loopback callback carrying token+state instead of returning JSON.
+
+        Also covers the register path, which must use the same CLI handoff.
+        """
+        from urllib.parse import parse_qs, urlparse
+
+        from httpx import ASGITransport, AsyncClient
+
+        import recteon.api.auth as auth_api
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        async def fake_exchange(provider: str, code: str, redirect_uri: str, auth_cfg):
+            return {
+                "provider": provider,
+                "provider_user_id": "98765",
+                "username": "octocat",
+                "display_name": "Mona Octocat",
+            }
+
+        monkeypatch.setattr(auth_api, "_exchange_social_oauth_code", fake_exchange)
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            start = await ac.get(
+                "/api/v1/auth/oauth/github/login",
+                params={"cli_callback": "http://127.0.0.1:45678/callback", "cli_state": "CLISTATE123"},
+                follow_redirects=False,
+            )
+            assert start.status_code == 302
+            assert "__Host-recteon_oauth_cli" in start.headers.get("set-cookie", "")
+            state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+
+            cb = await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code&state={state}",
+                follow_redirects=False,
+            )
+            assert cb.status_code == 302, f"expected CLI loopback redirect, got {cb.status_code} {cb.text[:200]}"
+            location = cb.headers["location"]
+            parsed = urlparse(location)
+            assert f"{parsed.scheme}://{parsed.hostname}:{parsed.port}{parsed.path}" == "http://127.0.0.1:45678/callback"
+            forwarded = parse_qs(parsed.query)
+            assert forwarded["state"][0] == "CLISTATE123"
+            assert forwarded["token"][0]
+            assert forwarded["username"][0] == "octocat"
+
+    @pytest.mark.asyncio
+    async def test_bdd_7_backend_oauth_callback_without_cli_cookie_stays_json(self, tmp_path, monkeypatch):
+        """Given a normal browser login without cli_callback, When the provider callback completes, Then it still returns the JSON AuthResponse (no regression)."""
+        from urllib.parse import parse_qs, urlparse
+
+        from httpx import ASGITransport, AsyncClient
+
+        import recteon.api.auth as auth_api
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        async def fake_exchange(provider: str, code: str, redirect_uri: str, auth_cfg):
+            return {
+                "provider": provider,
+                "provider_user_id": "98765",
+                "username": "octocat",
+                "display_name": "Mona Octocat",
+            }
+
+        monkeypatch.setattr(auth_api, "_exchange_social_oauth_code", fake_exchange)
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            start = await ac.get("/api/v1/auth/oauth/github/login", follow_redirects=False)
+            state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+            cb = await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code&state={state}",
+                follow_redirects=False,
+            )
+            assert cb.status_code == 200
+            assert cb.json()["access_token"]

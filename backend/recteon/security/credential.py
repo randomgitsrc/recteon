@@ -29,8 +29,10 @@ SESSION_AUDIENCE = "recteon-api"
 SESSION_FULL_SCOPES: frozenset[str] = frozenset({"read", "write", "share", "delete"})
 
 _SHARE_TOKEN_MAX_LEN = 64
-_SHARE_COOKIE_PREFIX = "recteon_share_"
-_SESSION_COOKIE_NAME = "recteon_token"
+SHARE_COOKIE_PREFIX = "__Host-recteon_share_"
+SESSION_COOKIE_NAME = "__Host-recteon_token"
+_SHARE_COOKIE_PREFIX = SHARE_COOKIE_PREFIX
+_SESSION_COOKIE_NAME = SESSION_COOKIE_NAME
 _JWT_SHAPE_RE = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
 _SHARE_PREFIX_RE = re.compile(r"^[A-Za-z0-9_-]{8}$")
 
@@ -160,9 +162,9 @@ def classify(request: Request) -> Credential | None:
     Priority:
     1. Authorization header (rc_live_, at_, 3-segment base64url JWT, or master key)
     2. X-API-Key header (rc_live_ or master key)
-    3. Cookie: recteon_token (JWT shape)
+    3. Cookie: __Host-recteon_token (JWT shape)
     4. Query: ?share=
-    5. Cookie: recteon_share_<slug>
+    5. Cookie: __Host-recteon_share_<slug>
     """
     master_key = _extract_master_key(request)
 

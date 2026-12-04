@@ -23,7 +23,7 @@ from recteon.exceptions import NotFoundError
 from recteon.language import detect_language
 from recteon.models import Entry, EntryRawResponse, EntryStatus, File, RawFileItem, Team, TeamRef
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import Credential, CredentialKind
+from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
 from recteon.security.grant_model import EntryShareAdapter
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.html_render_service import (
@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 RENDER_CSP = (
+    "sandbox allow-scripts allow-forms; "
     "default-src 'unsafe-inline' 'unsafe-eval' blob: data: https:; "
     "script-src 'unsafe-inline' 'unsafe-eval' blob: data: https:; "
     "style-src 'unsafe-inline' blob: data: https:; "
@@ -53,7 +54,9 @@ RENDER_CSP = (
     "worker-src blob:; "
     "frame-src 'none'; "
     "frame-ancestors 'self'; "
-    "form-action 'none';"
+    "form-action 'none'; "
+    "base-uri 'none'; "
+    "object-src 'none';"
 )
 
 _LANGUAGE_TO_MIME = {
@@ -215,7 +218,7 @@ def _resolve_entry_access(
         raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
     # Anti-enumeration (BDD-2 / R11): deny team entries to logged-in non-privileged
-    # users through both ?share= and recteon_share_{slug} cookie channels.
+    # users through both ?share= and __Host-recteon_share_{slug} cookie channels.
     if entry.team_id is not None and current_user_id is not None:
         raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
@@ -236,7 +239,7 @@ def _resolve_entry_access(
         raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
         return entry, None
 
-    cookie_value = request.cookies.get(f"recteon_share_{slug}")
+    cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
     if cookie_value and not entry.is_public:
         entry_share = share_service.verify_share_cookie(entry.id, cookie_value)
         if entry_share is not None:
@@ -524,6 +527,7 @@ async def render_html_file(
             "Content-Security-Policy": RENDER_CSP,
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
         },
     )
 
@@ -665,4 +669,75 @@ async def get_entry_raw(
 ):
     return await resolve_entry_raw(
         request, slug, share=share, purify=bool(purify), principal=principal
+    )
+
+
+_MD_DIRECT_HEADERS = {
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+}
+
+
+def select_markdown_file(db_files: list[File]) -> File | None:
+    """Pick the markdown file exposed by `GET /{slug}.md`.
+
+    Preference order: root `README.md`, then root `index.md`, then the first
+    markdown file in the contract order (BDD-13: coalesce(path, filename), id).
+    Entries with no markdown file yield None so the route can 404 rather than
+    silently serving some other file type.
+    """
+    markdown_files = [f for f in db_files if not f.is_binary and f.language == "markdown"]
+    if not markdown_files:
+        return None
+    for wanted in ("readme.md", "index.md"):
+        for f in markdown_files:
+            if f.path is None and f.filename.lower() == wanted:
+                return f
+    return markdown_files[0]
+
+
+async def resolve_entry_markdown(
+    request: Request,
+    slug: str,
+    share: str | None = None,
+    principal: Any = _UNSET,
+) -> Response:
+    """Serve the entry's markdown file as `text/markdown` for `/{slug}.md`."""
+    resolved_principal: Credential | None = (
+        resolve_principal(request) if principal is _UNSET else principal
+    )
+    entry_record, _team_ref = _resolve_entry_access(
+        request, slug, resolved_principal, share=share
+    )
+    entry_id = entry_record.id
+
+    service = request.app.state.entry_service
+    md_file = select_markdown_file(service.get_entry_files(entry_id))
+    if md_file is None:
+        raise NotFoundError(f"Entry has no markdown file: {slug}")
+
+    raw_bytes = service.storage.read_file(entry_id, md_file.filename, md_file.path)
+
+    current_user_id_md = (
+        resolved_principal.user_id
+        if resolved_principal and resolved_principal.user is not None
+        else None
+    )
+    asyncio.create_task(
+        _record_read_async(
+            request.app.state,
+            entry_id=entry_id,
+            entry_owner_id=entry_record.owner_id,
+            action="md",
+            channel=_detect_channel(request, slug=slug),
+            reader_id=current_user_id_md,
+            reader_ip=request.client.host if request.client else None,
+            request=request,
+        )
+    )
+
+    return Response(
+        content=raw_bytes,
+        media_type="text/markdown; charset=utf-8",
+        headers=_MD_DIRECT_HEADERS,
     )

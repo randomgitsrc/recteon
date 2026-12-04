@@ -22,7 +22,12 @@ from recteon.models import (
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import SESSION_FULL_SCOPES, Credential, CredentialKind
+from recteon.security.credential import (
+    SESSION_FULL_SCOPES,
+    SHARE_COOKIE_PREFIX,
+    Credential,
+    CredentialKind,
+)
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.file_service import parse_expires_in
@@ -349,22 +354,23 @@ class ShareService:
             max_age = PERMANENT_COOKIE_MAX_AGE
 
         return {
-            "key": f"recteon_share_{slug}",
+            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
             "value": token_prefix,
             "path": "/",
             "httponly": True,
             "samesite": "lax",
             "max_age": max_age,
-            "secure": is_secure,
+            "secure": True,
         }
 
     def clear_share_cookie_params(self, slug: str) -> dict:
         return {
-            "key": f"recteon_share_{slug}",
+            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
             "value": "",
             "path": "/",
             "httponly": True,
             "samesite": "lax",
+            "secure": True,
             "max_age": 0,
         }
 

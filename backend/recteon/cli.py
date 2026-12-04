@@ -87,6 +87,115 @@ def _is_remote_mode(backend: EntryService | RecteonClient) -> bool:
     return isinstance(backend, RecteonClient)
 
 
+def _is_public_remote_url(url: str) -> bool:
+    """Return True if URL targets a public (non-loopback, non-private) remote host."""
+    import ipaddress
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_private or ip.is_link_local:
+            return False
+    except ValueError:
+        pass
+    return True
+
+
+def _on_oauth_browser_url(auth_url: str) -> None:
+    """Hook for opening or notifying the OAuth login URL (monkeypatchable in tests)."""
+    import webbrowser
+
+    webbrowser.open(auth_url)
+
+
+def _run_browser_oauth_login(
+    remote_url: str,
+    provider: str,
+    no_browser: bool = False,
+    timeout: int = 120,
+) -> dict[str, str]:
+    """Start a localhost ephemeral callback server and wait for browser OAuth token callback."""
+    import hmac
+    import secrets
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlencode, urlparse
+
+    expected_state = secrets.token_urlsafe(24)
+    done_event = threading.Event()
+    result_holder: dict[str, str] = {}
+
+    class _CallbackHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            if parsed.path != "/callback":
+                self.send_response(404)
+                self.end_headers()
+                return
+
+            qs = parse_qs(parsed.query)
+            state = (qs.get("state") or [""])[0].strip()
+            token = (qs.get("token") or qs.get("access_token") or [""])[0].strip()
+            username = (qs.get("username") or [""])[0].strip()
+
+            if not token or not state or not hmac.compare_digest(state, expected_state):
+                body = b"<html><body><h2>Recteon CLI Login Failed</h2><p>Invalid or mismatched OAuth state.</p></body></html>"
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            result_holder["access_token"] = token
+            if username:
+                result_holder["username"] = username
+            body = b"<html><body><h2>Recteon CLI Login Successful</h2><p>You may close this tab and return to your terminal.</p></body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            done_event.set()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _CallbackHandler)
+    port = server.server_address[1]
+    callback_url = f"http://127.0.0.1:{port}/callback"
+    auth_url = (
+        f"{remote_url.rstrip('/')}/api/v1/auth/oauth/{provider.lower()}/login"
+        f"?{urlencode({'cli_callback': callback_url, 'cli_state': expected_state})}"
+    )
+
+    server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+    server_thread.start()
+    try:
+        click.echo(f"Open this URL in your browser to authenticate ({provider}):")
+        click.echo(f"  {auth_url}")
+        if not no_browser:
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                _on_oauth_browser_url(auth_url)
+        else:
+            # Allow test hooks to observe URL even with --no-browser
+            if _on_oauth_browser_url.__module__ != __name__:
+                _on_oauth_browser_url(auth_url)
+
+        if not done_event.wait(timeout=max(1, timeout)):
+            raise TimeoutError(f"OAuth browser login timed out after {timeout}s")
+        return result_holder
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[str, Any]]:
     """Recursively scan directory and return files_data for remote upload.
 
@@ -235,6 +344,12 @@ Examples:
 @click.option("--json-output", "-j", is_flag=True, help="Output as JSON")
 @click.option("--team", default=None, help="Team slug to publish to (team-visible)")
 @click.option("--user", "-u", default=None, help="Username (required in local mode when --team is used)")
+@click.option(
+    "--allow-anonymous",
+    is_flag=True,
+    default=False,
+    help="Allow unauthenticated upload to a public remote server (explicit opt-in)",
+)
 def create(
     paths: tuple[str, ...],
     summary: str,
@@ -248,6 +363,7 @@ def create(
     json_output: bool,
     team: str | None,
     user: str | None,
+    allow_anonymous: bool,
 ) -> None:
     """Create a new entry."""
     config = RecteonConfig()
@@ -255,10 +371,31 @@ def create(
     # Get backend (local EntryService or remote RecteonClient)
     backend = _get_backend(config, cli_remote_url=remote_url)
     is_remote = _is_remote_mode(backend)
+    effective_remote_url = (
+        remote_url
+        if remote_url is not None
+        else (os.environ.get("RECTEON_REMOTE__URL") or config.remote.url or "")
+    )
+
+    # Prevent silent unauthenticated uploads to public remote servers
+    if (
+        is_remote
+        and not allow_anonymous
+        and not config.remote.api_key
+        and not config.remote.token
+        and _is_public_remote_url(effective_remote_url)
+    ):
+        click.echo(
+            f"Error: Refusing unauthenticated upload to public remote server '{effective_remote_url}'. "
+            "Run 'recteon login --remote-url <url> --provider github' (or set RECTEON_REMOTE__API_KEY) first, "
+            "or pass --allow-anonymous if the target server explicitly allows anonymous writes.",
+            err=True,
+        )
+        sys.exit(1)
 
     # Show remote mode indicator (only in non-JSON mode)
     if is_remote and not json_output:
-        click.echo(f"→ Remote mode: {remote_url or config.remote.url}")
+        click.echo(f"→ Remote mode: {effective_remote_url}")
 
     if team and visibility == "public":
         click.echo(
@@ -1962,32 +2099,81 @@ def user_change_password(remote_url: str | None) -> None:
 
 
 @cli.command()
-@click.option("--remote-url", "-r", required=True, help="Remote server URL")
-@click.option("--username", "-u", default=None, help="Username (prompted if not provided)")
-@click.option("--password", "-p", default=None, help="Password (prompted if not provided)")
-def login(remote_url: str, username: str | None, password: str | None) -> None:
-    """Login to a remote Recteon server.
+@click.option(
+    "--remote-url",
+    "-r",
+    default=None,
+    help="Remote server URL (defaults to configured remote.url or https://hub.recteon.com when using --provider)",
+)
+@click.option("--username", "-u", default=None, help="Username (password login mode)")
+@click.option("--password", "-p", default=None, help="Password (password login mode)")
+@click.option(
+    "--provider",
+    type=click.Choice(["github", "google"], case_sensitive=False),
+    default=None,
+    help="Browser OAuth login provider (github or google)",
+)
+@click.option("--no-browser", is_flag=True, default=False, help="Print OAuth URL instead of opening browser")
+@click.option("--timeout", default=120, type=int, help="OAuth callback timeout in seconds (default: 120)")
+def login(
+    remote_url: str | None,
+    username: str | None,
+    password: str | None,
+    provider: str | None,
+    no_browser: bool,
+    timeout: int,
+) -> None:
+    """Login to a remote Recteon server via browser OAuth or username/password.
 
-    Stores JWT token in config file for subsequent remote CLI operations.
+    Stores JWT token in ~/.recteon/config.yaml (0600 permissions) for subsequent remote CLI operations.
     """
     from recteon.config import load_config_file, save_config_file
+
+    config_data = load_config_file()
+    configured_url = (config_data.get("remote") or {}).get("url") or ""
+    target_url = (remote_url or configured_url or ("https://hub.recteon.com" if provider else "")).strip()
+    if not target_url:
+        click.echo("Error: --remote-url is required (or pass --provider github/google for https://hub.recteon.com)", err=True)
+        sys.exit(1)
+
+    if provider:
+        try:
+            oauth_res = _run_browser_oauth_login(
+                remote_url=target_url,
+                provider=provider.lower(),
+                no_browser=no_browser,
+                timeout=timeout,
+            )
+            token = oauth_res["access_token"]
+            if "remote" not in config_data or not isinstance(config_data["remote"], dict):
+                config_data["remote"] = {}
+            config_data["remote"]["url"] = target_url
+            config_data["remote"]["token"] = token
+            save_config_file(config_data)
+
+            logged_user = oauth_res.get("username") or provider.lower()
+            click.echo(f"✓ Logged in via {provider.lower()} as: {logged_user}")
+            click.echo("  Credentials saved to ~/.recteon/config.yaml (0600)")
+        except Exception as e:
+            click.echo(f"Error: OAuth login failed - {e}", err=True)
+            sys.exit(1)
+        return
 
     if username is None:
         username = click.prompt("Username")
     if password is None:
         password = click.prompt("Password", hide_input=True)
 
-    client = RecteonClient(base_url=remote_url)
+    client = RecteonClient(base_url=target_url)
 
     try:
         result = client.login(username, password)
         token = result["access_token"]
 
         # Save token to config
-        config_data = load_config_file()
-        if "remote" not in config_data:
+        if "remote" not in config_data or not isinstance(config_data["remote"], dict):
             config_data["remote"] = {}
-        config_data["remote"]["url"] = remote_url
+        config_data["remote"]["url"] = target_url
         config_data["remote"]["token"] = token
         save_config_file(config_data)
 

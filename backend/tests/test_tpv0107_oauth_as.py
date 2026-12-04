@@ -441,14 +441,15 @@ def test_bdd_24_26_27_oauth_disabled_default_and_single_app_adapter(tmp_path: Pa
     app_off = _create_isolated_app(tmp_path / "off", oauth_enabled=False)
     assert app_off.state.config.oauth.enabled is False
     assert getattr(app_off.state, "oauth_service", None) is None
-    # Exclude FastAPI's built-in Swagger helper route (`/docs/oauth2-redirect`),
-    # which exists on every FastAPI app and is unrelated to this AS.
+    # Exclude FastAPI's built-in Swagger helper route (`/docs/oauth2-redirect`)
+    # and the non-OAuth RFC 9116 disclosure route (`/.well-known/security.txt`),
+    # both of which exist independently of the OAuth AS.
     oauth_routes_off = [
         getattr(r, "path", "")
         for r in app_off.routes
         if (
             ("oauth" in getattr(r, "path", "") or ".well-known" in getattr(r, "path", ""))
-            and getattr(r, "path", "") != "/docs/oauth2-redirect"
+            and getattr(r, "path", "") not in {"/docs/oauth2-redirect", "/.well-known/security.txt"}
         )
     ]
     assert oauth_routes_off == []

@@ -1,5 +1,26 @@
 <template>
   <div class="html-viewer">
+    <!-- 外层 40px 不可覆盖沙箱顶栏（位于 iframe 外部，防钓鱼伪造） -->
+    <div
+      data-testid="sandbox-top-bar"
+      class="html-sandbox-topbar"
+    >
+      <div class="sandbox-topbar-left">
+        <span class="sandbox-badge">SANDBOX</span>
+        <span class="sandbox-label">Sandboxed HTML Preview · Isolated Origin</span>
+      </div>
+      <a
+        v-if="renderUrl"
+        :href="renderUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="sandbox-open-raw"
+        class="sandbox-open-link"
+      >
+        独立窗口打开 ↗
+      </a>
+    </div>
+
     <!-- 相对路径警告条 -->
     <div
       v-if="showRelativePathWarning"
@@ -193,6 +214,63 @@ watch(manuallyTriggered, (triggered) => {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+
+/* ── 外层 40px 不可覆盖沙箱顶栏 ── */
+.html-sandbox-topbar {
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  background: var(--bg-secondary, #f4f4f5);
+  border-bottom: 1px solid var(--border-color, #e4e4e7);
+  font-size: var(--font-xs, 12px);
+  color: var(--text-secondary, #52525b);
+  user-select: none;
+}
+
+.sandbox-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.sandbox-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  background: rgba(255, 79, 0, 0.12);
+  color: #ff4f00;
+}
+
+.sandbox-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sandbox-open-link {
+  color: var(--text-secondary, #52525b);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sandbox-open-link:hover {
+  color: var(--text-primary, #18181b);
+  text-decoration: underline;
 }
 
 /* ── 警告条（使用项目 CSS 变量，自动跟随主题）── */

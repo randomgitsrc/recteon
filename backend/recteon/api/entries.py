@@ -19,7 +19,7 @@ from recteon.api._shared import (
     _user_or_master_credential,
 )
 from recteon.api.files import _sanitize_filename
-from recteon.api.rate_limit import entries_rate_limit, limiter
+from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, limiter
 from recteon.auth import get_current_user, require_auth
 from recteon.exceptions import AuthenticationError, NotFoundError, ParameterValidationError
 from recteon.models import (
@@ -31,7 +31,7 @@ from recteon.models import (
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import Credential, CredentialKind
+from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry_service import EntryService
@@ -84,7 +84,7 @@ def _check_share_cookie(
         if entry.is_public:
             return None
 
-        cookie_name = f"recteon_share_{slug}"
+        cookie_name = f"{SHARE_COOKIE_PREFIX}{slug}"
         cookie_value = request.cookies.get(cookie_name)
         if not cookie_value:
             return None
@@ -156,13 +156,19 @@ def _check_share_cookie(
 
 
 @router.post("", status_code=201)
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def create_entry(
     data: CreateEntryRequest,
     request: Request,
     current_user: User | None = Depends(get_current_user),
 ):
     """Create a new entry. Returns 201 Created."""
+    cfg = request.app.state.config
+    if current_user is None and (
+        getattr(cfg, "mode", "self-hosted") == "cloud"
+        or not cfg.auth.allow_anonymous_create
+    ):
+        raise AuthenticationError("Authentication required to create entries")
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
     cred = _user_or_master_credential(request, current_user)
@@ -511,7 +517,7 @@ async def get_entry_reads(
 
 
 @router.patch("/{slug}")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def update_entry(
     slug: str,
     data: EntryUpdate,
@@ -572,7 +578,7 @@ async def update_entry(
 
 
 @router.delete("/{slug}")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def delete_entry(
     slug: str,
     request: Request,
@@ -604,7 +610,7 @@ async def delete_entry(
 
 
 @router.post("/{slug}/star")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def star_entry(
     slug: str,
     request: Request,
@@ -629,7 +635,7 @@ async def star_entry(
 
 
 @router.delete("/{slug}/star")
-@limiter.shared_limit(entries_rate_limit, scope="entries_write", override_defaults=False)
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def unstar_entry(
     slug: str,
     request: Request,
@@ -699,22 +705,21 @@ async def download_entry_files(
                 raise
             entry = cookie_result
 
-    # Create zip in memory (empty zip when the entry has no files — a download
-    # of an accessible entry is always 200; clients decide how to handle an
-    # empty archive).
-    zip_buffer = io.BytesIO()
-    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for file_record in entry.files:
-            # Get the actual disk path
-            disk_path = service.storage.get_disk_path(
-                entry.id, file_record.path or file_record.filename
-            )
-            if disk_path.exists():
-                # Use stored path or filename for zip entry
-                arcname = file_record.path or file_record.filename
-                zf.write(disk_path, arcname=arcname)
+    # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
+    def _build_entry_zip() -> io.BytesIO:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for file_record in entry.files:
+                disk_path = service.storage.get_disk_path(
+                    entry.id, file_record.path or file_record.filename
+                )
+                if disk_path.exists():
+                    arcname = file_record.path or file_record.filename
+                    zf.write(disk_path, arcname=arcname)
+        buf.seek(0)
+        return buf
 
-    zip_buffer.seek(0)
+    zip_buffer = await asyncio.to_thread(_build_entry_zip)
 
     filename = _sanitize_filename(f"{entry.slug}.zip")
 

@@ -1,0 +1,12 @@
+# Cloudflare Pages configuration for recteon.com static marketing portal & docs
+# Topology:
+#   - recteon.com     -> Cloudflare Pages (zero cookies, zero backend state, zero UGC)
+#   - hub.recteon.com -> Official Recteon monolith (recteon serve)
+#
+# Deploy:
+#   cd frontend && npm ci && npm run build
+#   npx wrangler pages deploy frontend/dist --project-name=recteon-portal
+
+name = "recteon-portal"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "../../frontend/dist"

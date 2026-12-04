@@ -10,8 +10,15 @@ on:
       - "chore/**"
       - "refactor/**"
       - "docs/**"
+      - "dev/**"
+    paths-ignore:
+      - ".agents/**"
   pull_request:
     branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # ──────────────────────────────────────────
@@ -39,28 +46,18 @@ jobs:
           cd backend
           pip install -e ".[test]"
 
-      # 后端有 32 个测试依赖 SPA catch-all 能返回 index.html
-      # （test_content_negotiation / test_diagram_config / test_cli_teams 等）。
-      # `backend/recteon/static/` 被 .gitignore 忽略、`frontend/dist/` 也不入库，
-      # 干净检出里两者都不存在 ⇒ 这些测试必然 404。故本 job 必须先构建前端。
-      - name: Set up Node.js (needed to build frontend for SPA tests)
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Build frontend (required by SPA catch-all tests)
+      # 后端有 32 个测试依赖 SPA catch-all 能返回 frontend/dist/index.html（并注入 <link> 到 <head>）。
+      # 前端完整构建已由并行 Job `frontend-build` 独立负责，此处直接生成最小 SPA index.html 桩文件，
+      # 省去重复安装 Node.js 与执行 npm ci && npm run build 的 ~40s 开销。
+      - name: Prepare minimal SPA dist stub for catch-all route tests
         run: |
-          cd frontend
-          npm ci
-          npm run build
-          test -f dist/index.html || (echo "❌ dist/index.html missing" && exit 1)
+          mkdir -p frontend/dist
+          test -f frontend/dist/index.html || printf '<!doctype html><html><head><title>Recteon</title></head><body><div id="app"></div></body></html>\n' > frontend/dist/index.html
 
-      - name: Run tests
+      - name: Run tests (parallel via pytest-xdist)
         run: |
           cd backend
-          python3 -m pytest tests/ -v --tb=short \
+          python3 -m pytest tests/ -n auto -q --tb=short \
             --junit-xml=../test-results/backend.xml
 
       - name: Upload test results

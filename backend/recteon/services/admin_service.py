@@ -29,6 +29,7 @@ from recteon.exceptions import LastAdminError, NotFoundError, ValidationError
 from recteon.models import (
     AdminCleanupResponse,
     AdminStatsResponse,
+    AdminTakedownResponse,
     ApiKey,
     ApiKeyStats,
     BackupMetadata,
@@ -39,11 +40,14 @@ from recteon.models import (
     EntryShare,
     EntryStar,
     EntryStats,
+    EntryTombstone,
     File,
     ReadsStats,
     RestorePreview,
     RestoreResult,
     StorageStats,
+    Team,
+    TeamMember,
     User,
     UserListResponse,
     UserResponse,
@@ -539,6 +543,73 @@ class AdminService:
         if star_service is not None:
             star_service.cleanup_orphan_tombstones()
 
+    def takedown_entry(
+        self,
+        slug: str,
+        admin_user: User,
+        reason: str = "admin_takedown",
+        disable_owner: bool = False,
+    ) -> AdminTakedownResponse:
+        """Admin one-click takedown: revoke shares, record admin_takedown tombstone, delete entry + files, optionally disable owner."""
+        takedown_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        entry_service = self._get_entry_service()
+        revoked_shares = 0
+        deleted_files = 0
+        owner_id: int | None = None
+        owner_disabled = False
+
+        with Session(self.engine) as session:
+            entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            if not entry:
+                raise NotFoundError(f"Entry not found: {slug}")
+
+            entry_id = entry.id
+            owner_id = entry.owner_id
+            files = session.exec(select(File).where(File.entry_id == entry_id)).all()
+            deleted_files = len(files)
+
+            active_shares = session.exec(
+                select(EntryShare).where(
+                    EntryShare.entry_id == entry_id,
+                    EntryShare.revoked_at.is_(None),
+                )
+            ).all()
+            for sh in active_shares:
+                sh.revoked_at = takedown_time
+                session.add(sh)
+            revoked_shares = len(active_shares)
+
+            deleted_by = admin_user.username if admin_user else "admin"
+            entry_service._delete_with_tombstone(
+                session,
+                entry,
+                deleted_by=deleted_by,
+                reason="admin_takedown",
+            )
+
+        entry_service._cleanup_reads(entry_id)
+        self.storage.delete_entry_files(entry_id)
+
+        if disable_owner and owner_id is not None and owner_id != admin_user.id:
+            with contextlib.suppress(LastAdminError, ValidationError, NotFoundError):
+                self.disable_user(
+                    user_id=owner_id,
+                    current_user_id=admin_user.id,
+                    reason=f"takedown:{slug}:{reason}",
+                )
+                owner_disabled = True
+
+        return AdminTakedownResponse(
+            slug=slug,
+            takedown=True,
+            reason=reason,
+            owner_id=owner_id,
+            owner_disabled=owner_disabled,
+            revoked_shares=revoked_shares,
+            deleted_files=deleted_files,
+            takedown_at=takedown_time,
+        )
+
     def reset_password(self, user_id: int, new_password: str) -> str:
         with Session(self.engine) as session:
             user = session.get(User, user_id)
@@ -821,6 +892,26 @@ class AdminService:
                     if _table_exists(backup_conn, "entry_read_stats")
                     else 0
                 )
+                team_count = (
+                    backup_conn.execute("SELECT COUNT(*) FROM teams").fetchone()[0]
+                    if _table_exists(backup_conn, "teams")
+                    else 0
+                )
+                team_member_count = (
+                    backup_conn.execute("SELECT COUNT(*) FROM team_members").fetchone()[0]
+                    if _table_exists(backup_conn, "team_members")
+                    else 0
+                )
+                star_count = (
+                    backup_conn.execute("SELECT COUNT(*) FROM entry_stars").fetchone()[0]
+                    if _table_exists(backup_conn, "entry_stars")
+                    else 0
+                )
+                tombstone_count = (
+                    backup_conn.execute("SELECT COUNT(*) FROM entry_tombstones").fetchone()[0]
+                    if _table_exists(backup_conn, "entry_tombstones")
+                    else 0
+                )
 
                 conflicts = self._detect_conflicts(backup_conn)
 
@@ -831,6 +922,10 @@ class AdminService:
                     share_count=share_count,
                     read_count=read_count,
                     read_stats_count=read_stats_count,
+                    team_count=team_count,
+                    team_member_count=team_member_count,
+                    star_count=star_count,
+                    tombstone_count=tombstone_count,
                     conflicts=conflicts,
                     version_check=version_check,
                 )
@@ -888,17 +983,23 @@ class AdminService:
         conflicts: list[ConflictInfo],
     ) -> RestoreResult:
         user_map: dict[int, int] = {}
+        team_map: dict[int, int] = {}
         entry_map: dict[int, int] = {}
         file_map: dict[int, int] = {}
         share_map: dict[int, int] = {}
+        tombstone_map: dict[int, int] = {}
         conflicts_resolved = 0
         users_imported = 0
+        teams_imported = 0
+        team_members_imported = 0
         entries_imported = 0
         files_imported = 0
         api_keys_imported = 0
         shares_imported = 0
         reads_imported = 0
         read_stats_imported = 0
+        stars_imported = 0
+        tombstones_imported = 0
 
         with Session(self.engine) as session:
             try:
@@ -929,13 +1030,71 @@ class AdminService:
                             user_map[old_id] = new_user.id
                             users_imported += 1
 
+                if _table_exists(backup_conn, "teams") and _table_exists_raw(session, "teams"):
+                    existing_teams_by_slug = dict(session.exec(select(Team.slug, Team.id)).all())
+                    existing_owner_names = {
+                        (r[0], r[1]): r[2]
+                        for r in session.exec(select(Team.owner_id, Team.name, Team.id)).all()
+                    }
+                    for row in backup_conn.execute("SELECT * FROM teams"):
+                        old_id = row["id"]
+                        t_slug = _row_get(row, "slug", "")
+                        t_name = _row_get(row, "name", "")
+                        old_owner = _row_get(row, "owner_id")
+                        remapped_t_owner = user_map.get(old_owner) if old_owner else None
+                        if remapped_t_owner is None:
+                            continue
+                        if (remapped_t_owner, t_name) in existing_owner_names:
+                            team_map[old_id] = existing_owner_names[(remapped_t_owner, t_name)]
+                            conflicts_resolved += 1
+                            continue
+                        if t_slug in existing_teams_by_slug:
+                            n = 1
+                            candidate = f"{t_slug}-{n}"
+                            while candidate in existing_teams_by_slug:
+                                n += 1
+                                candidate = f"{t_slug}-{n}"
+                            t_slug = candidate
+                            conflicts_resolved += 1
+                        new_team = Team(
+                            name=t_name,
+                            slug=t_slug,
+                            owner_id=remapped_t_owner,
+                        )
+                        session.add(new_team)
+                        session.flush()
+                        team_map[old_id] = new_team.id
+                        existing_teams_by_slug[t_slug] = new_team.id
+                        existing_owner_names[(remapped_t_owner, t_name)] = new_team.id
+                        teams_imported += 1
+
+                if _table_exists(backup_conn, "team_members") and _table_exists_raw(session, "team_members"):
+                    existing_memberships = set(
+                        session.exec(select(TeamMember.team_id, TeamMember.user_id)).all()
+                    )
+                    for row in backup_conn.execute("SELECT * FROM team_members"):
+                        old_tid = _row_get(row, "team_id")
+                        old_uid = _row_get(row, "user_id")
+                        new_tid = team_map.get(old_tid) if old_tid is not None else None
+                        new_uid = user_map.get(old_uid) if old_uid is not None else None
+                        if new_tid is None or new_uid is None:
+                            continue
+                        if (new_tid, new_uid) in existing_memberships:
+                            continue
+                        session.add(TeamMember(team_id=new_tid, user_id=new_uid))
+                        session.flush()
+                        existing_memberships.add((new_tid, new_uid))
+                        team_members_imported += 1
+
                 if _table_exists(backup_conn, "entries"):
                     for row in backup_conn.execute("SELECT * FROM entries"):
                         old_id = row["id"]
                         slug = row["slug"]
                         owner_id = _row_get(row, "owner_id")
+                        old_team_id = _row_get(row, "team_id")
 
                         remapped_owner = user_map.get(owner_id) if owner_id else None
+                        remapped_team = team_map.get(old_team_id) if old_team_id else None
 
                         if slug in existing_slugs:
                             n = 1
@@ -965,7 +1124,10 @@ class AdminService:
                             tags=tags_val,
                             is_public=bool(_row_get(row, "is_public", 1)),
                             owner_id=remapped_owner,
+                            team_id=remapped_team,
                             expires_at=_parse_db_datetime(_row_get(row, "expires_at")),
+                            archived_at=_parse_db_datetime(_row_get(row, "archived_at")),
+                            archive_delete_at=_parse_db_datetime(_row_get(row, "archive_delete_at")),
                         )
                         session.add(new_entry)
                         session.flush()
@@ -1111,6 +1273,76 @@ class AdminService:
                         session.flush()
                         api_keys_imported += 1
 
+                if _table_exists(backup_conn, "entry_tombstones") and _table_exists_raw(
+                    session, "entry_tombstones"
+                ):
+                    for row in backup_conn.execute("SELECT * FROM entry_tombstones"):
+                        old_id = _row_get(row, "id")
+                        old_entry_id = _row_get(row, "entry_id")
+                        remapped_eid = (
+                            entry_map.get(old_entry_id, old_entry_id)
+                            if old_entry_id is not None
+                            else None
+                        )
+                        new_tomb = EntryTombstone(
+                            entry_id=remapped_eid,
+                            slug=_row_get(row, "slug", ""),
+                            title=_row_get(row, "title", ""),
+                            cover=_row_get(row, "cover"),
+                            deleted_by=_row_get(row, "deleted_by", "unknown"),
+                            deleted_at=_parse_db_datetime(_row_get(row, "deleted_at"))
+                            or datetime.now(timezone.utc).replace(tzinfo=None),
+                            reason=_row_get(row, "reason", "author_deleted"),
+                        )
+                        session.add(new_tomb)
+                        session.flush()
+                        if old_id is not None:
+                            tombstone_map[old_id] = new_tomb.id
+                        tombstones_imported += 1
+
+                if _table_exists(backup_conn, "entry_stars") and _table_exists_raw(
+                    session, "entry_stars"
+                ):
+                    existing_live_stars = set(
+                        session.exec(
+                            select(EntryStar.entry_id, EntryStar.user_id).where(
+                                EntryStar.tombstone_id.is_(None)
+                            )
+                        ).all()
+                    )
+                    for row in backup_conn.execute("SELECT * FROM entry_stars"):
+                        old_eid = _row_get(row, "entry_id")
+                        old_uid = _row_get(row, "user_id")
+                        old_tomb_id = _row_get(row, "tombstone_id")
+                        new_uid = user_map.get(old_uid) if old_uid is not None else None
+                        if new_uid is None:
+                            continue
+                        if old_tomb_id is not None:
+                            new_tomb_id = tombstone_map.get(old_tomb_id)
+                            if new_tomb_id is None:
+                                continue
+                            new_eid = (
+                                entry_map.get(old_eid, old_eid) if old_eid is not None else 0
+                            )
+                        else:
+                            new_tomb_id = None
+                            if old_eid is None or old_eid not in entry_map:
+                                continue
+                            new_eid = entry_map[old_eid]
+                            if (new_eid, new_uid) in existing_live_stars:
+                                continue
+                            existing_live_stars.add((new_eid, new_uid))
+                        new_star = EntryStar(
+                            entry_id=new_eid,
+                            user_id=new_uid,
+                            tombstone_id=new_tomb_id,
+                            created_at=_parse_db_datetime(_row_get(row, "created_at"))
+                            or datetime.now(timezone.utc).replace(tzinfo=None),
+                        )
+                        session.add(new_star)
+                        session.flush()
+                        stars_imported += 1
+
                 session.commit()
 
             except Exception:
@@ -1134,6 +1366,10 @@ class AdminService:
             shares_imported=shares_imported,
             reads_imported=reads_imported,
             read_stats_imported=read_stats_imported,
+            teams_imported=teams_imported,
+            team_members_imported=team_members_imported,
+            stars_imported=stars_imported,
+            tombstones_imported=tombstones_imported,
             conflicts_resolved=conflicts_resolved,
             fts_rebuilt=True,
             version_check=version_check,
@@ -1266,3 +1502,73 @@ def _row_get(row: sqlite3.Row, key: str, default: object = None) -> object:
         return val
     except (IndexError, KeyError):
         return default
+
+
+
+def run_litestream_restore_drill(work_dir: Path) -> dict[str, object]:
+    """Execute an automated SQLite WAL + Litestream snapshot restore drill in an isolated directory.
+
+    Simulates primary DB WAL writes -> atomic replica snapshot backup -> fresh node restore
+    -> PRAGMA integrity_check -> FTS5 rebuild & search verification.
+    """
+    from recteon.database import init_db
+
+    primary_dir = Path(work_dir) / "drill_primary"
+    replica_dir = Path(work_dir) / "drill_replica"
+    restored_dir = Path(work_dir) / "drill_restored"
+    primary_dir.mkdir(parents=True, exist_ok=True)
+    replica_dir.mkdir(parents=True, exist_ok=True)
+    restored_dir.mkdir(parents=True, exist_ok=True)
+
+    primary_db = primary_dir / "recteon.db"
+    replica_snapshot = replica_dir / "recteon-wal-snapshot.db"
+    restored_db = restored_dir / "recteon.db"
+
+    primary_engine = init_db(primary_db)
+
+    with Session(primary_engine) as session:
+        e = Entry(
+            slug="drill-r2-wal",
+            summary="Litestream R2 disaster recovery drill artifact",
+            is_public=True,
+            tags=["litestream", "r2"],
+        )
+        session.add(e)
+        session.commit()
+    primary_engine.dispose()
+
+    # Step 1: Online WAL-consistent snapshot replication (equivalent to Litestream WAL replica stream)
+    src_conn = sqlite3.connect(str(primary_db))
+    try:
+        dst_conn = sqlite3.connect(str(replica_snapshot))
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+    # Step 2: Restore replica snapshot to a clean recovery path
+    shutil.copy2(replica_snapshot, restored_db)
+
+    # Step 3: Verify SQLite integrity, entry persistence, and FTS5 index searchability
+    check_conn = sqlite3.connect(str(restored_db))
+    try:
+        integrity = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        check_conn.close()
+
+    restored_engine = init_db(restored_db)
+    rebuild_fts_index(restored_engine)
+    with Session(restored_engine) as session:
+        restored_entries = session.exec(select(Entry)).all()
+        found = any(item.slug == "drill-r2-wal" for item in restored_entries)
+    restored_engine.dispose()
+
+    return {
+        "ok": integrity == "ok" and found,
+        "entries_restored": len(restored_entries),
+        "fts_searchable": found,
+        "integrity_check": integrity,
+        "restored_db": str(restored_db),
+    }

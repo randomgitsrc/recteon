@@ -1138,3 +1138,130 @@ def _extract_export_path(output: str, base_path: Path, extension: str) -> Path |
     for p in base_path.rglob(f"*{extension}"):
         return p
     return None
+
+
+# ============================================================
+# DEBT0006: Restore merge mode covers teams, team_members,
+# entries.team_id, entry_stars, and entry_tombstones
+# ============================================================
+
+
+class TestDebt0006RestoreMergeSchemaDrift:
+    """DEBT0006: _restore_merge must preserve teams, team_members, entries.team_id, entry_stars, and entry_tombstones."""
+
+    def test_restore_merge_preserves_teams_stars_and_tombstones(self, isolated_env):
+        """Given a backup containing teams, team_members, team-visible entry, entry_stars, and entry_tombstones,
+        When restore(dry_run=False, replace=False) merges into a target DB with pre-existing rows (causing ID remapping),
+        Then all 4 tables and entries.team_id are preserved with remapped foreign keys and dry-run counts match.
+        """
+        from sqlmodel import Session, select
+        from recteon.config import RecteonConfig
+        from recteon.database import init_db
+        from recteon.models import (
+            Entry,
+            EntryStar,
+            EntryTombstone,
+            Team,
+            TeamMember,
+            User,
+        )
+        from recteon.services.admin_service import AdminService
+        from recteon.storage import StorageManager
+
+        cfg = RecteonConfig()
+        engine = init_db(cfg.db_path)
+        storage = StorageManager(cfg)
+        svc = AdminService(config=cfg, engine=engine, storage=storage)
+
+        with Session(engine) as s:
+            u_owner = User(username="team_owner", password_hash="h1")
+            u_member = User(username="team_member", password_hash="h2")
+            s.add(u_owner)
+            s.add(u_member)
+            s.flush()
+
+            team = Team(name="Core Team", slug="core-team", owner_id=u_owner.id)
+            s.add(team)
+            s.flush()
+
+            s.add(TeamMember(team_id=team.id, user_id=u_owner.id))
+            s.add(TeamMember(team_id=team.id, user_id=u_member.id))
+
+            team_entry = Entry(
+                slug="team-secret-doc",
+                summary="Team Secret Doc",
+                is_public=False,
+                owner_id=u_owner.id,
+                team_id=team.id,
+            )
+            s.add(team_entry)
+            s.flush()
+
+            # Live star on team_entry by u_member
+            s.add(EntryStar(entry_id=team_entry.id, user_id=u_member.id, tombstone_id=None))
+
+            # Tombstone + tombstone-bound star
+            tomb = EntryTombstone(
+                entry_id=999,
+                slug="deleted-doc",
+                title="Deleted Doc",
+                deleted_by="team_owner",
+                reason="author_deleted",
+            )
+            s.add(tomb)
+            s.flush()
+            s.add(EntryStar(entry_id=999, user_id=u_member.id, tombstone_id=tomb.id))
+            s.commit()
+
+        backup_tar = isolated_env / "debt0006-backup.tar.gz"
+        svc.backup(output_path=backup_tar)
+
+        # Now reset target DB and seed dummy rows so IDs shift during merge-restore
+        cfg.db_path.unlink()
+        engine2 = init_db(cfg.db_path)
+        svc2 = AdminService(config=cfg, engine=engine2, storage=storage)
+        with Session(engine2) as s2:
+            filler_u = User(username="filler_user", password_hash="hf")
+            s2.add(filler_u)
+            s2.flush()
+            filler_t = Team(name="Filler Team", slug="filler-team", owner_id=filler_u.id)
+            s2.add(filler_t)
+            s2.flush()
+            s2.add(Entry(slug="filler-entry", summary="Filler", is_public=True, owner_id=filler_u.id))
+            s2.commit()
+
+        preview = svc2.restore(backup_path=backup_tar, dry_run=True, replace=False)
+        assert preview.team_count == 1
+        assert preview.team_member_count == 2
+        assert preview.star_count == 2
+        assert preview.tombstone_count == 1
+
+        res = svc2.restore(backup_path=backup_tar, dry_run=False, replace=False)
+        assert res.teams_imported == 1
+        assert res.team_members_imported == 2
+        assert res.stars_imported == 2
+        assert res.tombstones_imported == 1
+
+        with Session(engine2) as s2:
+            restored_team = s2.exec(select(Team).where(Team.slug == "core-team")).first()
+            assert restored_team is not None
+            assert restored_team.id != 1  # shifted by filler_t
+
+            restored_entry = s2.exec(select(Entry).where(Entry.slug == "team-secret-doc")).first()
+            assert restored_entry is not None
+            assert restored_entry.is_public is False
+            assert restored_entry.team_id == restored_team.id
+
+            members = s2.exec(select(TeamMember).where(TeamMember.team_id == restored_team.id)).all()
+            assert len(members) == 2
+
+            restored_tomb = s2.exec(select(EntryTombstone).where(EntryTombstone.slug == "deleted-doc")).first()
+            assert restored_tomb is not None
+
+            restored_member = s2.exec(select(User).where(User.username == "team_member")).first()
+            stars = s2.exec(select(EntryStar).where(EntryStar.user_id == restored_member.id)).all()
+            assert len(stars) == 2
+            live_stars = [st for st in stars if st.tombstone_id is None]
+            tomb_stars = [st for st in stars if st.tombstone_id is not None]
+            assert len(live_stars) == 1 and live_stars[0].entry_id == restored_entry.id
+            assert len(tomb_stars) == 1 and tomb_stars[0].tombstone_id == restored_tomb.id

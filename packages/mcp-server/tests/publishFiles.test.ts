@@ -309,7 +309,21 @@ describe('publish_files', () => {
   });
 
   it('默认白名单：拒绝 cwd/tmpdir 外文件', async () => {
-    const outsideDir = await fs.mkdtemp('/var/tmp/pv-outside-');
+    // The "outside" directory must live on a writable filesystem that is
+    // neither cwd nor os.tmpdir(). /var/tmp is the usual choice, but some
+    // sandboxes mount it read-only — skip there instead of failing on EROFS,
+    // which would say nothing about the whitelist itself.
+    let outsideDir: string;
+    try {
+      outsideDir = await fs.mkdtemp('/var/tmp/pv-outside-');
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'EROFS' || code === 'EACCES' || code === 'ENOENT') {
+        console.warn(`[skip] /var/tmp not writable (${code}); cannot build an out-of-whitelist path`);
+        return;
+      }
+      throw error;
+    }
     const file = path.join(outsideDir, 'notes.md');
     await fs.writeFile(file, '# notes');
 

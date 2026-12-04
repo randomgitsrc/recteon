@@ -104,7 +104,7 @@ async def _fetch_consent_context(ac: AsyncClient, cookie_jwt: str, state: str = 
             "code_challenge": challenge,
             "code_challenge_method": "S256",
         },
-        cookies={"recteon_token": cookie_jwt},
+        cookies={"__Host-recteon_token": cookie_jwt},
     )
     assert resp.status_code == 200, f"consent-context failed: {resp.status_code} {resp.text}"
     return resp.json()
@@ -135,7 +135,7 @@ async def test_bdd_42_consent_context_and_deny_creates_no_grant(tmp_path: Path):
         deny_resp = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "deny", "client_id": "mcp-csrf", "state": "deny-state"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert deny_resp.status_code == 200
@@ -163,7 +163,7 @@ async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_p
         ok_resp = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "ok-state"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert ok_resp.status_code == 200
@@ -180,7 +180,7 @@ async def test_bdd_42_consent_approve_creates_grant_and_consumes_csrf_once(tmp_p
         replay = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "ok-state"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert replay.status_code == 403
@@ -208,7 +208,7 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
         r_missing = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"Origin": "http://test"},
         )
         assert r_missing.status_code == 403
@@ -217,7 +217,7 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
         r_wrong = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": "tampered-csrf-value", "Origin": "http://test"},
         )
         assert r_wrong.status_code == 403
@@ -229,7 +229,7 @@ async def test_bdd_45_rejects_missing_or_tampered_csrf_token_with_reverse_contro
         r_ctrl = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-a"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert r_ctrl.status_code == 200
@@ -253,7 +253,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_evil_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "https://evil.example"},
         )
         assert r_evil_origin.status_code == 403
@@ -261,7 +261,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_evil_referer = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Referer": "https://evil.example/form.html",
@@ -276,7 +276,7 @@ async def test_bdd_45_rejects_cross_origin_and_cross_referer_even_with_cookie_an
         r_same_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-b"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx["csrf_token"], "Origin": "http://test"},
         )
         assert r_same_origin.status_code == 200
@@ -310,7 +310,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_spoofed_host = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Origin": "https://evil.example",
@@ -325,7 +325,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_cors_origin = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={
                 "X-CSRF-Token": ctx["csrf_token"],
                 "Origin": "http://localhost:5173",
@@ -343,7 +343,7 @@ async def test_bdd_45_same_origin_basis_is_deployment_config_not_request_host(
         r_ok = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "s45-host-ok"},
-            cookies={"recteon_token": user_jwt},
+            cookies={"__Host-recteon_token": user_jwt},
             headers={"X-CSRF-Token": ctx2["csrf_token"], "Origin": "http://test"},
         )
         assert r_ok.status_code == 200
@@ -428,7 +428,7 @@ async def test_bdd_42_pending_housedy_cleanup_must_not_drop_other_users_live_cod
         approve = await ac.post(
             "/api/v1/oauth/authorize/consent",
             json={"decision": "approve", "client_id": "mcp-csrf", "state": "hyg-v"},
-            cookies={"recteon_token": victim_jwt},
+            cookies={"__Host-recteon_token": victim_jwt},
             headers={"X-CSRF-Token": v_ctx["csrf_token"], "Origin": "http://test"},
         )
         assert approve.status_code == 200

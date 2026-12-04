@@ -22,6 +22,23 @@ def _entries_limit_provider() -> str:
     return "60/minute"
 
 
+def _entries_auth_limit_provider() -> str:
+    return "120/minute"
+
+
+def entries_rate_limit_key(request) -> str:
+    """Tiered rate-limit key for write endpoints: user:<id> for authenticated principals, ip:<addr> for anonymous."""
+    try:
+        from recteon.auth import resolve_principal
+
+        cred = resolve_principal(request)
+        if cred is not None and cred.user_id is not None:
+            return f"user:{cred.user_id}"
+    except Exception:
+        pass
+    return f"ip:{get_remote_address(request)}"
+
+
 def login_rate_limit() -> str:
     """Dynamic rate limit for login/register endpoints."""
     return _login_limit_provider()
@@ -32,9 +49,16 @@ def captcha_rate_limit() -> str:
     return _captcha_limit_provider()
 
 
-def entries_rate_limit() -> str:
-    """Dynamic rate limit for entries write endpoints."""
+def entries_rate_limit(key: str | None = None) -> str:
+    """Dynamic tiered rate limit for entries write endpoints."""
+    if key and str(key).startswith("user:"):
+        return _entries_auth_limit_provider()
     return _entries_limit_provider()
+
+
+def entries_authenticated_rate_limit() -> str:
+    """Return current authenticated write rate limit."""
+    return _entries_auth_limit_provider()
 
 
 def set_login_rate_limit(limit: str) -> None:
@@ -65,6 +89,16 @@ def set_entries_rate_limit(limit: str) -> None:
         return limit
 
     logger.info(f"Entries rate limit set to {limit}")
+
+
+def set_entries_authenticated_rate_limit(limit: str) -> None:
+    """Update the authenticated entries write rate limit at runtime."""
+    global _entries_auth_limit_provider
+
+    def _entries_auth_limit_provider():
+        return limit
+
+    logger.info(f"Authenticated entries rate limit set to {limit}")
 
 
 def _oauth_token_limit_provider() -> str:
