@@ -36,4 +36,4 @@
 - **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- 当前目录已预置（`.gitkeep`），后续随复杂专项按需沉淀文档并在此登记触发条件。
+- **`.agents/skills/goal-protocol-v6.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.0）》全文归档（多槽位错峰接力、45 分钟固定租约、毒丸熔断、确定性评审白名单、L1/L2/L3 与零弹窗红线）。

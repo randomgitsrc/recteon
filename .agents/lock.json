@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Agent_B_Bootstrap",
-  "task_id": "ARCHIVE_V6_PROTOCOL",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 18,
-  "acquired_at": "2026-12-04T02:25:07Z",
-  "heartbeat_at": "2026-12-04T02:25:07Z",
-  "expire_at": "2026-12-04T02:35:07Z"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
