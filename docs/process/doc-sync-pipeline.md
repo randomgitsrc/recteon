@@ -24,7 +24,7 @@ make bump-version NEW_VERSION=x.y.z  # bump 版本并自动同步所有文档
 
 | 变更类型 | 触发文件 | 必须更新的文档 |
 |---------|---------|-------------|
-| 版本号 | `pyproject.toml` / `__init__.py` / `package.json` | README / CLAUDE.md / INDEX.md / CHANGELOG / active-tasks.md |
+| 版本号 | `VERSIONS.json` / `pyproject.toml` / `__init__.py` / `package.json` | README / README.zh-CN.md / INDEX.md / CHANGELOG / backend/README.md |
 | API 端点 | `backend/recteon/api/*.py` | backend/README.md / CHANGELOG |
 | CLI 命令 | `backend/recteon/cli.py` | README / CLAUDE.md / backend/README.md |
 | 配置/环境变量 | `backend/recteon/config.py` | README / DEPLOYMENT.md / DEBUGGING.md |
@@ -35,19 +35,21 @@ make bump-version NEW_VERSION=x.y.z  # bump 版本并自动同步所有文档
 
 ## 版本号单一真相
 
-`backend/pyproject.toml` 是版本号的唯一权威来源。其他文件均从它同步：
+`VERSIONS.json` 是版本号的唯一权威来源（`recteon` 与 `mcp_server` 两个键独立维护），由 `scripts/sync_versions.py` 同步到下列文件：
 
 ```
-pyproject.toml (权威)
-  ├── backend/recteon/__init__.py  (代码引用)
-  ├── frontend/package.json     (前端版本)
-  ├── README.md                    (badge)
-  ├── CLAUDE.md                    (Current Version)
-  ├── INDEX.md                     (当前版本)
-  ├── agate-workspace/tasks/active-tasks.md (发布状态)
-  ├── backend/README.md            (health 示例)
-  └── CHANGELOG.md                 (版本记录)
+VERSIONS.json (权威)
+  ├── backend/pyproject.toml / backend/recteon/__init__.py  (源码版本)
+  ├── frontend/package.json                                 (前端版本)
+  ├── packages/mcp-server/package.json / packages/recteon-mcp/package.json (MCP 版本)
+  ├── README.md / README.zh-CN.md                            (badge)
+  ├── INDEX.md                                              (当前版本)
+  ├── docs/roadmap/improvement-backlog.md                    (版本引用)
+  ├── backend/README.md                                      (health 示例)
+  └── CHANGELOG.md                                           (版本记录)
 ```
+
+校验入口：`make check-version`（CI 的 `doc-consistency` job 与 `.agents/scripts/init.sh` 均调用它）。新增文档若要携带版本号，须同时登记进 `scripts/sync_versions.py` 的 `DOC_SLOTS`，否则会静默漂移。
 
 ## 安装本地 hook
 

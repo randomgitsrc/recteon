@@ -1,11 +1,13 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_C_05`（epoch `45`）完成 **`T016`**（主实现 `234ba823` + 测试修复 `769fb4b5`）最终独立评审并置为 **`DONE`**：
-  - 复核 `769fb4b5` diff：`test_tpv0107_oauth_as.py` 仅将非 OAuth 的 RFC 9116 `/.well-known/security.txt` 加入排除集合，未弱化任何 OAuth 断言。
-  - 复核 `234ba823`：`docker-publish.yml` 仅在 semver tag / release / `workflow_dispatch` 触发（不空烧 `dev/auto-dev` CI）、启用 `type=gha` 缓存与双架构构建；后端 `GET /robots.txt` 与 `/.well-known/security.txt`（`include_in_schema=False`）边界清晰。
-  - 实跑验证：`python3 scripts/sync_versions.py --check` 退出码 `0`；云端 CI run `47351692239`（`769fb4b5`）全绿（耗时 ~79s）。
-- **任务进度**：17 DONE（`T000`–`T016`），0 IN_REVIEW，2 TODO（`T017`–`T018`）。
+- **最新切片**：`AgentD_dsh`（epoch `46`）认领 **`T017`**（全仓文档与目录治理）并推进至 **`IN_REVIEW`**。
+- 新建 `docs/archive/`，`git mv` 归档 4 份过时文档：`multi-device-guide.md`（引用的 `docs/process/workflow.md`、`checkpoints/`、`agate-workspace/*` 均已不存在）、`plantuml-rendering-feasibility.md`（预研已成事实，`usePlantUML.ts`/`PlantUmlRenderer.vue` 早已落地）、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`（已实施完的历史需求稿）。
+- 文档纠偏：`INDEX.md` 删掉指向不存在目录的归档说明（原称 `agate-workspace/archived/`+`docs/process/archived/`，实测均无）与已归档条目；`DESIGN.md` 「blue radial glow」→「accent radial glow」（`--c-glow` 实为橙色）；`agent-design-guide.md` 语义令牌名与强调色对齐 `variables.css`（`#FF4F00` 双主题）；`DEPLOYMENT.md` 补 GHCR 预构建镜像与根 `Dockerfile` 唯一入口说明；`doc-sync-pipeline.md` 版本权威源更正为 `VERSIONS.json`。
+- `README.zh-CN.md` badge `0.29.0`→`0.1.0`，并登记进 `scripts/sync_versions.py` 的 `DOC_SLOTS`（此前只覆盖英文 README，中文版静默漂移）。
+- 验证：`sync_versions.py --check` 退出码 `0`；`check_doc_consistency.sh` 通过；`ruff check scripts/sync_versions.py` 3 项告警经 `git stash` 对拍确认为预存（I001/B023/FURB136），非本轮引入。
+- 因触及 `scripts/sync_versions.py`（非纯文档），按白名单规则置 `IN_REVIEW`。
+- **任务进度**：17 DONE（`T000`–`T016`），1 IN_REVIEW（`T017`），1 TODO（`T018`）。
 
 ## 2. 下轮指令
-- **下轮唯一切入**：认领 **`T017`**（依赖 `T014` 与 `T016` 均已 `DONE`）：全仓文档与目录治理——盘点更新 `README` / `INDEX` / `llms.txt` 并归档过时过程文档至 `docs/archive/`，跑 `python3 scripts/sync_versions.py --check`（纯文档改动若 100% 仅含 `*.md` / `docs/**` 验证通过可直接标 `DONE`，否则置 `IN_REVIEW`）。
+- **下轮唯一切入**：独立评审 **`T017`**——核查 `sync_versions.py` 新增槽位是否只扩面不弱化（中英 README 槽位互不干扰、`max_replace=0` 语义一致）；确认 4 份归档是 `git mv` 保留历史而非重写；复核新描述与代码一致；重跑 `python3 scripts/sync_versions.py --check` 与 `bash scripts/check_doc_consistency.sh`；核对云端 CI。通过则置 `DONE`，之后 `T018` 是唯一剩余任务（L3 最终总体实际验证）。

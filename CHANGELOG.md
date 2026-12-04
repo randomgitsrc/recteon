@@ -12,6 +12,11 @@
 - **`GET /{slug}.md` 零摩擦直链**：只读返回 entry 的 markdown 文件（`text/markdown; charset=utf-8`），选取顺序为根 `README.md` → 根 `index.md` → 契约序首个 markdown 文件；无 markdown 条目返回 404，私有条目仍需 `?share=` 或登录态，响应固定带 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`
 - **MCP Resources**：新增 `recteon://entry/{slug}` 资源，支持 `resources/list`（列出可见条目，分页 100/页、上限 200）与 `resources/read`（markdown 条目返回 `text/markdown`，其余返回结构化 JSON）；未知/私有 slug 返回 JSON-RPC 错误，非法 URI 返回 `-32602`
 
+### 文档
+
+- **全仓文档与目录治理（T017）**：新增 `docs/archive/`，归档 4 份过时文档（`multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`）；`INDEX.md` 同步目录清单与归档说明（移除指向不存在的 `agate-workspace/archived/`、`docs/process/archived/` 的描述）；`DESIGN.md` 与 `docs/guides/agent-design-guide.md` 的颜色描述对齐令牌真相源（`#FF4F00` 单一强调色、semantic alias 实际名称）；`docs/guides/DEPLOYMENT.md` 补齐 GHCR 预构建镜像用法与根 `Dockerfile` 说明；`docs/process/doc-sync-pipeline.md` 版本权威源更正为 `VERSIONS.json`
+- `README.zh-CN.md` 版本 badge 由 `0.29.0` 修正为 `0.1.0`，并把该文件纳入 `scripts/sync_versions.py` 的 `DOC_SLOTS`，避免再次漂移
+
 
 ## [mcp-v0.1.0] - 2026-12-03
 

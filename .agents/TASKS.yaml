@@ -140,7 +140,7 @@ tasks:
 - id: T017
   milestone: M3-Agent-Release
   title: 全仓文档与目录治理：盘点更新 README/INDEX/llms.txt 并归档过时过程文档至 docs/archive/
-  status: TODO
+  status: IN_REVIEW
   depends_on:
   - T014
   - T016

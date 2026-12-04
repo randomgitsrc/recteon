@@ -30,7 +30,6 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 | `docs/process/doc-sync-pipeline.md` | 文档与版本同步规则 |
 | `docs/process/env-check-protocol.md` | 任务启动前环境自检协议 |
 | `docs/process/gstack-review-guide.md` | 评审角色手册（`/review` `/cso` 等） |
-| `docs/process/multi-device-guide.md` | 多设备协作说明 |
 | `docs/process/subagent-dispatch-guide.md` | 子 Agent 派发规范 |
 
 ## 架构、设计、决策与路线
@@ -40,7 +39,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 | `docs/architecture/` | 架构边界与安全模型（`authz-model.md`、`html-preview-security-modes.md`、`sqlite-concurrency.md`） |
 | `docs/design-notes/` | 功能设计说明（`team-visibility.md` 等） |
 | `docs/decisions/` | 架构决策记录 ADR（`health-check-200-vs-503.md`、`mcp-no-update-entry.md`、`mcp-vs-cli-positioning.md`） |
-| `docs/specs/` | 产品功能规格文档 |
+| `docs/specs/` | 生效中的契约规格（`authz-spec.yaml`） |
 | `docs/notes/` | 持续沉淀的踩坑经验（`lessons.md`、`debug-lessons.md`、`svg-mermaid-patterns.md` 等） |
 | `docs/strategy/` | 产品定位与方向（`product-positioning.md`） |
 | `docs/roadmap/improvement-backlog.md` | 待办改进项与演进路线 |
@@ -48,4 +47,5 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 
 ## 归档与历史记录
 
-历史任务产物、过时计划、旧版评审/复盘报告、阶段性调研与已完成的多 Agent 状态机均统一归档在 `agate-workspace/archived/`（及 `docs/process/archived/`），不影响日常开发与阅读。
+- 编排状态（任务看板 `tasks/active-tasks.md`、已完成任务产物、评审/复盘、计划与日志）统一在 agate 工作区 `{AGATE_WORKSPACE}/`（默认 `agate-workspace/`），**不属于本仓库版本控制**。
+- 已过时的过程文档与历史需求稿归档在 `docs/archive/`（如 `multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`），仅供追溯，不代表当前行为。

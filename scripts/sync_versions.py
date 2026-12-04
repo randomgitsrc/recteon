@@ -51,8 +51,9 @@ SOURCE_SLOTS: list[Slot] = [
 ]
 
 DOC_SLOTS: list[Slot] = [
-    # README.md
+    # README.md / README.zh-CN.md
     ("README.md", rf"version-{SEMVER}-blue", "recteon", 0),
+    ("README.zh-CN.md", rf"version-{SEMVER}-blue", "recteon", 0),
     # INDEX.md
     ("INDEX.md", rf"Backend/Frontend v{SEMVER}", "recteon", 0),
     ("INDEX.md", rf"MCP Server v{SEMVER}", "mcp_server", 0),

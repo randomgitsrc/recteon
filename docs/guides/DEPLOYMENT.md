@@ -91,13 +91,24 @@ recteon --version
 
 ### 方式四：Docker 部署（可选）
 
+**预构建镜像（推荐）**：`v*` tag 或 release 发布时，`.github/workflows/docker-publish.yml` 会构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR：
+
 ```bash
-# 构建镜像
+docker run -d -p 8080:8080 -v recteon-data:/data ghcr.io/randomgitsrc/recteon:latest
+# MCP Server 镜像：ghcr.io/randomgitsrc/recteon-mcp:latest
+```
+
+**本地构建**：
+
+```bash
+# 构建镜像（多阶段：前端 Vue 3 构建 + Python 3.12 运行时）
 docker build -t recteon .
 
 # 运行容器
 docker run -d -p 8080:8080 -v recteon-data:/data recteon
 ```
+
+> 根目录 `Dockerfile` 为唯一构建入口。`docker-compose.yml` 中的 `build.context` 指向 `./backend`，与当前的根 `Dockerfile` 布局不一致，使用 compose 时请先对齐后再构建。
 
 ### 方式五：系统服务部署（推荐生产环境）
 

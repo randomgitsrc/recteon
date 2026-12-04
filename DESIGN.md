@@ -25,7 +25,7 @@ Recteon is a **developer-native, self-hosted rendering layer** for AI agent outp
 ### Signature Elements
 - Hero gradient text on the landing page.
 - Monospace eyebrows with a glowing dot.
-- Subtle blue radial glow behind the landing hero.
+- Subtle accent radial glow behind the landing hero.
 - Faint CSS grid background on the landing page only.
 
 ---
