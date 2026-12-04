@@ -446,7 +446,7 @@ async def test_bdd_24_oauth_disabled_openapi_keeps_58_operations_and_existing_fl
         len([m for m in methods if m in {"get", "post", "put", "patch", "delete"}])
         for methods in schema["paths"].values()
     )
-    expected_ops = 61 if "/" in schema["paths"] else 59
+    expected_ops = 62 if "/" in schema["paths"] else 59
     assert op_count == expected_ops, f"expected {expected_ops} OpenAPI operations when OAuth disabled, got {op_count}"
     assert not any(p.startswith(("/oauth/", "/.well-known/")) for p in schema["paths"])
 

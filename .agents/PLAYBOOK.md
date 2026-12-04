@@ -44,6 +44,8 @@
 
 - **`~/.recteon` 只读导致 test_auth 假失败**：DSH 沙盒下 `HOME=/home/kity` 时 `~/.recteon` 只读，`test_auth.py` 等会 `OSError: [Errno 30] Read-only file system` 批量失败（非代码回归）。跑全量时用 `HOME=/tmp/testhome` 隔离即可，退出码 0 才算真绿。
 - **`init.sh` 只装 `[test]` extra，不含 ruff**：`.venv` 里没有 `ruff`，`make lint` 会 `没有那个文件或目录`。需要 lint 时先 `.venv/bin/pip install "ruff>=0.2.0"`。基线已有 6 处预存 ruff 告警（`spec_derived/verify_spec_derived.py` F821 ×2、`test_admin_backup.py`/`test_config.py`/`test_tpv0107_l2_bypass.py` I001 ×4），评审时以「新增是否为 0」为判据，勿把预存告警当本轮缺陷。
+- **全局 API key 中间件会吞掉新的短链路由**：`main.py` 的 `api_key_auth` 只对 `/health`、`/metrics`、`/assets`、`/api/v1/auth*`、`/api/v1/apikeys`、`/{slug}/raw` 放行，其余全部要求 key。新增任何**免认证短链**（如 T015 的 `/{slug}.md`）必须同步加入该豁免，否则线上配了 `RECTEON_SERVER__API_KEY` 时公开短链直接 401——单测里若不带 key 环境不会暴露，务必补一条带 `RECTEON_SERVER__API_KEY` 的 BDD。
+- **`/var/tmp` 在 DSH 沙盒只读**：`packages/mcp-server/tests/publishFiles.test.ts` 的「拒绝 cwd/tmpdir 外文件」用 `fs.mkdtemp('/var/tmp/...')` 搭白名单外路径，沙盒下 `EROFS` 必然失败（非代码回归）。已改为捕获 `EROFS/EACCES/ENOENT` 后跳过（断言不变），评审时不要把它当成"弱化断言"。
 - **OAuth CLI 交接必须在 `social_oauth_callback` 分流**：`__Host-recteon_oauth_cli` cookie 只由 `/oauth/{provider}/login?cli_callback=...` 种下，因此读取它的分支必须放在**该回调处理器**里；仅放在 `register` 会让 `recteon login --provider github` 永远拿到 JSON 而非 302 回跳（T014 实测踩中）。共用逻辑抽 `_build_cli_redirect()` 供 register/callback 复用。
 
 ## 5. 领域技能索引（`.agents/skills/`）

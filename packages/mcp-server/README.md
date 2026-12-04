@@ -34,6 +34,15 @@ The star of the show. Pass any Recteon link and get clean structured JSON back �
 - **Return policy**: single file full content (>200 KB gets a soft warning); multi-file entries return all files when total ≤32 KB, otherwise a manifest + snippets with a `file=` hint; optional `file` param fetches one file in full
 - `publish_files` also returns a `Raw URL: {public_url}/api/v1/entries/{slug}/raw` you can hand straight back to `get_entry`
 
+### Resources — `recteon://entry/{slug}` (T015)
+
+Besides tools, the server exposes every visible entry as an MCP **resource**, which is the right primitive for "read this document" rather than "call this action":
+
+- `resources/list` → one `recteon://entry/{slug}` per visible entry (URI, name, summary, `text/markdown`), paginated 100 per page up to 200 entries; no file contents are inlined
+- `resources/read` on a markdown entry → a single `text/markdown` content block (root `README.md`, else root `index.md`, else the first markdown file)
+- `resources/read` on an entry without markdown → one `application/json` content block with every file (`content` purified, binaries as `file_url`)
+- Unknown/private slug → JSON-RPC error (never an empty success); malformed URI → `-32602 InvalidParams`
+
 ### Other tools
 
 | Tool | Description |

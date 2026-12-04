@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **`GET /{slug}.md` 零摩擦直链**：只读返回 entry 的 markdown 文件（`text/markdown; charset=utf-8`），选取顺序为根 `README.md` → 根 `index.md` → 契约序首个 markdown 文件；无 markdown 条目返回 404，私有条目仍需 `?share=` 或登录态，响应固定带 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`
+- **MCP Resources**：新增 `recteon://entry/{slug}` 资源，支持 `resources/list`（列出可见条目，分页 100/页、上限 200）与 `resources/read`（markdown 条目返回 `text/markdown`，其余返回结构化 JSON）；未知/私有 slug 返回 JSON-RPC 错误，非法 URI 返回 `-32602`
 
 
 ## [mcp-v0.1.0] - 2026-12-03

@@ -389,7 +389,11 @@ def create_app(
                 or path.startswith("/health")
             ):
                 pass
-            elif path.endswith("/raw") and "/" not in path[1:-4]:
+            elif (
+                path.endswith("/raw") and "/" not in path[1:-4]
+            ) or (path.endswith(".md") and "/" not in path[1:]):
+                # /{slug}/raw and /{slug}.md shortlinks both enforce entry-level
+                # access in their route handler; the master key must not shadow them.
                 return await call_next(request)
 
             # Skip auth for API key management endpoints (require JWT)
@@ -612,11 +616,28 @@ def create_app(
 
     # Raw shortlink redirect: /{slug}/raw → /api/v1/entries/{slug}/raw
     # Must be registered before _setup_static_files to avoid SPA catch-all
+    from fastapi import Depends
     from fastapi.responses import RedirectResponse
+
+    from recteon.auth import resolve_principal
 
     @app.get("/{slug}/raw")
     async def raw_shortlink(slug: str):
         return RedirectResponse(url=f"/api/v1/entries/{slug}/raw", status_code=302)
+
+    # Zero-friction markdown direct link: /{slug}.md serves the entry's markdown
+    # file as text/markdown (T015). Registered before the SPA catch-all so the
+    # ".md" suffix is never swallowed as an entry slug.
+    @app.get("/{slug}.md")
+    async def entry_markdown_direct(
+        request: Request,
+        slug: str,
+        share: str | None = None,
+        principal=Depends(resolve_principal),
+    ):
+        from recteon.api.files import resolve_entry_markdown
+
+        return await resolve_entry_markdown(request, slug, share=share, principal=principal)
 
     # llms.txt redirect to GitHub raw (for remote Agent discovery)
     @app.get("/llms.txt")
