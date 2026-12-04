@@ -691,6 +691,7 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
 
         config_path = cfg_mod.CONFIG_FILE
         callback_result = {}
+        threads = []
 
         def fake_on_auth_url(auth_url: str) -> None:
             parsed = urlparse(auth_url)
@@ -705,7 +706,9 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
                     callback_result["status"] = resp.status
                     callback_result["body"] = resp.read().decode("utf-8")
 
-            threading.Thread(target=_hit_callback, daemon=True).start()
+            t = threading.Thread(target=_hit_callback, daemon=True)
+            threads.append(t)
+            t.start()
 
         monkeypatch.setattr("recteon.cli._on_oauth_browser_url", fake_on_auth_url)
 
@@ -722,6 +725,8 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
                 "10",
             ],
         )
+        for t in threads:
+            t.join(timeout=5)
         assert result.exit_code == 0, f"CLI login failed: {result.output}"
         assert callback_result.get("status") == 200
         assert "alice_oauth" in result.output
@@ -741,6 +746,7 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
         from recteon import config as cfg_mod
 
         callback_status = {}
+        threads = []
 
         def fake_on_auth_url(auth_url: str) -> None:
             parsed = urlparse(auth_url)
@@ -754,7 +760,9 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
                 except urllib.error.HTTPError as e:
                     callback_status["status"] = e.code
 
-            threading.Thread(target=_hit_bad_callback, daemon=True).start()
+            t = threading.Thread(target=_hit_bad_callback, daemon=True)
+            threads.append(t)
+            t.start()
 
         monkeypatch.setattr("recteon.cli._on_oauth_browser_url", fake_on_auth_url)
 
@@ -771,6 +779,8 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
                 "2",
             ],
         )
+        for t in threads:
+            t.join(timeout=5)
         assert result.exit_code != 0
         assert callback_status.get("status") == 400
         if cfg_mod.CONFIG_FILE.exists():
