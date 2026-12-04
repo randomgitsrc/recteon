@@ -63,7 +63,7 @@ tasks:
   - id: "T007"
     milestone: "M1-Cloud-Security"
     title: "SQLite busy_timeout=5000、ZIP 导出 asyncio.to_thread() 与 entry_reads 异步聚合刷盘"
-    status: "IN_REVIEW"
+    status: "DONE"
     depends_on: []
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_database.py tests/test_read_tracking*.py -q --tb=short"
