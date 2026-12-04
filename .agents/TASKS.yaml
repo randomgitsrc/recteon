@@ -98,7 +98,7 @@ tasks:
 - id: T012
   milestone: M2-Brand-Activation
   title: 官网门户双视图 Hero（Human / Agent JSON 本地切换）与远程 MCP 一键接入引导
-  status: IN_REVIEW
+  status: DONE
   depends_on:
   - T011
   fail_count: 0
