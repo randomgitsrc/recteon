@@ -8,6 +8,40 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session, SQLModel, create_engine
 
+_REAL_USER_HOME = Path.home()
+
+
+@pytest.fixture(scope="session")
+def real_user_home() -> Path:
+    """The actual user home directory, captured before HOME is redirected."""
+    return _REAL_USER_HOME
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolate_user_home(tmp_path_factory):
+    """Redirect HOME so no test can write into the real ~/.recteon/.
+
+    Several modules resolve their persistence paths from Path.home():
+    auth.SECRET_KEY_FILE is even bound at import time, and the captcha
+    secret / admin backup paths resolve lazily. Pointing HOME at a
+    throwaway directory covers the lazy ones; the import-time binding
+    must be rebound explicitly.
+    """
+    fake_home = tmp_path_factory.mktemp("home")
+    mp = pytest.MonkeyPatch()
+    mp.setenv("HOME", str(fake_home))
+
+    import recteon.auth as auth_module
+    import recteon.services.admin_service as admin_module
+
+    mp.setattr(auth_module, "SECRET_KEY_FILE", fake_home / ".recteon" / ".secret_key")
+    mp.setattr(admin_module, "SECRET_KEY_FILE", fake_home / ".recteon" / ".secret_key")
+
+    try:
+        yield fake_home
+    finally:
+        mp.undo()
+
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():

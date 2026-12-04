@@ -42,7 +42,7 @@
 
 - **沙盒 Node 版本与 Vitest**：本地沙盒 Node 为 v18.20.4（`jsdom@29` 依赖 Node >= 20），纯文件/令牌 Vitest 单测可在文件顶加 `// @vitest-environment node` 或用 `npx vitest run --environment node` 运行，CI Node 20 全量通过。
 
-- **`~/.recteon` 只读导致 test_auth 假失败**：DSH 沙盒下 `HOME=/home/kity` 时 `~/.recteon` 只读，`test_auth.py` 等会 `OSError: [Errno 30] Read-only file system` 批量失败（非代码回归）。跑全量时用 `HOME=/tmp/testhome` 隔离即可，退出码 0 才算真绿。
+- **测试写穿 `~/.recteon` 的根因与修复（T019）**：`auth.SECRET_KEY_FILE` 在**模块导入期**就 `Path.home() / ".recteon" / ".secret_key"` 定值，而 `tests/conftest.py` 的 autouse 隔离只 monkeypatch 了 `CONFIG_FILE` 与 `RECTEON_STORAGE__*`，**没有隔离 HOME**——于是凡触发密钥落盘的用例（OAuth/captcha/admin backup 共 15 个）都会真实写入用户 `~/.recteon/`，在只读 HOME 下报 `OSError: [Errno 30]`。现由 conftest 的 session 级 `isolate_user_home` 兜底：`setenv("HOME", tmp)` 覆盖惰性 `Path.home()` 调用，并显式重绑 `recteon.auth.SECRET_KEY_FILE` 与 `recteon.services.admin_service.SECRET_KEY_FILE`（导入期常量不会被 `setenv` 影响）。**新代码若新增 `Path.home()` 模块级常量，必须同时在此 fixture 重绑**；写测试请用 `real_user_home` fixture 取真实家目录，勿再依赖 `HOME=/tmp/...` 手工绕行。
 - **`init.sh` 只装 `[test]` extra，不含 ruff**：`.venv` 里没有 `ruff`，`make lint` 会 `没有那个文件或目录`。需要 lint 时先 `.venv/bin/pip install "ruff>=0.2.0"`。基线已有 6 处预存 ruff 告警（`spec_derived/verify_spec_derived.py` F821 ×2、`test_admin_backup.py`/`test_config.py`/`test_tpv0107_l2_bypass.py` I001 ×4），评审时以「新增是否为 0」为判据，勿把预存告警当本轮缺陷。
 - **全局 API key 中间件会吞掉新的短链路由**：`main.py` 的 `api_key_auth` 只对 `/health`、`/metrics`、`/assets`、`/api/v1/auth*`、`/api/v1/apikeys`、`/{slug}/raw` 放行，其余全部要求 key。新增任何**免认证短链**（如 T015 的 `/{slug}.md`）必须同步加入该豁免，否则线上配了 `RECTEON_SERVER__API_KEY` 时公开短链直接 401——单测里若不带 key 环境不会暴露，务必补一条带 `RECTEON_SERVER__API_KEY` 的 BDD。
 - **`/var/tmp` 在 DSH 沙盒只读**：`packages/mcp-server/tests/publishFiles.test.ts` 的「拒绝 cwd/tmpdir 外文件」用 `fs.mkdtemp('/var/tmp/...')` 搭白名单外路径，沙盒下 `EROFS` 必然失败（非代码回归）。已改为捕获 `EROFS/EACCES/ENOENT` 后跳过（断言不变），评审时不要把它当成"弱化断言"。
@@ -50,3 +50,4 @@
 
 ## 5. 领域技能索引（`.agents/skills/`）
 - **`.agents/PROTOCOL.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.1）》全文（三层解耦：核心原则 / 平台无关协议 / Harness 适配器与零冗余模板）。
+- **`GITHUB_TOKEN` 合并的 push 不触发 CI（T020）**：`auto-pr.yml` 用 `secrets.GITHUB_TOKEN` 执行 `gh pr merge`，GitHub 的防递归机制会**抑制该 merge 产生的 `main` push 事件**，导致合流后 `main` 上没有任何 CI 运行（PR #2/#3/#4 均如此）。因此「云端 CI 全绿」只能证明**合流前**的分支状态，不能证明 `main` 本身可构建。核对时用 `gh api "/repos/<owner>/<repo>/actions/runs?branch=main"` 看 `main` 自己最近一次 `push` 结论；PR 上的 `pull_request` 运行若 `jobs` 数 0 却是 `failure`，是**分支被 `--delete-branch` 删除后运行被回收**的假信号，与代码无关，且 `auto-pr.yml` 只等 `ci.yml` 的 `push` 运行、不看这条，故仍会合并。

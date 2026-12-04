@@ -155,3 +155,19 @@ tasks:
   - T017
   fail_count: 0
   verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short
+- id: T019
+  milestone: M4-Test-Isolation
+  title: 测试套件 HOME 隔离：auth.SECRET_KEY_FILE 导入期绑定真实 $HOME，导致 pytest 写穿 ~/.recteon/（违反铁律 3）
+  status: IN_REVIEW
+  depends_on:
+  - T018
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short
+- id: T020
+  milestone: M5-CI-Governance
+  title: 合流后 main 分支 CI 门禁缺口：GITHUB_TOKEN 合并的 push 不触发 CI，main 最新必跑结果为 failure，且 auto-pr 会合并零 job 的失败 PR 运行
+  status: TODO
+  depends_on:
+  - T019
+  fail_count: 0
+  verify_cmd: make check-version && bash scripts/check_doc_consistency.sh
