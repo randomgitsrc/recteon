@@ -647,6 +647,28 @@ def create_app(
             status_code=302,
         )
 
+    # Instance-level robots.txt & RFC 9116 security.txt (excluded from OpenAPI schema)
+    from fastapi.responses import PlainTextResponse
+
+    @app.get("/robots.txt", include_in_schema=False)
+    async def robots_txt():
+        return PlainTextResponse(
+            "User-agent: *\nDisallow: /\n",
+            media_type="text/plain; charset=utf-8",
+        )
+
+    @app.get("/.well-known/security.txt", include_in_schema=False)
+    async def security_txt(request: Request):
+        base = (config.server.base_url or str(request.base_url)).rstrip("/")
+        body = (
+            "Contact: https://github.com/randomgitsrc/recteon/security/advisories/new\n"
+            "Expires: 2027-12-31T23:59:59Z\n"
+            "Preferred-Languages: en, zh\n"
+            f"Canonical: {base}/.well-known/security.txt\n"
+            "Policy: https://github.com/randomgitsrc/recteon/security/policy\n"
+        )
+        return PlainTextResponse(body, media_type="text/plain; charset=utf-8")
+
     # Prometheus /metrics endpoint (must be before SPA catch-all)
     if config.metrics.enabled and app.state.instrumentator is not None:
         app.state.instrumentator.expose(app, endpoint="/metrics")

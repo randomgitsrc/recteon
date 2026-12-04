@@ -131,7 +131,7 @@ tasks:
 - id: T016
   milestone: M3-Agent-Release
   title: 补齐 GHCR 预构建 Docker 镜像工作流（T071）、Cloudflare Pages 门户配置与 robots.txt / security.txt
-  status: TODO
+  status: IN_REVIEW
   depends_on:
   - T012
   - T015
