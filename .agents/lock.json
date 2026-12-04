@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 37,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Account_C_manual",
+  "task_id": "docs-protocol-v6.1",
+  "fencing_token": 38,
+  "acquired_at": "2026-12-04T12:13:20Z",
+  "heartbeat_at": "2026-12-04T12:13:20Z",
+  "expire_at": "2026-12-04T12:58:20Z"
 }
