@@ -2,9 +2,9 @@
   "schema_version": 2,
   "status": "locked",
   "owner": "AgentD_dsh",
-  "task_id": "acquiring",
+  "task_id": "T015",
   "fencing_token": 41,
   "acquired_at": "2026-12-04T12:37:41Z",
-  "heartbeat_at": "2026-12-04T12:37:41Z",
-  "expire_at": "2026-12-04T13:22:41Z"
+  "heartbeat_at": "2026-12-04T13:09:26Z",
+  "expire_at": "2026-12-04T13:54:26Z"
 }
