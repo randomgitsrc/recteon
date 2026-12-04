@@ -110,6 +110,10 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     secret_key = _load_or_generate_secret_key(config.auth.secret_key)
     token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
 
+    cli_redirect = _build_cli_redirect(request, token, user.username, config)
+    if cli_redirect is not None:
+        return cli_redirect
+
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -119,29 +123,6 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
         max_age=config.auth.token_expire_days * 86400,
         path="/",
     )
-
-    cli_cookie = request.cookies.get(OAUTH_CLI_COOKIE_NAME, "")
-    if cli_cookie and "|" in cli_cookie:
-        from urllib.parse import urlencode
-
-        from fastapi.responses import RedirectResponse
-
-        cb_raw, cli_st = cli_cookie.split("|", 1)
-        validated_cb = _validate_cli_callback_url(cb_raw)
-        redirect_target = f"{validated_cb}?{urlencode({'token': token, 'state': cli_st, 'username': user.username})}"
-        redir = RedirectResponse(url=redirect_target, status_code=302)
-        redir.delete_cookie(key=OAUTH_STATE_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
-        redir.delete_cookie(key=OAUTH_CLI_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
-        redir.set_cookie(
-            key=SESSION_COOKIE_NAME,
-            value=token,
-            httponly=True,
-            secure=True,
-            samesite="lax",
-            max_age=config.auth.token_expire_days * 86400,
-            path="/",
-        )
-        return redir
 
     return AuthResponse(
         access_token=token,
@@ -656,6 +637,34 @@ def _validate_cli_callback_url(cli_callback: str) -> str:
     return f"http://{parsed.hostname}:{parsed.port}/callback"
 
 
+def _build_cli_redirect(request: Request, token: str, username: str, config) -> Response | None:
+    """Return a 302 to the validated loopback CLI callback when the CLI handoff cookie is present."""
+    cli_cookie = request.cookies.get(OAUTH_CLI_COOKIE_NAME, "")
+    if not cli_cookie or "|" not in cli_cookie:
+        return None
+
+    from urllib.parse import urlencode
+
+    from fastapi.responses import RedirectResponse
+
+    cb_raw, cli_st = cli_cookie.split("|", 1)
+    validated_cb = _validate_cli_callback_url(cb_raw)
+    redirect_target = f"{validated_cb}?{urlencode({'token': token, 'state': cli_st, 'username': username})}"
+    redir = RedirectResponse(url=redirect_target, status_code=302)
+    redir.delete_cookie(key=OAUTH_STATE_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+    redir.delete_cookie(key=OAUTH_CLI_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+    redir.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=config.auth.token_expire_days * 86400,
+        path="/",
+    )
+    return redir
+
+
 @router.get("/oauth/{provider}/login", include_in_schema=False)
 @limiter.limit(login_rate_limit)
 async def social_oauth_login(
@@ -779,6 +788,10 @@ async def social_oauth_callback(
 
     secret_key = _load_or_generate_secret_key(config.auth.secret_key)
     token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
+
+    cli_redirect = _build_cli_redirect(request, token, user.username, config)
+    if cli_redirect is not None:
+        return cli_redirect
 
     response.delete_cookie(
         key=OAUTH_STATE_COOKIE_NAME,

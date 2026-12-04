@@ -42,5 +42,9 @@
 
 - **沙盒 Node 版本与 Vitest**：本地沙盒 Node 为 v18.20.4（`jsdom@29` 依赖 Node >= 20），纯文件/令牌 Vitest 单测可在文件顶加 `// @vitest-environment node` 或用 `npx vitest run --environment node` 运行，CI Node 20 全量通过。
 
+- **`~/.recteon` 只读导致 test_auth 假失败**：DSH 沙盒下 `HOME=/home/kity` 时 `~/.recteon` 只读，`test_auth.py` 等会 `OSError: [Errno 30] Read-only file system` 批量失败（非代码回归）。跑全量时用 `HOME=/tmp/testhome` 隔离即可，退出码 0 才算真绿。
+- **`init.sh` 只装 `[test]` extra，不含 ruff**：`.venv` 里没有 `ruff`，`make lint` 会 `没有那个文件或目录`。需要 lint 时先 `.venv/bin/pip install "ruff>=0.2.0"`。基线已有 6 处预存 ruff 告警（`spec_derived/verify_spec_derived.py` F821 ×2、`test_admin_backup.py`/`test_config.py`/`test_tpv0107_l2_bypass.py` I001 ×4），评审时以「新增是否为 0」为判据，勿把预存告警当本轮缺陷。
+- **OAuth CLI 交接必须在 `social_oauth_callback` 分流**：`__Host-recteon_oauth_cli` cookie 只由 `/oauth/{provider}/login?cli_callback=...` 种下，因此读取它的分支必须放在**该回调处理器**里；仅放在 `register` 会让 `recteon login --provider github` 永远拿到 JSON 而非 302 回跳（T014 实测踩中）。共用逻辑抽 `_build_cli_redirect()` 供 register/callback 复用。
+
 ## 5. 领域技能索引（`.agents/skills/`）
 - **`.agents/skills/goal-protocol-v6.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.0）》全文归档（多槽位错峰接力、45 分钟固定租约、毒丸熔断、确定性评审白名单、L1/L2/L3 与零弹窗红线）。

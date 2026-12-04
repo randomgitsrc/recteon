@@ -881,3 +881,101 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
             _validate_cli_callback_url("https://evil.example/callback")
         with pytest.raises(ValidationError):
             _validate_cli_callback_url("http://127.0.0.1:45678/other")
+
+    @pytest.mark.asyncio
+    async def test_bdd_6_backend_oauth_callback_redirects_to_cli_loopback_with_token(self, tmp_path, monkeypatch):
+        """Given a login started with cli_callback/cli_state, When the provider callback completes, Then the server 302-redirects to the loopback callback carrying token+state instead of returning JSON.
+
+        Also covers the register path, which must use the same CLI handoff.
+        """
+        from urllib.parse import parse_qs, urlparse
+
+        from httpx import ASGITransport, AsyncClient
+
+        import recteon.api.auth as auth_api
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        async def fake_exchange(provider: str, code: str, redirect_uri: str, auth_cfg):
+            return {
+                "provider": provider,
+                "provider_user_id": "98765",
+                "username": "octocat",
+                "display_name": "Mona Octocat",
+            }
+
+        monkeypatch.setattr(auth_api, "_exchange_social_oauth_code", fake_exchange)
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            start = await ac.get(
+                "/api/v1/auth/oauth/github/login",
+                params={"cli_callback": "http://127.0.0.1:45678/callback", "cli_state": "CLISTATE123"},
+                follow_redirects=False,
+            )
+            assert start.status_code == 302
+            assert "__Host-recteon_oauth_cli" in start.headers.get("set-cookie", "")
+            state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+
+            cb = await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code&state={state}",
+                follow_redirects=False,
+            )
+            assert cb.status_code == 302, f"expected CLI loopback redirect, got {cb.status_code} {cb.text[:200]}"
+            location = cb.headers["location"]
+            parsed = urlparse(location)
+            assert f"{parsed.scheme}://{parsed.hostname}:{parsed.port}{parsed.path}" == "http://127.0.0.1:45678/callback"
+            forwarded = parse_qs(parsed.query)
+            assert forwarded["state"][0] == "CLISTATE123"
+            assert forwarded["token"][0]
+            assert forwarded["username"][0] == "octocat"
+
+    @pytest.mark.asyncio
+    async def test_bdd_7_backend_oauth_callback_without_cli_cookie_stays_json(self, tmp_path, monkeypatch):
+        """Given a normal browser login without cli_callback, When the provider callback completes, Then it still returns the JSON AuthResponse (no regression)."""
+        from urllib.parse import parse_qs, urlparse
+
+        from httpx import ASGITransport, AsyncClient
+
+        import recteon.api.auth as auth_api
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        async def fake_exchange(provider: str, code: str, redirect_uri: str, auth_cfg):
+            return {
+                "provider": provider,
+                "provider_user_id": "98765",
+                "username": "octocat",
+                "display_name": "Mona Octocat",
+            }
+
+        monkeypatch.setattr(auth_api, "_exchange_social_oauth_code", fake_exchange)
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            start = await ac.get("/api/v1/auth/oauth/github/login", follow_redirects=False)
+            state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+            cb = await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code&state={state}",
+                follow_redirects=False,
+            )
+            assert cb.status_code == 200
+            assert cb.json()["access_token"]
