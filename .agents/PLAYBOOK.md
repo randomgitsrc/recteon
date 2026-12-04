@@ -1,12 +1,13 @@
 # Recteon 活体工程手册（PLAYBOOK.md）
 
-> 本文件随开发轮次持续演进：记录当前有效的技术栈命令、架构红线、环境踩坑与经验教训。每轮新发现的稳定约束须及时补充于此，并在里程碑收口时同步持久仓级规则至根目录 `AGENTS.md`。
+> 本文件随开发轮次持续演进（硬上限 <= 200 行）：记录当前有效的技术栈命令、架构红线、环境踩坑与经验教训。每轮新发现的稳定约束须及时补充于此，专项长篇协议按需沉淀至 `.agents/skills/` 并在下方登记索引；持久仓级规则同步至根目录 `AGENTS.md`。
 
 ## 1. 技术栈与标准验证命令
+- **一键环境自举与基线冒烟**：`bash .agents/scripts/init.sh`（自动 `unset PYTHONPATH`、校验/初始化 `.venv`、生成最小 SPA 测试桩并执行版本与导入冒烟）
 - **Backend**（Python 3.10+ / CI 3.12 / FastAPI / SQLModel / SQLite WAL+FTS5 / Click / Authlib）
-  - 虚拟环境初始化（容器必备）：先 `unset PYTHONPATH`，再 `python3 -m venv .venv && .venv/bin/pip install -e './backend[test]'`
-  - 单测：`cd backend && python3 -m pytest tests/ -q --tb=short`
-  - 风格：`cd backend && ruff check recteon tests && mypy recteon`
+  - 虚拟环境初始化（手工回退）：先 `unset PYTHONPATH`，再 `python3 -m venv .venv && .venv/bin/pip install -e './backend[test]'`
+  - 单测：`cd backend && ../.venv/bin/python -m pytest tests/ -q --tb=short`
+  - 风格 / `hygiene_cmd`：`cd backend && ruff check recteon tests && mypy recteon`
 - **Frontend**（Vue 3 / TypeScript / Vite / Pinia / Shiki / DOMPurify / KaTeX / Mermaid）
   - 类型与构建：`cd frontend && npx vue-tsc --noEmit && npm run build`
   - 单测：`cd frontend && npm test`
@@ -33,3 +34,6 @@
 - **CI 防锁空跑**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/**"]` 与 `concurrency: cancel-in-progress`，修改 CI 时不可误删。
 - **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 59），新增非 OAuth 路由后需同步更新该基准值。
 - **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
+
+## 5. 领域技能索引（`.agents/skills/`）
+- 当前目录已预置（`.gitkeep`），后续随复杂专项按需沉淀文档并在此登记触发条件。

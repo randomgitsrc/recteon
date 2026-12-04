@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Agent_B_Bootstrap",
-  "task_id": "INIT_SCRIPT",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 17,
-  "acquired_at": "2026-12-04T02:11:25Z",
-  "heartbeat_at": "2026-12-04T02:11:25Z",
-  "expire_at": "2026-12-04T02:26:25Z"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
