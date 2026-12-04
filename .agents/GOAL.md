@@ -33,6 +33,6 @@
 
 ## 3. 多槽位错峰接力、无条件防冲突锁与零弹窗红线
 - **禁止递归自建定时器**：受平台防递归安全策略约束，严禁在任何定时触发回合内尝试创建一次性快启或子定时任务。
-- **多槽位错峰接力机制（方案二）**：流水线由多账号、多错峰定时槽位（如 `Account_A_00`、`Account_A_15`、`Account_B_30`、`Account_B_45`，每 15 分钟一个心跳刻度）驱动。任何节点在完成当前切片、更新 `.agents/HANDOFF.md` 并将 `.agents/lock.json` 置为 `unlocked` 后，**只需推送 `dev/auto-dev` 分支并优雅退出**，下一棒将由紧随其后的 15 分钟定时槽位自动唤醒接管。
-- **无条件防自冲突锁校验**：采用单调递增整型 `fencing_token` + 25 分钟短租约 + Git CAS 原子提交 + 终推前防僵尸覆盖校验。只要 `.agents/lock.json` 的 `status == "locked"` 且当前 UTC 时间早于 `expire_at`，**无论 `owner` 是谁（哪怕是同一账号的不同时间槽位），均无条件静默跳过并退出**。
+- **多槽位错峰接力机制（方案二）**：流水线由多账号、多错峰定时槽位（如 `Account_A_00`、`Account_A_15`、`Account_B_30`、`Account_B_45`、`Account_A_00` 等，每 15 分钟一个心跳刻度）驱动。任何节点在完成当前切片、更新 `.agents/HANDOFF.md` 并将 `.agents/lock.json` 置为 `unlocked` 后，**只需推送 `dev/auto-dev` 分支并优雅退出**，下一棒将由紧随其后的 15 分钟定时槽位自动唤醒接管。
+- **无条件防自冲突锁校验**：采用单调递增整型 `fencing_token` + 45 分钟短租约 + Git CAS 原子提交 + 终推前防僵尸覆盖校验。只要 `.agents/lock.json` 的 `status == "locked"` 且当前 UTC 时间早于 `expire_at`，**无论 `owner` 是谁（哪怕是同一账号的不同时间槽位），均无条件静默跳过并退出**。
 - **合流门禁**：仅当 `TASKS.yaml` 全部 `DONE` 且 L3 总体实际验证通过后，才切出 `feat/` 分支推送触发云端 `auto-pr.yml` 自动合入 `main`。
