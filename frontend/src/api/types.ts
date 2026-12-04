@@ -254,6 +254,18 @@ export interface PublicLimitsApiResponse {
   max_entry_size: number
   max_slug_length: number
   max_summary_length: number
+  max_user_entries?: number
+  max_user_files?: number
+  max_user_storage_bytes?: number
+}
+
+export interface UserQuotaApiResponse {
+  used_entries: number
+  max_entries: number
+  used_files: number
+  max_files: number
+  used_storage_bytes: number
+  max_storage_bytes: number
 }
 
 // Team API response types

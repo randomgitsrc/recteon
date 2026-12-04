@@ -38,6 +38,7 @@
     >
       {{ saving ? 'Saving...' : 'Save' }}
     </BaseButton>
+    <QuotaUsagePanel />
   </div>
 </template>
 
@@ -46,6 +47,7 @@ import { ref, computed, toRef } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/BaseButton.vue'
+import QuotaUsagePanel from '@/components/QuotaUsagePanel.vue'
 
 const authStore = useAuthStore()
 const toast = useToast()

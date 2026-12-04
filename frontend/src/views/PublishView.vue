@@ -14,6 +14,8 @@
     <div class="publish-content">
       <h1 class="publish-title">发布内容</h1>
 
+      <QuotaUsagePanel ref="quotaPanelRef" class="publish-quota" />
+
       <div role="status" aria-live="polite" class="sr-only">{{ liveMessage }}</div>
 
       <PublishResultPanel
@@ -59,13 +61,80 @@
         </div>
 
         <div class="form-field">
-          <span class="field-label">文件</span>
+          <div class="file-section-header">
+            <span class="field-label">文件</span>
+            <div class="publish-mode-tabs" role="tablist" aria-label="发布输入方式">
+              <button
+                type="button"
+                role="tab"
+                class="mode-tab"
+                :class="{ active: inputMode === 'upload' }"
+                data-testid="publish-mode-upload"
+                :aria-selected="inputMode === 'upload'"
+                :disabled="disabled"
+                @click="inputMode = 'upload'"
+              >上传文件</button>
+              <button
+                type="button"
+                role="tab"
+                class="mode-tab"
+                :class="{ active: inputMode === 'quick' }"
+                data-testid="publish-mode-quick"
+                :aria-selected="inputMode === 'quick'"
+                :disabled="disabled"
+                @click="inputMode = 'quick'"
+              >Quick Paste 快速粘贴</button>
+            </div>
+          </div>
+
           <FileDropZone
+            v-if="inputMode === 'upload'"
             :disabled="disabled"
             :max-files="limits?.maxEntryFiles ?? 50"
             @files-added="addFiles"
             @reject="onReject"
           />
+
+          <div v-else class="quick-paste-box" data-testid="quick-paste-panel">
+            <div class="quick-paste-presets">
+              <button
+                v-for="preset in QUICK_PUBLISH_PRESETS"
+                :key="preset.id"
+                type="button"
+                class="preset-chip"
+                :class="{ active: quickFilename === preset.filename }"
+                :disabled="disabled"
+                @click="applyPreset(preset)"
+              >{{ preset.label }}</button>
+            </div>
+            <div class="quick-paste-row">
+              <input
+                v-model="quickFilename"
+                type="text"
+                class="text-input quick-filename-input"
+                data-testid="quick-paste-filename"
+                :disabled="disabled"
+                placeholder="例如 note.md 或 docs/report.md"
+              />
+              <button
+                type="button"
+                class="quick-add-btn"
+                data-testid="quick-paste-add"
+                :disabled="disabled"
+                @click="addQuickPasteFile"
+              >加入文件列表</button>
+            </div>
+            <textarea
+              v-model="quickContent"
+              class="quick-content-input"
+              data-testid="quick-paste-content"
+              :disabled="disabled"
+              :placeholder="activePresetPlaceholder"
+            ></textarea>
+            <p v-if="quickError" class="field-error" data-testid="quick-paste-error" role="alert">{{ quickError }}</p>
+            <span class="field-hint">可直接点击下方“发布”一键发布粘贴内容，或点击“加入文件列表”组合多个文件</span>
+          </div>
+
           <PublishFileList
             :drafts="drafts"
             :file-errors="fileErrors"
@@ -187,11 +256,13 @@ import { api, extractApiErrorMessage } from '@/api/client'
 import { useToast } from '@/composables/useToast'
 import { readFileAsEncoded } from '@/composables/useFileEncoding'
 import { buildEntryPayload, computePayloadFingerprint, validatePublishForm } from '@/composables/usePublishValidation'
+import { createQuickPasteDraft, QUICK_PUBLISH_PRESETS, type QuickPublishPreset } from '@/composables/useQuickPublish'
 import UserMenu from '@/components/UserMenu.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import FileDropZone from '@/components/FileDropZone.vue'
 import PublishFileList from '@/components/PublishFileList.vue'
 import PublishResultPanel from '@/components/PublishResultPanel.vue'
+import QuotaUsagePanel from '@/components/QuotaUsagePanel.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import type { PublishFileDraft, PublishLimits, PublishResult, Team } from '@/types'
 
@@ -226,16 +297,46 @@ const result = ref<PublishResult | null>(null)
 const limits = ref<PublishLimits | null>(null)
 const teams = ref<Team[]>([])
 
+const inputMode = ref<'upload' | 'quick'>('upload')
+const quickFilename = ref('note.md')
+const quickContent = ref('')
+const quickError = ref('')
+const activePresetPlaceholder = ref(QUICK_PUBLISH_PRESETS[0].placeholder)
+
 const tagInput = ref('')
 const idempotencyKey = ref<string | null>(null)
 const errorSummaryRef = ref<HTMLElement | null>(null)
 const resultPanelRef = ref<InstanceType<typeof PublishResultPanel> | null>(null)
+const quotaPanelRef = ref<InstanceType<typeof QuotaUsagePanel> | null>(null)
 
 const disabled = computed(() => phase.value === 'submitting')
 
 const visibilityText = computed(() =>
   isPublic.value ? '公开：所有人可见' : '私有：仅自己与团队成员可见'
 )
+
+function applyPreset(preset: QuickPublishPreset): void {
+  quickFilename.value = preset.filename
+  activePresetPlaceholder.value = preset.placeholder
+  quickError.value = ''
+}
+
+function addQuickPasteFile(): boolean {
+  const { draft, error } = createQuickPasteDraft(quickFilename.value, quickContent.value)
+  if (!draft) {
+    quickError.value = error
+    return false
+  }
+  quickError.value = ''
+  const existingIdx = drafts.value.findIndex(d => d.path === draft.path)
+  if (existingIdx >= 0) {
+    drafts.value.splice(existingIdx, 1, draft)
+  } else {
+    drafts.value.push(draft)
+  }
+  quickContent.value = ''
+  return true
+}
 
 function currentInput() {
   return {
@@ -311,6 +412,14 @@ async function focusErrorSummary(): Promise<void> {
 
 async function handleSubmit(): Promise<void> {
   if (phase.value === 'submitting') return
+  if (inputMode.value === 'quick' && quickContent.value.trim()) {
+    const added = addQuickPasteFile()
+    if (!added) {
+      globalError.value = quickError.value || '请检查粘贴内容后重试'
+      await focusErrorSummary()
+      return
+    }
+  }
   const ok = applyValidation()
   if (!ok) {
     globalError.value = globalError.value || '请检查表单中的错误后重试'
@@ -327,6 +436,7 @@ async function handleSubmit(): Promise<void> {
     result.value = published
     phase.value = 'done'
     liveMessage.value = '发布成功'
+    quotaPanelRef.value?.refresh()
     await nextTick()
     const title = resultPanelRef.value?.$el?.querySelector?.('.result-title') as HTMLElement | undefined
     title?.focus()
@@ -351,6 +461,8 @@ async function publishAgain(): Promise<void> {
   expiresIn.value = limits.value?.defaultExpiresIn ?? '15d'
   teamId.value = null
   drafts.value = []
+  quickContent.value = ''
+  quickError.value = ''
   fileErrors.value = {}
   summaryError.value = ''
   slugError.value = ''
@@ -436,15 +548,134 @@ onMounted(async () => {
 }
 
 .publish-title {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-3);
   font-size: var(--font-xl);
   color: var(--c-text);
+}
+
+.publish-quota {
+  margin-bottom: var(--space-4);
 }
 
 .publish-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.file-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.publish-mode-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-lower);
+}
+
+.mode-tab {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--c-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mode-tab.active {
+  background: var(--c-accent);
+  color: var(--text-on-accent);
+}
+
+.quick-paste-box {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quick-paste-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--c-border-strong);
+  background: transparent;
+  color: var(--c-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.preset-chip.active {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.quick-paste-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.quick-filename-input {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+
+.quick-add-btn {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border-strong);
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-add-btn:hover:not(:disabled) {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.quick-content-input {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.quick-content-input:focus {
+  outline: 2px solid var(--c-accent);
+  outline-offset: -1px;
 }
 
 .error-summary {
@@ -548,6 +779,10 @@ onMounted(async () => {
   .submit-button {
     align-self: stretch;
     width: 100%;
+  }
+  .quick-paste-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>
