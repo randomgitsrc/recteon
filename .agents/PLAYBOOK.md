@@ -47,4 +47,4 @@
 - **OAuth CLI 交接必须在 `social_oauth_callback` 分流**：`__Host-recteon_oauth_cli` cookie 只由 `/oauth/{provider}/login?cli_callback=...` 种下，因此读取它的分支必须放在**该回调处理器**里；仅放在 `register` 会让 `recteon login --provider github` 永远拿到 JSON 而非 302 回跳（T014 实测踩中）。共用逻辑抽 `_build_cli_redirect()` 供 register/callback 复用。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/skills/goal-protocol-v6.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.0）》全文归档（多槽位错峰接力、45 分钟固定租约、毒丸熔断、确定性评审白名单、L1/L2/L3 与零弹窗红线）。
+- **`.agents/PROTOCOL.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.1）》全文（三层解耦：核心原则 / 平台无关协议 / Harness 适配器与零冗余模板）。
