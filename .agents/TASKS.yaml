@@ -167,11 +167,15 @@ tasks:
 - id: T020
   milestone: M5-CI-Governance
   title: 合流后 main 分支 CI 门禁缺口：GITHUB_TOKEN 合并的 push 不触发 CI，main 最新必跑结果为 failure，且 auto-pr 会合并零 job 的失败 PR 运行
-  status: TODO
+  status: IN_REVIEW
   depends_on:
   - T019
   fail_count: 0
-  verify_cmd: make check-version && bash scripts/check_doc_consistency.sh
+  verify_cmd: make check-version && bash scripts/check_doc_consistency.sh && cd backend && ../.venv/bin/python -m pytest tests/test_t020_main_ci_gate.py -q --tb=short
+  context_files:
+  - .github/workflows/ci.yml
+  - .github/workflows/auto-pr.yml
+  - backend/tests/test_t020_main_ci_gate.py
 - id: T021
   milestone: M5-CI-Governance
   title: 依赖漂移门禁：后端依赖仅设下界，上游 opentelemetry-api 1.46.0 破坏 fastapi native telemetry 使 CI 全量红灯

@@ -14,6 +14,8 @@
 
 ### 修复
 
+- **合流后 `main` 无 CI 覆盖（T020）**：`auto-pr.yml` 用 `secrets.GITHUB_TOKEN` 执行 `gh pr merge`，GitHub 抑制该 merge 产生的 `main` push 事件，于是合流后 `main` 根本没有 CI 运行——「云端 CI 全绿」只能证明合流前的分支状态。现 `ci.yml` 增加 `workflow_dispatch` 触发器，`auto-pr.yml` 在合并后按 PR 的 `mergeCommit.oid` 派发一次 `main` 的 CI 并等待其结论，非 `success` 即 `exit 1`
+- **放弃零 job 的假绿灯（T020）**：合并前置校验现读取目标 run 的 `jobs` 数，为 0 则判定为「分支已删除、运行被回收」的空信号并拒绝合并，不再把 `completed + success + 0 jobs` 当作通过证据
 - **依赖漂移导致 CI 全量红灯（T021）**：上游 `opentelemetry-api` 1.46.0 于 2026-12-04T17:20Z 发布，把 `opentelemetry.logs.get_logger` 的 `instrumenting_library_version` / `logger_provider` 改为 keyword-only，而 `fastapi` 0.165.1 的 native telemetry 仍按位置传参，导致**每个 HTTP 请求**抛 `TypeError`（连带 `test_cli_remote` 的 `Server failed to start` 级联假象）。已在 `backend/pyproject.toml` 加上界 `opentelemetry-api>=1.44.0,<1.46.0`，并以 `pip install --dry-run --ignore-installed` 确认全新解析收敛到 1.45.3、构建出的 wheel `Requires-Dist` 同样带该上界
 - **新增依赖漂移守卫（T021）**：`backend/tests/test_dependency_guard_opentelemetry.py`（BDD-16）机械校验该上界存在且**排除**已知破坏版本 1.46.0；比既有 sqlmodel 守卫更强的点是它也拒绝「有上界但过宽」（如 `<2.0.0` 仍放行 1.46.0），已实测「放宽即红」
 
