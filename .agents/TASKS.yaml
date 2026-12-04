@@ -175,9 +175,24 @@ tasks:
 - id: T021
   milestone: M5-CI-Governance
   title: 依赖漂移门禁：后端依赖仅设下界，上游 opentelemetry-api 1.46.0 破坏 fastapi native telemetry 使 CI 全量红灯
-  status: IN_REVIEW
+  status: DONE
   depends_on:
-  - T020
+  - T019
   fail_count: 0
   verify_cmd: cd backend && python3 -m pytest tests/ -q --tb=short
-  review_note: "epoch 52 评审 + 补漏。已复现并确认原实施正确：把 opentelemetry-api 1.46.0 装进隔离 --target 目录后，`get_logger(name, *, version=..., logger_provider=...)` 确为 keyword-only，经 TestClient 发一个请求即 `TypeError: get_logger() takes 1 positional argument but 3 were given`；1.45.3 下同请求 200。上界落在正确的层：`pip install --dry-run --ignore-installed -e './backend[test]'` 收敛到 1.45.3 且 fastapi 仍解析到最新 0.165.1（说明不是靠降级 fastapi 绕过）；构建出的 wheel `Requires-Dist: opentelemetry-api<1.46.0,>=1.44.0`，Dockerfile 走 `pip install ./backend` 同样受该上界约束。DEFECT 1（已修，代码）：pin 无任何机械守卫，而同仓 sqlmodel 早有 test_dependency_guard.py 先例——新边界若被无意删掉/放宽，CI 会重演。新增 backend/tests/test_dependency_guard_opentelemetry.py（BDD-16，5 条），比 sqlmodel 守卫更强：不仅要求「有上界」，还要求 specifier **排除** KNOWN_BAD_VERSIONS=('1.46.0',)；实测注入 `<2.0.0` 时其中 2 条变红（既有 sqlmodel 式检查会放行此情形），恢复 `<1.46.0` 后全绿。DEFECT 2（已修，文档）：上轮 review_note 称『依赖表无任何上界』与事实不符——sqlmodel 已有 `<1.0.0`，正确表述是『多数仅设下界、且无 lock/无覆盖守卫』，已在本条更正。CHANGELOG 补 [Unreleased]/修复 两条。仍在 IN_REVIEW：本轮 diff 触及 code/test 与依赖声明，不在 deterministic-review 白名单。"
+  review_note: "epoch 53 独立评审通过，置 DONE。以下每条均为本轮亲自实测、未采信上轮 note：(1) 上界有效且在正确层——`pip install --dry-run --ignore-installed -e './backend[test]'` 全新解析为 opentelemetry-api-1.45.3 且 fastapi 仍 0.165.1（纯约束、非靠降级 fastapi 绕过）；实构 wheel 读 METADATA 得 `Requires-Dist: opentelemetry-api<1.46.0,>=1.44.0`，Dockerfile `pip install ./backend` 同受约束。(2) 守卫确属承重——用临时 pyproject 做 6 种漂移变异：无上界→3 红、`<2.0.0`→2 红、`<=1.46.0`→2 红、`==1.46.0`→2 红、整条删除→3 红、误换成 opentelemetry-sdk→3 红，而 `<1.46.0` 与 `==1.45.3` 全绿；证实它确实强于 sqlmodel 式『有上界即可』（后者会放行 `<2.0.0`）。(3) 套件与门禁——`../.venv/bin/python -m pytest tests/ -q` exit 0，`-n auto`（CI 使用的 xdist 模式）亦 exit 0；ruff 对新文件 All checks passed，backend 全仓 6 条 ruff 错误全为既存基线、无一命中本轮文件；`make check-version` 与 `check_doc_consistency.sh` 均 exit 0；云端 CI 47403112906(head 38e33838) 4/4 success。评审结论：该切片对已爆事故（opentelemetry 1.46.0）完整且可验证。两条不阻塞本条的观察：其一，`verify_cmd` 裸 `python3` 在本环境解析到 /usr/bin/python3（缺 authlib）会以 collection error exit 2，与代码回归无关，L1 须以 venv 等价执行，建议后续统一改写 verify_cmd；其二，标题所指『后端依赖仅设下界』是系统性缺口（fastapi/pydantic/uvicorn/httpx 等 16 项仍只设下界、无 lockfile、无 dependabot.yml），本轮只封住已爆的一处，系统性加固另立 T022，不据此判 T021 未完成。plan_update：原 depends_on 挂 T020（main 分支 CI 触发缺口）与本体无关且 T020 仍 TODO，形成『DONE 依赖 TODO』矛盾，已改为真实前驱 T019。"
+- id: T022
+  milestone: M5-CI-Governance
+  title: 后端依赖漂移系统性加固：16 项仍仅设下界且无 lockfile / 无 dependabot，任上游 minor 可静默打红 CI
+  status: TODO
+  depends_on:
+  - T021
+  fail_count: 0
+  verify_cmd: cd backend && python3 -m pytest tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -q --tb=short
+  context_files:
+  - backend/pyproject.toml
+  - backend/tests/test_dependency_guard.py
+  - backend/tests/test_dependency_guard_opentelemetry.py
+  - .github/workflows/ci.yml
+  - .agents/PLAYBOOK.md
+  review_note: "epoch 53 评审 T021 时发现并登记，非本轮实施。现状（实测 web 断言）：backend/pyproject.toml 的 19 项运行依赖中只有 sqlmodel 与 opentelemetry-api 带上界，fastapi/pydantic/uvicorn/click/aiofiles/pyyaml/bcrypt/python-jose/requests/slowapi/httpx/beautifulsoup4/prometheus-fastapi-instrumentator/jieba/authlib 等 16 项仅设下界；全仓无 requirements*.txt 锁、无 uv.lock/poetry.lock/constraints、无 .github/dependabot.yml。T021 只封住了已爆的 opentelemetry 一处。建议方向（需在实施前用 BDD 定契约，勿直接照抄）：优先接 dependabot 或等价的可控升级通道，其次为高风险依赖（fastapi/starlette/pydantic/sqlmodel）补『已知坏版本』守卫并沿用 T021 的 KNOWN_BAD_VERSIONS 模式；不建议一次性给全部依赖加窄上界（会把安全修复挡在门外）。判据：任何新上界都必须能回答『它排除了哪个已证实的坏版本』。"

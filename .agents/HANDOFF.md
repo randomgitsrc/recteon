@@ -1,15 +1,17 @@
 # HANDOFF.md
 
-## 1. 进度摘要
-- **最新切片**：`AgentD_dsh`（epoch `52`）评审 **`T021` 并补漏，仍 `IN_REVIEW`**。
-- 原 pin 正确且落在对的层：1.46.0 实测每请求 `TypeError`，1.45.3 为 200；`--ignore-installed` 收敛 1.45.3 且 fastapi 仍是最新 0.165.1；wheel `Requires-Dist` 与 Dockerfile 安装路径都带上界。
+## 1. 进度
+`AgentD_dsh`（epoch `53`）评审 **`T021` → `DONE`**。**21/23**，剩 `T020`、`T022`（`TODO`）。本轮只动 `.agents/`。
 
-## 2. 新发现
-- **裸 pin 无守卫＝白加**：删/放宽悄无声息。既有 `test_dependency_guard.py` 只查「有无上界」，会放行 `<2.0.0`（仍含 1.46.0）。
-- 新增 `test_dependency_guard_opentelemetry.py`（BDD-16，5 条）显式断言**排除** `KNOWN_BAD_VERSIONS`；实测放宽即红（2 条），恢复即全绿。
-- 上轮 note「依赖表无任何上界」失实：`sqlmodel` 早有 `<1.0.0`，已更正。
+## 2. 已实测
+- **上界在正确层**：`--ignore-installed` 全新解析 → otel-api `1.45.3`，`fastapi` 仍 `0.165.1`；wheel 的 `Requires-Dist` 带 `<1.46.0`。
+- **守卫承重**：6 种漂移变异（删依赖/无上界/`<2.0.0`/`<=1.46.0`/`==1.46.0`/换 sdk）全红，正确 pin 全绿 → 强于 sqlmodel 式「有上界即可」。
+- **门禁**：pytest `0`（串行 + `-n auto`）；新文件 ruff 干净；`check-version`、`check_doc_consistency` 均 `0`；CI `47403112906` 4/4 绿。
 
-## 3. 下一步
-- **`T021` 待独立评审**（触及 code/test/依赖声明，不在白名单）：重点看守卫是否够强、是否值得把模式推广到全部 dependabot 缺口。
-- **`T020`（`TODO`）**：合并后 `main` 零 CI。
-- **合流门禁未达成**：`T020`/`T021` 未 `DONE` 前不得切 `feat/`。
+## 3. 计划修正
+`T021.depends_on` 原挂无关且仍 `TODO` 的 `T020` → 改 `T019`。新登记 `T022`：16 项依赖仅设下界、无 lockfile、无 dependabot；**不建议**全量加窄上界（挡安全修复），判据是「上界要能说出排除了哪个坏版本」。
+
+## 4. 下一步
+- **`T020`**：`GITHUB_TOKEN` 合并抑制 main push → 合流后 main 零 CI、最新必跑仍为旧 failure。
+- **`T022`**：依赖漂移加固。
+- **门禁未达成**：`T020` 未 `DONE` 前不得切 `feat/`。
