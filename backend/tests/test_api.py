@@ -332,3 +332,91 @@ class TestErrorFormat:
         assert "error" in data
         assert "code" in data["error"]
         assert "message" in data["error"]
+
+
+class TestT006DynamicOgDesensitization:
+    """T006: Dynamic OG metadata desensitizes non-public entries to 'Private Artifact on Recteon'."""
+
+    @pytest.fixture
+    async def spa_client(self, tmp_path, monkeypatch):
+        from recteon.main import create_app
+
+        # Ensure a minimal SPA index.html exists for serve_spa_catchall
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        dist_dir = repo_root / "frontend" / "dist"
+        created_stub = False
+        if not (dist_dir / "index.html").exists():
+            dist_dir.mkdir(parents=True, exist_ok=True)
+            (dist_dir / "index.html").write_text(
+                "<!doctype html><html><head><title>Recteon</title></head><body><div id='app'></div></body></html>\n"
+            )
+            created_stub = True
+
+        try:
+            data_dir = tmp_path / "data"
+            data_dir.mkdir()
+            db_path = tmp_path / "test.db"
+            app = create_app(data_dir=data_dir, db_path=db_path)
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="https://test") as c:
+                yield c
+        finally:
+            if created_stub:
+                stub = dist_dir / "index.html"
+                if stub.exists():
+                    stub.unlink()
+                if dist_dir.exists() and not any(dist_dir.iterdir()):
+                    dist_dir.rmdir()
+
+    @pytest.mark.asyncio
+    async def test_t006_public_entry_renders_summary_in_og_meta(self, spa_client):
+        reg = await spa_client.post(
+            "/api/v1/auth/register",
+            json={"username": "og_alice", "password": "password123"},
+        )
+        token = reg.json()["access_token"]
+        create = await spa_client.post(
+            "/api/v1/entries",
+            json={
+                "summary": "Public Architecture Spec",
+                "slug": "pub-og-spec",
+                "is_public": True,
+                "files": [{"path": "readme.md", "content": "# Spec"}],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert create.status_code == 201
+
+        resp = await spa_client.get("/pub-og-spec", headers={"Accept": "text/html"})
+        assert resp.status_code == 200
+        html = resp.text
+        assert '<meta property="og:title" content="Public Architecture Spec"' in html
+        assert "Private Artifact on Recteon" not in html
+
+    @pytest.mark.asyncio
+    async def test_t006_private_and_nonexistent_entries_desensitize_og_to_private_artifact(
+        self, spa_client
+    ):
+        reg = await spa_client.post(
+            "/api/v1/auth/register",
+            json={"username": "og_bob", "password": "password123"},
+        )
+        token = reg.json()["access_token"]
+        create = await spa_client.post(
+            "/api/v1/entries",
+            json={
+                "summary": "TOP SECRET Q4 ACQUISITION PLAN",
+                "slug": "priv-q4-plan",
+                "is_public": False,
+                "files": [{"path": "secret.md", "content": "Confidential"}],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert create.status_code == 201
+
+        for path in ["/priv-q4-plan", "/nonexistent-secret-slug"]:
+            resp = await spa_client.get(path, headers={"Accept": "text/html"})
+            assert resp.status_code == 200
+            html = resp.text
+            assert '<meta property="og:title" content="Private Artifact on Recteon"' in html
+            assert "TOP SECRET Q4 ACQUISITION PLAN" not in html

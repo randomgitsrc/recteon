@@ -59,25 +59,53 @@ def _is_frontend_route(path: str) -> bool:
     return path.startswith("users/")
 
 
-def _slug_exists(request: Request, slug: str) -> bool:
+def _get_live_entry(request: Request, slug: str):
     from sqlmodel import Session, select
 
     from recteon.models import Entry, EntryStatus
 
     engine = request.app.state.engine
     with Session(engine) as session:
-        entry = session.exec(
+        return session.exec(
             select(Entry).where(
                 Entry.slug == slug,
                 Entry.status != EntryStatus.ARCHIVED,
             )
         ).first()
-        return entry is not None
+
+
+def _slug_exists(request: Request, slug: str) -> bool:
+    return _get_live_entry(request, slug) is not None
 
 
 def _inject_link(html: bytes, slug: str) -> bytes:
     link_tag = f'<link rel="alternate" type="application/json" href="/api/v1/entries/{slug}/raw" />'
     return html.replace(b"</head>", f"{link_tag}\n</head>".encode())
+
+
+def _inject_og_meta(html: bytes, entry) -> bytes:
+    import html as html_lib
+
+    is_public = bool(
+        entry is not None
+        and getattr(entry, "is_public", False)
+        and getattr(entry, "team_id", None) is None
+    )
+    if is_public:
+        raw_title = (getattr(entry, "summary", None) or getattr(entry, "slug", "") or "Recteon").strip()
+        og_title = html_lib.escape(raw_title, quote=True)
+        og_desc = "Rendered for humans. Structured for agents."
+    else:
+        og_title = "Private Artifact on Recteon"
+        og_desc = "Sign in or use a valid share link to view this artifact on Recteon."
+
+    meta_tags = (
+        f'<meta property="og:title" content="{og_title}" />\n'
+        f'<meta property="og:description" content="{og_desc}" />\n'
+        f'<meta name="twitter:card" content="summary" />\n'
+        f'<meta name="twitter:title" content="{og_title}" />'
+    )
+    return html.replace(b"</head>", f"{meta_tags}\n</head>".encode())
 
 
 @asynccontextmanager
@@ -675,15 +703,18 @@ def _setup_static_files(app: FastAPI) -> None:
                 index_path = frontend_dist / "index.html"
                 html = index_path.read_bytes()
 
-                if not _is_frontend_route(path) and _slug_exists(request, path):
-                    html = _inject_link(html, path)
-                    link_value = (
-                        f'</api/v1/entries/{path}/raw>; rel="alternate"; type="application/json"'
-                    )
-                    return HTMLResponse(
-                        content=html,
-                        headers={"Link": link_value},
-                    )
+                if not _is_frontend_route(path):
+                    live_entry = _get_live_entry(request, path)
+                    html = _inject_og_meta(html, live_entry)
+                    if live_entry is not None:
+                        html = _inject_link(html, path)
+                        link_value = (
+                            f'</api/v1/entries/{path}/raw>; rel="alternate"; type="application/json"'
+                        )
+                        return HTMLResponse(
+                            content=html,
+                            headers={"Link": link_value},
+                        )
 
                 return HTMLResponse(content=html)
 

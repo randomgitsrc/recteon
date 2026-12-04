@@ -55,7 +55,7 @@ tasks:
   - id: "T006"
     milestone: "M1-Cloud-Security"
     title: "动态 OG 元信息对非公开条目脱敏（Private Artifact on Recteon）"
-    status: "TODO"
+    status: "IN_REVIEW"
     depends_on: ["T004"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_entry_*.py tests/test_api.py -q --tb=short"
