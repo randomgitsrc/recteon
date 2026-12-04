@@ -79,7 +79,7 @@ tasks:
   - id: "T009"
     milestone: "M1-Cloud-Security"
     title: "Cloud Mode 接入 GitHub OAuth 与 Google OAuth 登录回调端点"
-    status: "TODO"
+    status: "IN_REVIEW"
     depends_on: ["T002", "T003"]
     fail_count: 0
     verify_cmd: "cd backend && python3 -m pytest tests/test_auth.py -q --tb=short"

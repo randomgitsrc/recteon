@@ -337,6 +337,23 @@ class RecteonAuth(BaseSettings):
         default=1_200_000,  # 20 min
         description="Redeem token TTL in milliseconds",
     )
+    # ─── Cloud OAuth social login (GitHub / Google) ─────────────────────
+    github_client_id: str = Field(
+        default="",
+        description="GitHub OAuth App Client ID for Cloud social login",
+    )
+    github_client_secret: str = Field(
+        default="",
+        description="GitHub OAuth App Client Secret for Cloud social login",
+    )
+    google_client_id: str = Field(
+        default="",
+        description="Google OAuth 2.0 Client ID for Cloud social login",
+    )
+    google_client_secret: str = Field(
+        default="",
+        description="Google OAuth 2.0 Client Secret for Cloud social login",
+    )
 
     @field_validator("token_expire_days")
     @classmethod

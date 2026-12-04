@@ -1242,3 +1242,146 @@ class TestCookieAuth:
             },
         )
         assert resp.status_code == 401
+
+
+class TestT009CloudOAuthSocialLogin:
+    """T009 BDD/TDD: Cloud Mode GitHub OAuth and Google OAuth login & callback endpoints."""
+
+    @pytest.mark.asyncio
+    async def test_oauth_start_sets_host_state_cookie_and_redirects(self, tmp_path):
+        """Given Cloud mode with GitHub/Google OAuth client configured, When GET /api/v1/auth/oauth/{provider}/login, Then 302 redirects to provider with __Host-recteon_oauth_state cookie."""
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+                google_client_id="gg-client-123",
+                google_client_secret="gg-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            gh_resp = await ac.get("/api/v1/auth/oauth/github/login", follow_redirects=False)
+            assert gh_resp.status_code == 302
+            assert "github.com/login/oauth/authorize" in gh_resp.headers["location"]
+            assert "client_id=gh-client-123" in gh_resp.headers["location"]
+            set_cookie = gh_resp.headers.get("set-cookie", "")
+            assert "__Host-recteon_oauth_state=" in set_cookie
+            assert "httponly" in set_cookie.lower()
+            assert "secure" in set_cookie.lower()
+            assert "samesite=lax" in set_cookie.lower()
+            assert "domain=" not in set_cookie.lower()
+
+            gg_resp = await ac.get("/api/v1/auth/oauth/google/login", follow_redirects=False)
+            assert gg_resp.status_code == 302
+            assert "accounts.google.com/o/oauth2/v2/auth" in gg_resp.headers["location"]
+            assert "client_id=gg-client-123" in gg_resp.headers["location"]
+
+    @pytest.mark.asyncio
+    async def test_oauth_callback_rejects_missing_or_mismatched_state(self, tmp_path):
+        """Given an OAuth callback with missing or mismatched state cookie, When GET /api/v1/auth/oauth/github/callback, Then 400 is returned."""
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            resp = await ac.get("/api/v1/auth/oauth/github/callback?code=abc&state= forged")
+            assert resp.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_github_and_google_oauth_callback_provisions_user_and_sets_host_session_cookie(
+        self, tmp_path, monkeypatch
+    ):
+        """Given valid state and provider code, When callback completes for GitHub and Google, Then User is provisioned/reused and __Host-recteon_token is issued."""
+        from urllib.parse import parse_qs, urlparse
+
+        import recteon.api.auth as auth_api
+        from recteon.config import RecteonAuth, RecteonConfig, RecteonStorage
+        from recteon.main import create_app
+
+        async def fake_exchange(provider: str, code: str, redirect_uri: str, auth_cfg):
+            if provider == "github":
+                return {
+                    "provider": "github",
+                    "provider_user_id": "98765",
+                    "username": "octocat",
+                    "display_name": "Mona Octocat",
+                }
+            return {
+                "provider": "google",
+                "provider_user_id": "11223344",
+                "username": "ada_lovelace",
+                "display_name": "Ada Lovelace",
+            }
+
+        monkeypatch.setattr(auth_api, "_exchange_social_oauth_code", fake_exchange)
+
+        config = RecteonConfig(
+            mode="cloud",
+            storage=RecteonStorage(data_dir=tmp_path / "data", db_path=tmp_path / "test.db"),
+            auth=RecteonAuth(
+                secret_key="test-cloud-oauth-secret",
+                github_client_id="gh-client-123",
+                github_client_secret="gh-secret-456",
+                google_client_id="gg-client-123",
+                google_client_secret="gg-secret-456",
+            ),
+        )
+        app = create_app(data_dir=config.data_dir, db_path=config.db_path, config=config)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as ac:
+            # 1. GitHub flow
+            start_gh = await ac.get("/api/v1/auth/oauth/github/login", follow_redirects=False)
+            assert start_gh.status_code == 302
+            gh_state = parse_qs(urlparse(start_gh.headers["location"]).query)["state"][0]
+
+            cb_gh = await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code_1&state={gh_state}",
+                follow_redirects=False,
+            )
+            assert cb_gh.status_code in (200, 302)
+            assert "__Host-recteon_token=" in cb_gh.headers.get("set-cookie", "")
+
+            me_gh = await ac.get("/api/v1/auth/me")
+            assert me_gh.status_code == 200
+            assert me_gh.json()["display_name"] == "Mona Octocat"
+            gh_user_id = me_gh.json()["id"]
+
+            # Re-login with same GitHub identity should reuse the same User record
+            start_gh2 = await ac.get("/api/v1/auth/oauth/github/login", follow_redirects=False)
+            gh_state2 = parse_qs(urlparse(start_gh2.headers["location"]).query)["state"][0]
+            await ac.get(
+                f"/api/v1/auth/oauth/github/callback?code=gh_code_2&state={gh_state2}",
+                follow_redirects=False,
+            )
+            me_gh2 = await ac.get("/api/v1/auth/me")
+            assert me_gh2.json()["id"] == gh_user_id
+
+            # 2. Google flow
+            ac.cookies.clear()
+            start_gg = await ac.get("/api/v1/auth/oauth/google/login", follow_redirects=False)
+            assert start_gg.status_code == 302
+            gg_state = parse_qs(urlparse(start_gg.headers["location"]).query)["state"][0]
+
+            cb_gg = await ac.get(
+                f"/api/v1/auth/oauth/google/callback?code=gg_code_1&state={gg_state}",
+                follow_redirects=False,
+            )
+            assert cb_gg.status_code in (200, 302)
+            me_gg = await ac.get("/api/v1/auth/me")
+            assert me_gg.status_code == 200
+            assert me_gg.json()["display_name"] == "Ada Lovelace"
+            assert me_gg.json()["id"] != gh_user_id

@@ -436,3 +436,303 @@ async def exchange_oauth_token(
         username=credential.user.username,
         scopes=effective_scopes,
     )
+
+
+OAUTH_STATE_COOKIE_NAME = "__Host-recteon_oauth_state"
+_SUPPORTED_SOCIAL_PROVIDERS = ("github", "google")
+
+
+def _get_social_client_credentials(auth_cfg: object, provider: str) -> tuple[str, str]:
+    if provider == "github":
+        cid = getattr(auth_cfg, "github_client_id", "") or ""
+        csec = getattr(auth_cfg, "github_client_secret", "") or ""
+        return cid.strip(), csec.strip()
+    if provider == "google":
+        cid = getattr(auth_cfg, "google_client_id", "") or ""
+        csec = getattr(auth_cfg, "google_client_secret", "") or ""
+        return cid.strip(), csec.strip()
+    return "", ""
+
+
+def _build_social_redirect_uri(request: Request, provider: str) -> str:
+    config = getattr(request.app.state, "config", None)
+    base_url = getattr(getattr(config, "server", None), "base_url", "") or ""
+    base = base_url.strip().rstrip("/") if base_url.strip() else str(request.base_url).rstrip("/")
+    return f"{base}/api/v1/auth/oauth/{provider}/callback"
+
+
+async def _exchange_social_oauth_code(
+    provider: str,
+    code: str,
+    redirect_uri: str,
+    auth_cfg: object,
+) -> dict[str, str]:
+    """Exchange provider authorization code for normalized identity dict."""
+    import httpx
+
+    client_id, client_secret = _get_social_client_credentials(auth_cfg, provider)
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        if provider == "github":
+            token_resp = await client.post(
+                "https://github.com/login/oauth/access_token",
+                headers={"Accept": "application/json"},
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                },
+            )
+            token_data = token_resp.json()
+            access_token = token_data.get("access_token")
+            if not access_token:
+                raise InvalidCredentialsError("Failed to exchange GitHub OAuth code")
+            user_resp = await client.get(
+                "https://api.github.com/user",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
+            if user_resp.status_code != 200:
+                raise InvalidCredentialsError("Failed to fetch GitHub user profile")
+            profile = user_resp.json()
+            return {
+                "provider": "github",
+                "provider_user_id": str(profile.get("id") or ""),
+                "username": str(profile.get("login") or ""),
+                "display_name": str(profile.get("name") or profile.get("login") or ""),
+            }
+
+        if provider == "google":
+            token_resp = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri,
+                },
+            )
+            token_data = token_resp.json()
+            access_token = token_data.get("access_token")
+            if not access_token:
+                raise InvalidCredentialsError("Failed to exchange Google OAuth code")
+            user_resp = await client.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if user_resp.status_code != 200:
+                raise InvalidCredentialsError("Failed to fetch Google userinfo")
+            profile = user_resp.json()
+            email = str(profile.get("email") or "")
+            email_prefix = email.split("@")[0] if "@" in email else ""
+            return {
+                "provider": "google",
+                "provider_user_id": str(profile.get("sub") or ""),
+                "username": email_prefix or f"google_{profile.get('sub', '')}",
+                "display_name": str(profile.get("name") or email_prefix or "Google User"),
+            }
+
+    raise NotFoundError(f"Unsupported OAuth provider: {provider}")
+
+
+def _sanitize_social_username(raw_username: str, provider: str, provider_user_id: str) -> str:
+    import re
+
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_username.strip().lower())
+    cleaned = cleaned[:24].strip("_-")
+    if len(cleaned) < 3 or cleaned in RESERVED_USERNAMES:
+        cleaned = f"{provider[:2]}_{provider_user_id}"[:24]
+    if len(cleaned) < 3:
+        cleaned = f"{cleaned}_user"
+    return cleaned
+
+
+def _provision_or_get_social_user(
+    engine: object,
+    *,
+    provider: str,
+    provider_user_id: str,
+    raw_username: str,
+    display_name: str | None,
+) -> User:
+    import hashlib
+    import secrets
+
+
+    if not provider_user_id:
+        raise InvalidCredentialsError("Missing provider user ID")
+
+    # Deterministic synthetic password hash anchor so repeat logins map to the same User row
+    # without needing schema migration on existing SQLite tables.
+    identity_tag = hashlib.sha256(f"oauth:{provider}:{provider_user_id}".encode()).hexdigest()[:48]
+    synthetic_marker = f"!oauth:{provider}:{identity_tag}"
+
+    with Session(engine) as session:
+        existing = session.exec(
+            select(User).where(User.password_hash == synthetic_marker)
+        ).first()
+        if existing is not None:
+            if not existing.is_active:
+                raise InvalidCredentialsError("User account is disabled")
+            return existing
+
+        is_first_user = session.exec(select(User)).first() is None
+        base_username = _sanitize_social_username(raw_username, provider, provider_user_id)
+        candidate = base_username
+        for attempt in range(10):
+            collision = session.exec(select(User).where(User.username == candidate)).first()
+            if collision is None and candidate.lower() not in RESERVED_USERNAMES:
+                break
+            suffix = secrets.token_hex(2) if attempt > 0 else provider_user_id[-4:]
+            candidate = f"{base_username[:24]}_{suffix}"[:32]
+
+        user = User(
+            username=candidate,
+            password_hash=synthetic_marker,
+            display_name=(display_name or candidate)[:64],
+            is_admin=is_first_user,
+        )
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        return user
+
+
+@router.get("/oauth/{provider}/login", include_in_schema=False)
+@limiter.limit(login_rate_limit)
+async def social_oauth_login(provider: str, request: Request) -> Response:
+    """Initiate GitHub or Google OAuth login redirect with __Host- state cookie."""
+    import secrets
+    from urllib.parse import urlencode
+
+    from fastapi.responses import RedirectResponse
+
+    from recteon.exceptions import ValidationError
+
+    provider_norm = provider.strip().lower()
+    if provider_norm not in _SUPPORTED_SOCIAL_PROVIDERS:
+        raise NotFoundError(f"Unsupported OAuth provider: {provider}")
+
+    config = request.app.state.config
+    client_id, client_secret = _get_social_client_credentials(config.auth, provider_norm)
+    if not client_id or not client_secret:
+        raise ValidationError(f"OAuth provider '{provider_norm}' is not configured")
+
+    state = f"{provider_norm}:{secrets.token_urlsafe(32)}"
+    redirect_uri = _build_social_redirect_uri(request, provider_norm)
+
+    if provider_norm == "github":
+        params = {
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "scope": "read:user user:email",
+            "state": state,
+        }
+        authorize_url = f"https://github.com/login/oauth/authorize?{urlencode(params)}"
+    else:
+        params = {
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "state": state,
+        }
+        authorize_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+
+    resp = RedirectResponse(url=authorize_url, status_code=302)
+    resp.set_cookie(
+        key=OAUTH_STATE_COOKIE_NAME,
+        value=state,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=600,
+        path="/",
+    )
+    return resp
+
+
+@router.get("/oauth/{provider}/callback", include_in_schema=False)
+@limiter.limit(login_rate_limit)
+async def social_oauth_callback(
+    provider: str,
+    request: Request,
+    response: Response,
+    code: str = "",
+    state: str = "",
+) -> AuthResponse:
+    """Handle GitHub or Google OAuth callback, verify __Host- state cookie, and issue session JWT."""
+    import hmac
+
+    from recteon.auth import _load_or_generate_secret_key
+    from recteon.exceptions import ValidationError
+
+    provider_norm = provider.strip().lower()
+    if provider_norm not in _SUPPORTED_SOCIAL_PROVIDERS:
+        raise NotFoundError(f"Unsupported OAuth provider: {provider}")
+
+    config = request.app.state.config
+    client_id, client_secret = _get_social_client_credentials(config.auth, provider_norm)
+    if not client_id or not client_secret:
+        raise ValidationError(f"OAuth provider '{provider_norm}' is not configured")
+
+    cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME, "")
+    if (
+        not code.strip()
+        or not state.strip()
+        or not cookie_state
+        or not hmac.compare_digest(cookie_state, state.strip())
+        or not cookie_state.startswith(f"{provider_norm}:")
+    ):
+        raise ValidationError("Invalid or expired OAuth state")
+
+    redirect_uri = _build_social_redirect_uri(request, provider_norm)
+    identity = await _exchange_social_oauth_code(
+        provider_norm,
+        code.strip(),
+        redirect_uri,
+        config.auth,
+    )
+
+    user = _provision_or_get_social_user(
+        request.app.state.engine,
+        provider=provider_norm,
+        provider_user_id=identity.get("provider_user_id", ""),
+        raw_username=identity.get("username", ""),
+        display_name=identity.get("display_name"),
+    )
+
+    secret_key = _load_or_generate_secret_key(config.auth.secret_key)
+    token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
+
+    response.delete_cookie(
+        key=OAUTH_STATE_COOKIE_NAME,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=config.auth.token_expire_days * 86400,
+        path="/",
+    )
+
+    return AuthResponse(
+        access_token=token,
+        user=UserResponse(
+            id=user.id,
+            username=user.username,
+            display_name=user.display_name,
+            is_active=user.is_active,
+            is_admin=user.is_admin,
+            created_at=user.created_at,
+        ),
+    )
