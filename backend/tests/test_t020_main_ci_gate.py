@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 AUTO_PR_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "auto-pr.yml"
 
-DISPATCH_CMD = "gh workflow run ci.yml --ref main"
+DISPATCH_CMD = 'gh workflow run ci.yml --repo "${{ github.repository }}" --ref main'
 
 
 def _triggers(workflow: dict) -> dict:
@@ -99,6 +99,34 @@ class TestT020MainCiGate:
         assert "exit 1" in empty_sha_guard.split("fi")[0], (
             "an empty merge SHA must abort instead of dispatching a run that cannot be attributed to "
             "this merge"
+        )
+
+    def test_bdd_4_dispatch_names_its_repo_explicitly(self):
+        """Given auto-pr.yml, Then every `gh` call that needs a repo names it explicitly.
+
+        The job never checks out the repository, so `gh` cannot infer the repo from a git
+        remote. `gh workflow run ci.yml --ref main` failed with
+        `fatal: not a git repository (or any of the parent directories): .git` and killed the
+        whole post-merge gate (observed on run 47427786518, PR #5) — the merge had already
+        landed, so the workflow reported a red run for a successful merge.
+        """
+        raw = _read(AUTO_PR_WORKFLOW)
+
+        assert not any(step.get("uses") for step in yaml.safe_load(raw)["jobs"]["auto-pr"]["steps"]), (
+            "auto-pr has no checkout step, which is exactly why every gh call must pass --repo"
+        )
+
+        gh_calls = [
+            line.strip()
+            for line in raw.splitlines()
+            if "gh " in line and not line.strip().startswith("#")
+        ]
+        assert gh_calls, "expected the workflow to invoke gh at all"
+
+        missing = [call for call in gh_calls if "--repo" not in call]
+        assert not missing, (
+            "these gh calls cannot resolve a repo without a checkout and will fail with "
+            f"`not a git repository`: {missing}"
         )
 
     def test_bdd_3_auto_pr_keeps_pre_merge_gate_and_rejects_recycled_runs(self):
