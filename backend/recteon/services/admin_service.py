@@ -1306,7 +1306,7 @@ class AdminService:
                     existing_live_stars = set(
                         session.exec(
                             select(EntryStar.entry_id, EntryStar.user_id).where(
-                                EntryStar.tombstone_id == None
+                                EntryStar.tombstone_id.is_(None)
                             )
                         ).all()
                     )

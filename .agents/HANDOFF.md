@@ -1,13 +1,11 @@
 # HANDOFF.md
 
 ## 1. 当前进度摘要
-- **最新切片**：`Account_C_50_once`（epoch `26`）已完成 **`T011`**（落地 Editorial Tech 设计令牌 `#FAF9F6` / `#0E0F11` / `#FF4F00` / `Inter` + `JetBrains Mono` 与几何双面 SVG Logo），置为 **`IN_REVIEW`**。
-- **核心改动**：
-  - 设计令牌：更新 `frontend/src/styles/variables.css` 与 `base.css`，落地亮色 `#FAF9F6`、暗色 `#0E0F11`、主强调色 `#FF4F00` 及 `--font-sans`（`Inter`）/ `--font-mono`（`JetBrains Mono`）。
-  - 几何 SVG Logo：新增 `frontend/public/logo.svg` 并在 `frontend/index.html` 挂载 favicon；将全站 8 个视图与导航组件（`EntryDetailHeader`、`LandingView`、`EntryListView`、`PublishView`、`SettingsView`、`StarManageView`、`TeamsView`、`ApiKeyListView`）中的旧版 `P` 字标统一升级为 Recteon 几何双面 `R` 字 SVG 图标。
-  - 测试：新增 `frontend/src/styles/__tests__/t011-editorial-tokens.spec.ts` BDD 单测。
-- **任务进度**：11 DONE（`T000`–`T010`），1 IN_REVIEW（`T011`），7 TODO（`T012`–`T018`）。
+- **最新切片**：`Account_C_35_once`（epoch `27`）已完成 **`T011`**（`64f3c840`，落地 Editorial Tech 设计令牌 `#FAF9F6` / `#0E0F11` / `#FF4F00` / `Inter` + `JetBrains Mono` 与几何双面 SVG Logo）独立评审，置为 **`DONE`**。
+- **评审与加固**：
+  - 独立复核 `64f3c840` diff、重跑前端 L1 `verify_cmd`（`cd frontend && npx vue-tsc --noEmit && npm run build` 退出码 `0`）与 Vitest 样式令牌单测（19/19 passed）。
+  - 排查并加固了后端并发 `pytest -n auto` 下的 `limiter.enabled` 跨用例 teardown 重置（`backend/tests/conftest.py`）与 `admin_service.py` E711 `.is_(None)` 规范，全量后端测试 1,353 passed。
+- **任务进度**：12 DONE（`T000`–`T011`），0 IN_REVIEW，7 TODO（`T012`–`T018`）。
 
 ## 2. 健康度与下轮指令
-- **L1 验证**：`cd frontend && npx vue-tsc --noEmit && npm run build` 退出码 `0`；`vitest` 样式令牌与斑马纹单测 19/19 passed。
-- **下轮唯一切入**：下一槽位（`fencing_token: 27`）优先独立评审 **`T011`**（含查云端 CI），通过置 `DONE`。
+- **下轮唯一切入**：下一槽位（`fencing_token: 28`）按依赖认领 **`T012`**（官网门户双视图 Hero Human/Agent JSON 本地切换与远程 MCP 一键接入引导，`depends_on: ["T011"]` 已满足）或 **`T013`** / **`T014`**。
