@@ -21,11 +21,16 @@
 - **运行模式守卫**：`RECTEON_MODE=cloud`（默认 `self-hosted`）强制关闭匿名写入（`allow_anonymous_create=False`）并拒绝未认证 `POST /api/v1/entries`（401），前端可通过 `GET /api/v1/config/mode` 读取模式。
 - **零旧名残留**：纯 `recteon` / `RECTEON_*` / `~/.recteon/` / `rc_live_`，不兼容历史 `peekview`/`pv_`。
 
-## 3. 沙盒零弹窗、多槽位错峰接力与无条件防冲突锁规范
-- **所有 `git` 命令必须单条独立执行**（`clone`/`fetch`/`checkout`/`add`/`commit`/`pull`/`push`），严禁 `&&`、`;`、`||`、管道或 heredoc 拼接。
-- **禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及终端调 GitHub 写 API；严禁在定时回合内创建子定时器。
-- **无条件防自冲突锁校验**：读 `.agents/lock.json` 若 `status == "locked"` 且当前 UTC 时间早于 `expire_at`，**无论 `owner` 是谁（含同账号不同槽位）均无条件 `SKIP` 退出**。
-- **防僵尸覆盖校验与优雅退场**：最终业务提交与解锁前，必须先单独执行 `git fetch origin dev/auto-dev`，核对远端 `lock.json` 的 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 数值不归零，推送后优雅退出，交由下一个 15 分钟错峰定时槽位自动接管。
+## 3. 多平台沙盒约束、零拉取锁预检与 Git Ref CAS 协议
+- **双平台沙盒差异**：
+  - **Gemini Task（Account_A/B/C）**：所有终端与 `git` 命令必须**单条独立执行**，严禁 `&&`/`;`/`||`/管道/heredoc（防沙箱弹窗）；查 CI 仅用无鉴权公开 GET；每轮克隆至 `$(pwd)/project_work/run_<ts>`。
+  - **DSH（AgentD_dsh）**：支持 `&&`/`|`/`workdir` 与 `timeout 300s`（文本读写用 `read`/`write`/`edit` 工具，禁 heredoc 与请求 `sandbox_permissions`）。`workspace-write` 下 `/tmp` 为**每次 `bash` 调用独立 tmpfs**，跨调用持久工作区必须复用 `.agate-tmp/autodev-repo`（`git reset --hard && git clean -fd` 复位且保留 `.venv`/`node_modules` 缓存，严禁建 `run_*` 堆积）；每次调用按需带 `GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 XDG_CACHE_HOME=/tmp/xdg-cache XDG_STATE_HOME=/tmp/xdg-state PIP_CACHE_DIR=/tmp/pip-cache npm_config_cache=/tmp/npm-cache TMPDIR=/tmp/work-tmp`（保留原 `HOME` 让 `~/.config/gh` 只读可用）；支持只读 `gh api` / `gh run list`。**严禁触碰 `:8080` 生产服务、`~/.recteon/`、`~/.dsh/` 或系统 Python**。
+- **公共禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及任何 GitHub 写 API；严禁在定时回合内创建子定时器或 `create_goal`。
+- **零拉取锁预检 + Git Ref CAS 抢锁铁律**：
+  1. 拉库前先直连 GitHub Contents API 读取实时 `.agents/lock.json`（`Accept: application/vnd.github.raw`，禁用有 CDN 缓存的 `raw.githubusercontent.com`；Gemini 匿名 `curl` 遇 403 限流可回退克隆复核，DSH 用只读 `gh api`）。未过期 `locked` 直接 `SKIP` 退出，零磁盘写入。
+  2. 仅当 `unlocked` 或过期时同步仓库并**抢锁前置**（未持锁前绝不跑 `init.sh`/构建/测试）。抢占过期锁时，仅当原 `task_id` 为具体任务编号（非空且非 `"acquiring"`）才将其 `fail_count + 1`。
+  3. 唯一持锁真源是非强推 `git push origin dev/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻 `reset` 并 `SKIP`；若遇 TLS 瞬断模糊态，先 `git fetch` 确认远端是否已落盘本轮 `owner + new_token`，否则 `SKIP`。
+- **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
 
 ## 4. 已验证环境踩坑与经验教训（持续追加）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
