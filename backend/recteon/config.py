@@ -27,10 +27,15 @@ def load_config_file() -> dict[str, Any]:
 
 
 def save_config_file(config: dict[str, Any]) -> None:
-    """Save configuration to YAML config file."""
+    """Save configuration to YAML config file with 0600 permissions to protect credentials."""
+    import contextlib
+    import os
+
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         yaml.dump(config, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+    with contextlib.suppress(OSError):
+        os.chmod(CONFIG_FILE, 0o600)
 
 
 class RecteonLimits(BaseSettings):

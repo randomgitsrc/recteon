@@ -120,6 +120,29 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
         path="/",
     )
 
+    cli_cookie = request.cookies.get(OAUTH_CLI_COOKIE_NAME, "")
+    if cli_cookie and "|" in cli_cookie:
+        from urllib.parse import urlencode
+
+        from fastapi.responses import RedirectResponse
+
+        cb_raw, cli_st = cli_cookie.split("|", 1)
+        validated_cb = _validate_cli_callback_url(cb_raw)
+        redirect_target = f"{validated_cb}?{urlencode({'token': token, 'state': cli_st, 'username': user.username})}"
+        redir = RedirectResponse(url=redirect_target, status_code=302)
+        redir.delete_cookie(key=OAUTH_STATE_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+        redir.delete_cookie(key=OAUTH_CLI_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+        redir.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            secure=True,
+            samesite="lax",
+            max_age=config.auth.token_expire_days * 86400,
+            path="/",
+        )
+        return redir
+
     return AuthResponse(
         access_token=token,
         user=UserResponse(
@@ -611,9 +634,36 @@ def _provision_or_get_social_user(
         return user
 
 
+OAUTH_CLI_COOKIE_NAME = "__Host-recteon_oauth_cli"
+
+
+def _validate_cli_callback_url(cli_callback: str) -> str:
+    """Validate that cli_callback is a strict localhost loopback HTTP callback URL (prevents open redirect)."""
+    from urllib.parse import urlparse
+
+    from recteon.exceptions import ValidationError
+
+    parsed = urlparse(cli_callback.strip())
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in {"127.0.0.1", "localhost"}
+        or not parsed.port
+        or parsed.path != "/callback"
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValidationError("Invalid cli_callback: only http://127.0.0.1:<port>/callback or http://localhost:<port>/callback is allowed")
+    return f"http://{parsed.hostname}:{parsed.port}/callback"
+
+
 @router.get("/oauth/{provider}/login", include_in_schema=False)
 @limiter.limit(login_rate_limit)
-async def social_oauth_login(provider: str, request: Request) -> Response:
+async def social_oauth_login(
+    provider: str,
+    request: Request,
+    cli_callback: str = "",
+    cli_state: str = "",
+) -> Response:
     """Initiate GitHub or Google OAuth login redirect with __Host- state cookie."""
     import secrets
     from urllib.parse import urlencode
@@ -652,6 +702,8 @@ async def social_oauth_login(provider: str, request: Request) -> Response:
         }
         authorize_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
 
+    validated_cli_cb = _validate_cli_callback_url(cli_callback) if cli_callback.strip() else ""
+
     resp = RedirectResponse(url=authorize_url, status_code=302)
     resp.set_cookie(
         key=OAUTH_STATE_COOKIE_NAME,
@@ -662,6 +714,16 @@ async def social_oauth_login(provider: str, request: Request) -> Response:
         max_age=600,
         path="/",
     )
+    if validated_cli_cb:
+        resp.set_cookie(
+            key=OAUTH_CLI_COOKIE_NAME,
+            value=f"{validated_cli_cb}|{cli_state.strip()}",
+            httponly=True,
+            secure=True,
+            samesite="lax",
+            max_age=600,
+            path="/",
+        )
     return resp
 
 

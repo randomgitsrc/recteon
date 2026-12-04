@@ -115,7 +115,7 @@ tasks:
 - id: T014
   milestone: M2-Brand-Activation
   title: CLI 新增 recteon login 浏览器 OAuth 回调写凭证及未登录防静默上传公网保护
-  status: TODO
+  status: IN_REVIEW
   depends_on:
   - T009
   fail_count: 0
