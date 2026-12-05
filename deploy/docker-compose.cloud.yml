@@ -1,0 +1,77 @@
+# Production Cloud stack for hub.recteon.com
+# Usage:
+#   bash scripts/init-cloud-env.sh
+#   docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud up -d
+# With Litestream R2 continuous backup:
+#   docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud --profile backup up -d
+
+services:
+  recteon:
+    image: ghcr.io/randomgitsrc/recteon:${RECTEON_IMAGE_TAG:-0.1.0}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file:
+      - .env.cloud
+    volumes:
+      - recteon-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  mcp-server:
+    image: ghcr.io/randomgitsrc/recteon-mcp:${RECTEON_IMAGE_TAG:-0.1.0}
+    build:
+      context: ../packages/mcp-server
+      dockerfile: Dockerfile
+    environment:
+      - RECTEON_URL=http://recteon:8080
+      - RECTEON_PUBLIC_URL=https://${RECTEON_DOMAIN:-hub.recteon.com}
+      - MCP_PORT=33333
+      - MCP_HOST=0.0.0.0
+      - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh,https://chatgpt.com,https://${RECTEON_DOMAIN:-hub.recteon.com}
+      - LOG_LEVEL=info
+    depends_on:
+      recteon:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - RECTEON_DOMAIN=${RECTEON_DOMAIN:-hub.recteon.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - recteon
+      - mcp-server
+    restart: unless-stopped
+
+  litestream:
+    image: litestream/litestream:0.3
+    profiles: ["backup"]
+    command: ["replicate", "-config", "/etc/litestream.yml"]
+    env_file:
+      - .env.cloud
+    volumes:
+      - recteon-data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    depends_on:
+      recteon:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  recteon-data:
+  caddy-data:
+  caddy-config:
