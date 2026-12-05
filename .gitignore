@@ -101,3 +101,6 @@ frontend/docs/
 docs/.agate-env-baseline-cache/
 # agate 编排临时产物（探针脚本/截图/明文 token —— 运行时生成，禁止入库）
 .agate-tmp/
+
+# Production cloud secrets (generated locally via scripts/init-cloud-env.sh)
+deploy/.env.cloud

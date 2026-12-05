@@ -1,12 +1,10 @@
-version: '3.8'
-
 services:
   recteon:
-    image: recteon:latest
-    # Build from backend directory (run from project root)
-    # docker-compose up -d
+    image: ghcr.io/randomgitsrc/recteon:latest
+    # Build from repository root using the unified multi-stage Dockerfile:
+    # docker compose up -d
     build:
-      context: ./backend
+      context: .
       dockerfile: Dockerfile
     ports:
       - "8080:8080"
@@ -17,9 +15,10 @@ services:
       - RECTEON_STORAGE__DB_PATH=/data/recteon.db
       - RECTEON_SERVER__HOST=0.0.0.0
       - RECTEON_SERVER__PORT=8080
+    restart: unless-stopped
 
   mcp-server:
-    image: recteon/mcp-server:latest
+    image: ghcr.io/randomgitsrc/recteon-mcp:latest
     build:
       context: ./packages/mcp-server
       dockerfile: Dockerfile
@@ -27,8 +26,7 @@ services:
       - "33333:33333"
     environment:
       - RECTEON_URL=http://recteon:8080
-      - RECTEON_PUBLIC_URL=${RECTEON_PUBLIC_URL}   # Required: public URL
-      # Removed: RECTEON_API_KEY, MCP_TOKEN (v0.2.0 - users bring their own rc_live_ API Key)
+      - RECTEON_PUBLIC_URL=${RECTEON_PUBLIC_URL:-http://localhost:8080}
       - MCP_PORT=33333
       - MCP_HOST=0.0.0.0
       - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh

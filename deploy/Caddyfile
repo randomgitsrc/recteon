@@ -1,0 +1,19 @@
+# Automatic HTTPS reverse proxy for hub.recteon.com
+# Routes MCP HTTP transport + MCP protected-resource metadata to mcp-server:33333,
+# and all other traffic (SPA, /api/*, /oauth/*, /.well-known/*, /{slug}.md) to recteon:8080.
+
+{$RECTEON_DOMAIN:hub.recteon.com} {
+	encode zstd gzip
+
+	@mcp {
+		path /mcp /mcp/* /.well-known/oauth-protected-resource/mcp
+	}
+
+	handle @mcp {
+		reverse_proxy mcp-server:33333
+	}
+
+	handle {
+		reverse_proxy recteon:8080
+	}
+}
