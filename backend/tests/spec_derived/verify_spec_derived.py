@@ -23,6 +23,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 AUTHZ_SPEC = REPO_ROOT / "docs" / "specs" / "authz-spec.yaml"
+TASK = Path(os.environ.get("RECTEON_TASK_DIR", str(REPO_ROOT / "docs" / "specs")))
 DESIGN = TASK / "P2-design.md"
 P1 = TASK / "P1-requirements.md"
 

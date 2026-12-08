@@ -305,6 +305,7 @@ class TestRecteonModeConfig:
     def test_mode_invalid_raises_error(self, monkeypatch):
         """Given invalid RECTEON_MODE, When RecteonConfig loads, Then ValidationError is raised."""
         from pydantic import ValidationError as PydanticValidationError
+
         from recteon.config import RecteonConfig
 
         monkeypatch.setenv("RECTEON_MODE", "enterprise")
@@ -316,6 +317,7 @@ class TestRecteonModeConfig:
     ):
         """Given RECTEON_MODE=cloud, When unauthenticated POST /api/v1/entries, Then 401; GET /api/v1/config/mode returns cloud."""
         from httpx import ASGITransport, AsyncClient
+
         from recteon.main import create_app
 
         monkeypatch.setenv("RECTEON_MODE", "cloud")

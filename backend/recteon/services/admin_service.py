@@ -56,7 +56,6 @@ from recteon.services.entry_service import EntryService
 from recteon.storage import StorageManager
 from recteon.timefmt import utc_iso_z
 
-
 RESTORE_MERGE_COVERED_TABLES: frozenset[str] = frozenset(
     {
         "users",
@@ -1595,6 +1594,6 @@ def run_litestream_restore_drill(work_dir: Path) -> dict[str, object]:
         "entries_restored": len(restored_entries),
         "fts_searchable": found,
         "integrity_check": integrity,
-        "foreign_key_check": "ok" if not fk_violations else fk_violations,
+        "foreign_key_check": fk_violations if fk_violations else "ok",
         "restored_db": str(restored_db),
     }

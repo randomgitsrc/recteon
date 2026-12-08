@@ -1,7 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000`–`T004` DONE; `T005` `plan_update` landed — `ruff check recteon tests` found 8 total warnings (the 6 pre-existing warnings in scoped test files plus 2 new warnings in `backend/recteon/services/admin_service.py`: `I001` at line 3 and `SIM212` at line 1598 introduced in `T004`), so `backend/recteon/services/admin_service.py` was added to `T005` `write_scope` and `context_files` before implementation to keep strict write_scope intact and CI green.
-- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4
-- Unverified clauses: G2-C5, G2-C6
-- Next step: claim `T005` (`IMPLEMENT`) to move `@vue/test-utils` to `devDependencies` + add non-watch `test:unit` in `frontend/package.json` (syncing `frontend/package-lock.json`), clear all 8 backend ruff warnings (including `admin_service.py`), wire frontend Vitest unit tests and backend `ruff check recteon tests` into `.github/workflows/ci.yml`, and add `backend/tests/test_g2_ci_quality_gates.py` (`G2-C5`).
+- Completed: `T000`–`T004` DONE; `T005` implemented (`IN_REVIEW`) — moved `@vue/test-utils` to `devDependencies` and added non-watch `test:unit` (`vitest run`) in `frontend/package.json` + synced `frontend/package-lock.json`, cleared all 8 backend ruff warnings (`ruff check recteon tests` = 0 warnings), wired backend `ruff check` (`pip install -e ".[test,dev]"`) and frontend `npm run test:unit` into `.github/workflows/ci.yml`, verified real `npm run test:unit` (134 test files / 1567 passed), and added `backend/tests/test_g2_ci_quality_gates.py` (`G2-C5`, 8/8 passed with `test_t020_main_ci_gate.py`).
+- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4 (G2-C5 implemented, pending independent review)
+- Unverified clauses: G2-C5 (IN_REVIEW), G2-C6
+- Next step: independent reviewer claims `T005` (`REVIEW`) to verify frontend `package.json`/`package-lock.json`, `.github/workflows/ci.yml`, 0-warning `ruff check recteon tests`, and `test_g2_ci_quality_gates.py`; once `T005` passes `DONE`, `T006` unblocks.
