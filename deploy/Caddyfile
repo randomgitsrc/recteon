@@ -1,9 +1,18 @@
 # Automatic HTTPS reverse proxy for hub.recteon.com
 # Routes MCP HTTP transport + MCP protected-resource metadata to mcp-server:33333,
-# and all other traffic (SPA, /api/*, /oauth/*, /.well-known/*, /{slug}.md) to recteon:8080.
+# blocks external access to Prometheus /metrics,
+# and proxies all other traffic (SPA, /api/*, /oauth/*, /.well-known/*, /{slug}.md) to recteon:8080.
 
 {$RECTEON_DOMAIN:hub.recteon.com} {
 	encode zstd gzip
+
+	@metrics {
+		path /metrics /metrics/*
+	}
+
+	handle @metrics {
+		respond 403
+	}
 
 	@mcp {
 		path /mcp /mcp/* /.well-known/oauth-protected-resource/mcp

@@ -70,7 +70,7 @@ tasks:
   - id: T003
     milestone: G2
     title: Close public /metrics exposure in Cloud config and harden global api_key_auth middleware
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G2-C3
     context_files:

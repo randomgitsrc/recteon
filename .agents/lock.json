@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Gemini_Kickoff_03",
-  "task_id": "T003",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 61,
-  "acquired_at": "2026-12-08T15:36:04Z",
-  "heartbeat_at": "2026-12-08T15:36:04Z",
-  "expire_at": "2026-12-08T16:21:04Z",
-  "base_sha": "d1d3e7bf08737f5351c53770dd394b8e71f340fb"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

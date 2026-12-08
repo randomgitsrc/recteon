@@ -1,6 +1,7 @@
 """FastAPI application factory and main entry point."""
 
 import asyncio
+import hmac
 import logging
 import os
 import shutil
@@ -414,17 +415,22 @@ def create_app(
                 ):
                     return await call_next(request)
 
-            # Check X-API-Key header (global master key)
-            if x_api_key == api_key:
+            # Check X-API-Key header (global master key, constant-time)
+            if x_api_key and hmac.compare_digest(x_api_key, api_key):
                 return await call_next(request)
 
-            # Check Authorization: Bearer (backward compat, only for non-JWT tokens)
+            # Check Authorization: Bearer (master key or cryptographically verified JWT)
             auth_header = request.headers.get("Authorization", "")
             if auth_header.startswith("Bearer "):
                 token = auth_header[7:]
-                # JWT-shaped tokens are user auth, validated downstream
-                if len(token.split(".")) == 3 or token == api_key:
+                if token and hmac.compare_digest(token, api_key):
                     return await call_next(request)
+                if len(token.split(".")) == 3:
+                    from recteon.auth import _load_or_generate_secret_key, decode_access_token
+
+                    secret = _load_or_generate_secret_key(config.auth.secret_key)
+                    if decode_access_token(token, secret) is not None:
+                        return await call_next(request)
 
             return JSONResponse(
                 status_code=401,
