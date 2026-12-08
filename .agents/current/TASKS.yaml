@@ -179,6 +179,22 @@ tasks:
     fail_count: 0
     review_rounds: 0
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -q
+  - id: T007
+    milestone: G2
+    title: "Fix protocol-gate CI checkout fetch-depth to 0 so RELEASE.json candidate commit resolves during release"
+    status: IN_REVIEW
+    context_files:
+      - .github/workflows/ci.yml
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .github/workflows/ci.yml
+    bdd_criteria:
+      - ".github/workflows/ci.yml protocol-gate job uses fetch-depth: 0 so proto.py check resolves RELEASE.json candidate SHA in CI"
+      - Existing CI quality gate and main CI gate tests pass without regression
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -q
   - id: T998
     milestone: G2
     title: "Goal convergence audit, integration review, and repository hygiene"
@@ -199,13 +215,13 @@ tasks:
   - id: T999
     milestone: G2
     title: Validate the release candidate in the target environment
-    status: DONE
+    status: TODO
     context_files:
       - .agents/current/GOAL.md
       - .agents/RELEASE-ACCEPTANCE.md
     bdd_criteria:
       - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
-    depends_on: [T998]
+    depends_on: [T998, T007]
     fail_count: 0
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/proto.py check --require-release
