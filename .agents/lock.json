@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 69,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Gemini_Slot_05",
+  "task_id": "T998",
+  "fencing_token": 70,
+  "acquired_at": "2026-12-08T17:51:20Z",
+  "heartbeat_at": "2026-12-08T17:51:20Z",
+  "expire_at": "2026-12-08T18:36:20Z",
+  "base_sha": "753568a8f7bb8876d5584d597f10d69a4141d0b6"
 }
