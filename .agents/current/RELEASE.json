@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "goal_id": "G2",
-  "candidate": "b7d5bf2b976e0cd4896120e9efc108fdc24e6108",
+  "candidate": "648f45856d82da97ab1d854536761d99d7b566a6",
   "results": {
     "G2-C1": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_production_ops.py -v; bash -n scripts/smoke-cloud.sh; GitHub Actions CI Run #109",
-      "observation": "Unified /health probes across Dockerfile, docker-compose.yml, deploy/docker-compose.cloud.yml, and scripts/smoke-cloud.sh verified against FastAPI /health route; root Compose build context, mcp-server healthcheck, log rotation, and Cloud CI Run #109 all passed.",
+      "entrypoint": "pytest tests/test_g2_production_ops.py -v; bash -n scripts/smoke-cloud.sh; GitHub Actions CI Run #113",
+      "observation": "Unified /health probes across Dockerfile, docker-compose.yml, deploy/docker-compose.cloud.yml, and scripts/smoke-cloud.sh verified against FastAPI /health route; root Compose build context, mcp-server healthcheck, log rotation, and Cloud CI Run #113 all passed.",
       "producer": "Gemini_Kickoff_02",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c1-health-ops.txt",
-      "sha256": "84f7e0c3dc52e96c9e108376fe929e6b6553381d2361f1f8eab3a59b54836bf0"
+      "sha256": "33c41a355fc89fdce0c64a1025d46df2cb336d38519abc4817b79222ea580917"
     },
     "G2-C2": {
       "execution": "OBSERVED",
@@ -21,53 +21,53 @@
       "entrypoint": "pytest tests/test_g2_production_ops.py -v; hygiene_check.py --strict-contracts; scripts/sync_versions.py --check",
       "observation": "docs/guides/DEPLOYMENT.md Cloud deployment plan, external resource checklist (VPS, DNS/TLS, OAuth, Cloudflare R2, registry auth), and explicit R&D vs live public go-live boundary verified; 6/6 Goal clauses mapped with 0 broken links.",
       "producer": "Gemini_Kickoff_02",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c2-deployment-boundary.txt",
-      "sha256": "a0be05b4074d5cf52d9be6c2565b37c8c67393882fc8e8b52476b58f91281acb"
+      "sha256": "3c1f657684979f9c564a5ec451b828e9422bda2977f93cb21458f2436469cfa0"
     },
     "G2-C3": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_security_boundaries.py tests/test_apikey.py tests/test_security.py -v; GitHub Actions CI Run #109",
+      "entrypoint": "pytest tests/test_g2_security_boundaries.py tests/test_apikey.py tests/test_security.py -v; GitHub Actions CI Run #113",
       "observation": "Cloud Caddyfile denies external /metrics, .env.cloud.example defaults RECTEON_METRICS__ENABLED=false, and main.py api_key_auth enforces hmac.compare_digest and cryptographic JWT verification (rejecting 3-segment bypasses while keeping valid JWT/rc_live_/OAuth working); all security tests passed.",
       "producer": "Gemini_Kickoff_03",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c3-security-boundaries.txt",
-      "sha256": "465669b01665b29bb9fcb62d91704b79c230c55cd2609606c662a32839743718"
+      "sha256": "bbac2ca4e19f74297b14e2ebf42b917850d5191415025258bf06f69ea4f07c7b"
     },
     "G2-C4": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_data_reliability.py tests/test_admin_backup.py -v; GitHub Actions CI Run #109",
+      "entrypoint": "pytest tests/test_g2_data_reliability.py tests/test_admin_backup.py -v; GitHub Actions CI Run #113",
       "observation": "DEBT0006 merge-restore and Litestream restore drill passed PRAGMA integrity_check and foreign_key_check; AST SQLModel table-coverage guard (11 covered + 4 ephemeral OAuth excluded) verified; docs/roadmap/improvement-backlog.md accurately reflects DEBT0006 resolved.",
       "producer": "Gemini_Warmup_6",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c4-data-reliability.txt",
-      "sha256": "136f01cbffbe344fbe5216a8c70e0b46481b8236303e43bad7921f223492c0e5"
+      "sha256": "d706debead8dc8875459edf35c2e97e0fc87ebf0093ba851fe9c2ec9278ac3a3"
     },
     "G2-C5": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "ruff check recteon tests; pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -v; GitHub Actions CI Run #109 (Ubuntu Node 20 Vitest + Python 3.12 ruff)",
-      "observation": "frontend/package.json devDependencies and non-watch test:unit verified, backend ruff check exited 0 with 0 warnings, CI workflow gate tests passed, and GitHub Actions CI Run #109 passed all jobs including Frontend Vitest and Backend ruff/pytest.",
+      "entrypoint": "ruff check recteon tests; pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -v; GitHub Actions CI Run #113 (Ubuntu Node 22 Vitest + Python 3.12 ruff + protocol-gate fetch-depth 0)",
+      "observation": "frontend/package.json devDependencies and non-watch test:unit verified, backend ruff check exited 0 with 0 warnings, post-T007 ci.yml (fetch-depth: 0 in protocol-gate) passed all CI gate tests, and GitHub Actions CI Run #113 passed all 5 jobs.",
       "producer": "Gemini_Slot_05",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c5-ci-quality-gates.txt",
-      "sha256": "c07a7b48ca2c5a6801d0085ec38b18863e6e37bfde539bf894006b596c87b17e"
+      "sha256": "f086f897af7b1aa9740fec28a2c66d553c44cb8d508b8a56cc64ff639dda6456"
     },
     "G2-C6": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -v; GitHub Actions CI Run #109 (Python 3.12 -c requirements.lock)",
-      "observation": "67-package backend/requirements.lock consistency and mutation-tested dependency guards (sqlmodel, opentelemetry-api) all passed, and GitHub Actions CI Run #109 installed and passed full backend test suite under -c requirements.lock.",
+      "entrypoint": "pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -v; GitHub Actions CI Run #113 (Python 3.12 -c requirements.lock)",
+      "observation": "67-package backend/requirements.lock consistency and mutation-tested dependency guards (sqlmodel, opentelemetry-api) all passed, and GitHub Actions CI Run #113 installed and passed full backend test suite under -c requirements.lock.",
       "producer": "Gemini_Slot_45",
-      "verifier": "Gemini_Slot_55",
+      "verifier": "Gemini_Slot_25",
       "artifact": ".agents/current/evidence/g2-c6-dependency-lock.txt",
-      "sha256": "f74c2e1e09520e23c413e3eca1debe78bd7195cb404046a4004409a2c0d3b7eb"
+      "sha256": "08c7571d48f53ebb4b792f328fa49bd857dd0efbb51f8bfb6bfa4b0d1bc7c195"
     }
   }
 }

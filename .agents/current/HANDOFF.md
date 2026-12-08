@@ -1,6 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000`–`T007` + `T998` DONE — Independent review (`Gemini_Slot_15`, epoch 73) verified `T007` (`f46d9dfe`) strictly within `write_scope` (`.github/workflows/ci.yml` 1-line `fetch-depth: 1` -> `fetch-depth: 0` in `protocol-gate`), `pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -v` = 8/8 passed, `init.sh` green, and Cloud CI Run #112 (`48130081852`) completed with `success`.
-- Verified clauses (ready for T999 re-binding): G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6
-- Next step: Claim `T999` (`IMPLEMENT`) to re-validate and bind `.agents/current/RELEASE.json` + `.agents/current/evidence/` to the new post-`T007` candidate commit SHA, pass `proto.py check --require-release`, enter `releasing`, and push `dev/auto-forge` + `feat/release-G2` (updating PR #15 to trigger green CI and auto-merge into `main`).
+- Completed: `T000`–`T007` + `T998` + `T999` **100% DONE** — Independent verifier `Gemini_Slot_25` (epoch 74) validated post-`T007` candidate `648f45856d82da97ab1d854536761d99d7b566a6` against all 6 `ACCEPTANCE.json` obligations (`G2-C1`–`G2-C6`), updated SHA-256 evidence artifacts under `.agents/current/evidence/`, `.agents/current/RELEASE.json`, and `.agents/current/L3-EVIDENCE.md`, confirmed all 5 Cloud CI jobs in Run #113 (`48133931929`) passed, and passed `proto.py check --require-release`.
+- Release state: `status: "releasing"` (epoch 74, lease until `2026-12-08T19:34:00Z`), pushed to `dev/auto-forge` and fast-forwarded `feat/release-G2` to update PR #15 and trigger `.github/workflows/auto-pr.yml` (with `protocol-gate` `fetch-depth: 0`) -> merge to `main` -> `main` CI verification.
+- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6 (6/6 OBSERVED/PASS)
+- Next step: Upon `RECOVER_RELEASE` (after `2026-12-08T19:34:00Z`), confirm PR #15 (`feat/release-G2`) is merged into `main` and `main` CI is green (`completed/success`), then flip `.agents/lock.json` on `dev/auto-forge` to `status: "completed"` (preserving `fencing_token: 74`) to soft-halt the cluster.
