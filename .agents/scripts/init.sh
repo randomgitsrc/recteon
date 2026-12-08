@@ -1,12 +1,8 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Forge (AutoDev Protocol) bootstrap & baseline health check (POSIX sh).
+set -eu
 
-unset PYTHONPATH
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-VENV_DIR="${RECTEON_VENV_DIR:-$REPO_ROOT/.venv}"
-
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 if [ -z "${TMPDIR:-}" ]; then
@@ -16,53 +12,31 @@ else
   mkdir -p "$TMPDIR"
 fi
 
-if [ ! -x "$VENV_DIR/bin/python" ]; then
-  echo "[init] Creating isolated venv at $VENV_DIR ..."
-  if ! python3 -m venv "$VENV_DIR" 2>/dev/null; then
-    echo "[init] ensurepip unavailable; falling back to venv --without-pip ..."
-    python3 -m venv --without-pip "$VENV_DIR"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+if [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+  PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+fi
+
+echo "[forge:init] Python: $($PYTHON_BIN --version)"
+
+echo "[forge:init] Running protocol state-machine check..."
+$PYTHON_BIN .agents/scripts/proto.py check
+
+echo "[forge:init] Running repo hygiene check..."
+$PYTHON_BIN .agents/scripts/hygiene_check.py
+
+if [ -n "${FORGE_TEST_CMD:-}" ]; then
+  echo "[forge:init] Running FORGE_TEST_CMD..."
+  sh -c "$FORGE_TEST_CMD"
+elif command -v pytest >/dev/null 2>&1; then
+  HAS_PY_TESTS=0
+  if [ -d "$REPO_ROOT/tests" ] && find "$REPO_ROOT/tests" -maxdepth 4 -type f \( -name 'test_*.py' -o -name '*_test.py' \) 2>/dev/null | grep -q .; then
+    HAS_PY_TESTS=1
+  fi
+  if [ "$HAS_PY_TESTS" -eq 1 ]; then
+    echo "[forge:init] Running pytest..."
+    pytest -q
   fi
 fi
 
-if ! "$VENV_DIR/bin/python" -c "import recteon, pytest" >/dev/null 2>&1; then
-  echo "[init] Installing backend[test] into $VENV_DIR ..."
-  if [ -x "$VENV_DIR/bin/pip" ]; then
-    "$VENV_DIR/bin/pip" install --quiet -e "$REPO_ROOT/backend[test]"
-  else
-    pip3 --python "$VENV_DIR/bin/python" install --quiet -e "$REPO_ROOT/backend[test]"
-  fi
-fi
-
-if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ]; then
-  echo "[init] Creating minimal SPA dist stub for backend catch-all tests ..."
-  mkdir -p "$REPO_ROOT/frontend/dist"
-  cat > "$REPO_ROOT/frontend/dist/index.html" <<'HTML'
-<!doctype html>
-<html lang="en">
-  <head><meta charset="utf-8" /><title>Recteon</title></head>
-  <body><div id="app"></div></body>
-</html>
-HTML
-fi
-
-echo "[init] Running Forge protocol state-machine check ..."
-python3 "$REPO_ROOT/.agents/scripts/proto.py" check
-
-echo "[init] Running Forge repo hygiene diagnostic (advisory; seed-data/inline-code examples may report) ..."
-python3 "$REPO_ROOT/.agents/scripts/hygiene_check.py" || true
-
-echo "[init] Running baseline smoke checks ..."
-"$VENV_DIR/bin/python" "$REPO_ROOT/scripts/sync_versions.py" --check
-"$VENV_DIR/bin/python" -c "import recteon, fastapi, pytest; print('[init] Python stack OK:', recteon.__version__)"
-
-if [ -x "$VENV_DIR/bin/ruff" ]; then
-  echo "[init] ruff: $("$VENV_DIR/bin/ruff" --version)"
-elif command -v ruff >/dev/null 2>&1; then
-  echo "[init] ruff: $(ruff --version)"
-fi
-
-if command -v node >/dev/null 2>&1; then
-  echo "[init] node: $(node --version)"
-fi
-
-echo "[init] Environment bootstrap & smoke check PASSED."
+echo "[forge:init] Baseline healthy."

@@ -3,7 +3,7 @@
 > 本文件随开发轮次持续演进（硬上限 <= 200 行）：记录当前有效的技术栈命令、架构红线、环境踩坑与经验教训。每轮新发现的稳定约束须及时补充于此，专项长篇协议按需沉淀至 `.agents/skills/` 并在下方登记索引；持久仓级规则同步至根目录 `AGENTS.md`。
 
 ## 1. 技术栈与标准验证命令
-- **一键环境自举与基线冒烟**：`bash .agents/scripts/init.sh`（自动 `unset PYTHONPATH`、校验/初始化 `.venv`、生成最小 SPA 测试桩并执行版本与导入冒烟）
+- **协议与卫生基线自检**：`sh .agents/scripts/init.sh`（运行 `proto.py check` 与 `hygiene_check.py`；Python 虚拟环境手工初始化见下行）
 - **Backend**（Python 3.10+ / CI 3.12 / FastAPI / SQLModel / SQLite WAL+FTS5 / Click / Authlib）
   - 虚拟环境初始化（手工回退）：先 `unset PYTHONPATH`，再 `python3 -m venv .venv && .venv/bin/pip install -e './backend[test]'`
   - 单测：`cd backend && ../.venv/bin/python -m pytest tests/ -q --tb=short`
@@ -66,6 +66,5 @@
 - **`gh workflow run --ref` 只接受分支/标签，不接受 SHA（T020 复核）**：想在 `main` 的**合流提交**上跑 CI，只能 `--ref main`，再按 `head_sha == mergeCommit.oid` 回捞 run。代价是：若期间又有别的合流把 `main` 推走，派发就落在新 HEAD 上，按旧 SHA 永远回捞不到，只能等超时（当前 90×10s）失败——**行为是 fail-closed 但不 fail-fast**，属已知局限而非缺陷；要 fail-fast 得在读 HEAD 后先比对 `MERGE_SHA`。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/PROTOCOL.md`**：《AutoDev Protocol v7.0》（来自 `agateon/forge@5ea439f`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/CONNECTOR-ADAPTER.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py}`）。
+- **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（来自 `agateon/forge@v0.1.1`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/CONNECTOR-ADAPTER.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh}`）。
 - **`.agents/skills/autodev-protocol/SKILL.md`**：AAIF 渐进披露 5 步执行剧本（所有兼容 Harness 按需加载入口）。
-- **已知 `hygiene_check.py` 误报说明**：`CHANGELOG.md:807` 行内反引号示例与 `scripts/seed-data/**/*.md` 合成测试夹具会被上游纯围栏断链扫描命中，非真实文档断链。

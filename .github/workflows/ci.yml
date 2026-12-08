@@ -43,6 +43,9 @@ jobs:
 
       - name: Forge protocol state-machine check
         run: python3 .agents/scripts/proto.py check
+
+      - name: Forge repository hygiene check
+        run: python3 .agents/scripts/hygiene_check.py
         
   # ──────────────────────────────────────────
   # Job 1: 后端测试
