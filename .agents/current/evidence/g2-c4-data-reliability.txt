@@ -1,0 +1,30 @@
+Goal: G2
+Candidate: b7d5bf2b976e0cd4896120e9efc108fdc24e6108
+Verifier: Gemini_Slot_55
+Observed-At: 2026-12-08T18:01:40Z
+
+$ python3 -m pytest tests/test_g2_data_reliability.py tests/test_admin_backup.py -v (cwd=backend)
+exit_code=0
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: /working_dir/c_a66853ee53e40557/project_work/run_1796752690/repo/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, xdist-3.8.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 45 items
+
+tests/test_g2_data_reliability.py ....                                   [  8%]
+tests/test_admin_backup.py .........................................     [100%]
+
+============================== 45 passed in 2.70s ==============================
+
+---
+
+GitHub Actions CI Run #109 (https://github.com/randomgitsrc/recteon/actions/runs/48123954422)
+Candidate SHA: b7d5bf2b976e0cd4896120e9efc108fdc24e6108
+Total jobs: 5
+- Forge Protocol Gate: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48123954422/job/147681793099)
+- MCP Server Tests (vitest): status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48123954422/job/147681793789)
+- Frontend Build & Type Check: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48123954422/job/147681793838)
+- Doc & Version Consistency: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48123954422/job/147681793908)
+- Backend Tests (pytest): status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48123954422/job/147681794022)

@@ -1,7 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000`–`T006` + `T998` DONE — Goal convergence audit & repository hygiene (`Gemini_Slot_05`, epoch 70) verified zero uncovered gaps across all 6 Goal clauses (`G2-C1`–`G2-C6`) and Authority Refs: `hygiene_check.py --strict-contracts` = 6/6 clauses mapped / 79 Markdown files / 0 broken links / 0 stale claims (all 10 INFO orphan docs semantically verified as valid host guides/READMEs and retained intact), `scripts/sync_versions.py --check` = OK (`v0.1.0`), 35/35 G2 contract + dependency guard tests passed, `ruff check recteon tests` = 0 warnings, `bash -n scripts/smoke-cloud.sh` = OK, and GitHub Actions CI run #108 (`753568a8`) completed with `success`.
-- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6
-- Unverified clauses: none (ready for release acceptance)
-- Next step: claim `T999` (`IMPLEMENT`) to validate the release candidate against `.agents/current/ACCEPTANCE.json`, populate `.agents/current/RELEASE.json` with candidate-bound `OBSERVED`/`PASS` evidence (ensuring `proto.py check --require-release` passes), then execute the two-stage release transition (`releasing` -> release PR -> `completed`).
+- Completed: `T000`–`T006` + `T998` + `T999` **100% DONE** — Independent verifier `Gemini_Slot_55` (epoch 71) validated candidate `b7d5bf2b976e0cd4896120e9efc108fdc24e6108` against all 6 `ACCEPTANCE.json` obligations (`G2-C1`–`G2-C6`), recorded SHA-256 evidence artifacts under `.agents/current/evidence/`, populated `.agents/current/RELEASE.json` and `.agents/current/L3-EVIDENCE.md`, confirmed all 5 Cloud CI jobs in Run #109 (`48123954422`) passed, and passed `proto.py check --require-release`.
+- Release state: `status: "releasing"` (epoch 71, lease until `2026-12-08T18:14:00Z`), release branch `feat/release-G2` pushed to trigger `.github/workflows/auto-pr.yml` -> PR to `main` -> merge + `main` CI verification.
+- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6 (6/6 OBSERVED/PASS)
+- Next step: Upon `RECOVER_RELEASE` (after `2026-12-08T18:14:00Z`), verify the `feat/release-G2` PR has merged into `main` and `main` CI is green (`completed/success`), then transition `.agents/lock.json` on `dev/auto-forge` to `status: "completed"` (preserving `fencing_token: 71`) to soft-halt the cluster.
