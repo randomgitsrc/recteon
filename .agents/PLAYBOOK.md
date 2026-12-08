@@ -36,7 +36,7 @@
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
 - **SPA 测试前提**：后端 32 个 SPA catch-all 测试依赖 `frontend/dist/index.html`（仅需包含 `<head><title>Recteon</title></head>` 的最小 HTML 桩或完整构建产物），可用 `pytest -n auto` 并发提速。
 - **沙盒 SQLite 版本**：Debian 沙盒自带 SQLite < 3.43，`TestFTS5ContentlessProbe.test_probe_true_on_modern_sqlite` 仅在本地失败，CI Ubuntu Python 3.12 正常通过。
-- **CI 防锁空跑**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/**"]` 与 `concurrency: cancel-in-progress`，修改 CI 时不可误删。
+- **CI 防锁空跑与 Forge 门禁**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/lock.json", ".agents/archive/**"]`、`concurrency: cancel-in-progress` 与 `protocol-gate`（`proto.py check`），修改 CI 时不可误删。
 - **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 61），新增非 OAuth 路由后需同步更新该基准值。
 - **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
 
@@ -44,7 +44,7 @@
 
 - **测试写穿 `~/.recteon` 的根因与修复（T019）**：`auth.SECRET_KEY_FILE` 在**模块导入期**就 `Path.home() / ".recteon" / ".secret_key"` 定值，而 `tests/conftest.py` 的 autouse 隔离只 monkeypatch 了 `CONFIG_FILE` 与 `RECTEON_STORAGE__*`，**没有隔离 HOME**——于是凡触发密钥落盘的用例（OAuth/captcha/admin backup 共 15 个）都会真实写入用户 `~/.recteon/`，在只读 HOME 下报 `OSError: [Errno 30]`。现由 conftest 的 session 级 `isolate_user_home` 兜底：`setenv("HOME", tmp)` 覆盖惰性 `Path.home()` 调用，并显式重绑 `recteon.auth.SECRET_KEY_FILE` 与 `recteon.services.admin_service.SECRET_KEY_FILE`（导入期常量不会被 `setenv` 影响）。**新代码若新增 `Path.home()` 模块级常量，必须同时在此 fixture 重绑**；写测试请用 `real_user_home` fixture 取真实家目录，勿再依赖 `HOME=/tmp/...` 手工绕行。
 - **`init.sh` 只装 `[test]` extra，不含 ruff**：`init.sh` 用 `pip install -e backend[test]` 建 venv，而 `ruff` 在 `dev` extra 里，因此**全新** venv 没有 `ruff`、`make lint` 报 `没有那个文件或目录`；需要用 lint 时 `.venv/bin/pip install "ruff>=0.2.0"`（或装 `-e backend[dev]`）。注意唯一工作区 `.agate-tmp/autodev-repo` 是长期复用目录，其 `.venv` 可能已残留 ruff——**先 `ls .venv/bin/ruff` 实测再断言有没有**。基线已有 6 处预存 ruff 告警（`spec_derived/verify_spec_derived.py` F821 ×2、`test_admin_backup.py`/`test_config.py`/`test_tpv0107_l2_bypass.py` I001 ×4），评审时以「新增是否为 0」为判据，勿把预存告警当本轮缺陷。
-- **全局 API key 中间件会吞掉新的短链路由**：`main.py` 的 `api_key_auth` 只对 `/health`、`/metrics`、`/assets`、`/api/v1/auth*`、`/api/v1/apikeys`、`/{slug}/raw` 放行，其余全部要求 key。新增任何**免认证短链**（如 T015 的 `/{slug}.md`）必须同步加入该豁免，否则线上配了 `RECTEON_SERVER__API_KEY` 时公开短链直接 401——单测里若不带 key 环境不会暴露，务必补一条带 `RECTEON_SERVER__API_KEY` 的 BDD。
+- **全局 API key 中间件会吞掉新的短链路由**：`main.py` 的 `api_key_auth` 只对 `/health`、`/metrics`、`/assets`、`/api/v1/auth*`、`/api/v1/apikeys`、`/{slug}/raw` 放行，其余全部要求 key。新增任何**免认证短链**（如 T015 的 `/{slug}.md`）必须同时加入该豁免，否则线上配了 `RECTEON_SERVER__API_KEY` 时公开短链直接 401——单测里若不带 key 环境不会暴露，务必补一条带 `RECTEON_SERVER__API_KEY` 的 BDD。
 - **`from X import CONST` 会复制一份导入期快照，`setenv`/改原模块都够不到（T019 复评补漏）**：`admin_service` 顶部 `from recteon.config import CONFIG_FILE` 把真实 `~/.recteon/config.yaml` 的路径**按值**复制了一份。`isolate_config_file` 只 patch `recteon.config.CONFIG_FILE`、`isolate_user_home` 只 setenv `HOME` 并重绑 `SECRET_KEY_FILE`，两份都没碰到 `admin_service.CONFIG_FILE`——于是 `create_backup` 经 `_read_config_file_for_backup` 的 fallback 仍会读到**开发者真实配置**。**判据**：凡模块级 `Path.home()` 派生常量，必须逐个模块重绑，别只改源模块；新增此类常量时同步补进 `test_home_isolation.py` 的 `checked` 表。**注意**：这类守护测试极易写成「假绿」——若断言只在该模块尚未被导入时成立，就会因 import 顺序偶然通过；务必在测试文件顶部显式 `import` 目标模块（collection 期即绑定），并做「删掉修复必红」的验证。
 - **在测试文件顶部 `import` 目标模块会让守护用例脱离 import 顺序的偶然性**：反之，若守护用例只 import 单个常量而该模块实际由其它测试文件先导入，结果取决于 `-k`/文件顺序，删除修复后仍可能全绿（本轮实测踩中：删掉 `CONFIG_FILE` 重绑后 6 条仍全过，加大收集范围才暴露）。守护用例必须自证「去掉修复就红」。
 - **DSH `bash` 的 `/tmp` 是每次调用独立 tmpfs**：跨调用备份/探针文件放 `/tmp` 会**凭空消失**（本轮 `cp conftest.py /tmp/...` 后下一条命令即 `没有那个文件或目录`）。临时备份要么放 `.agate-tmp/`，要么直接用 `git checkout --` 回滚。同理，`/tmp/xdg-*`、`/tmp/work-tmp` 必须**每条命令**重建。
@@ -66,5 +66,6 @@
 - **`gh workflow run --ref` 只接受分支/标签，不接受 SHA（T020 复核）**：想在 `main` 的**合流提交**上跑 CI，只能 `--ref main`，再按 `head_sha == mergeCommit.oid` 回捞 run。代价是：若期间又有别的合流把 `main` 推走，派发就落在新 HEAD 上，按旧 SHA 永远回捞不到，只能等超时（当前 90×10s）失败——**行为是 fail-closed 但不 fail-fast**，属已知局限而非缺陷；要 fail-fast 得在读 HEAD 后先比对 `MERGE_SHA`。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/PROTOCOL.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.1）》全文（三层解耦：核心原则 / 平台无关协议 / Harness 适配器与零冗余模板）。
-
+- **`.agents/PROTOCOL.md`**：《AutoDev Protocol v7.0》（来自 `agateon/forge@5ea439f`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/CONNECTOR-ADAPTER.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py}`）。
+- **`.agents/skills/autodev-protocol/SKILL.md`**：AAIF 渐进披露 5 步执行剧本（所有兼容 Harness 按需加载入口）。
+- **已知 `hygiene_check.py` 误报说明**：`CHANGELOG.md:807` 行内反引号示例与 `scripts/seed-data/**/*.md` 合成测试夹具会被上游纯围栏断链扫描命中，非真实文档断链。
