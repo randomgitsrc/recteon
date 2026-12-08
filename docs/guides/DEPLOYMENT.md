@@ -110,7 +110,7 @@ docker build -t recteon .
 docker run -d -p 8080:8080 -v recteon-data:/data recteon
 ```
 
-> 根目录 `Dockerfile` 为唯一构建入口。`docker-compose.yml` 中的 `build.context` 指向 `./backend`，与当前的根 `Dockerfile` 布局不一致，使用 compose 时请先对齐后再构建。
+> 根目录 `Dockerfile` 为唯一构建入口，根目录 `docker-compose.yml` 与 `deploy/docker-compose.cloud.yml` 均已对齐该多阶段构建入口、`/health` 探活与日志轮转策略。
 
 ### 方式五：系统服务部署（推荐生产环境）
 
@@ -816,6 +816,54 @@ cp -r /backup/peek-backup-xxx ~/.recteon
 ```
 
 ---
+
+---
+
+## Cloud 生产就绪部署方案与外部资源治理
+
+本节定义官方公共云与生产等价部署的可执行方案、外部资源需求清单，以及**研发验收**与**正式公网上线**的职责边界。
+
+### 1. 可执行部署步骤（`hub.recteon.com` 单体栈）
+
+```bash
+# 1. 生成生产环境变量文件（权限 0600，自动生成 32 字节高熵密钥）
+bash scripts/init-cloud-env.sh
+
+# 2. 按下表补齐外部凭证（GitHub/Google OAuth、可选 Cloudflare R2）后启动核心栈
+docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud up -d
+
+# 3. 启用 Litestream + Cloudflare R2 连续 WAL 备份（推荐生产启用）
+docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud --profile backup up -d
+
+# 4. 执行上线后公开冒烟校验（支持传入自定义域名或隔离测试地址）
+bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com
+```
+
+### 2. 外部资源需求清单
+
+正式公网上线前需由运维/项目负责人一次性准备以下不可替代的外部资源与授权：
+
+| 类别 | 资源项 | 用途与配置位置 | 研发隔离阶段是否必需 |
+|------|--------|----------------|----------------------|
+| **计算与网络** | Linux VPS / 云主机（开放 `80`/`443`） | 运行 `deploy/docker-compose.cloud.yml`（Caddy + Recteon + MCP + Litestream） | 否（可用本地隔离环境替代） |
+| **域名与 DNS** | `recteon.com` 与 `hub.recteon.com` A/AAAA/CNAME 记录 | 门户站（Cloudflare Pages）与主实例（VPS）解析 | 否 |
+| **TLS 证书** | Caddy 自动 ACME（Let's Encrypt） | 支撑全站 `__Host-` Cookie（强制 `Secure`）与 HTTPS 传输 | 否（隔离测试可用本地 HTTPS/TestClient） |
+| **第三方登录 OAuth** | GitHub OAuth App / Google OAuth 2.0 Client ID & Secret | `deploy/.env.cloud` 中 `RECTEON_AUTH__GITHUB_*` 与 `GOOGLE_*`（回调地址见模板） | 否（仅公网社交登录联调必需） |
+| **异地连续备份** | Cloudflare R2 Bucket + Access Key / Secret | `deploy/.env.cloud` 与 `deploy/litestream.yml` 连续 SQLite WAL 备份 | 否（研发期用本地 `run_litestream_restore_drill` 验证） |
+| **发布与镜像授权** | GHCR / PyPI（OIDC）/ npm Token | GitHub Actions 自动推送容器镜像与发版包 | 否（仅正式发版 Tag 阶段触发） |
+
+### 3. 研发验收 vs 正式公网上线边界
+
+- **研发验收（隔离 / 生产等价环境，可 100% 自主完成）**：
+  - 后端 `/health`、`/api/v1/config/mode`、`RECTEON_MODE=cloud` 匿名写拦截、安全响应头与 OAuth 2.1 流程实测。
+  - `Dockerfile`、`docker-compose.yml`、`deploy/docker-compose.cloud.yml`、`deploy/Caddyfile` 与 `scripts/smoke-cloud.sh` 配置一致性及语法校验。
+  - 备份/合并恢复（`replace` / `merge`）与本地 Litestream 恢复演练（含 `PRAGMA integrity_check` 与 `foreign_key_check`）。
+  - 全量 CI 门禁（后端 pytest、前端 `vue-tsc`/build/Vitest、MCP 单测、Forge 协议与卫生检查）。
+- **正式公网上线待执行事项（必须由人工在真实公网与第三方平台完成，严禁以本地模拟冒充）**：
+  1. 在目标 VPS 上配置域名 DNS 解析并确认 Caddy 成功签发正式 TLS 证书。
+  2. 在 GitHub / Google 开发者控制台登记正式回调 URL 并验证真实第三方 OAuth 登录闭环。
+  3. 配置真实 Cloudflare R2 桶与凭证，启动 `--profile backup` 并验证一次真实远端 WAL 恢复。
+  4. 对真实公网域名执行 `bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com` 确认全部 `PASS`。
 
 ## 获取帮助
 

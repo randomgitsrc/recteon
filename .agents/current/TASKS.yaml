@@ -40,7 +40,7 @@ tasks:
   - id: T002
     milestone: G2
     title: "Fix container/Compose healthcheck mismatch, harden Compose ops, and document Cloud deployment & external resource checklist"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G2-C1
       - G2-C2

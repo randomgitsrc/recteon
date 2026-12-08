@@ -1,6 +1,12 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   recteon:
-    image: ghcr.io/randomgitsrc/recteon:latest
+    image: ghcr.io/randomgitsrc/recteon:${RECTEON_IMAGE_TAG:-0.1.0}
     # Build from repository root using the unified multi-stage Dockerfile:
     # docker compose up -d
     build:
@@ -15,10 +21,17 @@ services:
       - RECTEON_STORAGE__DB_PATH=/data/recteon.db
       - RECTEON_SERVER__HOST=0.0.0.0
       - RECTEON_SERVER__PORT=8080
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
     restart: unless-stopped
 
   mcp-server:
-    image: ghcr.io/randomgitsrc/recteon-mcp:latest
+    image: ghcr.io/randomgitsrc/recteon-mcp:${RECTEON_IMAGE_TAG:-0.1.0}
     build:
       context: ./packages/mcp-server
       dockerfile: Dockerfile
@@ -32,7 +45,15 @@ services:
       - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh
       - LOG_LEVEL=info
     depends_on:
-      - recteon
+      recteon:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:33333/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
     restart: unless-stopped
 
 volumes:
