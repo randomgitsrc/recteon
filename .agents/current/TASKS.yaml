@@ -123,7 +123,7 @@ tasks:
   - id: T005
     milestone: G2
     title: Wire frontend Vitest unit tests and zero-warning backend ruff check into CI
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G2-C5
     context_files:
