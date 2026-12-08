@@ -104,3 +104,6 @@ docs/.agate-env-baseline-cache/
 
 # Production cloud secrets (generated locally via scripts/init-cloud-env.sh)
 deploy/.env.cloud
+
+# Forge local temp directory
+.tmp/

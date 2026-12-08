@@ -9,6 +9,13 @@ VENV_DIR="${RECTEON_VENV_DIR:-$REPO_ROOT/.venv}"
 
 cd "$REPO_ROOT"
 
+if [ -z "${TMPDIR:-}" ]; then
+  mkdir -p "$REPO_ROOT/.tmp"
+  export TMPDIR="$REPO_ROOT/.tmp"
+else
+  mkdir -p "$TMPDIR"
+fi
+
 if [ ! -x "$VENV_DIR/bin/python" ]; then
   echo "[init] Creating isolated venv at $VENV_DIR ..."
   if ! python3 -m venv "$VENV_DIR" 2>/dev/null; then
@@ -37,6 +44,12 @@ if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ]; then
 </html>
 HTML
 fi
+
+echo "[init] Running Forge protocol state-machine check ..."
+python3 "$REPO_ROOT/.agents/scripts/proto.py" check
+
+echo "[init] Running Forge repo hygiene diagnostic (advisory; seed-data/inline-code examples may report) ..."
+python3 "$REPO_ROOT/.agents/scripts/hygiene_check.py" || true
 
 echo "[init] Running baseline smoke checks ..."
 "$VENV_DIR/bin/python" "$REPO_ROOT/scripts/sync_versions.py" --check
