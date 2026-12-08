@@ -55,7 +55,7 @@
 | 46 | 后端 `is_public` 默认值可配置化（`RECTEON_DEFAULTS__IS_PUBLIC` 环境变量） | 配置 | 🟢 长期 | ❌ 删除（需求弱，调用时传参即可覆盖） |
 | 47 | 详情页侧边栏可拖拽调整宽度（file tree + TOC，最大宽度约束） | 体验 | 🟡 中期 | 🔄 T081 |
 | 48 | Team 可见性机制（团队内成员可见，不 public；design-note 已评审通过） | 产品/权限 | 🟠 近期 | ✅ done（TPV0095 → v0.22.0） |
-| 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ⬜ 待排期（DEBT0006，笔记 docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md） |
+| 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ✅ 已解决（v0.1.0 T001 清偿 + G2/T004 表覆盖机械守卫，笔记 docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md） |
 | 50 | E2E 用例可信治理（DEBT0007/0011/0012：CDP 下 18 例预存失败 + 两个死 spec + seed 时序缺条） | 测试/质量 | 🟠 近期 | 🔄 TPV0097 |
 | 51 | E2E 统一入口注册表 + CI E2E job（local/GHA 共用入口，输出用例数与耗时） | 流程/CI | 🟠 近期 | 🔄 TPV0097（CI 改动为强制许可项） |
 | 52 | 本机 E2E 分片并行 + 硬等待剩余治理（分片策略与 CI 相反，本地自有 CPU 宜少 shard） | 测试/性能 | 🟡 中期 | 🔄 TPV0098（依赖 50/51） |
@@ -306,7 +306,7 @@
 
 **流程性动作（随下次涉新表 task 落实）**：P1/P2 派发上下文显式列入"新表/新外键字段是否需接入 `_restore_merge`"检查项（落点项目侧，不动 agateon 协议层 architect.md）。
 
-**状态**：⬜ 待排期（DEBT0006 open，medium）
+**状态**：✅ 已解决（v0.1.0 T001 已补齐 `_restore_merge`、`RestorePreview` 与 `RestoreResult` 全量表与 `entries.team_id` 字段；G2/T004 已补齐隔离演练验证与 SQLModel 表覆盖机械守卫，详见 `docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md`）
 
 ---
 

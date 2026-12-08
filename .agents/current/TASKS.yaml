@@ -98,7 +98,7 @@ tasks:
   - id: T004
     milestone: G2
     title: Verify inherited DEBT0006 backup/restore & Litestream drill and add SQLModel table-coverage drift guard
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G2-C4
     context_files:
