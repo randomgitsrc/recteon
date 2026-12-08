@@ -1,7 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000` baseline verified (`proto.py check` OK, `hygiene_check.py` OK 79 md / 0 broken links, `sync_versions.py --check` OK, 79 baseline backend tests PASS, ruff baseline confirmed 6 pre-existing warnings: 4 I001 + 2 F821).
+- Completed: `T000` DONE; `T001` implemented `.agents/current/ACCEPTANCE.json` (6 REQUIRED/TARGET obligations covering G2-C1..G2-C6) and submitted as `IN_REVIEW`.
 - Verified clauses: none yet
 - Unverified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6
-- Next step: claim `T001` (holistic kickoff quality review and `ACCEPTANCE.json` baseline, explicitly distinguishing isolated/production-equivalent R&D acceptance vs real public/third-party go-live prerequisites).
+- Next step: independent reviewer claims `T001` (`REVIEW`) to verify `GOAL.md`, `TASKS.yaml`, and `ACCEPTANCE.json` semantic completeness; once `T001` passes `DONE`, functional tasks `T002`–`T005` unblock in parallel (`T006` follows `T005`).

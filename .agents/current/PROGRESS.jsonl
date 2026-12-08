@@ -1,2 +1,3 @@
 {"ts": "2026-12-08T14:59:57Z", "node": "init-goal", "epoch": 55, "task_id": "T000", "action": "bootstrap", "commit": "80f8a1dcbb9ac3c91391977bc06a70e6c374197f", "verify_exit": 0, "summary": "initialize Goal G2"}
 {"ts": "2026-12-08T15:02:39Z", "node": "Gemini_Interactive", "epoch": 56, "task_id": "T000", "action": "implement", "commit": "ab748f14", "verify_exit": 0, "summary": "T000 baseline verified: proto/hygiene/version checks OK, 79 backend smoke tests passed, ruff baseline=6 warnings."}
+{"ts": "2026-12-08T15:03:40Z", "node": "Gemini_Interactive", "epoch": 57, "task_id": "T001", "action": "implement", "commit": "97ec3401", "verify_exit": 0, "summary": "T001 created ACCEPTANCE.json baseline for G2-C1..G2-C6 and submitted for independent kickoff review."}
