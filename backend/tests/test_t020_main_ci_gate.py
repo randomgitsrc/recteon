@@ -32,7 +32,7 @@ def test_exact_candidate_before_merge():
     merge = jobs["merge"]["steps"][0]["run"]
     assert 'test "$CANDIDATE_CHECKS" = true' in merge
     assert 'if [ "$CHECKED_BASE" != "$CURRENT_BASE" ]; then' in merge
-    assert "exit 1" in merge.split("if [", 1)[1].split("fi", 1)[0]
+    assert "exit 1" in merge.split("if [", 1)[1].split("\nfi", 1)[0]
     assert 'gh pr merge "$PR_NUM" --repo "$REPO" --match-head-commit "$SHA" --merge --delete-branch' in merge
 
 def test_exact_main_ci_after_merge():
