@@ -47,7 +47,7 @@ class TestT020MainCiGate:
         )
         assert "push" in triggers
         assert "pull_request" in triggers
-        assert ".agents/**" in triggers["push"]["paths-ignore"]
+        assert ".agents/lock.json" in triggers["push"]["paths-ignore"]
         assert workflow["concurrency"]["cancel-in-progress"] is True
 
     def test_bdd_2_auto_pr_verifies_main_after_merge(self):
