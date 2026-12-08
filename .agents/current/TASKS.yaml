@@ -157,7 +157,7 @@ tasks:
   - id: T006
     milestone: G2
     title: "Implement deterministic backend dependency locking and drift guardrails (G1 backlog #59)"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G2-C6
     context_files:

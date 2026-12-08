@@ -1,7 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000`–`T005` DONE; `T006` implemented (`IN_REVIEW`) — generated 67-package deterministic `backend/requirements.lock` covering runtime/test/dev closure, enforced `-c requirements.lock` and lockfile cache path in `.github/workflows/ci.yml`, verified clean `pip install --dry-run --ignore-installed -c backend/requirements.lock -e ./backend[test,dev]`, added `backend/tests/test_g2_dependency_lock.py` (`G2-C6`, with mutation drift checks), and verified 19/19 dependency + CI gate tests with 0 ruff warnings.
-- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5 (G2-C6 implemented, pending independent review)
-- Unverified clauses: G2-C6 (IN_REVIEW)
-- Next step: independent reviewer claims `T006` (`REVIEW`) to verify `backend/requirements.lock`, `.github/workflows/ci.yml`, and `backend/tests/test_g2_dependency_lock.py`; once `T006` passes `DONE`, all functional slices (`T002`–`T006`) are complete and `T998` (Goal convergence & repo hygiene audit) unblocks.
+- Completed: `T000`–`T006` DONE — independent review (`Gemini_Reviewer_T006`, epoch 69) verified `T006` (`352070b5`) strictly within `write_scope` (`backend/requirements.lock`, `.github/workflows/ci.yml`, `backend/tests/test_g2_dependency_lock.py`), zero weakened assertions or skipped tests, `pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -q` = 11/11 passed, `ruff check recteon tests` = 0 warnings, `hygiene_check.py --strict-contracts` = 6/6 clauses mapped / 0 broken links, and GitHub Actions CI run #107 (Python 3.12 `-c requirements.lock`) completed with `success`.
+- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6
+- Unverified clauses: none (all functional slices `T002`–`T006` DONE)
+- Next step: claim `T998` (`IMPLEMENT`) to run Goal convergence audit, integration review, and repository hygiene checks against `GOAL.md` and `Authority Refs`, then unblock `T999` release acceptance.
