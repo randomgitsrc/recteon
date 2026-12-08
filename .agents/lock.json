@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Gemini_Forge_30",
-  "task_id": "T002",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 60,
-  "acquired_at": "2026-12-08T15:31:51Z",
-  "heartbeat_at": "2026-12-08T15:31:51Z",
-  "expire_at": "2026-12-08T16:16:51Z",
-  "base_sha": "c6e42d3646cf70a52995b903d2d69f94929f30d7"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
