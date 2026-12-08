@@ -134,6 +134,7 @@ tasks:
       - backend/tests/test_admin_backup.py
       - backend/tests/test_config.py
       - backend/tests/test_tpv0107_l2_bypass.py
+      - backend/recteon/services/admin_service.py
     write_scope:
       - frontend/package.json
       - frontend/package-lock.json
@@ -142,6 +143,7 @@ tasks:
       - backend/tests/test_admin_backup.py
       - backend/tests/test_config.py
       - backend/tests/test_tpv0107_l2_bypass.py
+      - backend/recteon/services/admin_service.py
       - backend/tests/test_g2_ci_quality_gates.py
     bdd_criteria:
       - "frontend/package.json moves @vue/test-utils to devDependencies and defines non-watch test:unit"
