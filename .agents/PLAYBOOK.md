@@ -21,22 +21,14 @@
 - **运行模式守卫**：`RECTEON_MODE=cloud`（默认 `self-hosted`）强制关闭匿名写入（`allow_anonymous_create=False`）并拒绝未认证 `POST /api/v1/entries`（401），前端可通过 `GET /api/v1/config/mode` 读取模式。
 - **零旧名残留**：纯 `recteon` / `RECTEON_*` / `~/.recteon/` / `rc_live_`，不兼容历史 `peekview`/`pv_`。
 
-## 3. 多平台沙盒约束、零拉取锁预检与 Git Ref CAS 协议
-- **双平台沙盒差异**：
-  - **Gemini Task（Account_A/B/C）**：所有终端与 `git` 命令必须**单条独立执行**，严禁 `&&`/`;`/`||`/管道/heredoc（防沙箱弹窗）；查 CI 仅用无鉴权公开 GET；每轮克隆至 `$(pwd)/project_work/run_<ts>`。
-  - **DSH（AgentD_dsh）**：支持 `&&`/`|`/`workdir` 与 `timeout 300s`（文本读写用 `read`/`write`/`edit` 工具，禁 heredoc 与请求 `sandbox_permissions`）。`workspace-write` 下 `/tmp` 为**每次 `bash` 调用独立 tmpfs**，跨调用持久工作区必须复用 `.agate-tmp/autodev-repo`（`git reset --hard && git clean -fd` 复位且保留 `.venv`/`node_modules` 缓存，严禁建 `run_*` 堆积）；每次调用按需带 `GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 XDG_CACHE_HOME=/tmp/xdg-cache XDG_STATE_HOME=/tmp/xdg-state PIP_CACHE_DIR=/tmp/pip-cache npm_config_cache=/tmp/npm-cache TMPDIR=/tmp/work-tmp`（保留原 `HOME` 让 `~/.config/gh` 只读可用）；支持只读 `gh api` / `gh run list`。**严禁触碰 `:8080` 生产服务、`~/.recteon/`、`~/.dsh/` 或系统 Python**。
-- **公共禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及任何 GitHub 写 API；严禁在定时回合内创建子定时器或 `create_goal`。
-- **零拉取锁预检 + Git Ref CAS 抢锁铁律**：
-  1. 拉库前先直连 GitHub Contents API 读取实时 `.agents/lock.json`（`Accept: application/vnd.github.raw`，禁用有 CDN 缓存的 `raw.githubusercontent.com`；Gemini 匿名 `curl` 遇 403 限流可回退克隆复核，DSH 用只读 `gh api`）。未过期 `locked` 直接 `SKIP` 退出，零磁盘写入。
-  2. 仅当 `unlocked` 或过期时同步仓库并**抢锁前置**（未持锁前绝不跑 `init.sh`/构建/测试）。抢占过期锁时，仅当原 `task_id` 为具体任务编号（非空且非 `"acquiring"`）才将其 `fail_count + 1`。
-  3. 唯一持锁真源是非强推 `git push origin dev/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻 `reset` 并 `SKIP`；若遇 TLS 瞬断模糊态，先 `git fetch` 确认远端是否已落盘本轮 `owner + new_token`，否则 `SKIP`。
-- **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
+## 3. Forge coordination
+Use [PROTOCOL.md](PROTOCOL.md) and [CONNECTOR-ADAPTER.md](CONNECTOR-ADAPTER.md) for all coordination. Preserve project sandbox restrictions: never touch production port 8080, real user HOME or system Python. Use isolated working directories and the platform adapter.
 
 ## 4. 已验证环境踩坑与经验教训（持续追加）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
 - **SPA 测试前提**：后端 32 个 SPA catch-all 测试依赖 `frontend/dist/index.html`（仅需包含 `<head><title>Recteon</title></head>` 的最小 HTML 桩或完整构建产物），可用 `pytest -n auto` 并发提速。
 - **沙盒 SQLite 版本**：Debian 沙盒自带 SQLite < 3.43，`TestFTS5ContentlessProbe.test_probe_true_on_modern_sqlite` 仅在本地失败，CI Ubuntu Python 3.12 正常通过。
-- **CI 防锁空跑**：`.github/workflows/ci.yml` 已配置 `paths-ignore: [".agents/**"]` 与 `concurrency: cancel-in-progress`，修改 CI 时不可误删。
+- CI ignores only lock and archive changes; current state changes trigger checks.
 - **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 61），新增非 OAuth 路由后需同步更新该基准值。
 - **HTTPS Cookie 测试前提**：全站 Cookie 已强制 `__Host-` 与 `Secure`，凡依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
 
@@ -66,5 +58,5 @@
 - **`gh workflow run --ref` 只接受分支/标签，不接受 SHA（T020 复核）**：想在 `main` 的**合流提交**上跑 CI，只能 `--ref main`，再按 `head_sha == mergeCommit.oid` 回捞 run。代价是：若期间又有别的合流把 `main` 推走，派发就落在新 HEAD 上，按旧 SHA 永远回捞不到，只能等超时（当前 90×10s）失败——**行为是 fail-closed 但不 fail-fast**，属已知局限而非缺陷；要 fail-fast 得在读 HEAD 后先比对 `MERGE_SHA`。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/PROTOCOL.md`**：《分布式多 Agent 自主研发（Goal）通用标准规范与运行指南（v6.1）》全文（三层解耦：核心原则 / 平台无关协议 / Harness 适配器与零冗余模板）。
+- [Forge protocol](PROTOCOL.md) and [Skill](skills/autodev-protocol/SKILL.md).
 

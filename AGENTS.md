@@ -205,24 +205,11 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 - **P4/P7 交叉核对**：P4 的 `[DESIGN_GAP:]` 必须在 P7 被转抄并配对 `[DESIGN_GAP_REVIEWED:]`
 - **`[SCOPE+]` 贯穿反馈**：任何阶段发现新隐含需求 → 翻译成 BDD 增补进 P1 基线，按「定向回补」决定哪些已完成阶段需局部更新
 
-## 自动化研发接力（`.agents/`）
+## 自主研发（Agateon Forge v7.0）
 
-非平凡的批量推进走 `.agents/` 状态机（集成分支 `dev/auto-dev`，多平台槽位错峰接力）。
-
-| 文件 | 作用 |
-|------|------|
-| `.agents/GOAL.md` | 北极星目标、Anti-Goals、L1/L2/L3 验收标准 |
-| `.agents/TASKS.yaml` | 微任务状态机（`TODO → IN_PROGRESS → IN_REVIEW → DONE`，异常 `BLOCKED`） |
-| `.agents/PLAYBOOK.md` | 活体工程手册（≤200 行：命令、红线、环境踩坑） |
-| `.agents/HANDOFF.md` | 交接快照（≤800 字，每轮覆盖重写不追加） |
-| `.agents/lock.json` | 45 分钟固定租约 + 单调 `fencing_token` 防冲突锁 |
-| `.agents/PROGRESS.jsonl` | 追加式审计账本（每轮 1 行） |
-| `.agents/PROTOCOL.md` | 协议全文（v6.2，含全生命周期、`current/` 隔离盒与各平台适配器模板） |
-
-- **持锁唯一判据**：非强推 `git push origin dev/auto-dev` 返回 `0`。push 失败后**严禁** `pull`／`rebase`／`merge`／`--force` 或重新提交——那是唯一能绕过 Git CAS 造出双锁的路径
-- **零拉取预检**：拉库前先用 GitHub Contents API 读远端 `lock.json`，未过期 `locked` 则零 clone 直接退出
-- **开始前必读** `.agents/HANDOFF.md`（下轮唯一入口）与 `.agents/lock.json`
-- **合流门禁**：`TASKS.yaml` 全部 `DONE` 且云端 CI 全绿，才切 `feat/` 分支触发 `auto-pr.yml`
+- [协议](.agents/PROTOCOL.md)、[Skill](.agents/skills/autodev-protocol/SKILL.md)、[Connector](.agents/CONNECTOR-ADAPTER.md)、[验收](.agents/RELEASE-ACCEPTANCE.md)。
+- [项目手册](.agents/PLAYBOOK.md)、[配置](.agents/config.json)、[交接](.agents/current/HANDOFF.md)、[迁移](.agents/ADOPTION.md)。
+- 集成分支 `dev/auto-dev`；按协议执行 CAS、Fencing、独立评审和候选绑定验收。无活动 Goal 时保持 halted。
 
 ## 详细参考
 

@@ -4,24 +4,105 @@ on:
   push:
     branches:
       - main
-      - develop
+      - "dev/**"
+      - "maintenance/**"
+      - "develop"
       - "feat/**"
       - "fix/**"
       - "chore/**"
       - "refactor/**"
       - "docs/**"
-      - "dev/**"
+      - "forge/connector/claim/**"
+      - "forge/connector/work/**"
     paths-ignore:
-      - ".agents/**"
+      - ".agents/lock.json"
+      - ".agents/archive/**"
   pull_request:
-    branches: [main, develop]
+    branches:
+      - main
+      - "dev/**"
+      - "develop"
+    paths-ignore:
+      - ".agents/lock.json"
+      - ".agents/archive/**"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        required: true
+        type: string
+    outputs:
+      required_checks:
+        value: ${{ jobs.protocol-gate.result == 'success' && jobs.project-tests.result == 'success' }}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.candidate_sha || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+  # 1. Protocol & hygiene gate (state-machine invariants, diff guardrails, broken links)
+  protocol-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare Connector claim
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/claim/')
+        run: python3 .agents/scripts/connector_turn.py prepare --candidate "$GITHUB_SHA"
+      - name: Verify Connector work candidate
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/work/')
+        run: python3 .agents/scripts/connector_turn.py verify --candidate "$GITHUB_SHA"
+      - name: Forge protocol state-machine check
+        run: python3 .agents/scripts/proto.py check
+      - name: Verify landed turns or proposed history
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/forge/connector/')
+        env:
+          CANDIDATE: ${{ inputs.candidate_sha }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = "$DEFAULT_BRANCH" ] && ! git cat-file -e HEAD^1:.agents/config.json 2>/dev/null; then
+            # Initial adoption only: no prior Forge state exists to replay.
+            python3 .agents/scripts/proto.py check
+          elif [ -n "$CANDIDATE" ] || { [ "$EVENT" = pull_request ] && [ "$BASE_REF" = "$DEFAULT_BRANCH" ]; }; then
+            if [ -n "$CANDIDATE" ]; then
+              test "$(git rev-parse HEAD)" = "$CANDIDATE"
+            fi
+            git diff --quiet HEAD^2 HEAD -- .agents/current/TASKS.yaml .agents/current/GOAL.md \
+              .agents/current/ACCEPTANCE.json .agents/current/PROGRESS.jsonl
+            python3 .agents/scripts/proto.py verify-history --base-ref HEAD^1 --head-ref HEAD^2
+            python3 .agents/scripts/proto.py check --require-release
+          elif [ "$EVENT" = pull_request ]; then
+            python3 .agents/scripts/proto.py verify-history --base-ref HEAD^1 --head-ref HEAD^2 --allow-pending-review
+          elif [ "$EVENT" = push ] && git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            if git rev-parse --verify "$BEFORE^{commit}" >/dev/null 2>&1; then
+              if [ "$(git rev-parse HEAD^1)" = "$BEFORE" ] && ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+                if git cat-file -e "$BEFORE:.agents/config.json" 2>/dev/null; then
+                  python3 .agents/scripts/proto.py verify-diff --base-ref "$BEFORE"
+                fi
+              else
+                python3 .agents/scripts/proto.py verify-history --base-ref "$BEFORE" --allow-pending-review
+              fi
+            elif ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+              if git cat-file -e HEAD^1:.agents/config.json 2>/dev/null; then
+                python3 .agents/scripts/proto.py verify-diff --base-ref HEAD^1
+              fi
+            fi
+          fi
+      - name: Repo hygiene & docs link check
+        run: python3 .agents/scripts/hygiene_check.py
+
   # ──────────────────────────────────────────
   # Job 1: 后端测试
   # 每次 push/PR 必跑，是最重要的安全网
@@ -33,7 +114,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test exact claim base
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/claim/')
+        run: git checkout --detach HEAD^
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -80,7 +166,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test exact claim base
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/claim/')
+        run: git checkout --detach HEAD^
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -122,7 +213,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test exact claim base
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/claim/')
+        run: git checkout --detach HEAD^
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -157,7 +253,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test exact claim base
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/claim/')
+        run: git checkout --detach HEAD^
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -176,27 +277,32 @@ jobs:
         run: |
           python3 scripts/doc-sync/doc_checklist.py --staged || true
 
-      - name: Comment PR with doc checklist on failure
-        if: failure() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
+
+  project-tests:
+    needs: [protocol-gate, backend-test, frontend-build, mcp-test, doc-consistency]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
         with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: [
-                '## ❌ 文档一致性检查失败',
-                '',
-                '**可能的原因：**',
-                '- 版本号已更新，但文档未同步（README/INDEX.md 等）',
-                '- CHANGELOG.md 缺少当前版本记录',
-                '- 环境变量命名不规范（应使用 `__` 分隔符）',
-                '',
-                '**修复方法：**',
-                '```bash',
-                'make sync-version-docs   # 自动同步版本引用',
-                'make check-doc-sync      # 完整检查',
-                '```',
-              ].join('\n')
-            })
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare project verification environment
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/work/')
+        run: |
+          pip install -e './backend[test]' -e './backend[dev]'
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          npm --prefix packages/mcp-server ci
+          npm --prefix packages/mcp-server run build
+      - name: Seal verified Connector turn
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/forge/connector/work/')
+        run: python3 .agents/scripts/connector_turn.py seal --candidate "$GITHUB_SHA"
+      - name: Confirm required project jobs passed
+        run: echo 'All required project jobs passed'

@@ -1,0 +1,12 @@
+goal_id: G0
+tasks:
+  - id: T000
+    milestone: G0
+    title: Await authorized Goal and establish baseline
+    context_files: [.agents/PLAYBOOK.md]
+    bdd_criteria: [Authorized Goal and baseline verification]
+    status: TODO
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
