@@ -182,7 +182,7 @@ tasks:
   - id: T007
     milestone: G2
     title: "Fix protocol-gate CI checkout fetch-depth to 0 so RELEASE.json candidate commit resolves during release"
-    status: IN_REVIEW
+    status: DONE
     context_files:
       - .github/workflows/ci.yml
       - .agents/RELEASE-ACCEPTANCE.md
