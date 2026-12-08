@@ -1,7 +1,7 @@
 # Handoff
 
 - Goal: `G2` — Production Readiness & Engineering Reliability
-- Completed: `T000`–`T006` DONE — independent review (`Gemini_Reviewer_T006`, epoch 69) verified `T006` (`352070b5`) strictly within `write_scope` (`backend/requirements.lock`, `.github/workflows/ci.yml`, `backend/tests/test_g2_dependency_lock.py`), zero weakened assertions or skipped tests, `pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -q` = 11/11 passed, `ruff check recteon tests` = 0 warnings, `hygiene_check.py --strict-contracts` = 6/6 clauses mapped / 0 broken links, and GitHub Actions CI run #107 (Python 3.12 `-c requirements.lock`) completed with `success`.
+- Completed: `T000`–`T006` + `T998` DONE — Goal convergence audit & repository hygiene (`Gemini_Slot_05`, epoch 70) verified zero uncovered gaps across all 6 Goal clauses (`G2-C1`–`G2-C6`) and Authority Refs: `hygiene_check.py --strict-contracts` = 6/6 clauses mapped / 79 Markdown files / 0 broken links / 0 stale claims (all 10 INFO orphan docs semantically verified as valid host guides/READMEs and retained intact), `scripts/sync_versions.py --check` = OK (`v0.1.0`), 35/35 G2 contract + dependency guard tests passed, `ruff check recteon tests` = 0 warnings, `bash -n scripts/smoke-cloud.sh` = OK, and GitHub Actions CI run #108 (`753568a8`) completed with `success`.
 - Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6
-- Unverified clauses: none (all functional slices `T002`–`T006` DONE)
-- Next step: claim `T998` (`IMPLEMENT`) to run Goal convergence audit, integration review, and repository hygiene checks against `GOAL.md` and `Authority Refs`, then unblock `T999` release acceptance.
+- Unverified clauses: none (ready for release acceptance)
+- Next step: claim `T999` (`IMPLEMENT`) to validate the release candidate against `.agents/current/ACCEPTANCE.json`, populate `.agents/current/RELEASE.json` with candidate-bound `OBSERVED`/`PASS` evidence (ensuring `proto.py check --require-release` passes), then execute the two-stage release transition (`releasing` -> release PR -> `completed`).
