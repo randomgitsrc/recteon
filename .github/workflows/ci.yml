@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -65,12 +65,19 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
-          cache-dependency-path: backend/pyproject.toml
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/requirements.lock
 
       - name: Install dependencies
         run: |
           cd backend
-          pip install -e ".[test]"
+          pip install -c requirements.lock -e ".[test,dev]"
+
+      - name: Lint (ruff)
+        run: |
+          cd backend
+          ruff check recteon tests
 
       # 后端有 32 个测试依赖 SPA catch-all 能返回 frontend/dist/index.html（并注入 <link> 到 <head>）。
       # 前端完整构建已由并行 Job `frontend-build` 独立负责，此处直接生成最小 SPA index.html 桩文件，
@@ -123,6 +130,11 @@ jobs:
         run: |
           cd frontend
           npx vue-tsc --noEmit
+
+      - name: Run unit tests (Vitest)
+        run: |
+          cd frontend
+          npm run test:unit
 
       - name: Build
         run: |

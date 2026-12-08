@@ -1155,6 +1155,7 @@ class TestDebt0006RestoreMergeSchemaDrift:
         Then all 4 tables and entries.team_id are preserved with remapped foreign keys and dry-run counts match.
         """
         from sqlmodel import Session, select
+
         from recteon.config import RecteonConfig
         from recteon.database import init_db
         from recteon.models import (

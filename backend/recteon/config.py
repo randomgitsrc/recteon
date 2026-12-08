@@ -23,7 +23,6 @@ def load_config_file() -> dict[str, Any]:
         except Exception:
             return {}
     return {}
-    return {}
 
 
 def save_config_file(config: dict[str, Any]) -> None:

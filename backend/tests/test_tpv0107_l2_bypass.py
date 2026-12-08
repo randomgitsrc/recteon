@@ -36,7 +36,13 @@ from recteon.main import create_app
 
 
 def _create_isolated_app(tmp_path: Path):
-    from recteon.config import RecteonAuth, RecteonConfig, RecteonOAuth, RecteonServer, RecteonStorage
+    from recteon.config import (
+        RecteonAuth,
+        RecteonConfig,
+        RecteonOAuth,
+        RecteonServer,
+        RecteonStorage,
+    )
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)

@@ -1,8 +1,5 @@
-# Decisions
-
-- [G1/T003] 全站 Cookie 强制 `__Host-` + `Secure; HttpOnly; SameSite=Lax; Path=/`；httpx 测试须用 `base_url="https://test"`。
-- [G1/T015] `main.py` 全局 API key 中间件仅放行白名单路径，新增免认证短链（如 `/{slug}.md`）须同步加入豁免。
-- [G1/T019] 新增任何 `Path.home()` 模块级常量时，须在 `backend/tests/conftest.py::isolate_user_home` 逐模块重绑并登记 `test_home_isolation.py`。
-- [G1/T020] `auto-pr.yml` 合并后通过 `gh workflow run ci.yml --repo ... --ref main` 强制补跑 `main` CI，并校验 `jobs > 0`。
-- [G1/T021] `backend/pyproject.toml` 固定 `opentelemetry-api>=1.44.0,<1.46.0`（FastAPI 位置参数兼容守卫）。
-- [Forge-v0.1.1] 协议与门禁已升级至 `agateon/forge@v0.1.1`，`.agents/config.json` 已配置 `hygiene.ignore_globs: ["scripts/seed-data/**/*.md"]`，G1 完整过程产物归档于 `.agents/archive/G1/`，当前锁态为 `halted`（`fencing_token: 55`）。
+# Decisions (G2)
+- [G2/T001] G2 targets Production Readiness & Engineering Reliability across 4 pillars (ops, security, data, CD); DEBT0006 code is inherited/verified rather than re-implemented, and public-internet/third-party go-live checks remain explicitly separated from isolated R&D L3 acceptance.
+- [G2/T004] `admin_service.py` declares `RESTORE_MERGE_COVERED_TABLES` (11 tables) and `RESTORE_MERGE_EXCLUDED_TABLES` (4 ephemeral OAuth tables); any new `SQLModel(table=True)` must update `_restore_merge` or the exclusion allowlist to pass `test_g2_data_reliability.py`.
+- [G2/T005] `.github/workflows/ci.yml` now enforces `ruff check recteon tests` (via `pip install -e ".[test,dev]"`) and non-watch frontend `npm run test:unit` (`vitest run`); `@vue/test-utils` is in `devDependencies`.
+- [G2/T006] `backend/requirements.lock` pins the 67-package runtime/test/dev closure (`==`) and is enforced in `.github/workflows/ci.yml` via `pip install -c requirements.lock -e ".[test,dev]"` + `test_g2_dependency_lock.py`.

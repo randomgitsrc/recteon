@@ -23,8 +23,8 @@ check() {
   fi
 }
 
-check "Hub /api/v1/health returns 200" \
-  bash -c "curl -fsS '$HUB_URL/api/v1/health' >/dev/null"
+check "Hub /health returns 200" \
+  bash -c "curl -fsS '$HUB_URL/health' >/dev/null"
 
 check "Hub /api/v1/config/mode reports cloud" \
   bash -c "curl -fsS '$HUB_URL/api/v1/config/mode' | grep -q '\"cloud\"'"

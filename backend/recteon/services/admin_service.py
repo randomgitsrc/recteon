@@ -56,6 +56,29 @@ from recteon.services.entry_service import EntryService
 from recteon.storage import StorageManager
 from recteon.timefmt import utc_iso_z
 
+RESTORE_MERGE_COVERED_TABLES: frozenset[str] = frozenset(
+    {
+        "users",
+        "teams",
+        "team_members",
+        "entries",
+        "files",
+        "entry_shares",
+        "entry_reads",
+        "entry_read_stats",
+        "api_keys",
+        "entry_tombstones",
+        "entry_stars",
+    }
+)
+
+RESTORE_MERGE_EXCLUDED_TABLES: dict[str, str] = {
+    "oauth_clients": "Dynamic OAuth 2.1 client registrations are instance-scoped; clients re-register on the target instance.",
+    "oauth_grants": "OAuth 2.1 user consent grants are instance-scoped; users re-authorize on the target instance.",
+    "oauth_tokens": "Ephemeral OAuth 2.1 access/refresh tokens are intentionally not merged across instances.",
+    "oauth_consent_pending": "Short-lived pending OAuth consent and single-use auth-code state is ephemeral.",
+}
+
 
 def _get_dir_size(path: Path) -> int:
     total = 0
@@ -1555,6 +1578,7 @@ def run_litestream_restore_drill(work_dir: Path) -> dict[str, object]:
     check_conn = sqlite3.connect(str(restored_db))
     try:
         integrity = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
+        fk_violations = check_conn.execute("PRAGMA foreign_key_check").fetchall()
     finally:
         check_conn.close()
 
@@ -1566,9 +1590,10 @@ def run_litestream_restore_drill(work_dir: Path) -> dict[str, object]:
     restored_engine.dispose()
 
     return {
-        "ok": integrity == "ok" and found,
+        "ok": integrity == "ok" and not fk_violations and found,
         "entries_restored": len(restored_entries),
         "fts_searchable": found,
         "integrity_check": integrity,
+        "foreign_key_check": fk_violations if fk_violations else "ok",
         "restored_db": str(restored_db),
     }

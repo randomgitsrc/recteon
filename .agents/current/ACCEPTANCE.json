@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "goal_id": "G2",
+  "obligations": {
+    "G2-C1": {
+      "criterion": "Dockerfile, docker-compose.yml, deploy/docker-compose.cloud.yml, and scripts/smoke-cloud.sh consistently probe /health (matching backend/recteon/main.py), root docker-compose.yml build context matches root Dockerfile, and Cloud compose defines mcp-server healthcheck and log rotation.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C2": {
+      "criterion": "docs/guides/DEPLOYMENT.md provides an executable Cloud deployment plan and external resource checklist that explicitly separates isolated/production-equivalent R&D acceptance from real public/third-party go-live prerequisites (VPS, DNS/TLS, OAuth credentials, Cloudflare R2, registry/package auth) without claiming simulated checks as live public verification.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C3": {
+      "criterion": "deploy/Caddyfile denies external /metrics access, deploy/.env.cloud.example defaults RECTEON_METRICS__ENABLED=false, and backend/recteon/main.py global api_key_auth uses hmac.compare_digest and rejects arbitrary 3-segment Bearer token bypasses while preserving valid JWT/rc_live_/OAuth flows.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C4": {
+      "criterion": "Inherited DEBT0006 merge-restore and Litestream restore drill pass isolated verification (including PRAGMA integrity_check and foreign_key_check), a mechanical SQLModel table-coverage guard prevents silent restore-merge drift, and docs/roadmap/improvement-backlog.md accurately records DEBT0006 as resolved.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C5": {
+      "criterion": "frontend/package.json places @vue/test-utils in devDependencies with a non-watch test:unit script, backend ruff check passes with zero warnings, and .github/workflows/ci.yml enforces both frontend Vitest unit tests and backend ruff checks.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C6": {
+      "criterion": "G1 deferred backend dependency governance (backlog #59 / former T022) is resolved with a deterministic backend lockfile and CI/test guardrails preventing silent breakage from upstream minor releases.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    }
+  }
+}

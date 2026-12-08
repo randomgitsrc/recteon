@@ -1,0 +1,70 @@
+Goal: G2
+Candidate: 648f45856d82da97ab1d854536761d99d7b566a6
+Verifier: Gemini_Slot_25
+Observed-At: 2026-12-08T19:24:28Z
+
+$ python3 -m pytest tests/test_g2_production_ops.py -v (cwd=backend)
+exit_code=0
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: /working_dir/c_a66853ee53e40557/project_work/run_1796757750/repo/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, xdist-3.8.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 6 items
+
+tests/test_g2_production_ops.py ......                                   [100%]
+
+=============================== warnings summary ===============================
+../../../../../../usr/local/lib/python3.11/dist-packages/fastapi/testclient.py:1
+  /usr/local/lib/python3.11/dist-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+========================= 6 passed, 1 warning in 1.32s =========================
+
+---
+
+$ python3 .agents/scripts/hygiene_check.py --strict-contracts (cwd=.)
+exit_code=0
+[hygiene] Goal contract clauses: 6/6 mapped to contract tests
+[hygiene] INFO: Unreferenced/orphan Markdown files (review in T998: link from a tracked doc, add valid standalone entrypoints to hygiene.standard_entrypoints, exclude fixtures via hygiene.ignore_globs in .agents/config.json, or remove obsolete scratch):
+  - docs/converse/CLAUDE-CODE-AGENTS.md
+  - docs/converse/EXPERTS.md
+  - docs/converse/product_session.md
+  - docs/converse/review_session.md
+  - docs/converse/think_session.md
+  - docs/guides/cap-captcha-integration-guide.md
+  - docs/guides/plantuml-syntax-guide.md
+  - docs/notes/opencode-session-extraction-guide.md
+  - frontend/README.md
+  - packages/recteon-mcp/README.md
+[hygiene] OK (80 Markdown files checked, 0 broken links, 0 stale claims).
+
+---
+
+$ python3 scripts/sync_versions.py --check (cwd=.)
+exit_code=0
+====================================================
+  版本同步  [检查模式]
+  recteon: v0.1.0    mcp_server: v0.1.0
+====================================================
+
+── 源码文件 ──
+
+── 文档文件 ──
+
+── CHANGELOG ──
+
+✅ 所有文件版本同步完成
+
+---
+
+GitHub Actions CI Run #113 (https://github.com/randomgitsrc/recteon/actions/runs/48133931929)
+Candidate SHA: 648f45856d82da97ab1d854536761d99d7b566a6
+Total jobs: 5
+- Forge Protocol Gate: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48133931929/job/147717215014)
+- MCP Server Tests (vitest): status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48133931929/job/147717215429)
+- Doc & Version Consistency: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48133931929/job/147717215507)
+- Frontend Build & Type Check: status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48133931929/job/147717215540)
+- Backend Tests (pytest): status=completed, conclusion=success (https://github.com/randomgitsrc/recteon/actions/runs/48133931929/job/147717215685)
