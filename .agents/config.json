@@ -21,6 +21,9 @@
   },
   "hygiene": {
     "stale_patterns": [],
+    "ignore_globs": [
+      "scripts/seed-data/**/*.md"
+    ],
     "standard_entrypoints": [
       "README.md",
       "README.zh-CN.md",
