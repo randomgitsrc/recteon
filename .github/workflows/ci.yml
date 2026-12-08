@@ -12,7 +12,8 @@ on:
       - "docs/**"
       - "dev/**"
     paths-ignore:
-      - ".agents/**"
+      - ".agents/lock.json"
+      - ".agents/archive/**"
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -22,6 +23,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  #  ──────────────────────────────────────────
+  # Job 0: Agateon Forge 协议状态机门禁
+  # 校验 .agents/config.json、lock.json 与 current/ 不变量
+  # ──────────────────────────────────────────
+  protocol-gate:
+    name: Forge Protocol Gate
+    runs-on: ubuntu-latest
+  
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Forge protocol state-machine check
+        run: python3 .agents/scripts/proto.py check
+        
   # ──────────────────────────────────────────
   # Job 1: 后端测试
   # 每次 push/PR 必跑，是最重要的安全网
