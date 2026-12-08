@@ -1,0 +1,1 @@
+{"ts": "2026-12-08T08:48:30Z", "node": "manual-upgrade", "epoch": 55, "task_id": "T999", "action": "plan_update", "commit": "pending", "verify_exit": 0, "summary": "Upgraded .agents/ to agateon/forge v7.0 (5ea439f), archived G1 to .agents/archive/G1/, added config.json/proto.py/hygiene_check.py/forge-loop.sh/connector_turn.py/SKILL.md, and set lock status to halted."}
