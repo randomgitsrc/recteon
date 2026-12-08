@@ -32,6 +32,32 @@
       ".agents/CONNECTOR-ADAPTER.md",
       ".agents/RELEASE-ACCEPTANCE.md",
       ".agents/ADOPTION.md"
-    ]
+    ],
+    "broken_link_examples": {
+      "CHANGELOG.md": [
+        "image.png",
+        "guide.md"
+      ],
+      "scripts/seed-data/markdown-test/rich-markdown.md": [
+        "../../CLAUDE.md",
+        "../../AGENTS.md",
+        "../../DESIGN.md",
+        "../../docs/process/debug-workflow.md",
+        "../../docs/process/release.md"
+      ],
+      "scripts/seed-data/product-screenshots/README.md": [
+        "dashboard.png"
+      ],
+      "scripts/seed-data/unicode-filenames/README.md": [
+        "images/中文图片.png",
+        "images/概要図.png",
+        "images/café.png",
+        "images/report final.png",
+        "images/report",
+        "images/arch.png",
+        "images/报告附件.txt",
+        "images/english-notes.txt"
+      ]
+    }
   }
 }

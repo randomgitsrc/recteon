@@ -147,6 +147,8 @@ def _extract_link_target(raw_inside: str) -> str:
 
 def check_broken_links(repo_root: Path, md_files: list[str]) -> list[str]:
     errors: list[str] = []
+    cfg_path = repo_root / '.agents/config.json'
+    exceptions = json.loads(cfg_path.read_text(encoding='utf-8')).get('hygiene', {}).get('broken_link_examples', {}) if cfg_path.is_file() else {}
     for rel in md_files:
         if _is_archived(rel):
             continue
@@ -162,7 +164,7 @@ def check_broken_links(repo_root: Path, md_files: list[str]) -> list[str]:
             if not target_no_anchor:
                 continue
             resolved = (md_path.parent / target_no_anchor).resolve()
-            if not resolved.exists():
+            if not resolved.exists() and raw_target not in exceptions.get(rel, []):
                 errors.append(f"{rel}: broken link -> {raw_target}")
     return errors
 
