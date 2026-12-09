@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Gemini_Reviewer_T010",
-  "task_id": "T010",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 80,
-  "acquired_at": "2026-12-09T00:33:24Z",
-  "heartbeat_at": "2026-12-09T00:33:24Z",
-  "expire_at": "2026-12-09T01:18:24Z",
-  "base_sha": "05bca0f17f1de72d77a363edf2a3b89e25a5ba86"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

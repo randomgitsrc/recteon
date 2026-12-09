@@ -240,7 +240,7 @@ tasks:
   - id: T010
     milestone: G2
     title: "Fix /health 503 failure detection and wire official Cloud Compose, Caddy, OAuth/MCP stack with isolated verification script"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G2-C1
       - G2-C2
