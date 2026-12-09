@@ -218,7 +218,7 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 | `.agents/current/HANDOFF.md` | 交接快照（≤800 字，每轮覆盖重写不追加） |
 | `.agents/lock.json` | 45 分钟固定租约 + 单调 `fencing_token` 防冲突锁 |
 | `.agents/current/PROGRESS.jsonl` | 追加式审计账本（每轮 1 行） |
-| `.agents/PROTOCOL.md` | 协议全文（Agateon Forge v0.1.1，含全生命周期、`current/` 隔离盒与 `RELEASE-ACCEPTANCE.md`） |
+| `.agents/PROTOCOL.md` | 协议全文（Agateon Forge v0.2.1，含全生命周期、`current/` 隔离盒与 `RELEASE-ACCEPTANCE.md`） |
 
 - **持锁唯一判据**：非强推 `git push origin dev/auto-forge` 返回 `0`。push 失败后**严禁** `pull`／`rebase`／`merge`／`--force` 或重新提交——那是唯一能绕过 Git CAS 造出双锁的路径
 - **零拉取预检**：拉库前先用 GitHub Contents API 读远端 `lock.json`，未过期 `locked` 则零 clone 直接退出
