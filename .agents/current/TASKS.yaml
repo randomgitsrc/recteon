@@ -279,7 +279,7 @@ tasks:
   - id: T011
     milestone: G2
     title: "Enforce requirements.lock in root Dockerfile build path to complete G2-C6"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G2-C6
     context_files:
