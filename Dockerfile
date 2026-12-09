@@ -26,7 +26,7 @@ WORKDIR /app
 COPY backend/ ./backend/
 COPY --from=frontend-builder /build/frontend/dist/ ./backend/recteon/static/
 
-RUN pip install --no-cache-dir ./backend \
+RUN pip install --no-cache-dir -c ./backend/requirements.lock ./backend \
     && useradd --system --uid 1000 --create-home recteon \
     && mkdir -p /data \
     && chown -R recteon:recteon /data /app
