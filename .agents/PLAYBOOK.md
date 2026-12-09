@@ -29,8 +29,8 @@
 - **零拉取锁预检 + Git Ref CAS 抢锁铁律**：
   1. 拉库前先直连 GitHub Contents API 读取实时 `.agents/lock.json`（`Accept: application/vnd.github.raw`，禁用有 CDN 缓存的 `raw.githubusercontent.com`；Gemini 匿名 `curl` 遇 403 限流可回退克隆复核，DSH 用只读 `gh api`）。未过期 `locked` 直接 `SKIP` 退出，零磁盘写入。
   2. 仅当 `unlocked` 或过期时同步仓库并**抢锁前置**（未持锁前绝不跑 `init.sh`/构建/测试）。抢占过期锁时，仅当原 `task_id` 为具体任务编号（非空且非 `"acquiring"`）才将其 `fail_count + 1`。
-  3. 唯一持锁真源是非强推 `git push origin dev/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻 `reset` 并 `SKIP`；若遇 TLS 瞬断模糊态，先 `git fetch` 确认远端是否已落盘本轮 `owner + new_token`，否则 `SKIP`。
-- **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
+  3. 唯一持锁真源是非强推 `git push origin dev/auto-forge` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻 `reset` 并 `SKIP`；若遇 TLS 瞬断模糊态，先 `git fetch` 确认远端是否已落盘本轮 `owner + new_token`，否则 `SKIP`。
+- **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-forge` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
 
 ## 4. 已验证环境踩坑与经验教训（持续追加）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
@@ -43,7 +43,7 @@
 - **沙盒 Node 版本与 Vitest**：本地沙盒 Node 为 v18.20.4（`jsdom@29` 依赖 Node >= 20），纯文件/令牌 Vitest 单测可在文件顶加 `// @vitest-environment node` 或用 `npx vitest run --environment node` 运行，CI Node 20 全量通过。
 
 - **测试写穿 `~/.recteon` 的根因与修复（T019）**：`auth.SECRET_KEY_FILE` 在**模块导入期**就 `Path.home() / ".recteon" / ".secret_key"` 定值，而 `tests/conftest.py` 的 autouse 隔离只 monkeypatch 了 `CONFIG_FILE` 与 `RECTEON_STORAGE__*`，**没有隔离 HOME**——于是凡触发密钥落盘的用例（OAuth/captcha/admin backup 共 15 个）都会真实写入用户 `~/.recteon/`，在只读 HOME 下报 `OSError: [Errno 30]`。现由 conftest 的 session 级 `isolate_user_home` 兜底：`setenv("HOME", tmp)` 覆盖惰性 `Path.home()` 调用，并显式重绑 `recteon.auth.SECRET_KEY_FILE` 与 `recteon.services.admin_service.SECRET_KEY_FILE`（导入期常量不会被 `setenv` 影响）。**新代码若新增 `Path.home()` 模块级常量，必须同时在此 fixture 重绑**；写测试请用 `real_user_home` fixture 取真实家目录，勿再依赖 `HOME=/tmp/...` 手工绕行。
-- **`init.sh` 只装 `[test]` extra，不含 ruff**：`init.sh` 用 `pip install -e backend[test]` 建 venv，而 `ruff` 在 `dev` extra 里，因此**全新** venv 没有 `ruff`、`make lint` 报 `没有那个文件或目录`；需要用 lint 时 `.venv/bin/pip install "ruff>=0.2.0"`（或装 `-e backend[dev]`）。注意唯一工作区 `.agate-tmp/autodev-repo` 是长期复用目录，其 `.venv` 可能已残留 ruff——**先 `ls .venv/bin/ruff` 实测再断言有没有**。基线已有 6 处预存 ruff 告警（`spec_derived/verify_spec_derived.py` F821 ×2、`test_admin_backup.py`/`test_config.py`/`test_tpv0107_l2_bypass.py` I001 ×4），评审时以「新增是否为 0」为判据，勿把预存告警当本轮缺陷。
+- **`init.sh` 只装 `[test]` extra，不含 ruff**：`init.sh` 用 `pip install -e backend[test]` 建 venv，而 `ruff` 在 `dev` extra 里，因此**全新** venv 没有 `ruff`、`make lint` 报 `没有那个文件或目录`；需要用 lint 时 `.venv/bin/pip install "ruff>=0.2.0"`（或装 `-e backend[dev]`）。注意唯一工作区 `.agate-tmp/autodev-repo` 是长期复用目录，其 `.venv` 可能已残留 ruff——**先 `ls .venv/bin/ruff` 实测再断言有没有**。CI 已强制执行 `ruff check recteon tests` 零告警门禁，且安装依赖强制使用 `backend/requirements.lock`（含根目录 `Dockerfile`）。
 - **全局 API key 中间件会吞掉新的短链路由**：`main.py` 的 `api_key_auth` 只对 `/health`、`/metrics`、`/assets`、`/api/v1/auth*`、`/api/v1/apikeys`、`/{slug}/raw` 放行，其余全部要求 key。新增任何**免认证短链**（如 T015 的 `/{slug}.md`）必须同时加入该豁免，否则线上配了 `RECTEON_SERVER__API_KEY` 时公开短链直接 401——单测里若不带 key 环境不会暴露，务必补一条带 `RECTEON_SERVER__API_KEY` 的 BDD。
 - **`from X import CONST` 会复制一份导入期快照，`setenv`/改原模块都够不到（T019 复评补漏）**：`admin_service` 顶部 `from recteon.config import CONFIG_FILE` 把真实 `~/.recteon/config.yaml` 的路径**按值**复制了一份。`isolate_config_file` 只 patch `recteon.config.CONFIG_FILE`、`isolate_user_home` 只 setenv `HOME` 并重绑 `SECRET_KEY_FILE`，两份都没碰到 `admin_service.CONFIG_FILE`——于是 `create_backup` 经 `_read_config_file_for_backup` 的 fallback 仍会读到**开发者真实配置**。**判据**：凡模块级 `Path.home()` 派生常量，必须逐个模块重绑，别只改源模块；新增此类常量时同步补进 `test_home_isolation.py` 的 `checked` 表。**注意**：这类守护测试极易写成「假绿」——若断言只在该模块尚未被导入时成立，就会因 import 顺序偶然通过；务必在测试文件顶部显式 `import` 目标模块（collection 期即绑定），并做「删掉修复必红」的验证。
 - **在测试文件顶部 `import` 目标模块会让守护用例脱离 import 顺序的偶然性**：反之，若守护用例只 import 单个常量而该模块实际由其它测试文件先导入，结果取决于 `-k`/文件顺序，删除修复后仍可能全绿（本轮实测踩中：删掉 `CONFIG_FILE` 重绑后 6 条仍全过，加大收集范围才暴露）。守护用例必须自证「去掉修复就红」。
@@ -64,6 +64,11 @@
 - **`[ "$X" -eq 0 ]` 对空值/非数字是 fail-open（T020 实测）**：`bash -e` 下 `[ "" -eq 0 ]` 只往 stderr 写「需要整数表达式」并返回 2，`if` 条件返回 2 视为假且**不触发 errexit**，于是「读不到 job 数」会被当成「job 数非 0」直接放行合并。凡用整数比较做门禁，必须先 `case "$X" in '' | *[!0-9]*) exit 1 ;; esac` 显式拒绝不可解析值。
 - **Actions 的 `run:` 默认 `bash -e`，失败的命令替换本身就会让步骤失败**：给 `VAR=$(cmd)` 再加 `|| echo unknown` 属于**不是承重**的防御（删掉它没有测试会红，等于给守卫增加噪音）；要防的是「命令成功但输出不可用」，那由上面的显式数值校验覆盖。
 - **`gh workflow run --ref` 只接受分支/标签，不接受 SHA（T020 复核）**：想在 `main` 的**合流提交**上跑 CI，只能 `--ref main`，再按 `head_sha == mergeCommit.oid` 回捞 run。代价是：若期间又有别的合流把 `main` 推走，派发就落在新 HEAD 上，按旧 SHA 永远回捞不到，只能等超时（当前 90×10s）失败——**行为是 fail-closed 但不 fail-fast**，属已知局限而非缺陷；要 fail-fast 得在读 HEAD 后先比对 `MERGE_SHA`。
+
+- **G2 复盘教训（表级覆盖 ≠ 列级安全、配置一致 ≠ 真实容器联调、静态通过 ≠ L3 实测）**：
+  - 合并恢复（`_restore_merge`）不仅要覆盖全部 SQLModel 表，还必须用 AST 与端到端 HTTP 守卫校验关键安全字段（`ApiKey.scopes`、`EntryShare.revoked_at`、`Entry.team_id`）及实际成果文件字节级 SHA-256 恢复完整性。
+  - `/health` 对 `database_error` / `storage_error` 必须返回 HTTP `503`（`unhealthy`），否则 Docker healthcheck、`curl -fsS` 与 MCP `ping()` 会将故障实例误判为健康。
+  - 官方云栈（`deploy/docker-compose.cloud.yml` + `deploy/Caddyfile` + `Dockerfile` + `packages/mcp-server/Dockerfile`）必须由 `scripts/verify-cloud-stack.sh` 在生产等价隔离环境（零公网凭证）下真实构建并拉起联调，由 CI `Cloud Stack & Docker Build` 门禁持续守卫。
 
 ## 5. 领域技能索引（`.agents/skills/`）
 - **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（来自 `agateon/forge@v0.1.1`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/CONNECTOR-ADAPTER.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh}`）。

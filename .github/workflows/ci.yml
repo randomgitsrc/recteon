@@ -30,7 +30,7 @@ jobs:
   protocol-gate:
     name: Forge Protocol Gate
     runs-on: ubuntu-latest
-  
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,9 +44,22 @@ jobs:
       - name: Forge protocol state-machine check
         run: python3 .agents/scripts/proto.py check
 
+      - name: Forge release acceptance gate (on release PRs / release branches)
+        if: >-
+          (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+          startsWith(github.ref_name, 'feat/release-')
+        run: |
+          if [ -f .agents/current/RELEASE.json ]; then
+            python3 .agents/scripts/proto.py check --require-release
+          fi
+
+      - name: Forge PR commit history guardrail
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: python3 .agents/scripts/proto.py verify-history --base-ref HEAD^1 --head-ref HEAD^2
+
       - name: Forge repository hygiene check
         run: python3 .agents/scripts/hygiene_check.py
-        
+
   # ──────────────────────────────────────────
   # Job 1: 后端测试
   # 每次 push/PR 必跑，是最重要的安全网
@@ -185,7 +198,6 @@ jobs:
 
   # ──────────────────────────────────────────
   # Job 4: 文档与版本一致性检查
-  # 只在相关文件变更时触发，避免每次都跑
   # ──────────────────────────────────────────
   doc-consistency:
     name: Doc & Version Consistency
@@ -237,3 +249,20 @@ jobs:
                 '```',
               ].join('\n')
             })
+
+  # ──────────────────────────────────────────
+  # Job 5: 生产等价隔离 Cloud 栈与 Docker 构建验证
+  # 构建官方 Dockerfile + mcp-server Dockerfile，拉起官方 Cloud Compose + Caddyfile，
+  # 实测 /health 200/503、/metrics 403、OAuth AS/PRM 与 MCP 鉴权内省（零公网凭证依赖）
+  # ──────────────────────────────────────────
+  cloud-stack-verify:
+    name: Cloud Stack & Docker Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Verify isolated Cloud Compose, Caddy, OAuth/MCP & Docker builds
+        run: bash scripts/verify-cloud-stack.sh

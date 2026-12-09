@@ -15,8 +15,8 @@ permissions:
   actions: write
 
 concurrency:
-  group: auto-pr-${{ github.ref }}
-  cancel-in-progress: true
+  group: auto-pr-merge-main
+  cancel-in-progress: false
 
 jobs:
   auto-pr:
@@ -43,7 +43,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ github.sha }}
         run: |
-          for i in $(seq 1 60); do
+          REQUIRED_JOBS=(
+            "Forge Protocol Gate"
+            "Backend Tests (pytest)"
+            "Frontend Build & Type Check"
+            "MCP Server Tests (vitest)"
+            "Doc & Version Consistency"
+            "Cloud Stack & Docker Build"
+          )
+          for i in $(seq 1 90); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -55,7 +63,8 @@ jobs:
                   echo "CI failed ($CONCLUSION), aborting merge."
                   exit 1
                 fi
-                JOBS=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs --jq '.jobs | length')
+                JOBS_JSON=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs)
+                JOBS=$(echo "$JOBS_JSON" | jq '.jobs | length')
                 case "$JOBS" in
                   '' | *[!0-9]*)
                     echo "Could not read a job count for run $RUN_ID (got '$JOBS'); refusing to treat it as green."
@@ -64,6 +73,19 @@ jobs:
                 esac
                 if [ "$JOBS" -eq 0 ]; then
                   echo "Run $RUN_ID completed with zero jobs: recycled signal, not evidence of a green CI. Aborting merge."
+                  exit 1
+                fi
+                for req_job in "${REQUIRED_JOBS[@]}"; do
+                  if ! echo "$JOBS_JSON" | jq -e --arg name "$req_job" '.jobs[] | select(.name == $name and .conclusion == "success")' >/dev/null; then
+                    echo "Required job '$req_job' missing or not successful in run $RUN_ID; aborting merge."
+                    exit 1
+                  fi
+                done
+                PR_META=$(gh pr view "$PR_NUM" --repo "${{ github.repository }}" --json headRefOid,baseRefName)
+                PR_HEAD_OID=$(echo "$PR_META" | jq -r '.headRefOid // empty')
+                PR_BASE_REF=$(echo "$PR_META" | jq -r '.baseRefName // empty')
+                if [ "$PR_HEAD_OID" != "$SHA" ] || [ "$PR_BASE_REF" != "main" ]; then
+                  echo "PR #$PR_NUM head/base mismatch (head=$PR_HEAD_OID expected=$SHA, base=$PR_BASE_REF); aborting merge."
                   exit 1
                 fi
                 gh pr merge "$PR_NUM" --repo "${{ github.repository }}" --merge --delete-branch
@@ -78,15 +100,29 @@ jobs:
       - name: Verify CI on main for the merge commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
         run: |
+          REQUIRED_JOBS=(
+            "Forge Protocol Gate"
+            "Backend Tests (pytest)"
+            "Frontend Build & Type Check"
+            "MCP Server Tests (vitest)"
+            "Doc & Version Consistency"
+            "Cloud Stack & Docker Build"
+          )
           MERGE_SHA=$(gh pr view "$PR_NUM" --repo "${{ github.repository }}" --json mergeCommit --jq '.mergeCommit.oid // empty')
           if [ -z "$MERGE_SHA" ]; then
             echo "No mergeCommit recorded for PR #$PR_NUM; cannot verify main."
             exit 1
           fi
+          COMMIT_JSON=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/commits/$MERGE_SHA")
+          if ! echo "$COMMIT_JSON" | jq -e --arg sha "$SHA" '.parents | map(.sha) | index($sha) != null' >/dev/null; then
+            echo "Merged commit $MERGE_SHA does not list PR head $SHA as a parent; aborting."
+            exit 1
+          fi
           echo "Verifying main at merge commit $MERGE_SHA"
           gh workflow run ci.yml --repo "${{ github.repository }}" --ref main
-          for i in $(seq 1 90); do
+          for i in $(seq 1 120); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -98,7 +134,14 @@ jobs:
                   echo "main CI failed ($CONCLUSION) for $MERGE_SHA."
                   exit 1
                 fi
-                echo "main CI green for $MERGE_SHA."
+                JOBS_JSON=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs)
+                for req_job in "${REQUIRED_JOBS[@]}"; do
+                  if ! echo "$JOBS_JSON" | jq -e --arg name "$req_job" '.jobs[] | select(.name == $name and .conclusion == "success")' >/dev/null; then
+                    echo "Required main job '$req_job' missing or not successful in run $RUN_ID."
+                    exit 1
+                  fi
+                done
+                echo "main CI green for $MERGE_SHA (all required jobs verified)."
                 exit 0
               fi
             fi

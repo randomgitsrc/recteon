@@ -179,7 +179,7 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 - **前端 E2E**：Playwright（`make debug-test` 或 `E2E_SPEC=e2e/<spec>.ts make debug-test`）
 - **MCP 单测**：vitest + node 环境，`fileParallelism: false`（config 测试会 mutate process.env/HOME，串行避免竞态）。`npm test` = `npm run test:unit`
 - **MCP 集成/E2E**：需要 debug backend 在 `127.0.0.1:8888`，绝不能指向生产 `:8080`
-- **CI 门禁**（`.github/workflows/ci.yml`）：后端 pytest + 前端 `vue-tsc --noEmit` + 前端 `npm run build` + 文档版本一致性。ruff 不在 CI
+- **CI 门禁**（`.github/workflows/ci.yml`）：Forge Protocol Gate（`proto.py check` / PR 历史与发布门禁 / `hygiene_check.py`）+ 后端 `ruff check recteon tests` & pytest（`requirements.lock` 约束）+ 前端 `vue-tsc --noEmit` / Vitest `npm run test:unit` / `npm run build` + MCP Vitest + 文档版本一致性 + 生产等价隔离 `Cloud Stack & Docker Build`（`scripts/verify-cloud-stack.sh`）
 
 ## 安全要点
 
@@ -207,22 +207,23 @@ MCP 手工兜底（CI 不可用时）：`make pre-publish-npm` → `make publish
 
 ## 自动化研发接力（`.agents/`）
 
-非平凡的批量推进走 `.agents/` 状态机（集成分支 `dev/auto-dev`，多平台槽位错峰接力）。
+非平凡的批量推进走 `.agents/` 状态机（集成分支 `dev/auto-forge`，多平台槽位错峰接力）。
 
 | 文件 | 作用 |
 |------|------|
-| `.agents/GOAL.md` | 北极星目标、Anti-Goals、L1/L2/L3 验收标准 |
-| `.agents/TASKS.yaml` | 微任务状态机（`TODO → IN_PROGRESS → IN_REVIEW → DONE`，异常 `BLOCKED`） |
+| `.agents/current/GOAL.md` | 北极星目标、Anti-Goals、L1/L2/L3 验收标准 |
+| `.agents/current/ACCEPTANCE.json` | 义务基线与工程级 `refines` 细化项 |
+| `.agents/current/TASKS.yaml` | 微任务状态机（`TODO → IN_PROGRESS → IN_REVIEW → DONE`，异常 `BLOCKED`） |
 | `.agents/PLAYBOOK.md` | 活体工程手册（≤200 行：命令、红线、环境踩坑） |
-| `.agents/HANDOFF.md` | 交接快照（≤800 字，每轮覆盖重写不追加） |
+| `.agents/current/HANDOFF.md` | 交接快照（≤800 字，每轮覆盖重写不追加） |
 | `.agents/lock.json` | 45 分钟固定租约 + 单调 `fencing_token` 防冲突锁 |
-| `.agents/PROGRESS.jsonl` | 追加式审计账本（每轮 1 行） |
-| `.agents/PROTOCOL.md` | 协议全文（v6.2，含全生命周期、`current/` 隔离盒与各平台适配器模板） |
+| `.agents/current/PROGRESS.jsonl` | 追加式审计账本（每轮 1 行） |
+| `.agents/PROTOCOL.md` | 协议全文（Agateon Forge v0.1.1，含全生命周期、`current/` 隔离盒与 `RELEASE-ACCEPTANCE.md`） |
 
-- **持锁唯一判据**：非强推 `git push origin dev/auto-dev` 返回 `0`。push 失败后**严禁** `pull`／`rebase`／`merge`／`--force` 或重新提交——那是唯一能绕过 Git CAS 造出双锁的路径
+- **持锁唯一判据**：非强推 `git push origin dev/auto-forge` 返回 `0`。push 失败后**严禁** `pull`／`rebase`／`merge`／`--force` 或重新提交——那是唯一能绕过 Git CAS 造出双锁的路径
 - **零拉取预检**：拉库前先用 GitHub Contents API 读远端 `lock.json`，未过期 `locked` 则零 clone 直接退出
-- **开始前必读** `.agents/HANDOFF.md`（下轮唯一入口）与 `.agents/lock.json`
-- **合流门禁**：`TASKS.yaml` 全部 `DONE` 且云端 CI 全绿，才切 `feat/` 分支触发 `auto-pr.yml`
+- **开始前必读** `.agents/current/HANDOFF.md`（下轮唯一入口）与 `.agents/lock.json`
+- **合流门禁**：`TASKS.yaml` 全部 `DONE`（含独立 `T999` 候选实测与 `RELEASE.json`）且云端 CI 全绿，才切 `feat/release-*` 分支触发 `auto-pr.yml`
 
 ## 详细参考
 
