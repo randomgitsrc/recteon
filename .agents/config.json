@@ -34,7 +34,8 @@
       "CHANGELOG.md",
       ".agents/PROTOCOL.md",
       ".agents/RELEASE-ACCEPTANCE.md",
-      ".agents/CONNECTOR-ADAPTER.md",
+      ".agents/TEMPLATES.md",
+      ".agents/adapters/README.md",
       ".agents/PLAYBOOK.md",
       ".agents/skills/autodev-protocol/SKILL.md"
     ]

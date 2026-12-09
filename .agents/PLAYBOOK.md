@@ -71,5 +71,5 @@
   - 官方云栈（`deploy/docker-compose.cloud.yml` + `deploy/Caddyfile` + `Dockerfile` + `packages/mcp-server/Dockerfile`）必须由 `scripts/verify-cloud-stack.sh` 在生产等价隔离环境（零公网凭证）下真实构建并拉起联调，由 CI `Cloud Stack & Docker Build` 门禁持续守卫。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（来自 `agateon/forge@v0.2.1`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/CONNECTOR-ADAPTER.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh}`）。
+- **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（来自 `agateon/forge@v0.2.2`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/TEMPLATES.md`、`.agents/adapters/README.md`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh}`）。
 - **`.agents/skills/autodev-protocol/SKILL.md`**：AAIF 渐进披露 5 步执行剧本（所有兼容 Harness 按需加载入口）。
