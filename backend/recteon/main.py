@@ -585,10 +585,19 @@ def create_app(
         except Exception:
             checks["disk_space_mb"] = "unknown"
 
-        status = "ok" if not warnings else "degraded"
+        fatal_failures = {"database_error", "storage_error"}
+        has_fatal = any(w in fatal_failures for w in warnings)
+        if has_fatal:
+            status = "unhealthy"
+        elif warnings:
+            status = "degraded"
+        else:
+            status = "ok"
         result = {"status": status, "version": app.version, "checks": checks}
         if warnings:
             result["warnings"] = warnings
+        if has_fatal:
+            return JSONResponse(status_code=503, content=result)
         return result
 
     # Add global exception handler for RecteonError

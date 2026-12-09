@@ -829,7 +829,7 @@ cp -r /backup/peek-backup-xxx ~/.recteon
 # 1. 生成生产环境变量文件（权限 0600，自动生成 32 字节高熵密钥）
 bash scripts/init-cloud-env.sh
 
-# 2. 按下表补齐外部凭证（GitHub/Google OAuth、可选 Cloudflare R2）后启动核心栈
+# 2. 按下表补齐外部凭证（GitHub/Google OAuth、MCP_INTROSPECTION_API_KEY、可选 Cloudflare R2）后启动核心栈
 docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud up -d
 
 # 3. 启用 Litestream + Cloudflare R2 连续 WAL 备份（推荐生产启用）
@@ -857,6 +857,7 @@ bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com
 - **研发验收（隔离 / 生产等价环境，可 100% 自主完成）**：
   - 后端 `/health`、`/api/v1/config/mode`、`RECTEON_MODE=cloud` 匿名写拦截、安全响应头与 OAuth 2.1 流程实测。
   - `Dockerfile`、`docker-compose.yml`、`deploy/docker-compose.cloud.yml`、`deploy/Caddyfile` 与 `scripts/smoke-cloud.sh` 配置一致性及语法校验。
+  - 生产等价隔离栈全链路验证（`bash scripts/verify-cloud-stack.sh`）：不依赖真实公网域名、ACME TLS、第三方 OAuth 或 R2 凭证，真实构建并拉起官方 `deploy/docker-compose.cloud.yml` + `deploy/Caddyfile` + `recteon` + `mcp-server`，实测 `/health` 200/503 真实故障判定、`/metrics` 403、`/.well-known/oauth-protected-resource` 与 `/mcp` OAuth 内省联调。
   - 备份/合并恢复（`replace` / `merge`）与本地 Litestream 恢复演练（含 `PRAGMA integrity_check` 与 `foreign_key_check`）。
   - 全量 CI 门禁（后端 pytest、前端 `vue-tsc`/build/Vitest、MCP 单测、Forge 协议与卫生检查）。
 - **正式公网上线待执行事项（必须由人工在真实公网与第三方平台完成，严禁以本地模拟冒充）**：

@@ -29,6 +29,9 @@ check "Hub /health returns 200" \
 check "Hub /api/v1/config/mode reports cloud" \
   bash -c "curl -fsS '$HUB_URL/api/v1/config/mode' | grep -q '\"cloud\"'"
 
+check "Hub /metrics is blocked by Caddy (403)" \
+  bash -c "code=\$(curl -s -o /dev/null -w '%{http_code}' '$HUB_URL/metrics'); [ \"\$code\" = '403' ]"
+
 check "Hub /robots.txt disallows crawling" \
   bash -c "curl -fsS '$HUB_URL/robots.txt' | grep -q 'Disallow: /'"
 
@@ -37,6 +40,9 @@ check "Hub /.well-known/security.txt has Contact" \
 
 check "Hub OAuth discovery returns issuer" \
   bash -c "curl -fsS '$HUB_URL/.well-known/oauth-authorization-server' | grep -q '\"issuer\"'"
+
+check "Hub MCP protected-resource metadata returns authorization_servers" \
+  bash -c "curl -fsS '$HUB_URL/.well-known/oauth-protected-resource' | grep -q '\"authorization_servers\"'"
 
 check "Hub /mcp responds (401/405 without auth)" \
   bash -c "code=\$(curl -s -o /dev/null -w '%{http_code}' -X POST '$HUB_URL/mcp'); [ \"\$code\" = '401' ] || [ \"\$code\" = '405' ]"
