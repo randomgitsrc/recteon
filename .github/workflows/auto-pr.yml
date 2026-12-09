@@ -8,6 +8,9 @@ on:
       - "chore/**"
       - "refactor/**"
       - "docs/**"
+    paths-ignore:
+      - ".agents/lock.json"
+      - ".agents/archive/**"
 
 permissions:
   contents: write
@@ -51,7 +54,7 @@ jobs:
             "Doc & Version Consistency"
             "Cloud Stack & Docker Build"
           )
-          for i in $(seq 1 90); do
+          for i in $(seq 1 180); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -92,7 +95,7 @@ jobs:
                 exit 0
               fi
             fi
-            sleep 10
+            sleep 5
           done
           echo "Timed out waiting for CI."
           exit 1
@@ -122,7 +125,7 @@ jobs:
           fi
           echo "Verifying main at merge commit $MERGE_SHA"
           gh workflow run ci.yml --repo "${{ github.repository }}" --ref main
-          for i in $(seq 1 120); do
+          for i in $(seq 1 240); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -145,7 +148,7 @@ jobs:
                 exit 0
               fi
             fi
-            sleep 10
+            sleep 5
           done
           echo "Timed out waiting for CI on main."
           exit 1

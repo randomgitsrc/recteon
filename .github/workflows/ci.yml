@@ -26,6 +26,7 @@ jobs:
   #  ──────────────────────────────────────────
   # Job 0: Agateon Forge 协议状态机门禁
   # 校验 .agents/config.json、lock.json 与 current/ 不变量
+  # 始终在所有 push / pull_request / workflow_dispatch 上运行
   # ──────────────────────────────────────────
   protocol-gate:
     name: Forge Protocol Gate
@@ -62,11 +63,23 @@ jobs:
 
   # ──────────────────────────────────────────
   # Job 1: 后端测试
-  # 每次 push/PR 必跑，是最重要的安全网
+  # 在 push、workflow_dispatch 与外部/非自动分支 PR 必跑；
+  # 同仓 Auto-PR 分支（feat/fix/chore/refactor/docs）已在同 SHA 的 push CI 中完整运行并由 auto-pr.yml 强校验，
+  # 避免 pull_request 事件重复跑重型构建/测试。
   # ──────────────────────────────────────────
   backend-test:
     name: Backend Tests (pytest)
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
 
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +134,16 @@ jobs:
   frontend-build:
     name: Frontend Build & Type Check
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
 
     steps:
       - uses: actions/checkout@v4
@@ -168,6 +191,16 @@ jobs:
   mcp-test:
     name: MCP Server Tests (vitest)
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
 
     steps:
       - uses: actions/checkout@v4
@@ -202,6 +235,16 @@ jobs:
   doc-consistency:
     name: Doc & Version Consistency
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
 
     steps:
       - uses: actions/checkout@v4
@@ -258,11 +301,46 @@ jobs:
   cloud-stack-verify:
     name: Cloud Stack & Docker Build
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build official recteon Docker image (BuildKit GHA cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: recteon-verify-backend:local
+          cache-from: type=gha,scope=recteon-verify-backend
+          cache-to: type=gha,mode=max,scope=recteon-verify-backend
+
+      - name: Build official mcp-server Docker image (BuildKit GHA cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: packages/mcp-server
+          file: packages/mcp-server/Dockerfile
+          load: true
+          tags: recteon-verify-mcp:local
+          cache-from: type=gha,scope=recteon-verify-mcp
+          cache-to: type=gha,mode=max,scope=recteon-verify-mcp
+
       - name: Verify isolated Cloud Compose, Caddy, OAuth/MCP & Docker builds
+        env:
+          DOCKER_BUILDKIT_GHA_CACHE: "1"
         run: bash scripts/verify-cloud-stack.sh

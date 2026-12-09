@@ -68,10 +68,10 @@ services:
     env_file: !override
       - ${ENV_FILE}
     healthcheck:
-      interval: 3s
+      interval: 2s
       timeout: 3s
       retries: 20
-      start_period: 3s
+      start_period: 1s
 
   mcp-server:
     image: recteon-verify-mcp:local
@@ -85,10 +85,10 @@ services:
       - MCP_CORS_ORIGINS=${BASE_URL}
       - MCP_LOG_LEVEL=info
     healthcheck:
-      interval: 3s
+      interval: 2s
       timeout: 3s
       retries: 20
-      start_period: 3s
+      start_period: 1s
 
   caddy:
     ports: !override
@@ -107,7 +107,16 @@ dc() {
 }
 
 echo "==> [1/6] Building official recteon & mcp-server Docker images..."
-dc build recteon mcp-server
+if [ "${DOCKER_BUILDKIT_GHA_CACHE:-0}" = "1" ]; then
+  if docker image inspect recteon-verify-backend:local >/dev/null 2>&1 && docker image inspect recteon-verify-mcp:local >/dev/null 2>&1; then
+    echo "    Reusing BuildKit GHA-cached images already loaded into local Docker daemon."
+  else
+    docker buildx build --cache-from type=gha,scope=recteon-verify-backend --cache-to type=gha,mode=max,scope=recteon-verify-backend --load -t recteon-verify-backend:local -f "$REPO_ROOT/Dockerfile" "$REPO_ROOT"
+    docker buildx build --cache-from type=gha,scope=recteon-verify-mcp --cache-to type=gha,mode=max,scope=recteon-verify-mcp --load -t recteon-verify-mcp:local -f "$REPO_ROOT/packages/mcp-server/Dockerfile" "$REPO_ROOT/packages/mcp-server"
+  fi
+else
+  dc build recteon mcp-server
+fi
 
 echo "==> [2/6] Starting isolated Cloud Compose stack (recteon + mcp-server + caddy)..."
 dc up -d --wait recteon mcp-server caddy
