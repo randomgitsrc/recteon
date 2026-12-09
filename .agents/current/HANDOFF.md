@@ -1,10 +1,10 @@
 # Handoff
 
-- Goal: `G2` — Production Readiness & Engineering Reliability (L3 independent acceptance complete; entering `releasing` via `feat/release-G2-remediation`)
-- Completed this turn (`Gemini_Verifier_G2R`, `T999`, epoch 87):
-  - Verified candidate `0afbaa4c3b822e06b9dca86c01afa5f061dd9c62` independently.
-  - Cloud CI Run #130 (`id=48211418619`, https://github.com/randomgitsrc/recteon/actions/runs/48211418619) completed with **6/6 jobs `success`**: `Forge Protocol Gate`, `Backend Tests (pytest)`, `Frontend Build & Type Check`, `MCP Server Tests (vitest)`, `Doc & Version Consistency`, and `Cloud Stack & Docker Build` (`scripts/verify-cloud-stack.sh`).
-  - Ran fresh local L3 verification in an isolated `requirements.lock`-constrained virtualenv: required L3 pytest suite (`108 passed, 1 skipped`, exit 0), extra G2-C3/G2-C6 security & dependency guard suite (`40 passed`, exit 0), `ruff check backend/recteon backend/tests` (0 warnings, exit 0), `python3 .agents/scripts/hygiene_check.py --strict-contracts` (6/6 Goal clauses mapped, 80 Markdown files, 0 broken links, 0 stale claims, exit 0), and `scripts/sync_versions.py --check` (exit 0).
-  - Updated `.agents/current/RELEASE.json` binding candidate `0afbaa4c3b822e06b9dca86c01afa5f061dd9c62` with fresh `OBSERVED/PASS` entries and SHA-256 evidence artifacts (`g2r-cloud-ci-runs.json`, `g2r-l3-pytest.txt`, `g2r-l3-ruff-hygiene.txt`, `g2r-l3-sha256.txt`) across all 10 obligations (`G2-C1..G2-C6` + `G2-C1.1`, `G2-C4.1`, `G2-C5.1`, `G2-C6.1`), explicitly separating production-equivalent isolated verification from manual public go-live prerequisites (DNS/ACME TLS/GitHub & Google OAuth credentials/Cloudflare R2).
-  - Marked `T999` as `DONE`, transitioned `.agents/lock.json` to `releasing`, and validated `python3 .agents/scripts/proto.py check --require-release` (exit 0).
-- Next Entrypoint: `feat/release-G2-remediation` pushed to trigger `auto-pr.yml` PR merge to `main`. After PR merges and post-merge `main` CI passes all 6 required jobs, transition `dev/auto-forge` `.agents/lock.json` to `completed`.
+- Goal: `G2` — Production Readiness & Engineering Reliability (`completed` — soft-stopped after PR #16 merge and 6/6 `main` CI green)
+- Completed this turn (`Gemini_Release_Closer`, epoch 87):
+  - Verified PR #16 (https://github.com/randomgitsrc/recteon/pull/16) merged into `main` at `2026-12-09T02:23:19Z` (`merge_commit_sha`: `2bb6f6b8e5f3390c9f075a677e1df170a1030b00`) via `Auto PR & Merge` Run #33 (`id=48212371474`, https://github.com/randomgitsrc/recteon/actions/runs/48212371474, `success`).
+  - Verified post-merge `main` CI Run #133 (`id=48212674686`, `workflow_dispatch`, https://github.com/randomgitsrc/recteon/actions/runs/48212674686) on `2bb6f6b8e5f3390c9f075a677e1df170a1030b00` completed with **6/6 required jobs `success`**: `Forge Protocol Gate`, `Backend Tests (pytest)`, `Frontend Build & Type Check`, `MCP Server Tests (vitest)`, `Doc & Version Consistency`, and `Cloud Stack & Docker Build`.
+  - Transitioned `.agents/lock.json` on `dev/auto-forge` from `releasing` to soft-stop `completed` (preserving `fencing_token: 87`, clearing `owner`/`task_id`/`acquired_at`/`heartbeat_at`/`expire_at`) and validated `python3 .agents/scripts/proto.py check --require-release` (exit 0).
+- Prior turn (`Gemini_Verifier_G2R`, `T999`, epoch 87):
+  - Independently verified candidate `0afbaa4c3b822e06b9dca86c01afa5f061dd9c62`, Cloud CI Run #130 (`id=48211418619`, 6/6 `success`), and updated `.agents/current/RELEASE.json` with fresh `OBSERVED/PASS` evidence across all 10 obligations (`G2-C1..G2-C6` + `G2-C1.1`, `G2-C4.1`, `G2-C5.1`, `G2-C6.1`).
+- Next Entrypoint: Goal `G2` soft-stopped (`completed`). Automated loop is parked until a new Goal is opened.
