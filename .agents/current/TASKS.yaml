@@ -198,7 +198,7 @@ tasks:
   - id: T008
     milestone: G2
     title: "Refine ACCEPTANCE.json with G2 remediation sub-obligations and record T001/T998/T999 root-cause execution audit"
-    status: TODO
+    status: IN_REVIEW
     context_files:
       - .agents/current/GOAL.md
       - .agents/current/ACCEPTANCE.json

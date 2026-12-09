@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Gemini_Interactive",
-  "task_id": "T008",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 75,
-  "acquired_at": "2026-12-09T00:11:54Z",
-  "heartbeat_at": "2026-12-09T00:11:54Z",
-  "expire_at": "2026-12-09T00:56:54Z",
-  "base_sha": "1ea1b050b07f012703f9ddecd84848fed6bdce47"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
