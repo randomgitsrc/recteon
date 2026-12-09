@@ -1,0 +1,3 @@
+db4dd26a44b2539eafa315cc46a4605d00d0182a5226723ccedfac781b4aeaab  .agents/current/evidence/g2r-cloud-ci-runs.json
+c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3  .agents/current/evidence/g2r-l3-pytest.txt
+8c58275918a2eea14e0f40c6eb805e0d48617bfd1d11ba992630f9df15ca46a5  .agents/current/evidence/g2r-l3-ruff-hygiene.txt

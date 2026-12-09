@@ -1,4 +1,4 @@
-"""G2-C5 contract tests: CI Quality Gates (frontend Vitest unit tests + zero-warning backend ruff)."""
+"""G2-C5 & G2-C5.1 contract tests: CI Quality Gates, Forge Delivery Gates, and Stale Branch Cleanup."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ BACKEND_DIR = REPO_ROOT / "backend"
 FRONTEND_PKG = REPO_ROOT / "frontend" / "package.json"
 FRONTEND_LOCK = REPO_ROOT / "frontend" / "package-lock.json"
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+AUTO_PR_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "auto-pr.yml"
+PLAYBOOK_MD = REPO_ROOT / ".agents" / "PLAYBOOK.md"
+AGENTS_MD = REPO_ROOT / "AGENTS.md"
 
 
 def _find_ruff() -> str | None:
@@ -24,8 +27,9 @@ def _find_ruff() -> str | None:
 
 
 # contract: G2-C5
+# contract: G2-C5.1
 class TestG2C5CiQualityGates:
-    """Verify frontend test:unit + @vue/test-utils placement, backend ruff 0 warnings, and CI wiring."""
+    """Verify frontend test:unit, backend ruff 0 warnings, Forge CI/Auto-PR delivery gates, and doc hygiene."""
 
     def test_frontend_package_json_moves_test_utils_and_defines_non_watch_unit_script(self) -> None:
         pkg = json.loads(FRONTEND_PKG.read_text(encoding="utf-8"))
@@ -63,6 +67,54 @@ class TestG2C5CiQualityGates:
         assert ("npm run test:unit" in frontend_runs) or ("vitest run" in frontend_runs), (
             "ci.yml frontend-build job must run non-watch Vitest unit tests"
         )
+
+    def test_g2_c5_1_ci_workflow_enforces_forge_release_history_and_cloud_stack_gates(
+        self,
+    ) -> None:
+        workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
+        jobs = workflow.get("jobs", {})
+
+        proto_steps = jobs.get("protocol-gate", {}).get("steps", [])
+        proto_runs = "\n".join(str(s.get("run", "")) for s in proto_steps)
+        assert "proto.py check --require-release" in proto_runs
+        assert "proto.py verify-history --base-ref HEAD^1 --head-ref HEAD^2" in proto_runs
+
+        cloud_job = jobs.get("cloud-stack-verify", {})
+        assert cloud_job.get("name") == "Cloud Stack & Docker Build"
+        cloud_runs = "\n".join(str(s.get("run", "")) for s in cloud_job.get("steps", []))
+        assert "scripts/verify-cloud-stack.sh" in cloud_runs
+
+    def test_g2_c5_1_auto_pr_serializes_merges_and_verifies_named_jobs_and_parents(
+        self,
+    ) -> None:
+        raw = AUTO_PR_WORKFLOW.read_text(encoding="utf-8")
+        workflow = yaml.safe_load(raw)
+
+        concurrency = workflow.get("concurrency", {})
+        assert concurrency.get("group") == "auto-pr-merge-main"
+        assert concurrency.get("cancel-in-progress") is False
+
+        for required_job in (
+            "Forge Protocol Gate",
+            "Backend Tests (pytest)",
+            "Frontend Build & Type Check",
+            "MCP Server Tests (vitest)",
+            "Doc & Version Consistency",
+            "Cloud Stack & Docker Build",
+        ):
+            assert required_job in raw, f"auto-pr.yml missing required job check: {required_job}"
+
+        assert "headRefOid" in raw and "baseRefName" in raw
+        assert ".parents" in raw and "index($sha) != null" in raw
+
+    def test_g2_c5_1_playbook_and_agents_have_no_stale_branch_or_ci_instructions(
+        self,
+    ) -> None:
+        for doc in (PLAYBOOK_MD, AGENTS_MD):
+            text = doc.read_text(encoding="utf-8")
+            assert "dev/auto-dev" not in text, f"Stale dev/auto-dev reference found in {doc.name}"
+        agents_text = AGENTS_MD.read_text(encoding="utf-8")
+        assert "ruff 不在 CI" not in agents_text
 
     def test_backend_ruff_check_passes_with_zero_warnings(self) -> None:
         ruff_bin = _find_ruff()

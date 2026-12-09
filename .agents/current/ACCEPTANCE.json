@@ -8,6 +8,13 @@
       "environment": "TARGET",
       "independent": true
     },
+    "G2-C1.1": {
+      "refines": "G2-C1",
+      "criterion": "GET /health returns HTTP 503 on real database or storage failure; packages/mcp-server/Dockerfile runs CMD [\"node\", \"dist/index.js\", \"serve\"]; deploy/Caddyfile routes /.well-known/oauth-protected-resource, /.well-known/oauth-protected-resource/*, and /mcp* to mcp-server:33333; deploy/docker-compose.cloud.yml wires MCP_OAUTH_ENABLED, MCP_OAUTH_ISSUER_URL, MCP_PUBLIC_URL, and RECTEON_API_KEY; and the official Cloud Compose stack passes production-equivalent isolated integration verification without public internet resources.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
     "G2-C2": {
       "criterion": "docs/guides/DEPLOYMENT.md provides an executable Cloud deployment plan and external resource checklist that explicitly separates isolated/production-equivalent R&D acceptance from real public/third-party go-live prerequisites (VPS, DNS/TLS, OAuth credentials, Cloudflare R2, registry/package auth) without claiming simulated checks as live public verification.",
       "applicability": "REQUIRED",
@@ -26,14 +33,35 @@
       "environment": "TARGET",
       "independent": true
     },
+    "G2-C4.1": {
+      "refines": "G2-C4",
+      "criterion": "AdminService._restore_merge preserves ApiKey.scopes (preventing privilege escalation of restricted API keys) and EntryShare.revoked_at, verified end-to-end via FastAPI TestClient (read allowed, write 403) plus byte-for-byte SHA-256 artifact file recovery integrity across text, nested, and binary files after ID-remapped merge-restore and replace-restore.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
     "G2-C5": {
       "criterion": "frontend/package.json places @vue/test-utils in devDependencies with a non-watch test:unit script, backend ruff check passes with zero warnings, and .github/workflows/ci.yml enforces both frontend Vitest unit tests and backend ruff checks.",
       "applicability": "REQUIRED",
       "environment": "TARGET",
       "independent": true
     },
+    "G2-C5.1": {
+      "refines": "G2-C5",
+      "criterion": ".github/workflows/ci.yml and .github/workflows/auto-pr.yml enforce Forge upstream delivery gates (PR verify-history, --require-release when RELEASE.json exists, isolated Cloud Compose & Docker build verification job, serialized main merges, named required job checks on exact pre-merge and post-merge SHAs, and PR head/base/merge-parent validation), and AGENTS.md / .agents/PLAYBOOK.md remove stale dev/auto-dev instructions.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
     "G2-C6": {
       "criterion": "G1 deferred backend dependency governance (backlog #59 / former T022) is resolved with a deterministic backend lockfile and CI/test guardrails preventing silent breakage from upstream minor releases.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G2-C6.1": {
+      "refines": "G2-C6",
+      "criterion": "Root Dockerfile installs ./backend with -c ./backend/requirements.lock so container builds are deterministically locked alongside CI, verified by mutation-tested lockfile guards and real Docker image build.",
       "applicability": "REQUIRED",
       "environment": "TARGET",
       "independent": true

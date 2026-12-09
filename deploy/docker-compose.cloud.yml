@@ -38,10 +38,14 @@ services:
     environment:
       - RECTEON_URL=http://recteon:8080
       - RECTEON_PUBLIC_URL=https://${RECTEON_DOMAIN:-hub.recteon.com}
+      - RECTEON_API_KEY=${MCP_INTROSPECTION_API_KEY:-}
       - MCP_PORT=33333
       - MCP_HOST=0.0.0.0
+      - MCP_PUBLIC_URL=https://${RECTEON_DOMAIN:-hub.recteon.com}
+      - MCP_OAUTH_ENABLED=${MCP_OAUTH_ENABLED:-true}
+      - MCP_OAUTH_ISSUER_URL=https://${RECTEON_DOMAIN:-hub.recteon.com}
       - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh,https://chatgpt.com,https://${RECTEON_DOMAIN:-hub.recteon.com}
-      - LOG_LEVEL=info
+      - MCP_LOG_LEVEL=info
     depends_on:
       recteon:
         condition: service_healthy

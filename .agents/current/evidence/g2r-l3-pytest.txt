@@ -1,0 +1,28 @@
+# G2 Remediation L3 Independent Verification — Pytest (requirements.lock venv)
+Timestamp (UTC): 2026-12-09T02:18:27Z
+Verifier: Gemini_Verifier_G2R
+Candidate SHA: 0afbaa4c3b822e06b9dca86c01afa5f061dd9c62
+
+## Command 1 (Required L3 Suite)
+$ pytest backend/tests/test_g2_production_ops.py backend/tests/test_g2_data_reliability.py backend/tests/test_g2_ci_quality_gates.py backend/tests/test_g2_dependency_lock.py backend/tests/test_t020_main_ci_gate.py backend/tests/test_security.py backend/tests/test_admin_backup.py -q
+Exit code: 0
+.........................................s.............................. [ 66%]
+.....................................                                    [100%]
+=============================== warnings summary ===============================
+../tmp_g2r_20261208_181439/venv_clean/lib/python3.11/site-packages/fastapi/testclient.py:1
+  /working_dir/c_b5f10ca0a3f4b38c/tmp_g2r_20261208_181439/venv_clean/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+
+## Command 2 (G2-C3 Security & G2-C6 Dependency Guard Suite)
+$ pytest backend/tests/test_g2_security_boundaries.py backend/tests/test_apikey.py backend/tests/test_dependency_guard.py backend/tests/test_dependency_guard_opentelemetry.py -q
+Exit code: 0
+........................................                                 [100%]
+=============================== warnings summary ===============================
+../tmp_g2r_20261208_181439/venv_clean/lib/python3.11/site-packages/fastapi/testclient.py:1
+  /working_dir/c_b5f10ca0a3f4b38c/tmp_g2r_20261208_181439/venv_clean/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+

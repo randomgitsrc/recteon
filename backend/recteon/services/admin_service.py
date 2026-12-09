@@ -1173,6 +1173,7 @@ class AdminService:
                             is_binary=bool(_row_get(row, "is_binary", 0)),
                             size=_row_get(row, "size", 0),
                             sha256=_row_get(row, "sha256"),
+                            line_count=_row_get(row, "line_count"),
                         )
                         session.add(new_file)
                         session.flush()
@@ -1198,6 +1199,7 @@ class AdminService:
                             created_by=user_map.get(created_by, created_by)
                             if created_by
                             else created_by,
+                            revoked_at=_parse_db_datetime(_row_get(row, "revoked_at")),
                         )
                         session.add(new_share)
                         session.flush()
@@ -1289,6 +1291,7 @@ class AdminService:
                             name=_row_get(row, "name", ""),
                             key_prefix=_row_get(row, "key_prefix", ""),
                             key_hash=key_hash,
+                            scopes=_row_get(row, "scopes"),
                             expires_at=_parse_db_datetime(_row_get(row, "expires_at")),
                             last_used_at=_parse_db_datetime(_row_get(row, "last_used_at")),
                         )
@@ -1377,7 +1380,7 @@ class AdminService:
             if src_dir.exists():
                 dst_dir = self.config.data_dir / "default" / str(new_entry_id)
                 dst_dir.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(src_dir, dst_dir)
+                shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
 
         rebuild_fts_index(self.engine, self.storage)
 

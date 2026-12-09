@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "status": "releasing",
-  "owner": "Gemini_Slot_25",
+  "owner": "Gemini_Verifier_G2R",
   "task_id": "T999",
-  "fencing_token": 74,
-  "acquired_at": "2026-12-08T19:23:26Z",
-  "heartbeat_at": "2026-12-08T19:25:50Z",
-  "expire_at": "2026-12-08T19:34:00Z",
-  "base_sha": "648f45856d82da97ab1d854536761d99d7b566a6"
+  "fencing_token": 87,
+  "acquired_at": "2026-12-09T02:15:22Z",
+  "heartbeat_at": "2026-12-09T02:20:00Z",
+  "expire_at": "2026-12-09T03:05:00Z",
+  "base_sha": "0afbaa4c3b822e06b9dca86c01afa5f061dd9c62"
 }

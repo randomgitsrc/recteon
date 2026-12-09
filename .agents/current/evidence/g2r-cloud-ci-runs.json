@@ -1,0 +1,82 @@
+{
+  "checked_at_utc": "2026-12-09T02:16:58Z",
+  "candidate_sha": "0afbaa4c3b822e06b9dca86c01afa5f061dd9c62",
+  "run": {
+    "id": 48211418619,
+    "run_number": 130,
+    "name": "CI",
+    "event": "push",
+    "head_branch": "dev/auto-forge",
+    "head_sha": "0afbaa4c3b822e06b9dca86c01afa5f061dd9c62",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619",
+    "created_at": "2026-12-09T02:14:15Z",
+    "updated_at": "2026-12-09T02:16:30Z"
+  },
+  "expected_jobs": [
+    "Forge Protocol Gate",
+    "Backend Tests (pytest)",
+    "Frontend Build & Type Check",
+    "MCP Server Tests (vitest)",
+    "Doc & Version Consistency",
+    "Cloud Stack & Docker Build"
+  ],
+  "jobs": [
+    {
+      "id": 147988315085,
+      "name": "MCP Server Tests (vitest)",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:18Z",
+      "completed_at": "2026-12-09T02:14:49Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315085"
+    },
+    {
+      "id": 147988315329,
+      "name": "Frontend Build & Type Check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:18Z",
+      "completed_at": "2026-12-09T02:16:04Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315329"
+    },
+    {
+      "id": 147988315371,
+      "name": "Doc & Version Consistency",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:18Z",
+      "completed_at": "2026-12-09T02:14:24Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315371"
+    },
+    {
+      "id": 147988315466,
+      "name": "Forge Protocol Gate",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:19Z",
+      "completed_at": "2026-12-09T02:14:29Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315466"
+    },
+    {
+      "id": 147988315499,
+      "name": "Backend Tests (pytest)",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:19Z",
+      "completed_at": "2026-12-09T02:15:45Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315499"
+    },
+    {
+      "id": 147988315701,
+      "name": "Cloud Stack & Docker Build",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T02:14:19Z",
+      "completed_at": "2026-12-09T02:16:29Z",
+      "html_url": "https://github.com/randomgitsrc/recteon/actions/runs/48211418619/job/147988315701"
+    }
+  ],
+  "all_6_jobs_success": true
+}
