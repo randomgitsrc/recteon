@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 86,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Gemini_Verifier_G2R",
+  "task_id": "T999",
+  "fencing_token": 87,
+  "acquired_at": "2026-12-09T02:15:22Z",
+  "heartbeat_at": "2026-12-09T02:15:22Z",
+  "expire_at": "2026-12-09T03:00:22Z",
+  "base_sha": "0afbaa4c3b822e06b9dca86c01afa5f061dd9c62"
 }
