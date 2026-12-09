@@ -663,12 +663,34 @@ def cmd_lock(
     owner: str,
     task_id: str | None,
     capabilities: set[str],
+    expected_epoch: int | None = None,
     now: datetime | None = None,
     write_commit_msg: Path | None = None,
 ) -> int:
     cfg = load_config(repo_root)["protocol"]
     now_utc = (now or datetime.now(UTC)).astimezone(UTC)
+    if expected_epoch is not None:
+        lock_file = repo_root / ".agents/lock.json"
+        actual_epoch = (
+            int(json.loads(lock_file.read_text(encoding="utf-8")).get("fencing_token", 0) or 0)
+            if lock_file.is_file()
+            else 0
+        )
+        if actual_epoch != expected_epoch:
+            print(
+                f"[proto] STALE_DISPATCH: expected epoch {expected_epoch}, actual {actual_epoch}; "
+                "discard stale dispatch and re-run proto.py dispatch."
+            )
+            return 3
     plan = compute_next(repo_root, capabilities=capabilities, now=now_utc)
+    if expected_epoch is not None and task_id is not None:
+        if plan["decision"] != "CLAIM" or str(plan.get("task_id") or "") != task_id.strip():
+            print(
+                f"[proto] STALE_DISPATCH: expected claimable task {task_id!r}, "
+                f"actual decision={plan['decision']} task={plan.get('task_id') or '-'}; "
+                "discard stale dispatch and re-run proto.py dispatch."
+            )
+            return 3
     if plan["decision"] != "CLAIM":
         print(f"[proto] Cannot lock: {plan['decision']} — {plan.get('reason', '')}")
         return 1
@@ -1351,18 +1373,17 @@ def verify_diff(
         return [f"Invalid base_ref {resolved_ref!r}: {ref_check.stderr.strip()}"]
 
     diff_proc = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", resolved_ref, *([target_ref] if target_ref else []), "--"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", resolved_ref, *([target_ref] if target_ref else []), "--"],
         cwd=repo_root,
         capture_output=True,
-        text=True,
         check=True,
     )
-    changed_files = set(diff_proc.stdout.splitlines())
+    changed_files = {os.fsdecode(item) for item in diff_proc.stdout.split(b"\0") if item}
     if target_ref is None:
-        untracked = _release_git(repo_root, "ls-files", "--others", "--exclude-standard")
+        untracked = _release_git(repo_root, "ls-files", "--others", "--exclude-standard", "-z")
         if untracked.returncode:
             return ["Unable to list untracked files for transition audit"]
-        changed_files.update(os.fsdecode(untracked.stdout).splitlines())
+        changed_files.update(os.fsdecode(item) for item in untracked.stdout.split(b"\0") if item)
     changed_files = sorted(changed_files)
 
     def read_file(path: str, ref: str | None) -> str:
@@ -1415,7 +1436,7 @@ def verify_diff(
     # 2. new state is dormant halted + empty tasks: [], fencing_token monotonic
     # 3. EVERY file in old .agents/current/ tree is preserved byte-for-byte under ONE brand-new .agents/archive/<name>/
     # 4. zero pre-existing archive files touched, zero non-.agents/ product code bundled
-    if old_tasks and not new_tasks and not errors:
+    if old_tasks and not new_tasks and not errors and not baseline_proposals:
         old_lock_raw = read_file(".agents/lock.json", resolved_ref)
         new_lock_raw = read_file(".agents/lock.json", target_ref)
         try:
@@ -1470,8 +1491,10 @@ def verify_diff(
     if target_ref is None:
         errors.extend(_release_task_errors(repo_root, new_parsed))
 
-    # Cross-Goal rollover guard: allow Goal replacement ONLY when previous Goal is 100% DONE/DEFERRED.
-    is_cross_goal = bool(old_goal_id and new_goal_id and old_goal_id != new_goal_id)
+    # Cross-Goal rollover & archival guard: allow Goal replacement or archival to dormant
+    # ONLY when previous Goal is 100% DONE/DEFERRED (with T999 DONE).
+    is_goal_archive = bool(old_goal_id and not new_goal_id and not new_tasks)
+    is_cross_goal = bool(old_goal_id and new_goal_id and old_goal_id != new_goal_id) or is_goal_archive
     skip_same_goal_rules = False
     if is_cross_goal:
         unfinished_old = sorted(
@@ -1484,6 +1507,35 @@ def verify_diff(
             errors.append(
                 f"Goal transition violation: cannot change goal_id {old_goal_id!r} -> {new_goal_id!r} "
                 f"while previous Goal still has unfinished tasks: {unfinished_old}"
+            )
+    if is_goal_archive and skip_same_goal_rules:
+        has_product_code_change = any(
+            f != ".agents/lock.json"
+            and not f.startswith((".agents/current/", ".agents/archive/"))
+            and not _is_doc_only_path(f, protected_docs, doc_only_globs)
+            for f in changed_files
+        )
+        if has_product_code_change:
+            errors.append("archive: cannot bundle non-doc product code changes into a Goal archival commit")
+        arch_dirs = {
+            f.split("/", 3)[2]
+            for f in changed_files
+            if f.startswith(".agents/archive/") and len(f.split("/", 3)) >= 4
+        }
+        tree_archived = False
+        if len(arch_dirs) == 1:
+            arch_name = next(iter(arch_dirs))
+            arch_prefix = f".agents/archive/{arch_name}/"
+            if not _ls_tree_paths(resolved_ref, arch_prefix.rstrip("/")):
+                old_current_files = _ls_tree_paths(resolved_ref, ".agents/current")
+                tree_archived = bool(old_current_files) and all(
+                    _read_bytes(old_f, resolved_ref)
+                    == _read_bytes(arch_prefix + old_f[len(current):], target_ref)
+                    for old_f in old_current_files
+                )
+        if not tree_archived:
+            errors.append(
+                "archive: full .agents/current/ tree must be preserved intact under a new .agents/archive/<name>/ directory"
             )
 
     if not is_cross_goal:
@@ -2398,6 +2450,141 @@ def cmd_status(repo_root: Path, *, capabilities: set[str], as_json: bool) -> int
     return 0 if ok_branch else 1
 
 
+
+def _slug_token(val: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", str(val or "").strip()).strip("-")
+    return cleaned or "slice"
+
+
+def build_dispatch_plan(
+    repo_root: Path,
+    *,
+    owner: str,
+    capabilities: set[str],
+    harness: str = "codex",
+    allow_any_branch: bool = False,
+) -> dict[str, Any]:
+    """Compute a deterministic single-slice SubAgent / child-process dispatch packet."""
+    base_owner = _slug_token(owner)
+    cfg = load_config(repo_root)
+    exp_branch = str(cfg.get("integration_branch", "dev/auto-dev"))
+    nxt = compute_next(repo_root, capabilities=capabilities, allow_any_branch=allow_any_branch)
+    decision = str(nxt.get("decision", "ERROR"))
+    mode = str(nxt.get("mode") or "")
+    task_id = str(nxt.get("task_id") or "")
+    reason = str(nxt.get("reason") or "")
+
+    lock_path = repo_root / ".agents/lock.json"
+    lock = json.loads(lock_path.read_text(encoding="utf-8")) if lock_path.is_file() else {}
+    cur_epoch = int(lock.get("fencing_token", 0) or 0)
+    next_epoch = cur_epoch + 1
+    head_sha = _current_head_sha(repo_root)
+    sorted_caps = sorted(capabilities)
+
+    tasks_path = repo_root / ".agents/current/TASKS.yaml"
+    tasks_doc = parse_tasks_yaml(tasks_path.read_text(encoding="utf-8")) if tasks_path.is_file() else {"tasks": []}
+    task_obj = next((t for t in tasks_doc.get("tasks", []) if str(t.get("id", "")) == task_id), None)
+    task_title = str(task_obj.get("title", "")) if task_obj else ""
+    context_files = [str(x) for x in (task_obj.get("context_files") or [])] if task_obj else []
+    write_scope = [str(x) for x in (task_obj.get("write_scope") or [])] if task_obj else []
+
+    action = "DISPATCH" if decision in {"CLAIM", "RECOVER_RELEASE", "READY_TO_RELEASE"} else "STOP"
+    worker_owner = ""
+    worker_prompt = ""
+    child_process_cmd = ""
+
+    if action == "DISPATCH":
+        mode_slug = _slug_token((mode or decision).lower())
+        task_slug = _slug_token(task_id or "release")
+        worker_owner = f"{base_owner}-e{next_epoch}-{mode_slug}-{task_slug}"
+
+        scope_lines: list[str] = []
+        if task_title:
+            scope_lines.append(f"- Task: {task_id} — {task_title}")
+        if sorted_caps:
+            scope_lines.append(f"- Capabilities: {','.join(sorted_caps)}")
+        if context_files:
+            scope_lines.append(f"- Context files: {', '.join(context_files)}")
+        if write_scope:
+            scope_lines.append(f"- Write scope: {', '.join(write_scope)}")
+        nl = chr(10)
+        extra_context = (nl + nl.join(scope_lines)) if scope_lines else ""
+
+        caps_flag = f" --capabilities {','.join(sorted_caps)}" if sorted_caps else ""
+        task_flag = f" --task-id {task_id}" if task_id else ""
+        lock_cmd = (
+            f"python3 .agents/scripts/proto.py lock --owner {worker_owner}"
+            f"{task_flag} --expected-epoch {cur_epoch}{caps_flag}"
+        )
+
+        worker_prompt = (
+            f"Execute ONE Forge slice on integration branch `{exp_branch}` using fresh worker owner `{worker_owner}`.{nl}"
+            f"- Decision: {decision} | Mode: {mode or decision} | Target: {task_id or 'release'} | Expected epoch: {cur_epoch}"
+            f"{extra_context}{nl}"
+            f"Steps: first sync `{exp_branch}` (`git fetch` + `git pull --ff-only`), then follow `.agents/skills/autodev-protocol/SKILL.md`: "
+            f"run `{lock_cmd}` and push the lock commit via non-force `git push`. "
+            f"If `proto.py lock` exits 3 (`STALE_DISPATCH`) or `git push` fails CAS, stop immediately without editing files so the coordinator discards this stale dispatch and recomputes `proto.py dispatch`. "
+            f"Otherwise bootstrap with `./.agents/scripts/init.sh`, complete this single slice only, pass `verify_cmd` + `proto.py check` + "
+            f"`proto.py verify-diff --base-ref auto --task-id {task_id or '<ID>'} --strict-scope`, then `proto.py unlock` and `git push`. "
+            f"Do NOT claim a second task. Return <= 6 lines: worker_owner, task_id, mode, commit, verify_exit, next_handoff."
+        )
+
+        exp_task_flag = f" --expected-task-id {task_id}" if task_id else ""
+        child_process_cmd = (
+            f"sh .agents/scripts/forge-loop.sh --harness {_slug_token(harness)} "
+            f"--owner {worker_owner}{caps_flag} --expected-epoch {cur_epoch}{exp_task_flag} "
+            f"--max-rounds 1 --sleep 0"
+        )
+
+    return {
+        "action": action,
+        "decision": decision,
+        "mode": mode,
+        "task_id": task_id,
+        "task_title": task_title,
+        "integration_branch": exp_branch,
+        "base_sha": head_sha,
+        "expected_epoch": cur_epoch,
+        "next_epoch": next_epoch,
+        "capabilities": sorted_caps,
+        "worker_owner": worker_owner,
+        "context_files": context_files,
+        "write_scope": write_scope,
+        "worker_prompt": worker_prompt,
+        "child_process_cmd": child_process_cmd,
+        "reason": reason,
+    }
+
+def cmd_dispatch(
+    repo_root: Path,
+    *,
+    owner: str,
+    capabilities: set[str],
+    harness: str,
+    as_json: bool,
+    allow_any_branch: bool,
+) -> int:
+    plan = build_dispatch_plan(
+        repo_root,
+        owner=owner,
+        capabilities=capabilities,
+        harness=harness,
+        allow_any_branch=allow_any_branch,
+    )
+    if as_json:
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[forge:dispatch] action={plan['action']} decision={plan['decision']} "
+            f"mode={plan['mode'] or '-'} task={plan['task_id'] or '-'} owner={plan['worker_owner'] or '-'}"
+        )
+        if plan["action"] == "DISPATCH":
+            print(f"[forge:dispatch] child_process_cmd: {plan['child_process_cmd']}")
+            print(f"[forge:dispatch] worker_prompt:{chr(10)}{plan['worker_prompt']}")
+        elif plan["reason"]:
+            print(f"[forge:dispatch] reason: {plan['reason']}")
+    return 1 if plan["decision"] in {"WRONG_BRANCH", "ERROR"} else 0
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AutoDev Protocol deterministic FSM CLI")
     parser.add_argument(
@@ -2416,10 +2603,18 @@ def main(argv: list[str] | None = None) -> int:
     p_next.add_argument("--json", action="store_true", dest="as_json", help="JSON output")
     p_next.add_argument("--allow-any-branch", action="store_true", help="Skip integration_branch guard")
 
+    p_dispatch = sub.add_parser("dispatch", help="Build a fresh SubAgent / child-process single-slice dispatch packet")
+    p_dispatch.add_argument("--owner", required=True, help="Base coordinator slot owner ID")
+    p_dispatch.add_argument("--capabilities", default="", help="Comma-separated local capabilities")
+    p_dispatch.add_argument("--harness", default="codex", help="Fallback child-process harness name")
+    p_dispatch.add_argument("--json", action="store_true", dest="as_json", help="JSON output")
+    p_dispatch.add_argument("--allow-any-branch", action="store_true", help="Skip integration_branch guard")
+
     p_lock = sub.add_parser("lock", help="Acquire named lease in .agents/lock.json")
     p_lock.add_argument("--owner", required=True, help="Slot owner ID")
     p_lock.add_argument("--task-id", default=None, help="Explicit task ID (defaults to next)")
     p_lock.add_argument("--capabilities", default="", help="Comma-separated local capabilities")
+    p_lock.add_argument("--expected-epoch", type=int, default=None, help="Fail with STALE_DISPATCH (exit 3) if current fencing_token differs")
     p_lock.add_argument(
         "--write-commit-msg",
         default=None,
@@ -2498,12 +2693,23 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0 if res["decision"] != "ERROR" else 1
 
+    if args.cmd == "dispatch":
+        return cmd_dispatch(
+            repo_root,
+            owner=args.owner,
+            capabilities=_parse_capabilities(args.capabilities),
+            harness=args.harness,
+            as_json=args.as_json,
+            allow_any_branch=args.allow_any_branch,
+        )
+
     if args.cmd == "lock":
         return cmd_lock(
             repo_root,
             owner=args.owner,
             task_id=args.task_id,
             capabilities=_parse_capabilities(args.capabilities),
+            expected_epoch=args.expected_epoch,
             write_commit_msg=Path(args.write_commit_msg) if args.write_commit_msg else None,
         )
 
