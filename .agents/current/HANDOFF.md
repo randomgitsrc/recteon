@@ -1,8 +1,13 @@
 # Handoff
 
-- Goal: `G2` — Production Readiness & Engineering Reliability (**COMPLETED**)
-- Delivery Verified (`Gemini_Slot_05`, `RECOVER_RELEASE`, epoch 74):
-  - Release PR #15 (`feat/release-G2` -> `main`, `https://github.com/randomgitsrc/recteon/pull/15`) merged at `2026-12-08T19:28:57Z` (`merge_commit_sha`: `04fe00e80b3d78595c3b6695a2044630743b89b9`).
-  - Default branch `main` CI Run #117 (`https://github.com/randomgitsrc/recteon/actions/runs/48142550187`, `head_sha`: `04fe00e80b3d78595c3b6695a2044630743b89b9`) passed **5/5** jobs (`Forge Protocol Gate`, `Backend Tests (pytest)`, `Frontend Build & Type Check`, `MCP Server Tests (vitest)`, `Doc & Version Consistency`).
-- Verified clauses: G2-C1, G2-C2, G2-C3, G2-C4, G2-C5, G2-C6 (6/6 OBSERVED/PASS in `RELEASE.json`, candidate `648f45856d82da97ab1d854536761d99d7b566a6`).
-- Cluster state: `.agents/lock.json` transitioned to `status: "completed"` (`fencing_token: 74`); all scheduled slots will zero-clone `SKIP` until a new Goal is archived & initialized.
+- Goal: `G2` — Production Readiness & Engineering Reliability (**REOPENED FOR TARGETED REMEDIATION**)
+- Context: Independent post-merge review flagged 4 concrete gaps (merge-restore `ApiKey.scopes` privilege escalation & artifact file integrity, Cloud Compose/Caddy/OAuth/MCP integration & `/health` 503 failure detection, Dockerfile `-c requirements.lock`, and Forge upstream CI/Auto-PR delivery gates + stale `dev/auto-dev` references) plus execution root-cause audit (`T001`/`T998`/`T999`).
+- Preserved: All previously merged `T000`–`T007` outcomes and evidence remain intact.
+- Added Backfill Queue:
+  - `T008`: Refine `ACCEPTANCE.json` (`G2-C1.1`, `G2-C4.1`, `G2-C5.1`, `G2-C6.1`) & record root-cause execution audit in `DECISIONS.md`
+  - `T009`: Fix merge-restore `ApiKey.scopes` + verify actual artifact file recovery integrity
+  - `T010`: Fix `/health` 503 on DB/storage failure + wire official Cloud Compose/Caddy/OAuth/MCP + isolated `scripts/verify-cloud-stack.sh`
+  - `T011`: Lock `Dockerfile` build path with `-c ./backend/requirements.lock`
+  - `T012`: Align `ci.yml` & `auto-pr.yml` with Forge upstream delivery gates, wire isolated Cloud stack CI job, and clean stale `dev/auto-dev` references in `AGENTS.md` / `PLAYBOOK.md`
+  - `T998` & `T999`: Reset to `TODO` for full convergence & independent L3 candidate verification + re-release to `main`.
+- Next Entrypoint: Claim `T008` (`IMPLEMENT`).

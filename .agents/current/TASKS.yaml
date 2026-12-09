@@ -195,10 +195,140 @@ tasks:
     fail_count: 0
     review_rounds: 0
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -q
+  - id: T008
+    milestone: G2
+    title: "Refine ACCEPTANCE.json with G2 remediation sub-obligations and record T001/T998/T999 root-cause execution audit"
+    status: TODO
+    context_files:
+      - .agents/current/GOAL.md
+      - .agents/current/ACCEPTANCE.json
+      - .agents/current/DECISIONS.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/current/ACCEPTANCE.json
+      - .agents/current/DECISIONS.md
+    bdd_criteria:
+      - "ACCEPTANCE.json adds engineering refinements (G2-C1.1, G2-C4.1, G2-C5.1, G2-C6.1) via refines without weakening G2-C1..G2-C6 or expanding Forge protocol"
+      - "DECISIONS.md records root-cause analysis of why prior review findings missed Goal and why T001/T998/T999 missed the 4 remediation gaps, plus concrete engineering execution guardrails"
+      - Independent review verifies refined baseline semantic fidelity
+    depends_on: [T007]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T009
+    milestone: G2
+    title: "Fix merge-restore ApiKey.scopes privilege escalation and verify actual artifact file recovery integrity"
+    status: TODO
+    clauses:
+      - G2-C4
+    context_files:
+      - backend/recteon/services/admin_service.py
+      - backend/recteon/models.py
+      - backend/recteon/storage.py
+      - backend/tests/test_g2_data_reliability.py
+    write_scope:
+      - backend/recteon/services/admin_service.py
+      - backend/tests/test_g2_data_reliability.py
+    bdd_criteria:
+      - "_restore_merge preserves ApiKey.scopes (and EntryShare.revoked_at / File.line_count) so restricted API keys never escalate to unrestricted access after restore"
+      - "End-to-end test verifies restored read-only API key succeeds on read and is rejected (403) on write via FastAPI TestClient"
+      - "End-to-end test verifies actual artifact files (text, nested path, binary) are restored byte-for-byte with matching SHA-256 after ID-remapped merge-restore and replace-restore"
+    depends_on: [T008]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_data_reliability.py tests/test_admin_backup.py -q
+  - id: T010
+    milestone: G2
+    title: "Fix /health 503 failure detection and wire official Cloud Compose, Caddy, OAuth/MCP stack with isolated verification script"
+    status: TODO
+    clauses:
+      - G2-C1
+      - G2-C2
+    context_files:
+      - backend/recteon/main.py
+      - packages/mcp-server/Dockerfile
+      - packages/mcp-server/src/index.ts
+      - packages/mcp-server/src/server.ts
+      - deploy/docker-compose.cloud.yml
+      - deploy/Caddyfile
+      - deploy/.env.cloud.example
+      - scripts/init-cloud-env.sh
+      - scripts/smoke-cloud.sh
+      - docs/guides/DEPLOYMENT.md
+      - backend/tests/test_g2_production_ops.py
+    write_scope:
+      - backend/recteon/main.py
+      - packages/mcp-server/Dockerfile
+      - deploy/docker-compose.cloud.yml
+      - deploy/Caddyfile
+      - deploy/.env.cloud.example
+      - scripts/init-cloud-env.sh
+      - scripts/smoke-cloud.sh
+      - scripts/verify-cloud-stack.sh
+      - docs/guides/DEPLOYMENT.md
+      - backend/tests/test_g2_production_ops.py
+    bdd_criteria:
+      - "GET /health returns HTTP 503 (unhealthy) when database or storage check fails so Docker healthchecks, curl -fsS, and MCP ping detect real service failures"
+      - "packages/mcp-server/Dockerfile runs CMD [\"node\", \"dist/index.js\", \"serve\"]; deploy/Caddyfile routes both /.well-known/oauth-protected-resource and /.well-known/oauth-protected-resource/* plus /mcp* to mcp-server:33333"
+      - "deploy/docker-compose.cloud.yml and deploy/.env.cloud.example wire MCP_OAUTH_ENABLED, MCP_OAUTH_ISSUER_URL, MCP_PUBLIC_URL, and MCP_INTROSPECTION_API_KEY (RECTEON_API_KEY) cleanly"
+      - "scripts/verify-cloud-stack.sh verifies the official Cloud Compose + Caddy + OAuth/MCP stack and /health 503 detection in a production-equivalent isolated environment without public internet credentials"
+    depends_on: [T008]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py tests/test_api.py -q
+  - id: T011
+    milestone: G2
+    title: "Enforce requirements.lock in root Dockerfile build path to complete G2-C6"
+    status: TODO
+    clauses:
+      - G2-C6
+    context_files:
+      - Dockerfile
+      - backend/requirements.lock
+      - backend/tests/test_g2_dependency_lock.py
+    write_scope:
+      - Dockerfile
+      - backend/tests/test_g2_dependency_lock.py
+    bdd_criteria:
+      - "Dockerfile installs ./backend using -c ./backend/requirements.lock so container builds are deterministically locked"
+      - "test_g2_dependency_lock.py guards Dockerfile lockfile enforcement and fails under injected drift"
+    depends_on: [T008]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -q
+  - id: T012
+    milestone: G2
+    title: "Align CI and Auto-PR delivery gates with Forge upstream spec, wire isolated Cloud stack CI job, and clean stale dev/auto-dev instructions"
+    status: TODO
+    clauses:
+      - G2-C5
+    context_files:
+      - .github/workflows/ci.yml
+      - .github/workflows/auto-pr.yml
+      - .agents/RELEASE-ACCEPTANCE.md
+      - .agents/PLAYBOOK.md
+      - AGENTS.md
+      - backend/tests/test_g2_ci_quality_gates.py
+      - backend/tests/test_t020_main_ci_gate.py
+    write_scope:
+      - .github/workflows/ci.yml
+      - .github/workflows/auto-pr.yml
+      - .agents/PLAYBOOK.md
+      - AGENTS.md
+      - backend/tests/test_g2_ci_quality_gates.py
+      - backend/tests/test_t020_main_ci_gate.py
+    bdd_criteria:
+      - "ci.yml protocol-gate runs verify-history on PRs to main and check --require-release when RELEASE.json is present; ci.yml runs isolated Cloud Compose & Docker build verification (scripts/verify-cloud-stack.sh)"
+      - "auto-pr.yml serializes merges to main, verifies named required jobs on pre-merge and post-merge exact SHAs, validates PR head/base before merge, and checks merged commit parents"
+      - "AGENTS.md and .agents/PLAYBOOK.md remove stale dev/auto-dev and outdated CI/ruff statements and record concrete G2 execution lessons"
+    depends_on: [T010, T011]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -q
   - id: T998
     milestone: G2
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: DONE
+    status: TODO
     context_files:
       - .agents/current/GOAL.md
       - AGENTS.md
@@ -208,14 +338,14 @@ tasks:
     bdd_criteria:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
-    depends_on: [T002, T003, T004, T006]
+    depends_on: [T002, T003, T004, T006, T008, T009, T010, T011, T012]
     fail_count: 0
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
   - id: T999
     milestone: G2
     title: Validate the release candidate in the target environment
-    status: DONE
+    status: TODO
     context_files:
       - .agents/current/GOAL.md
       - .agents/RELEASE-ACCEPTANCE.md
