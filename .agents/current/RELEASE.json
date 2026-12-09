@@ -1,73 +1,117 @@
 {
   "schema_version": 1,
   "goal_id": "G2",
-  "candidate": "648f45856d82da97ab1d854536761d99d7b566a6",
+  "candidate": "0afbaa4c3b822e06b9dca86c01afa5f061dd9c62",
   "results": {
     "G2-C1": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_production_ops.py -v; bash -n scripts/smoke-cloud.sh; GitHub Actions CI Run #113",
-      "observation": "Unified /health probes across Dockerfile, docker-compose.yml, deploy/docker-compose.cloud.yml, and scripts/smoke-cloud.sh verified against FastAPI /health route; root Compose build context, mcp-server healthcheck, log rotation, and Cloud CI Run #113 all passed.",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_production_ops.py; bash -n scripts/smoke-cloud.sh; GitHub Actions CI Run #130 (Cloud Stack & Docker Build)",
+      "observation": "Production-equivalent isolated verification passed: unified /health probes across Dockerfile, docker-compose.yml, deploy/docker-compose.cloud.yml, and scripts/smoke-cloud.sh, root Compose build context, mcp-server healthcheck, log rotation, and Cloud CI Run #130 (id=48211418619, 6/6 jobs success) verified. Manual public go-live prerequisites (VPS/DNS/ACME TLS/GitHub & Google OAuth credentials/Cloudflare R2) remain explicitly separated.",
       "producer": "Gemini_Kickoff_02",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c1-health-ops.txt",
-      "sha256": "33c41a355fc89fdce0c64a1025d46df2cb336d38519abc4817b79222ea580917"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-pytest.txt",
+      "sha256": "c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3"
+    },
+    "G2-C1.1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_production_ops.py backend/tests/test_security.py; bash -n scripts/verify-cloud-stack.sh; GitHub Actions CI Run #130 (Cloud Stack & Docker Build)",
+      "observation": "Production-equivalent isolated verification passed: GET /health returns HTTP 503 (unhealthy) on real DB/storage failure, packages/mcp-server/Dockerfile runs CMD [\"node\", \"dist/index.js\", \"serve\"], deploy/Caddyfile routes /.well-known/oauth-protected-resource, /.well-known/oauth-protected-resource/*, and /mcp* to mcp-server:33333, deploy/docker-compose.cloud.yml wires MCP OAuth/API key envs, and Cloud CI Run #130 job 'Cloud Stack & Docker Build' (scripts/verify-cloud-stack.sh) passed with zero public internet credentials. Manual public go-live prerequisites (DNS/ACME TLS/GitHub & Google OAuth credentials/Cloudflare R2) are not claimed as live public verification.",
+      "producer": "Gemini_Interactive",
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-cloud-ci-runs.json",
+      "sha256": "db4dd26a44b2539eafa315cc46a4605d00d0182a5226723ccedfac781b4aeaab"
     },
     "G2-C2": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_production_ops.py -v; hygiene_check.py --strict-contracts; scripts/sync_versions.py --check",
-      "observation": "docs/guides/DEPLOYMENT.md Cloud deployment plan, external resource checklist (VPS, DNS/TLS, OAuth, Cloudflare R2, registry auth), and explicit R&D vs live public go-live boundary verified; 6/6 Goal clauses mapped with 0 broken links.",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_production_ops.py; python3 .agents/scripts/hygiene_check.py --strict-contracts; python3 scripts/sync_versions.py --check",
+      "observation": "Production-equivalent isolated verification passed: docs/guides/DEPLOYMENT.md executable Cloud deployment plan and external resource checklist clearly distinguish completed isolated R&D verification from manual public go-live prerequisites (DNS, ACME TLS, GitHub & Google OAuth credentials, Cloudflare R2, VPS/registry auth); hygiene_check --strict-contracts mapped 6/6 Goal clauses with 0 broken links and 0 stale claims.",
       "producer": "Gemini_Kickoff_02",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c2-deployment-boundary.txt",
-      "sha256": "3c1f657684979f9c564a5ec451b828e9422bda2977f93cb21458f2436469cfa0"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-ruff-hygiene.txt",
+      "sha256": "8c58275918a2eea14e0f40c6eb805e0d48617bfd1d11ba992630f9df15ca46a5"
     },
     "G2-C3": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_security_boundaries.py tests/test_apikey.py tests/test_security.py -v; GitHub Actions CI Run #113",
-      "observation": "Cloud Caddyfile denies external /metrics, .env.cloud.example defaults RECTEON_METRICS__ENABLED=false, and main.py api_key_auth enforces hmac.compare_digest and cryptographic JWT verification (rejecting 3-segment bypasses while keeping valid JWT/rc_live_/OAuth working); all security tests passed.",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_security_boundaries.py backend/tests/test_apikey.py backend/tests/test_security.py; GitHub Actions CI Run #130 (Backend Tests + Cloud Stack & Docker Build)",
+      "observation": "Production-equivalent isolated verification passed: deploy/Caddyfile denies external /metrics, deploy/.env.cloud.example defaults RECTEON_METRICS__ENABLED=false, and backend/recteon/main.py api_key_auth enforces hmac.compare_digest and rejects arbitrary 3-segment Bearer token bypasses while preserving valid JWT/rc_live_/OAuth flows; all local security tests and Cloud CI Run #130 passed.",
       "producer": "Gemini_Kickoff_03",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c3-security-boundaries.txt",
-      "sha256": "bbac2ca4e19f74297b14e2ebf42b917850d5191415025258bf06f69ea4f07c7b"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-pytest.txt",
+      "sha256": "c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3"
     },
     "G2-C4": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_data_reliability.py tests/test_admin_backup.py -v; GitHub Actions CI Run #113",
-      "observation": "DEBT0006 merge-restore and Litestream restore drill passed PRAGMA integrity_check and foreign_key_check; AST SQLModel table-coverage guard (11 covered + 4 ephemeral OAuth excluded) verified; docs/roadmap/improvement-backlog.md accurately reflects DEBT0006 resolved.",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_data_reliability.py backend/tests/test_admin_backup.py; GitHub Actions CI Run #130 (Backend Tests)",
+      "observation": "Production-equivalent isolated verification passed: DEBT0006 merge-restore and Litestream restore drill passed PRAGMA integrity_check and foreign_key_check, mechanical SQLModel table-coverage guard verified, and docs/roadmap/improvement-backlog.md records DEBT0006 as resolved. Live Cloudflare R2 remote replication remains a manual public go-live prerequisite.",
       "producer": "Gemini_Warmup_6",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c4-data-reliability.txt",
-      "sha256": "d706debead8dc8875459edf35c2e97e0fc87ebf0093ba851fe9c2ec9278ac3a3"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-pytest.txt",
+      "sha256": "c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3"
+    },
+    "G2-C4.1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_data_reliability.py backend/tests/test_admin_backup.py; GitHub Actions CI Run #130 (Backend Tests)",
+      "observation": "Production-equivalent isolated verification passed: AdminService._restore_merge preserves ApiKey.scopes (verified end-to-end via FastAPI TestClient: restored read-only key read succeeds, write returns 403) and EntryShare.revoked_at, plus byte-for-byte SHA-256 artifact recovery integrity across text, nested, and binary files after ID-remapped merge-restore and replace-restore.",
+      "producer": "Gemini_Interactive",
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-pytest.txt",
+      "sha256": "c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3"
     },
     "G2-C5": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "ruff check recteon tests; pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py -v; GitHub Actions CI Run #113 (Ubuntu Node 22 Vitest + Python 3.12 ruff + protocol-gate fetch-depth 0)",
-      "observation": "frontend/package.json devDependencies and non-watch test:unit verified, backend ruff check exited 0 with 0 warnings, post-T007 ci.yml (fetch-depth: 0 in protocol-gate) passed all CI gate tests, and GitHub Actions CI Run #113 passed all 5 jobs.",
+      "entrypoint": "requirements.lock venv ruff check backend/recteon backend/tests; pytest backend/tests/test_g2_ci_quality_gates.py backend/tests/test_t020_main_ci_gate.py; GitHub Actions CI Run #130 (Frontend Build & Type Check + Backend Tests)",
+      "observation": "Production-equivalent isolated verification passed: frontend/package.json devDependencies and non-watch test:unit verified, local ruff check backend/recteon backend/tests exited 0 with 0 warnings, and GitHub Actions CI Run #130 passed both Frontend Build & Type Check (Vitest) and Backend Tests (ruff + pytest).",
       "producer": "Gemini_Slot_05",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c5-ci-quality-gates.txt",
-      "sha256": "f086f897af7b1aa9740fec28a2c66d553c44cb8d508b8a56cc64ff639dda6456"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-ruff-hygiene.txt",
+      "sha256": "8c58275918a2eea14e0f40c6eb805e0d48617bfd1d11ba992630f9df15ca46a5"
+    },
+    "G2-C5.1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_ci_quality_gates.py backend/tests/test_t020_main_ci_gate.py; GitHub Actions CI Run #130 (6/6 jobs success)",
+      "observation": "Production-equivalent isolated verification passed: .github/workflows/ci.yml and .github/workflows/auto-pr.yml enforce Forge upstream delivery gates (PR verify-history, --require-release, isolated Cloud Stack & Docker Build job, serialized main merges, named required jobs on exact pre/post-merge SHAs, PR head/base/merge-parent checks), AGENTS.md & .agents/PLAYBOOK.md removed stale dev/auto-dev notes, and Cloud CI Run #130 passed all 6 jobs.",
+      "producer": "Gemini_Interactive",
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-cloud-ci-runs.json",
+      "sha256": "db4dd26a44b2539eafa315cc46a4605d00d0182a5226723ccedfac781b4aeaab"
     },
     "G2-C6": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "pytest tests/test_g2_dependency_lock.py tests/test_dependency_guard.py tests/test_dependency_guard_opentelemetry.py -v; GitHub Actions CI Run #113 (Python 3.12 -c requirements.lock)",
-      "observation": "67-package backend/requirements.lock consistency and mutation-tested dependency guards (sqlmodel, opentelemetry-api) all passed, and GitHub Actions CI Run #113 installed and passed full backend test suite under -c requirements.lock.",
+      "entrypoint": "requirements.lock venv (-c backend/requirements.lock) pytest backend/tests/test_g2_dependency_lock.py backend/tests/test_dependency_guard.py backend/tests/test_dependency_guard_opentelemetry.py; GitHub Actions CI Run #130 (Backend Tests)",
+      "observation": "Production-equivalent isolated verification passed: fresh isolated virtualenv installed cleanly under -c backend/requirements.lock, all lockfile consistency and mutation-tested dependency guards (sqlmodel, opentelemetry-api) passed locally and in Cloud CI Run #130.",
       "producer": "Gemini_Slot_45",
-      "verifier": "Gemini_Slot_25",
-      "artifact": ".agents/current/evidence/g2-c6-dependency-lock.txt",
-      "sha256": "08c7571d48f53ebb4b792f328fa49bd857dd0efbb51f8bfb6bfa4b0d1bc7c195"
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-l3-pytest.txt",
+      "sha256": "c75800ea73e056c49cff8c4f3c397ae171fcf6defee1c26ad2c4f6b0970a7bc3"
+    },
+    "G2-C6.1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "requirements.lock venv pytest backend/tests/test_g2_dependency_lock.py; GitHub Actions CI Run #130 (Cloud Stack & Docker Build)",
+      "observation": "Production-equivalent isolated verification passed: root Dockerfile enforces -c ./backend/requirements.lock, verified by mutation-tested Dockerfile lockfile guard tests locally and real Docker image build in Cloud CI Run #130 job 'Cloud Stack & Docker Build' (success).",
+      "producer": "Gemini_Interactive",
+      "verifier": "Gemini_Verifier_G2R",
+      "artifact": ".agents/current/evidence/g2r-cloud-ci-runs.json",
+      "sha256": "db4dd26a44b2539eafa315cc46a4605d00d0182a5226723ccedfac781b4aeaab"
     }
   }
 }
