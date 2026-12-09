@@ -328,7 +328,7 @@ tasks:
   - id: T998
     milestone: G2
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: DONE
     context_files:
       - .agents/current/GOAL.md
       - AGENTS.md
@@ -339,7 +339,7 @@ tasks:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
     depends_on: [T002, T003, T004, T006, T008, T009, T010, T011, T012]
-    fail_count: 0
+    fail_count: 1
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
   - id: T999

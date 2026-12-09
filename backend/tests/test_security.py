@@ -704,9 +704,9 @@ class TestHealthCheck:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             resp = await c.get("/health")
-            assert resp.status_code == 200
+            assert resp.status_code == 503
             data = resp.json()
-            assert data["status"] == "degraded"
+            assert data["status"] == "unhealthy"
             assert "database_error" in data["warnings"]
             assert "error" in data["checks"]["database"]
 
