@@ -1,20 +1,26 @@
-"""G2-C4 contract tests: Data Reliability (DEBT0006 merge-restore, Litestream drill, SQLModel table-coverage guard)."""
+"""G2-C4 & G2-C4.1 contract tests: Data Reliability (DEBT0006 merge-restore, ApiKey scopes, artifact integrity, Litestream drill)."""
 
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
 import sqlite3
 import textwrap
+from datetime import datetime, timezone
 from pathlib import Path
 
+from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, select
 
 import recteon.models  # noqa: F401 - ensure all SQLModel table definitions are registered
 from recteon.config import RecteonConfig
 from recteon.database import init_db
+from recteon.main import create_app
 from recteon.models import (
+    ApiKey,
     Entry,
+    EntryShare,
     EntryStar,
     EntryStatus,
     EntryTombstone,
@@ -31,6 +37,7 @@ from recteon.services.admin_service import (
     AdminService,
     run_litestream_restore_drill,
 )
+from recteon.services.apikey_service import ApiKeyService
 from recteon.storage import StorageManager
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -67,25 +74,26 @@ def _extract_restore_merge_table_names() -> set[str]:
     return tables
 
 
-def _restore_merge_sets_entry_team_id() -> bool:
-    """Verify Entry(...) reconstruction in _restore_merge explicitly sets team_id."""
+def _restore_merge_sets_model_fields(model_name: str, required_fields: set[str]) -> bool:
+    """Verify `<model_name>(...)` reconstruction in `_restore_merge` explicitly sets all required fields."""
     source = textwrap.dedent(inspect.getsource(AdminService._restore_merge))
     tree = ast.parse(source)
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "Entry"
+            and node.func.id == model_name
         ):
             kw_names = {kw.arg for kw in node.keywords if kw.arg is not None}
-            if "team_id" in kw_names:
+            if required_fields.issubset(kw_names):
                 return True
     return False
 
 
 # contract: G2-C4
+# contract: G2-C4.1
 class TestG2C4DataReliability:
-    """Verify DEBT0006 merge-restore, Litestream restore drill, schema-table coverage guard, and backlog sync."""
+    """Verify DEBT0006 merge-restore, ApiKey scopes, artifact integrity, Litestream drill, and backlog sync."""
 
     def test_mechanical_sqlmodel_table_coverage_guard(self) -> None:
         all_sqlmodel_tables = set(SQLModel.metadata.tables.keys())
@@ -116,8 +124,17 @@ class TestG2C4DataReliability:
         assert not missing_in_impl, (
             f"Tables declared in RESTORE_MERGE_COVERED_TABLES but not handled in _restore_merge: {sorted(missing_in_impl)}"
         )
-        assert _restore_merge_sets_entry_team_id(), (
+        assert _restore_merge_sets_model_fields("Entry", {"team_id"}), (
             "AdminService._restore_merge must explicitly preserve Entry.team_id"
+        )
+        assert _restore_merge_sets_model_fields("ApiKey", {"scopes"}), (
+            "AdminService._restore_merge must explicitly preserve ApiKey.scopes"
+        )
+        assert _restore_merge_sets_model_fields("EntryShare", {"revoked_at"}), (
+            "AdminService._restore_merge must explicitly preserve EntryShare.revoked_at"
+        )
+        assert _restore_merge_sets_model_fields("File", {"sha256", "line_count"}), (
+            "AdminService._restore_merge must explicitly preserve File.sha256 and File.line_count"
         )
 
     def test_debt0006_merge_restore_preserves_teams_stars_tombstones_and_integrity(
@@ -281,6 +298,254 @@ class TestG2C4DataReliability:
                 conn.close()
         finally:
             dst_admin.engine.dispose()
+
+    def test_g2_c4_1_merge_restore_preserves_api_key_scopes_and_revoked_shares(
+        self, tmp_path: Path
+    ) -> None:
+        src_admin, _src_cfg = _make_isolated_admin(tmp_path / "src_scopes")
+        revoked_token_hash = hashlib.sha256(b"tok-revoked-001").hexdigest()
+        try:
+            with Session(src_admin.engine) as session:
+                alice = User(username="alice_scopes", password_hash="hash_a")
+                session.add(alice)
+                session.flush()
+                alice_id = alice.id
+
+                entry = Entry(
+                    slug="scoped-doc",
+                    summary="Document with revoked share",
+                    status=EntryStatus.ACTIVE,
+                    is_public=True,
+                    owner_id=alice_id,
+                )
+                session.add(entry)
+                session.flush()
+
+                revoked_at = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+                session.add(
+                    EntryShare(
+                        entry_id=entry.id,
+                        token_hash=revoked_token_hash,
+                        token_prefix="tok-rev",
+                        created_by=alice_id,
+                        revoked_at=revoked_at,
+                    )
+                )
+                session.commit()
+
+            key_svc = ApiKeyService(engine=src_admin.engine)
+            ro_created = key_svc.create_api_key(
+                user_id=alice_id,
+                name="readonly-ci",
+                scopes=["read"],
+            )
+            key_svc.create_api_key(
+                user_id=alice_id,
+                name="unrestricted-admin",
+                scopes=None,
+            )
+
+            backup_tar = tmp_path / "scopes-backup.tar.gz"
+            src_admin.backup(output_path=backup_tar)
+            assert backup_tar.exists()
+        finally:
+            src_admin.engine.dispose()
+
+        dst_admin, dst_cfg = _make_isolated_admin(tmp_path / "dst_scopes")
+        try:
+            # Seed pre-existing user so user_id remapping occurs during merge-restore
+            with Session(dst_admin.engine) as session:
+                session.add(User(username="existing_dst_user", password_hash="hash_x"))
+                session.commit()
+
+            result = dst_admin.restore(backup_tar, dry_run=False, replace=False)
+            assert isinstance(result, RestoreResult)
+            assert result.api_keys_imported == 2
+            assert result.shares_imported == 1
+
+            with Session(dst_admin.engine) as session:
+                ro_key = session.exec(
+                    select(ApiKey).where(ApiKey.name == "readonly-ci")
+                ).first()
+                assert ro_key is not None
+                assert ro_key.scopes == "read", (
+                    f"Expected read-only API key scopes='read' after merge-restore, got {ro_key.scopes!r}"
+                )
+
+                full_key = session.exec(
+                    select(ApiKey).where(ApiKey.name == "unrestricted-admin")
+                ).first()
+                assert full_key is not None
+                assert full_key.scopes is None
+
+                revoked_share = session.exec(
+                    select(EntryShare).where(EntryShare.token_hash == revoked_token_hash)
+                ).first()
+                assert revoked_share is not None
+                assert revoked_share.revoked_at is not None
+
+            # Real HTTP enforcement check: read-only key can GET but MUST be denied POST (403)
+            app = create_app(config=dst_cfg)
+            with TestClient(app) as client:
+                headers = {"Authorization": f"Bearer {ro_created.key}"}
+                get_resp = client.get("/api/v1/entries", headers=headers)
+                assert get_resp.status_code == 200, get_resp.text
+
+                post_resp = client.post(
+                    "/api/v1/entries",
+                    headers=headers,
+                    json={"slug": "should-fail-write", "summary": "Denied by scope"},
+                )
+                assert post_resp.status_code == 403, (
+                    f"Read-only API key must not escalate to write after merge-restore: "
+                    f"got {post_resp.status_code} {post_resp.text}"
+                )
+        finally:
+            dst_admin.engine.dispose()
+
+    def test_g2_c4_1_artifact_file_recovery_integrity_merge_and_replace(
+        self, tmp_path: Path
+    ) -> None:
+        artifacts: dict[str, tuple[bytes, str, bool, int | None]] = {
+            "README.md": (
+                b"# Artifact Integrity Test\nLine 2\nLine 3\n",
+                "markdown",
+                False,
+                3,
+            ),
+            "src/module/app.py": (
+                b"def greet(name: str) -> str:\n    return f'hello {name}'\n",
+                "python",
+                False,
+                2,
+            ),
+            "assets/logo.bin": (
+                bytes(range(256)) * 4,
+                "binary",
+                True,
+                None,
+            ),
+        }
+
+        src_admin, _src_cfg = _make_isolated_admin(tmp_path / "src_artifacts")
+        try:
+            with Session(src_admin.engine) as session:
+                alice = User(username="alice_art", password_hash="hash_a")
+                session.add(alice)
+                session.flush()
+
+                entry = Entry(
+                    slug="artifact-bundle",
+                    summary="Multi-file text + nested + binary artifact bundle",
+                    status=EntryStatus.ACTIVE,
+                    is_public=True,
+                    owner_id=alice.id,
+                )
+                session.add(entry)
+                session.flush()
+                src_entry_id = entry.id
+
+                for rel_path, (raw_bytes, lang, is_bin, line_count) in artifacts.items():
+                    src_admin.storage.write_file(entry.id, rel_path, raw_bytes)
+                    digest = hashlib.sha256(raw_bytes).hexdigest()
+                    session.add(
+                        File(
+                            entry_id=entry.id,
+                            path=rel_path,
+                            filename=Path(rel_path).name,
+                            language=lang,
+                            is_binary=is_bin,
+                            size=len(raw_bytes),
+                            sha256=digest,
+                            line_count=line_count,
+                        )
+                    )
+                session.commit()
+
+            backup_tar = tmp_path / "artifacts-backup.tar.gz"
+            src_admin.backup(output_path=backup_tar)
+            assert backup_tar.exists()
+        finally:
+            src_admin.engine.dispose()
+
+        # 1. ID-remapped merge-restore (replace=False)
+        dst_merge, dst_merge_cfg = _make_isolated_admin(tmp_path / "dst_merge")
+        try:
+            with Session(dst_merge.engine) as session:
+                pre_user = User(username="preexisting_art", password_hash="hash_p")
+                session.add(pre_user)
+                session.flush()
+                session.add(
+                    Entry(
+                        slug="preexisting-entry",
+                        summary="Forces entry ID remapping",
+                        is_public=True,
+                        owner_id=pre_user.id,
+                    )
+                )
+                session.commit()
+
+            merge_res = dst_merge.restore(backup_tar, dry_run=False, replace=False)
+            assert isinstance(merge_res, RestoreResult)
+            assert merge_res.entries_imported == 1
+
+            with Session(dst_merge.engine) as session:
+                restored = session.exec(
+                    select(Entry).where(Entry.slug == "artifact-bundle")
+                ).first()
+                assert restored is not None
+                assert restored.id != src_entry_id, "Expected remapped entry ID in merge-restore"
+
+                files = session.exec(
+                    select(File).where(File.entry_id == restored.id)
+                ).all()
+                by_path = {f.path: f for f in files}
+                assert set(by_path.keys()) == set(artifacts.keys())
+
+                for rel_path, (expected_bytes, _lang, _is_bin, expected_lines) in artifacts.items():
+                    rec = by_path[rel_path]
+                    actual_bytes = dst_merge.storage.read_file(
+                        restored.id, rec.filename, rec.path
+                    )
+                    assert actual_bytes == expected_bytes
+                    assert hashlib.sha256(actual_bytes).hexdigest() == rec.sha256
+                    assert rec.line_count == expected_lines
+
+            # Verify HTTP /raw endpoint serves restored text artifact cleanly
+            app = create_app(config=dst_merge_cfg)
+            with TestClient(app) as client:
+                raw_resp = client.get("/api/v1/entries/artifact-bundle/raw")
+                assert raw_resp.status_code == 200, raw_resp.text
+                assert "# Artifact Integrity Test" in raw_resp.text
+                assert "def greet(name: str) -> str:" in raw_resp.text
+        finally:
+            dst_merge.engine.dispose()
+
+        # 2. Full replace-restore (replace=True)
+        dst_replace, _dst_replace_cfg = _make_isolated_admin(tmp_path / "dst_replace")
+        try:
+            replace_res = dst_replace.restore(backup_tar, dry_run=False, replace=True)
+            assert isinstance(replace_res, RestoreResult)
+            with Session(dst_replace.engine) as session:
+                restored = session.exec(
+                    select(Entry).where(Entry.slug == "artifact-bundle")
+                ).first()
+                assert restored is not None
+                files = session.exec(
+                    select(File).where(File.entry_id == restored.id)
+                ).all()
+                by_path = {f.path: f for f in files}
+                assert set(by_path.keys()) == set(artifacts.keys())
+                for rel_path, (expected_bytes, _lang, _is_bin, expected_lines) in artifacts.items():
+                    rec = by_path[rel_path]
+                    actual_bytes = dst_replace.storage.read_file(
+                        restored.id, rec.filename, rec.path
+                    )
+                    assert actual_bytes == expected_bytes
+                    assert hashlib.sha256(actual_bytes).hexdigest() == rec.sha256
+                    assert rec.line_count == expected_lines
+        finally:
+            dst_replace.engine.dispose()
 
     def test_litestream_restore_drill_passes_integrity_and_fk_checks(
         self, tmp_path: Path

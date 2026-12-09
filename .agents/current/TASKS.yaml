@@ -218,7 +218,7 @@ tasks:
   - id: T009
     milestone: G2
     title: "Fix merge-restore ApiKey.scopes privilege escalation and verify actual artifact file recovery integrity"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G2-C4
     context_files:
