@@ -1,10 +1,11 @@
 # Handoff
 
-- Goal: `G2` — Production Readiness & Engineering Reliability (Remediation in progress)
-- Completed this turn (`Gemini_Interactive`, `T012` `IMPLEMENT`, epoch 83):
-  - Aligned `.github/workflows/ci.yml` with Forge upstream spec (`RELEASE-ACCEPTANCE.md`): added `proto.py verify-history --base-ref HEAD^1 --head-ref HEAD^2` on PRs targeting `main`, `proto.py check --require-release` on release PRs/branches when `RELEASE.json` is present, and new `cloud-stack-verify` job (`Cloud Stack & Docker Build`) running `bash scripts/verify-cloud-stack.sh`.
-  - Hardened `.github/workflows/auto-pr.yml`: serialized main merges (`auto-pr-merge-main`, `cancel-in-progress: false`), verified all 6 named required jobs on exact pre-merge and post-merge SHAs, validated PR `headRefOid`/`baseRefName` before merge, and verified merged commit parents afterward while keeping full `test_t020_main_ci_gate.py` compatibility.
-  - Cleaned stale `dev/auto-dev` and outdated CI/`ruff` references in `.agents/PLAYBOOK.md` and `AGENTS.md` and added G2 remediation engineering lessons.
-  - Verification: `pytest backend/tests/test_g2_ci_quality_gates.py backend/tests/test_t020_main_ci_gate.py -q` (11 passed), `ruff check` (0 warnings).
-  - Marked `T012` as `IN_REVIEW`.
-- Next Entrypoint: Independent reviewer (`Gemini_Reviewer_T012`) to verify `T012` and mark `DONE`, then proceed to `T998` (convergence audit + verify Cloud CI including `Cloud Stack & Docker Build` is 100% green).
+- Goal: `G2` — Production Readiness & Engineering Reliability (Remediation complete; ready for convergence audit)
+- Completed this turn (`Gemini_Reviewer_T012`, `T012` `REVIEW`, epoch 84):
+  - Verified `proto.py verify-diff --base-ref 7f29c5bd --task-id T012 --strict-scope` passed cleanly on `d106e2e0`.
+  - Audited `.github/workflows/ci.yml` (`protocol-gate` runs `verify-history --base-ref HEAD^1 --head-ref HEAD^2` on PRs to `main` and `check --require-release` when `RELEASE.json` exists; new `cloud-stack-verify` / `Cloud Stack & Docker Build` runs `bash scripts/verify-cloud-stack.sh`).
+  - Audited `.github/workflows/auto-pr.yml` (`auto-pr-merge-main` with `cancel-in-progress: false`, exact-SHA named checks for all 6 required jobs pre- and post-merge, PR `headRefOid`/`baseRefName` validation before merge, and `mergeCommit` parents validation after merge).
+  - Audited `.agents/PLAYBOOK.md` and `AGENTS.md`: stale `dev/auto-dev` and outdated `ruff 不在 CI` notes removed, G2 engineering lessons recorded.
+  - Isolated `requirements.lock` venv verification: `pytest backend/tests/test_g2_ci_quality_gates.py backend/tests/test_t020_main_ci_gate.py -q` (11 passed) and `ruff check` (0 warnings).
+  - Marked `T012` as `DONE`.
+- Next Entrypoint: Claim `T998` (`TODO`) for Goal convergence audit, `hygiene_check.py --strict-contracts`, and Cloud CI verification (including `Cloud Stack & Docker Build`), then proceed to `T999`.

@@ -299,7 +299,7 @@ tasks:
   - id: T012
     milestone: G2
     title: "Align CI and Auto-PR delivery gates with Forge upstream spec, wire isolated Cloud stack CI job, and clean stale dev/auto-dev instructions"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G2-C5
     context_files:
