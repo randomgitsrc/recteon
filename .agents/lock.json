@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e100-implement-T005",
-  "task_id": "T005",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 100,
-  "acquired_at": "2026-12-14T22:15:13Z",
-  "heartbeat_at": "2026-12-14T22:15:13Z",
-  "expire_at": "2026-12-14T23:00:13Z",
-  "base_sha": "904b3221bac5777e0a3b61234e6aa5e0e9f33ba3"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

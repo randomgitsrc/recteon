@@ -700,7 +700,10 @@ export class RecteonClient {
     return this.fetchUserMe(token);
   }
 
-  async createEntry(request: CreateEntryRequest, userToken: string): Promise<EntryResponse> {
+  async createEntry(
+    request: CreateEntryRequest & { primary_path?: string },
+    userToken: string,
+  ): Promise<EntryResponse> {
     return this.request<EntryResponse>('/api/v1/entries', {
       method: 'POST',
       body: JSON.stringify(request),

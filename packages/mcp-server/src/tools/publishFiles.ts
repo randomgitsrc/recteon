@@ -131,6 +131,7 @@ const schema = z.object({
   team_id: z.string().optional(),
   include_patterns: z.array(z.string()).optional(),
   exclude_patterns: z.array(z.string()).optional(),
+  primary_path: z.string().min(1).optional(),
 });
 
 /** glob → 正则，只支持文件名通配（* 和 *.ext） */
@@ -340,6 +341,10 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         type: 'array', items: { type: 'string' },
         description: 'Filename globs to exclude',
       },
+      primary_path: {
+        type: 'string',
+        description: 'Optional relative path or filename of the primary file to display by default in multi-file entries',
+      },
     },
     required: ['summary', 'paths'],
   },
@@ -530,6 +535,7 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         is_public: params.is_public ?? true,
         expires_in: params.expires_in,
         team_id: params.team_id,
+        ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
       }, ctx.userToken);
 
       // 构造结果

@@ -10,6 +10,7 @@ const schema = z.object({
     filename: z.string().min(1),
     content: z.string(),
     path: z.string().optional(),
+    is_primary: z.boolean().optional(),
   })).min(1),
   slug: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -17,6 +18,7 @@ const schema = z.object({
   expires_in: z.string().optional(),
   idempotency_key: z.string().optional(),
   team_id: z.string().optional(),
+  primary_path: z.string().min(1).optional(),
 });
 
 export const createEntryTool = (client: RecteonClient, publicUrl: string): ToolDefinition => ({
@@ -67,6 +69,10 @@ TEAM VISIBILITY:
               type: 'string',
               description: 'Optional subdirectory path (e.g., "src", "docs") for organizing multi-file entries'
             },
+            is_primary: {
+              type: 'boolean',
+              description: 'Optional flag marking this file as the primary default file for the entry'
+            },
           },
           required: ['filename', 'content'],
         },
@@ -77,6 +83,7 @@ TEAM VISIBILITY:
       team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow is_public (default: PUBLIC!). Call list_teams to see your teams first.' },
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       idempotency_key: { type: 'string', description: 'Idempotency key for safe retries. Same key returns existing entry.' },
+      primary_path: { type: 'string', description: 'Optional relative path or filename of the primary file to display by default in multi-file entries' },
     },
     required: ['summary', 'files'],
   },
@@ -105,6 +112,7 @@ TEAM VISIBILITY:
         expires_in: params.expires_in,
         idempotency_key: params.idempotency_key,
         team_id: params.team_id,
+        ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
       }, ctx.userToken);
 
       // Build response with optional suggestions

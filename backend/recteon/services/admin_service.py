@@ -747,6 +747,7 @@ class AdminService:
                 "path": f.path,
                 "language": f.language,
                 "is_binary": f.is_binary,
+                "is_primary": f.is_primary,
                 "size": f.size,
                 "sha256": f.sha256,
             }
@@ -1171,6 +1172,7 @@ class AdminService:
                             filename=_row_get(row, "filename", "unknown"),
                             language=_row_get(row, "language"),
                             is_binary=bool(_row_get(row, "is_binary", 0)),
+                            is_primary=bool(_row_get(row, "is_primary", 0)),
                             size=_row_get(row, "size", 0),
                             sha256=_row_get(row, "sha256"),
                             line_count=_row_get(row, "line_count"),

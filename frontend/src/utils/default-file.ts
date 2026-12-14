@@ -30,6 +30,9 @@ export function resolveDefaultFile(files: File[]): File | null {
     return a.id - b.id
   })
 
+  const primary = sorted.find(file => file.is_primary === true || file.isPrimary === true)
+  if (primary) return primary
+
   const readme = sorted.find(file => rootBasenameLower(file) === 'readme.md')
   if (readme) return readme
 

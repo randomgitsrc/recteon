@@ -371,6 +371,11 @@ Examples:
     default=False,
     help="Allow unauthenticated upload to a public remote server (explicit opt-in)",
 )
+@click.option(
+    "--primary",
+    default=None,
+    help="Primary file path or filename to display by default in multi-file entries",
+)
 def create(
     paths: tuple[str, ...],
     summary: str,
@@ -385,6 +390,7 @@ def create(
     team: str | None,
     user: str | None,
     allow_anonymous: bool,
+    primary: str | None,
 ) -> None:
     """Create a new entry."""
     config = RecteonConfig()
@@ -504,12 +510,62 @@ def create(
 
     is_public = effective_visibility == "public"
 
+    def _norm_rel(raw: str) -> str:
+        cleaned = raw.strip().replace("\\", "/")
+        while True:
+            if cleaned.startswith("./"):
+                cleaned = cleaned[2:]
+            elif cleaned.startswith("/"):
+                cleaned = cleaned[1:]
+            else:
+                break
+        return cleaned
+
+    effective_primary: str | None = None
+    if primary is not None and primary.strip():
+        norm_p = _norm_rel(primary)
+        primary_basename = Path(primary.strip()).name
+        if is_remote:
+            matched_idx: int | None = None
+            for idx, fd in enumerate(files_data):
+                fd_path = _norm_rel(str(fd.get("path") or fd.get("filename") or ""))
+                if fd_path == norm_p:
+                    matched_idx = idx
+                    break
+            if matched_idx is None:
+                name_matches = [
+                    idx
+                    for idx, fd in enumerate(files_data)
+                    if str(fd.get("filename") or "") == primary_basename
+                ]
+                if len(name_matches) == 1:
+                    matched_idx = name_matches[0]
+            if matched_idx is None:
+                click.echo(f"Error: Primary file not found in entry files: {primary}", err=True)
+                sys.exit(1)
+            files_data[matched_idx]["is_primary"] = True
+        else:
+            if not dirs_data and files_data:
+                if any(
+                    _norm_rel(str(fd.get("path") or fd.get("filename") or "")) == norm_p
+                    for fd in files_data
+                ):
+                    effective_primary = norm_p
+                elif any(str(fd.get("filename") or "") == primary_basename for fd in files_data):
+                    effective_primary = primary_basename
+                else:
+                    effective_primary = primary.strip()
+            else:
+                effective_primary = primary.strip()
+
     try:
         create_kwargs: dict[str, Any] = {}
         if is_remote:
             create_kwargs["team_id"] = team
         else:
             create_kwargs["team_id"] = team
+            if effective_primary is not None:
+                create_kwargs["primary_path"] = effective_primary
             if team and local_user is not None:
                 # Team create requires owner attribution so membership/ownership
                 # checks apply; non-team local create keeps legacy owner_id=NULL
@@ -595,6 +651,7 @@ def get(slug: str, remote_url: str | None, json_output: bool) -> None:
                                 "path": f.path,
                                 "filename": f.filename,
                                 "language": f.language,
+                                "is_primary": getattr(f, "is_primary", False),
                                 "size": f.size,
                             }
                             for f in entry.files

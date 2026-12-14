@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
+import json
 import logging
 import zipfile
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import ValidationError as PydanticValidationError
 from sqlmodel import Session, select
 
 from recteon.api._shared import (
@@ -22,6 +27,7 @@ from recteon.api.files import _sanitize_filename
 from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, limiter
 from recteon.auth import get_current_user, require_auth
 from recteon.exceptions import AuthenticationError, NotFoundError, ParameterValidationError
+from recteon.language import is_binary_content
 from recteon.models import (
     CreateEntryRequest,
     Entry,
@@ -155,14 +161,135 @@ def _check_share_cookie(
         return response
 
 
+def _parse_bool_form(raw: object, default: bool = True) -> bool:
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    val = str(raw).strip().lower()
+    if val in {"0", "false", "no", "off"}:
+        return False
+    if val in {"1", "true", "yes", "on"}:
+        return True
+    return default
+
+
+def _parse_tags_form(raw_values: list[object]) -> list[str]:
+    tags: list[str] = []
+    for item in raw_values:
+        if not isinstance(item, str):
+            continue
+        stripped = item.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+                if isinstance(parsed, list):
+                    tags.extend(str(t) for t in parsed if str(t).strip())
+                    continue
+            except json.JSONDecodeError:
+                pass
+        tags.append(stripped)
+    return tags
+
+
+async def _parse_create_entry_request(
+    request: Request,
+    query_primary_path: str | None,
+) -> CreateEntryRequest:
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        raw_summary = form.get("summary")
+        raw_slug = form.get("slug")
+        raw_expires_in = form.get("expires_in")
+        raw_team_id = form.get("team_id")
+        raw_idempotency_key = form.get("idempotency_key")
+        raw_primary_path = form.get("primary_path")
+        raw_is_primary = form.get("is_primary")
+
+        uploads = [
+            item
+            for key, item in form.multi_items()
+            if key in {"files", "file"} and hasattr(item, "read")
+        ]
+        file_paths = [
+            str(item)
+            for key, item in form.multi_items()
+            if key in {"file_paths", "paths"} and isinstance(item, str)
+        ]
+
+        parsed_files: list[dict[str, object]] = []
+        for idx, upload in enumerate(uploads):
+            raw_bytes = await upload.read()
+            upload_name = (getattr(upload, "filename", None) or "untitled").replace("\\", "/")
+            explicit_path = file_paths[idx] if idx < len(file_paths) and file_paths[idx].strip() else None
+            rel_path = (explicit_path or upload_name).lstrip("/")
+            filename = Path(rel_path).name or "untitled"
+            file_entry: dict[str, object] = {
+                "path": rel_path,
+                "filename": filename,
+            }
+            if is_binary_content(raw_bytes):
+                file_entry["content_base64"] = base64.b64encode(raw_bytes).decode("ascii")
+            else:
+                file_entry["content"] = raw_bytes.decode("utf-8", errors="replace")
+            if raw_is_primary is not None and len(uploads) == 1 and _parse_bool_form(raw_is_primary, False):
+                file_entry["is_primary"] = True
+            parsed_files.append(file_entry)
+
+        payload: dict[str, object] = {
+            "summary": raw_summary if isinstance(raw_summary, str) else "",
+            "slug": raw_slug if isinstance(raw_slug, str) and raw_slug.strip() else None,
+            "tags": _parse_tags_form(list(form.getlist("tags"))),
+            "is_public": _parse_bool_form(form.get("is_public"), True),
+            "expires_in": raw_expires_in if isinstance(raw_expires_in, str) and raw_expires_in.strip() else None,
+            "team_id": raw_team_id if isinstance(raw_team_id, str) and raw_team_id.strip() else None,
+            "idempotency_key": (
+                raw_idempotency_key
+                if isinstance(raw_idempotency_key, str) and raw_idempotency_key.strip()
+                else None
+            ),
+            "primary_path": (
+                raw_primary_path
+                if isinstance(raw_primary_path, str) and raw_primary_path.strip()
+                else query_primary_path
+            ),
+            "files": parsed_files,
+        }
+        try:
+            return CreateEntryRequest.model_validate(payload)
+        except PydanticValidationError as exc:
+            raise RequestValidationError(exc.errors()) from None
+
+    try:
+        raw_body = await request.json()
+    except Exception as exc:
+        raise RequestValidationError(
+            [{"loc": ["body"], "msg": f"Invalid JSON body: {exc}", "type": "json_invalid"}]
+        ) from None
+    if not isinstance(raw_body, dict):
+        raise RequestValidationError(
+            [{"loc": ["body"], "msg": "Input should be a valid dictionary", "type": "dict_type"}]
+        )
+    if query_primary_path is not None and "primary_path" not in raw_body:
+        raw_body = {**raw_body, "primary_path": query_primary_path}
+    try:
+        return CreateEntryRequest.model_validate(raw_body)
+    except PydanticValidationError as exc:
+        raise RequestValidationError(exc.errors()) from None
+
+
 @router.post("", status_code=201)
 @limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
 async def create_entry(
-    data: CreateEntryRequest,
     request: Request,
+    primary_path: str | None = Query(default=None),
     current_user: User | None = Depends(get_current_user),
 ):
-    """Create a new entry. Returns 201 Created."""
+    """Create a new entry (JSON or multipart/form-data). Returns 201 Created."""
+    data = await _parse_create_entry_request(request, primary_path)
     cfg = request.app.state.config
     if current_user is None and (
         getattr(cfg, "mode", "self-hosted") == "cloud"
@@ -176,7 +303,7 @@ async def create_entry(
     # Convert files and dirs to dicts
     files_data = []
     for f in data.files:
-        file_dict = {}
+        file_dict: dict[str, object] = {}
         if f.path is not None:
             file_dict["path"] = f.path
         if f.filename is not None:
@@ -187,6 +314,8 @@ async def create_entry(
             file_dict["content_base64"] = f.content_base64
         if f.local_path is not None:
             file_dict["local_path"] = f.local_path
+        if f.is_primary:
+            file_dict["is_primary"] = True
         files_data.append(file_dict)
 
     dirs_data = []
@@ -213,6 +342,7 @@ async def create_entry(
         team_id=data.team_id,
         credential=cred,
         is_api_key_auth=global_key_auth,
+        primary_path=data.primary_path,
     )
     if is_idempotent:
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
@@ -543,6 +673,8 @@ async def update_entry(
                 file_dict["content_base64"] = f.content_base64
             if f.local_path is not None:
                 file_dict["local_path"] = f.local_path
+            if f.is_primary:
+                file_dict["is_primary"] = True
             add_files.append(file_dict)
 
     # Convert add_dirs to dicts

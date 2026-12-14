@@ -564,6 +564,7 @@ class FileBase(SQLModel):
     filename: str = Field(..., min_length=1, max_length=255)
     language: str | None = Field(default=None, max_length=50)
     is_binary: bool = Field(default=False)
+    is_primary: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
     size: int = Field(..., ge=0)
     sha256: str | None = Field(default=None, max_length=64)
     line_count: int | None = Field(default=None, ge=0)
@@ -836,6 +837,10 @@ class FileCreate(SQLModel):
         default=None,
         description="Server-side path to read from (requires allowlist)",
     )
+    is_primary: bool = Field(
+        default=False,
+        description="Mark this file as the primary default file for the entry",
+    )
 
 
 class DirCreate(SQLModel):
@@ -873,6 +878,7 @@ class FileInfo(SQLModel):
     filename: str
     language: str | None
     is_binary: bool
+    is_primary: bool = Field(default=False)
     size: int
     line_count: int | None = Field(
         default=None,
@@ -888,6 +894,7 @@ class FileResponse(SQLModel):
     filename: str
     language: str | None
     is_binary: bool
+    is_primary: bool = Field(default=False)
     size: int
     line_count: int | None = Field(
         default=None,
@@ -1083,6 +1090,11 @@ class CreateEntryRequest(SQLModel):
     )
     files: list[FileCreate] = Field(default_factory=list)
     dirs: list[DirCreate] = Field(default_factory=list)
+    primary_path: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Relative path or filename of the primary file to display by default",
+    )
     idempotency_key: str | None = Field(
         default=None,
         max_length=128,

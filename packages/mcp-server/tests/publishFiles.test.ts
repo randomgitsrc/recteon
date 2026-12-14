@@ -7,6 +7,7 @@ import * as path from 'path';
 import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
 import { publishFilesTool, translatePath } from '../src/tools/publishFiles.js';
+import { createEntryTool } from '../src/tools/createEntry.js';
 import { expandHome } from '../src/config/merge.js';
 import type { ServerConfig } from '../src/config.js';
 import type { SessionContext as BaseSessionContext } from '../src/types.js';
@@ -633,5 +634,121 @@ describe('T001: expandHome (AC7)', () => {
   it('~other 不展开（仅 ~ 和 ~/ 展开）', () => {
     const result = expandHome('~other/projects');
     expect(result).toBe('~other/projects');
+  });
+});
+
+
+// contract: G3-C4
+describe('G3-C4: primary_path forwarding in publish_files & create_entry', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-primary-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('publish_files forwards primary_path to backend API when specified', async () => {
+    await fs.writeFile(path.join(tmpDir, 'README.md'), '# Readme');
+    await fs.writeFile(path.join(tmpDir, 'guide.md'), '# Guide');
+    let capturedBody: { primary_path?: string; files?: Array<{ filename: string }> } | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody;
+        return HttpResponse.json({
+          id: 1,
+          slug: 'pub-primary',
+          summary: 'Primary Publish',
+          tags: [],
+          files: [
+            { id: 1, filename: 'README.md', path: 'README.md', language: 'markdown', size: 8, is_primary: false },
+            { id: 2, filename: 'guide.md', path: 'guide.md', language: 'markdown', size: 7, is_primary: true },
+          ],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler(
+      { summary: 'Primary Publish', paths: [tmpDir], primary_path: 'guide.md' },
+      ctx,
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody?.primary_path).toBe('guide.md');
+  });
+
+  it('publish_files omits primary_path when not provided (preserves fallback)', async () => {
+    const file = path.join(tmpDir, 'README.md');
+    await fs.writeFile(file, '# Readme');
+    let capturedBody: Record<string, unknown> | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          id: 1,
+          slug: 'pub-default',
+          summary: 'Default Publish',
+          tags: [],
+          files: [{ id: 1, filename: 'README.md', path: 'README.md', language: 'markdown', size: 8 }],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler({ summary: 'Default Publish', paths: [file] }, ctx);
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody).not.toBeNull();
+    expect('primary_path' in capturedBody!).toBe(false);
+  });
+
+  it('create_entry forwards primary_path to backend API when specified', async () => {
+    let capturedBody: { primary_path?: string; files?: Array<{ filename: string; is_primary?: boolean }> } | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody;
+        return HttpResponse.json({
+          id: 2,
+          slug: 'create-primary',
+          summary: 'Create Primary',
+          tags: [],
+          files: [
+            { id: 1, filename: 'README.md', path: null, language: 'markdown', size: 8, is_primary: false },
+            { id: 2, filename: 'spec.md', path: 'docs/spec.md', language: 'markdown', size: 6, is_primary: true },
+          ],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = createEntryTool(client, 'http://localhost:8080');
+    const result = await tool.handler(
+      {
+        summary: 'Create Primary',
+        files: [
+          { filename: 'README.md', content: '# Readme' },
+          { filename: 'spec.md', path: 'docs/spec.md', content: '# Spec' },
+        ],
+        primary_path: 'docs/spec.md',
+      },
+      ctx,
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody?.primary_path).toBe('docs/spec.md');
   });
 });

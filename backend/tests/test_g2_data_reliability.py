@@ -133,8 +133,8 @@ class TestG2C4DataReliability:
         assert _restore_merge_sets_model_fields("EntryShare", {"revoked_at"}), (
             "AdminService._restore_merge must explicitly preserve EntryShare.revoked_at"
         )
-        assert _restore_merge_sets_model_fields("File", {"sha256", "line_count"}), (
-            "AdminService._restore_merge must explicitly preserve File.sha256 and File.line_count"
+        assert _restore_merge_sets_model_fields("File", {"sha256", "line_count", "is_primary"}), (
+            "AdminService._restore_merge must explicitly preserve File.sha256, File.line_count, and File.is_primary"
         )
 
     def test_debt0006_merge_restore_preserves_teams_stars_tombstones_and_integrity(
@@ -574,3 +574,104 @@ class TestG2C4DataReliability:
         assert any("✅" in line for line in debt_lines), (
             "Expected DEBT0006 to be marked resolved (✅) in improvement-backlog.md"
         )
+
+
+    # contract: G3-C4
+    def test_g3_c4_merge_restore_preserves_file_is_primary(self, tmp_path: Path) -> None:
+        src_admin, _src_cfg = _make_isolated_admin(tmp_path / "src_primary")
+        try:
+            with Session(src_admin.engine) as session:
+                alice = User(username="alice_primary", password_hash="hash_a")
+                session.add(alice)
+                session.flush()
+
+                entry = Entry(
+                    slug="primary-bundle",
+                    summary="Multi-file entry with persisted primary file",
+                    status=EntryStatus.ACTIVE,
+                    is_public=True,
+                    owner_id=alice.id,
+                )
+                session.add(entry)
+                session.flush()
+
+                readme_bytes = b"# README\n"
+                guide_bytes = b"# Primary Guide\n"
+                src_admin.storage.write_file(entry.id, "README.md", readme_bytes)
+                src_admin.storage.write_file(entry.id, "guide.md", guide_bytes, file_path="docs/guide.md")
+
+                session.add(
+                    File(
+                        entry_id=entry.id,
+                        path="README.md",
+                        filename="README.md",
+                        language="markdown",
+                        is_binary=False,
+                        is_primary=False,
+                        size=len(readme_bytes),
+                        sha256=hashlib.sha256(readme_bytes).hexdigest(),
+                        line_count=1,
+                    )
+                )
+                session.add(
+                    File(
+                        entry_id=entry.id,
+                        path="docs/guide.md",
+                        filename="guide.md",
+                        language="markdown",
+                        is_binary=False,
+                        is_primary=True,
+                        size=len(guide_bytes),
+                        sha256=hashlib.sha256(guide_bytes).hexdigest(),
+                        line_count=1,
+                    )
+                )
+                session.commit()
+
+            backup_tar = tmp_path / "primary-backup.tar.gz"
+            src_admin.backup(output_path=backup_tar)
+            assert backup_tar.exists()
+        finally:
+            src_admin.engine.dispose()
+
+        dst_admin, dst_cfg = _make_isolated_admin(tmp_path / "dst_primary")
+        try:
+            with Session(dst_admin.engine) as session:
+                pre_user = User(username="pre_primary_user", password_hash="hash_p")
+                session.add(pre_user)
+                session.flush()
+                session.add(
+                    Entry(
+                        slug="pre-primary-entry",
+                        summary="Forces entry ID remapping",
+                        is_public=True,
+                        owner_id=pre_user.id,
+                    )
+                )
+                session.commit()
+
+            res = dst_admin.restore(backup_tar, dry_run=False, replace=False)
+            assert isinstance(res, RestoreResult)
+            assert res.files_imported == 2
+
+            with Session(dst_admin.engine) as session:
+                restored = session.exec(
+                    select(Entry).where(Entry.slug == "primary-bundle")
+                ).first()
+                assert restored is not None
+                files = session.exec(
+                    select(File).where(File.entry_id == restored.id)
+                ).all()
+                by_path = {f.path: f for f in files}
+                assert by_path["docs/guide.md"].is_primary is True
+                assert by_path["README.md"].is_primary is False
+
+            app = create_app(config=dst_cfg)
+            with TestClient(app) as client:
+                resp = client.get("/api/v1/entries/primary-bundle")
+                assert resp.status_code == 200, resp.text
+                api_by_path = {f["path"]: f for f in resp.json()["files"]}
+                assert api_by_path["docs/guide.md"]["is_primary"] is True
+                assert api_by_path["README.md"]["is_primary"] is False
+        finally:
+            dst_admin.engine.dispose()
