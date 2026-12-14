@@ -119,7 +119,7 @@ tasks:
   - id: T005
     milestone: G3
     title: "Persisted multi-file primary file semantics (DB, API, CLI, MCP & restore-merge)"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C4
     context_files:
@@ -144,6 +144,9 @@ tasks:
       - packages/mcp-server/src/tools/createEntry.ts
       - packages/mcp-server/src/client.ts
       - packages/mcp-server/tests/publishFiles.test.ts
+      - backend/recteon/client.py
+      - frontend/src/api/client.ts
+      - frontend/src/api/types.ts
       - frontend/src/types/index.ts
       - frontend/src/utils/default-file.ts
       - frontend/src/utils/__tests__/default-file.spec.ts
@@ -152,7 +155,7 @@ tasks:
       - "Given an entry without explicit is_primary, Then existing README.md > index.md > first file fallback remains unchanged."
     depends_on: [T001, T003]
     fail_count: 1
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_entry_file_order.py tests/test_g2_data_reliability.py -q --tb=short
   - id: T006
     milestone: G3
