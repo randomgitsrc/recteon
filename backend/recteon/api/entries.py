@@ -404,12 +404,11 @@ async def get_entry(
         share_decision = decide(share_cred, "read", grant_resource)
         raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
-        is_secure = request.url.scheme == "https"
         cookie_params = share_service.build_share_cookie_params(
             slug=slug,
             token_prefix=entry_share.token_prefix,
             expires_at=entry_share.expires_at,
-            is_secure=is_secure,
+            request=request,
         )
 
         asyncio.create_task(

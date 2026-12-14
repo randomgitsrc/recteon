@@ -364,6 +364,111 @@ class TestSelfHostedHttpsCookies:
             )
             assert rejected_file.status_code == 404
 
+    # contract: G3-C1
+    @pytest.mark.asyncio
+    async def test_x_forwarded_proto_https_private_share_unlock_and_subresource(self, tmp_path):
+        """Reverse-proxy TLS termination (X-Forwarded-Proto: https, unset base_url)
+        must issue __Host-recteon_share_<slug>; Secure and accept it on sub-resources
+        while rejecting unprefixed share cookies.
+        """
+        app = _build_app(tmp_path, mode="self-hosted", base_url="")
+        proxy_headers = {"X-Forwarded-Proto": "https"}
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://127.0.0.1:8080"
+        ) as client:
+            reg = await client.post(
+                "/api/v1/auth/register",
+                json={"username": "proxyuser", "password": "password123"},
+                headers=proxy_headers,
+            )
+            assert reg.status_code == 201
+            token = reg.json()["access_token"]
+            auth_headers = {**proxy_headers, "Authorization": f"Bearer {token}"}
+
+            entry_resp = await client.post(
+                "/api/v1/entries",
+                json={
+                    "slug": "proxy-private",
+                    "summary": "Reverse proxy HTTPS private entry",
+                    "is_public": False,
+                    "files": [{"filename": "proxy.txt", "content": "behind reverse proxy"}],
+                },
+                headers=auth_headers,
+            )
+            assert entry_resp.status_code == 201
+
+            share_resp = await client.post(
+                "/api/v1/entries/proxy-private/shares",
+                json={"expires_in": "7d"},
+                headers=auth_headers,
+            )
+            assert share_resp.status_code == 201
+            share_token = share_resp.json()["share_url"].split("?share=")[1]
+
+            # Unlock via X-Forwarded-Proto: https with no base_url configured
+            client.cookies.clear()
+            unlock = await client.get(
+                f"/api/v1/entries/proxy-private?share={share_token}",
+                headers=proxy_headers,
+            )
+            assert unlock.status_code == 200
+            share_cookie_hdrs = unlock.headers.get_list("set-cookie")
+            matching = [
+                h
+                for h in share_cookie_hdrs
+                if h.startswith("__Host-recteon_share_proxy-private=")
+            ]
+            assert len(matching) == 1
+            share_cookie_hdr = matching[0]
+            assert _has_secure_attr(share_cookie_hdr)
+            assert "httponly" in share_cookie_hdr.lower()
+            assert "samesite=lax" in share_cookie_hdr.lower()
+            assert "path=/" in share_cookie_hdr.lower()
+            assert "domain=" not in share_cookie_hdr.lower()
+            assert not any(
+                h.startswith("recteon_share_proxy-private=") for h in share_cookie_hdrs
+            )
+
+            cookie_val = share_cookie_hdr.split("=", 1)[1].split(";", 1)[0]
+            file_id = unlock.json()["files"][0]["id"]
+
+            # Subsequent entry & sub-resource requests with __Host- cookie succeed (200)
+            client.cookies.clear()
+            host_cookie_headers = {
+                **proxy_headers,
+                "Cookie": f"__Host-recteon_share_proxy-private={cookie_val}",
+            }
+            entry_again = await client.get(
+                "/api/v1/entries/proxy-private",
+                headers=host_cookie_headers,
+            )
+            assert entry_again.status_code == 200
+            assert entry_again.json().get("share_context", {}).get("is_share_access") is True
+
+            subresource = await client.get(
+                f"/api/v1/entries/proxy-private/files/{file_id}/content",
+                headers=host_cookie_headers,
+            )
+            assert subresource.status_code == 200
+            assert "behind reverse proxy" in subresource.text
+
+            # Unprefixed share cookie MUST be rejected under X-Forwarded-Proto: https
+            unprefixed_headers = {
+                **proxy_headers,
+                "Cookie": f"recteon_share_proxy-private={cookie_val}",
+            }
+            rejected_entry = await client.get(
+                "/api/v1/entries/proxy-private",
+                headers=unprefixed_headers,
+            )
+            assert rejected_entry.status_code == 404
+
+            rejected_subresource = await client.get(
+                f"/api/v1/entries/proxy-private/files/{file_id}/content",
+                headers=unprefixed_headers,
+            )
+            assert rejected_subresource.status_code == 404
+
 
 # contract: G3-C1
 class TestCloudModeZeroDowngrade:
