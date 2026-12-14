@@ -151,7 +151,7 @@ tasks:
       - "Given multi-file creation via API, CLI (`recteon create --primary`), or MCP (`publish_files`/`create_entry` `primary_path`), When the entry is saved and later opened or restored via _restore_merge, Then File.is_primary persists and frontend resolveDefaultFile selects the marked primary file ahead of README.md."
       - "Given an entry without explicit is_primary, Then existing README.md > index.md > first file fallback remains unchanged."
     depends_on: [T001, T003]
-    fail_count: 0
+    fail_count: 1
     review_rounds: 0
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_entry_file_order.py tests/test_g2_data_reliability.py -q --tb=short
   - id: T006

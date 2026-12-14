@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "status": "locked",
-  "owner": "g3-driver-e99-implement-T005",
+  "owner": "g3-driver-e100-implement-T005",
   "task_id": "T005",
-  "fencing_token": 99,
-  "acquired_at": "2026-12-14T17:30:02Z",
-  "heartbeat_at": "2026-12-14T17:30:02Z",
-  "expire_at": "2026-12-14T18:15:02Z",
-  "base_sha": "c49b4d933a6aacb00274505108e6c8a5d92d6aca"
+  "fencing_token": 100,
+  "acquired_at": "2026-12-14T22:15:13Z",
+  "heartbeat_at": "2026-12-14T22:15:13Z",
+  "expire_at": "2026-12-14T23:00:13Z",
+  "base_sha": "904b3221bac5777e0a3b61234e6aa5e0e9f33ba3"
 }
