@@ -185,7 +185,7 @@ tasks:
   - id: T007
     milestone: G3
     title: MCP publish_files progress notifications & purify contract alignment
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C6
     context_files:
@@ -195,13 +195,15 @@ tasks:
     write_scope:
       - packages/mcp-server/src/tools/publishFiles.ts
       - packages/mcp-server/tests/publishFiles.test.ts
+      - packages/mcp-server/src/server.ts
+      - packages/mcp-server/src/types.ts
       - packages/mcp-server/tests/purify.test.ts
     bdd_criteria:
       - "Given publish_files scanning a multi-file directory when the MCP client supplies a progressToken, Then progress notifications are emitted without breaking clients that omit progressToken."
       - "Given shared purify fixture inputs, Then MCP purify tests verify exact parity with backend ?purify= semantics."
     depends_on: [T005]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: "cd packages/mcp-server && npm run build && npm run test:unit"
   - id: T008
     milestone: G3
