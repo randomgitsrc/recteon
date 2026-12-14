@@ -92,7 +92,7 @@ tasks:
   - id: T004
     milestone: G3
     title: "Fix keyboard scrolling across main views, list scroll restoration & remove native alert"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G3-C3
     context_files:
