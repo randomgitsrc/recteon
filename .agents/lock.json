@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 90,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e91-implement-T002",
+  "task_id": "T002",
+  "fencing_token": 91,
+  "acquired_at": "2026-12-14T16:46:56Z",
+  "heartbeat_at": "2026-12-14T16:46:56Z",
+  "expire_at": "2026-12-14T17:31:56Z",
+  "base_sha": "8ddbca39f582256888fe598c9b87e933b1997bb9"
 }
