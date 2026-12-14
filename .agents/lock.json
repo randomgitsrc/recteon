@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 91,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e92-review-T002",
+  "task_id": "T002",
+  "fencing_token": 92,
+  "acquired_at": "2026-12-14T16:56:31Z",
+  "heartbeat_at": "2026-12-14T16:56:31Z",
+  "expire_at": "2026-12-14T17:41:31Z",
+  "base_sha": "07704bfb0a7e35d579eade4a3cd98ef36872bbc4"
 }
