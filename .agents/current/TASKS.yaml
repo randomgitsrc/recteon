@@ -40,7 +40,7 @@ tasks:
   - id: T002
     milestone: G3
     title: Unified protocol/mode-aware cookie policy for self-hosted HTTP & LAN IP
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C1
     context_files:
@@ -48,6 +48,7 @@ tasks:
       - backend/recteon/api/auth.py
       - backend/recteon/services/share_service.py
       - backend/recteon/api/shares.py
+      - backend/recteon/api/entries.py
       - frontend/src/api/client.ts
     write_scope:
       - backend/recteon/security/credential.py
@@ -62,7 +63,7 @@ tasks:
       - "Given HTTPS requests or RECTEON_MODE=cloud, When cookies are issued, Then __Host- prefix and Secure=True remain strictly enforced with zero downgrade."
     depends_on: [T001]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g3_self_hosted_cookies.py tests/test_share_cookie.py tests/test_auth.py -q --tb=short
   - id: T003
     milestone: G3
