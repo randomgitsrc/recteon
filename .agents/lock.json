@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e90-review-T001",
-  "task_id": "T001",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 90,
-  "acquired_at": "2026-12-14T16:43:46Z",
-  "heartbeat_at": "2026-12-14T16:43:46Z",
-  "expire_at": "2026-12-14T17:28:46Z",
-  "base_sha": "3c6a1ed8d869a13a5e5f93434a4ed15b864d6be5"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
