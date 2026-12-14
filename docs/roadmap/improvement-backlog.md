@@ -35,10 +35,10 @@
 | 31 | P8 自检清单加 `make dev`（防止 venv 依赖未同步导致测试虚设） | 流程/纠错 | 🔴 立即 | ✅ 已改 |
 | 32 | MCP updateEntry 设计理由文档（解释为何 MCP 不暴露更新能力） | 文档 | 🟠 近期 | ✅ 已写入 AGENTS.md |
 | 33 | 渲染能力从"主动加新格式"降级为"被动维护 bug" | 决策 | 🟡 中期 | ✅ 已决策（写 AGENTS.md 即可，非 task） |
-| 34 | recteon-mcp 官方 Docker 镜像（避免每次 npm install 40-60s） | 运维 | 🟡 中期 | 🔄 T071 |
+| 34 | recteon-mcp 官方 Docker 镜像（避免每次 npm install 40-60s） | 运维 | 🟡 中期 | ✅ 已完成（`packages/mcp-server/Dockerfile` + `docker-publish.yml`） |
 | 35 | MCP type/mode 命名重构（type=transport, mode=read_mode，breaking change） | 架构 | 🔵 长期 | ⬜ 待择期 |
-| 36 | Recteon 本身 Docker 部署支持（官方镜像 + docker-compose） | 运维 | 🟡 中期 | 🔄 T071 |
-| 37 | MCP 部署场景完整矩阵文档（11 种场景） | 文档 | 🟡 中期 | 🔄 T071（合并进 Docker task） |
+| 36 | Recteon 本身 Docker 部署支持（官方镜像 + docker-compose） | 运维 | 🟡 中期 | ✅ 已完成（`Dockerfile` + `docker-compose.yml` + `deploy/docker-compose.cloud.yml`） |
+| 37 | MCP 部署场景完整矩阵文档（11 种场景） | 文档 | 🟡 中期 | ✅ 已完成（`packages/mcp-server/README.md` + `docs/guides/DEPLOYMENT.md` + `docs/guides/oauth-deployment.md`） |
 | 11 | 嵌入式 iframe 分享 (`/embed/{slug}`) | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 12 | 版本化 / 时间契约 | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 13 | OG 预览卡片 | 产品 | 🔵 长期 | ⏸️ 数据触发 |
@@ -53,23 +53,23 @@
 | 44 | 3D 模型查看器（Three.js） | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 45 | 地图/GeoJSON 查看器 | 产品 | 🔵 长期 | ⏸️ 数据触发 |
 | 46 | 后端 `is_public` 默认值可配置化（`RECTEON_DEFAULTS__IS_PUBLIC` 环境变量） | 配置 | 🟢 长期 | ❌ 删除（需求弱，调用时传参即可覆盖） |
-| 47 | 详情页侧边栏可拖拽调整宽度（file tree + TOC，最大宽度约束） | 体验 | 🟡 中期 | 🔄 T081 |
+| 47 | 详情页侧边栏可拖拽调整宽度（file tree + TOC，最大宽度约束） | 体验 | 🟡 中期 | ✅ 已完成（T081，`useSidebarResize.ts`） |
 | 48 | Team 可见性机制（团队内成员可见，不 public；design-note 已评审通过） | 产品/权限 | 🟠 近期 | ✅ done（TPV0095 → v0.22.0） |
-| 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ✅ 已解决（v0.1.0 T001 清偿 + G2/T004 表覆盖机械守卫，笔记 docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md） |
+| 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ✅ 已解决（v0.1.0 T001 清偿 + G2/T004 表覆盖机械守卫，笔记 docs/archive/260903-DEBT0006-restore-merge-scope-drift.md） |
 | 50 | E2E 用例可信治理（DEBT0007/0011/0012：CDP 下 18 例预存失败 + 两个死 spec + seed 时序缺条） | 测试/质量 | 🟠 近期 | 🔄 TPV0097 |
 | 51 | E2E 统一入口注册表 + CI E2E job（local/GHA 共用入口，输出用例数与耗时） | 流程/CI | 🟠 近期 | 🔄 TPV0097（CI 改动为强制许可项） |
 | 52 | 本机 E2E 分片并行 + 硬等待剩余治理（分片策略与 CI 相反，本地自有 CPU 宜少 shard） | 测试/性能 | 🟡 中期 | 🔄 TPV0098（依赖 50/51） |
 | 53 | 净化正则双实现漂移（DEBT0004：后端 purify.py + MCP purify.ts 兜底） | 代码质量 | 🔵 长期 | ⬜ roadmap（自然收敛：后端统一支持 ?purify= 后移除 MCP 兜底） |
-| 54 | agate BDD 补「测试副作用/环境还原」gate（DEBT0008） | 流程 | 🔵 长期 | ⬜ roadmap（本仓侧 afterEach 清理已落地；剩余为 agate 协议层，需 agateon 侧排期） |
-| 55 | P1 补「人工体验路径」验收要求（DEBT0009：seed 后页面应有内容类隐性验收项） | 流程 | 🔵 长期 | ⬜ roadmap（本仓侧 seed team 已落地；剩余为 P1 dispatch 模板层，需 agateon 侧排期） |
+| 54 | agate BDD 补「测试副作用/环境还原」gate（DEBT0008） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 `agateon/forge@v0.5.4`，本仓侧 afterEach 清理已落地） |
+| 55 | P1 补「人工体验路径」验收要求（DEBT0009：seed 后页面应有内容类隐性验收项） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 `agateon/forge@v0.5.4`，本仓侧 seed team 已落地） |
 | 56 | 全屏模式链接 `/{slug}/f`（分享场景直入锁定纯内容视图） | 产品/分享 | 🟠 近期 | ✅ v0.25.0（TPV0099） |
-| 57 | 主文件语义：多文件 entry 的"门面文件"可指定且持久化（README 优先 → `is_primary` 字段 + MCP `primary_path`） | 产品/数据模型 | 🟡 中期 | ⬜ 待排期（2026-11-10 讨论，见详情节） |
-| 58 | `/{slug}/f` 多文件时无法指定展示文件（`/f?firstFileId=` + 修清 query 坑） | 产品/URL 契约 | 🟡 中期 | ⬜ 待排期（动已发布 URL 契约，需评估兼容性） |
-| 59 | 后端依赖漂移系统性加固：16 项仍仅设下界、无 lockfile、无 dependabot，任上游 minor 可静默打红 CI（原 `.agents` T022） | 依赖治理/CI | 🟠 近期 | ⏸ DEFERRED（2026-12-05 收口时移出当期范围） |
-| 16 | SCOPE+ 影响范围决策矩阵 | 流程 | 🔵 长期 | 待实战验证 |
-| 17 | BDD 验收条件可量化门槛 | 流程 | 🔵 长期 | 待实战验证 |
-| 18 | P7 一致性检查覆盖度门槛 | 流程 | 🔵 长期 | 待实战验证 |
-| 19 | 链式上溯拦截规则 | 流程 | 🔵 长期 | 待实战验证 |
+| 57 | 主文件语义：多文件 entry 的"门面文件"可指定且持久化（README 优先 → `is_primary` 字段 + MCP `primary_path`） | 产品/数据模型 | 🟡 中期 | 🟡 部分完成（阶段 A 已落地 TPV0104 `resolveDefaultFile`；阶段 B schema `is_primary` + MCP `primary_path` 待排期） |
+| 58 | `/{slug}/f` 多文件时无法指定展示文件（`/f?file=` + 修清 query 坑） | 产品/URL 契约 | 🟡 中期 | ✅ 已解决（TPV0104 已迁移为 `?file=<id>` 并修复 query 清除，`useEntryDetailUrlSync.ts`） |
+| 59 | 后端依赖漂移系统性加固：lockfile + 坏版本守卫 + dependabot（原 `.agents` T022） | 依赖治理/CI | 🟠 近期 | ✅ 核心已落地（G2 已引入 `backend/requirements.lock` + CI/Dockerfile 强约束 + `test_g2_dependency_lock.py`；仅剩可选 `.github/dependabot.yml`） |
+| 16 | SCOPE+ 影响范围决策矩阵 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
+| 17 | BDD 验收条件可量化门槛 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
+| 18 | P7 一致性检查覆盖度门槛 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
+| 19 | 链式上溯拦截规则 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
 | 20 | Live 更新 / 实时推送 | 产品 | ❌ 不做 | — |
 
 ---
@@ -296,7 +296,7 @@
 
 ### 🟡 49. merge-restore 补齐新表/新字段导入（DEBT0006）
 
-**来源**：TPV0095 复盘（2026-09-03）——DEBT0006（2026-08-16 登记）核对时发现缺口已扩大；笔记 `docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md`
+**来源**：TPV0095 复盘（2026-09-03）——DEBT0006（2026-08-16 登记）核对时发现缺口已扩大；笔记 `docs/archive/260903-DEBT0006-restore-merge-scope-drift.md`
 
 **问题**：`_restore_merge`（`backend/recteon/services/admin_service.py:816-1073`）逐表显式编码恢复逻辑，只覆盖 `users/entries/files/shares/reads/stats/apikeys`——TPV0093 引入的 `entry_stars`/`entry_tombstones`、TPV0095 引入的 `teams`/`team_members` 均缺失，且 `entries` 重建逐字段构造**未带 `team_id`**（表恢复但字段被静默清空）。其中 team_id 丢失会使 team-visible 内容退化为"私有且无归属"——**访问控制语义错位**（权限类问题，非纯数据完整性），且无任何报错提示。
 
@@ -306,7 +306,7 @@
 
 **流程性动作（随下次涉新表 task 落实）**：P1/P2 派发上下文显式列入"新表/新外键字段是否需接入 `_restore_merge`"检查项（落点项目侧，不动 agateon 协议层 architect.md）。
 
-**状态**：✅ 已解决（v0.1.0 T001 已补齐 `_restore_merge`、`RestorePreview` 与 `RestoreResult` 全量表与 `entries.team_id` 字段；G2/T004 已补齐隔离演练验证与 SQLModel 表覆盖机械守卫，详见 `docs/design-notes/260903-DEBT0006-restore-merge-scope-drift.md`）
+**状态**：✅ 已解决（v0.1.0 T001 已补齐 `_restore_merge`、`RestorePreview` 与 `RestoreResult` 全量表与 `entries.team_id` 字段；G2/T004 已补齐隔离演练验证与 SQLModel 表覆盖机械守卫，详见 `docs/archive/260903-DEBT0006-restore-merge-scope-drift.md`）
 
 ---
 
@@ -429,7 +429,7 @@
 - **A. 零 schema 变更（建议先做）**：前端 `navigateToEntry` 不再盲取 `files[0]`，按优先级挑：`README.md` > `index.md` > `main.*` > `files[0]`。纯前端、零风险
 - **B. 真正的"主文件"（根治）**：`File` 加 `is_primary`（或 `sort_order`）+ `publish_files` 增加 `primary_path` 参数 + 创建/更新时写入。需 schema 迁移 + API + MCP 契约变更
 
-**状态**：⬜ 待排期（2026-11-10 讨论，用户决定留后处理）
+**状态**：🟡 部分完成（阶段 A 已在 TPV0104 通过 `frontend/src/utils/default-file.ts` 实现 `README.md` 优先默认选文件；阶段 B `is_primary` + MCP `primary_path` 待排期）
 
 ---
 
@@ -452,7 +452,7 @@
 
 **风险**：`/{slug}/f` 是 v0.25.0 **已上线的公开 URL 契约**，改动需评估兼容性（新增 query 参数属向后兼容，但需确认分享链接生成端是否要同步）。
 
-**状态**：⬜ 待排期（2026-11-10 讨论，用户决定留后处理）
+**状态**：✅ 已解决（TPV0104 已统一迁移至 `?file=<id>` 并修复刷新清 query 问题，见 `useEntryDetailUrlSync.ts` 与 `tpv0104-migration-and-docs.test.ts`）
 
 ---
 
@@ -474,7 +474,7 @@
 
 **参考实现**：`backend/tests/test_dependency_guard_opentelemetry.py`（5 条 BDD 守卫，含已坏版本排除与安装版本满足性检查）与 `backend/tests/test_dependency_guard.py`（早期 sqlmodel 版本，只查「有任意上界」，强度不足，不宜直接复制）。
 
-**状态**：⏸ DEFERRED（2026-12-05 目标收口时移出当期范围；属长期治理，非阻塞项）
+**状态**：✅ 核心已落地（G2 已引入 `backend/requirements.lock` 并在 CI 与 `Dockerfile` 强制使用，由 `test_g2_dependency_lock.py` 守卫；仅剩可选 `.github/dependabot.yml`）
 
 ---
 
@@ -492,7 +492,7 @@
 | A6 | publish_files 二进制文件 base64 支持 | v0.1.44 |
 | A7 | package-lock.json 版本元数据同步 | v0.1.44 |
 | A8 | 登录/注册 Cap captcha 集成 | v0.1.49 |
-| A9 | health check 503 vs 200 决策复审 | 决策完成（保持 200） |
+| A9 | health check 503 vs 200 决策复审 | 已修订（G2 改为 DB/存储故障返回 503，见 `docs/decisions/health-check-200-vs-503.md`） |
 | A10 | `revoke_all_for_entry` session 泄漏 | 656ca5a8 |
 | A11 | #3 entry 读取路径埋点 | v0.4.0(T032) |
 | A12 | #4 `compare_digest` 永真删除 | v0.4.0(T033) |
