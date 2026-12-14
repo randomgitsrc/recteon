@@ -979,3 +979,102 @@ class TestT014CliOAuthLoginAndPublicUploadGuard:
             )
             assert cb.status_code == 200
             assert cb.json()["access_token"]
+
+
+class TestG3C2ServePropagationAndDeployConfig:
+    """# contract: G3-C2 — serve CLI flag propagation, Docker build fallback/CORS, Node engines."""
+
+    def test_serve_propagates_host_port_base_url_to_get_app(
+        self, runner, isolated_fs, monkeypatch
+    ):
+        """# contract: G3-C2"""
+        import os
+
+        from recteon.main import get_app
+
+        monkeypatch.delenv("RECTEON_SERVER__HOST", raising=False)
+        monkeypatch.delenv("RECTEON_SERVER__PORT", raising=False)
+        monkeypatch.delenv("RECTEON_SERVER__BASE_URL", raising=False)
+
+        captured: dict[str, object] = {}
+
+        def fake_uvicorn_run(app_target, **kwargs):
+            assert app_target == "recteon.main:get_app"
+            assert kwargs.get("factory") is True
+            app = get_app()
+            captured["host"] = app.state.config.server.host
+            captured["port"] = app.state.config.server.port
+            captured["base_url"] = app.state.config.server.base_url
+            captured["share_url"] = app.state.share_service._build_share_url(
+                "demo-slug", "tok123"
+            )
+            captured["view_url"] = app.state.config.build_view_url("demo-slug")
+
+        with patch("uvicorn.run", side_effect=fake_uvicorn_run) as mock_uvicorn:
+            result = runner.invoke(
+                cli,
+                [
+                    "serve",
+                    "--host",
+                    "0.0.0.0",
+                    "--port",
+                    "9090",
+                    "--base-url",
+                    "http://192.168.1.10:9090",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert mock_uvicorn.called
+        assert captured["host"] == "0.0.0.0"
+        assert captured["port"] == 9090
+        assert captured["base_url"] == "http://192.168.1.10:9090"
+        assert captured["share_url"] == "http://192.168.1.10:9090/demo-slug?share=tok123"
+        assert captured["view_url"] == "http://192.168.1.10:9090/demo-slug"
+        # Env vars should be restored cleanly after uvicorn.run returns
+        assert "RECTEON_SERVER__HOST" not in os.environ
+        assert "RECTEON_SERVER__PORT" not in os.environ
+        assert "RECTEON_SERVER__BASE_URL" not in os.environ
+
+    def test_root_docker_compose_has_build_fallback_and_mcp_cors_origins(self):
+        """# contract: G3-C2"""
+        import yaml
+
+        repo_root = Path(__file__).resolve().parents[2]
+        compose_data = yaml.safe_load(
+            (repo_root / "docker-compose.yml").read_text(encoding="utf-8")
+        )
+        services = compose_data["services"]
+
+        recteon_svc = services["recteon"]
+        assert "image" in recteon_svc
+        assert "build" in recteon_svc
+        if isinstance(recteon_svc["build"], dict):
+            assert recteon_svc["build"].get("context") == "."
+            assert recteon_svc["build"].get("dockerfile") == "Dockerfile"
+        else:
+            assert recteon_svc["build"] == "."
+
+        mcp_env = services["mcp-server"]["environment"]
+        cors_entries = [
+            item.split("=", 1)[1]
+            for item in mcp_env
+            if isinstance(item, str) and item.startswith("MCP_CORS_ORIGINS=")
+        ]
+        assert cors_entries, "MCP_CORS_ORIGINS not found in mcp-server environment"
+        origins = {origin.strip() for origin in cors_entries[0].split(",")}
+        for expected in (
+            "https://claude.ai",
+            "https://cursor.sh",
+            "https://chatgpt.com",
+            "https://gemini.google.com",
+        ):
+            assert expected in origins
+
+    def test_frontend_package_json_declares_node_engine(self):
+        """# contract: G3-C2"""
+        repo_root = Path(__file__).resolve().parents[2]
+        pkg = json.loads(
+            (repo_root / "frontend" / "package.json").read_text(encoding="utf-8")
+        )
+        assert pkg.get("engines", {}).get("node") == ">=20.19.0"

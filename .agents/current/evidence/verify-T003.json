@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G3",
+  "task_id": "T003",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_cli.py -q --tb=short",
+  "exit_code": 0,
+  "head_sha": "d634d1b6eac4e4fd9703a077ba032310fc6d2106",
+  "product_tree_digest": "3c6b991916eae6760e563f331fc4fe321cfc3266379149d60c9c4b60ed3c9837",
+  "executed_at": "2026-12-14T17:06:55Z",
+  "owner": "g3-driver-e95-implement-T003",
+  "fencing_token": 95,
+  "output_sha256": "172421b63874192a65e65d73dc552a9c9c38ef257610676f298322c459a33fd9",
+  "output_truncated": false,
+  "stdout_tail": "........................................................                 [100%]\n",
+  "stderr_tail": "",
+  "receipt_sha256": "6f17d8bfc3515214d6df46d29e92d0059051355dc6c28ce2f89231751ee53a11"
+}

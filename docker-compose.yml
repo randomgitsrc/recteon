@@ -42,7 +42,7 @@ services:
       - RECTEON_PUBLIC_URL=${RECTEON_PUBLIC_URL:-http://localhost:8080}
       - MCP_PORT=33333
       - MCP_HOST=0.0.0.0
-      - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh
+      - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com
       - LOG_LEVEL=info
     depends_on:
       recteon:

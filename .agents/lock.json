@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e95-implement-T003",
-  "task_id": "T003",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 95,
-  "acquired_at": "2026-12-14T17:04:12Z",
-  "heartbeat_at": "2026-12-14T17:04:12Z",
-  "expire_at": "2026-12-14T17:49:12Z",
-  "base_sha": "f1f3022497a5b7d6d0c3c3c87c8c8dea2002051e"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

@@ -296,14 +296,35 @@ def serve(
     if config.server.base_url:
         click.echo(f"Base URL: {config.server.base_url}")
 
-    uvicorn.run(
-        "recteon.main:get_app",
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        workers=1 if reload else workers,
-        factory=True,
-    )
+    # Propagate CLI server overrides into env vars so get_app() picks them up
+    # in single-process, reload, and multi-worker modes.
+    env_overrides: dict[str, str] = {}
+    if host is not None:
+        env_overrides["RECTEON_SERVER__HOST"] = bind_host
+    if port is not None:
+        env_overrides["RECTEON_SERVER__PORT"] = str(bind_port)
+    if base_url is not None:
+        env_overrides["RECTEON_SERVER__BASE_URL"] = base_url
+
+    previous_env: dict[str, str | None] = {
+        key: os.environ.get(key) for key in env_overrides
+    }
+    os.environ.update(env_overrides)
+    try:
+        uvicorn.run(
+            "recteon.main:get_app",
+            host=bind_host,
+            port=bind_port,
+            reload=reload,
+            workers=1 if reload else workers,
+            factory=True,
+        )
+    finally:
+        for key, prev_value in previous_env.items():
+            if prev_value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = prev_value
 
 
 CREATE_EXAMPLES = """

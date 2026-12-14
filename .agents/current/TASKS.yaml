@@ -68,7 +68,7 @@ tasks:
   - id: T003
     milestone: G3
     title: "Fix recteon serve CLI flag propagation, local Docker build fallback & Node engines"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C2
     context_files:
