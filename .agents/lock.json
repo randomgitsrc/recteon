@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 107,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e108-implement-T007",
+  "task_id": "T007",
+  "fencing_token": 108,
+  "acquired_at": "2026-12-14T22:43:40Z",
+  "heartbeat_at": "2026-12-14T22:43:40Z",
+  "expire_at": "2026-12-14T23:28:40Z",
+  "base_sha": "de1e35453355c2bae155510174b9828b2c62b2ed"
 }
