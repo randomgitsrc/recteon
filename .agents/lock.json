@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e94-review2-T002",
-  "task_id": "T002",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 94,
-  "acquired_at": "2026-12-14T17:02:32Z",
-  "heartbeat_at": "2026-12-14T17:02:32Z",
-  "expire_at": "2026-12-14T17:47:32Z",
-  "base_sha": "0de4dad1ef3eab4d4525fef338a2a9be1eb0bcb7"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
