@@ -160,7 +160,7 @@ tasks:
   - id: T006
     milestone: G3
     title: "Align Cloud OAuth/MCP config defaults, mcp-service bootstrap & full valid OAuth loop in verify-cloud-stack.sh"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C5
     context_files:
@@ -180,7 +180,7 @@ tasks:
       - "Given scripts/verify-cloud-stack.sh running against the Docker Compose + Caddy stack, Then it executes a full valid OAuth 2.1 flow (DCR + PKCE S256 + RFC 8707/9207) -> Token Exchange -> MCP create_entry & get_entry -> scope-denied delete_entry -> Grant revocation -> immediate 401 on subsequent MCP call."
     depends_on: [T001]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py -q --tb=short
   - id: T007
     milestone: G3

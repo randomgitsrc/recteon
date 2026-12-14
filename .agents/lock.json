@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e105-review-T006",
-  "task_id": "T006",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 105,
-  "acquired_at": "2026-12-14T22:36:47Z",
-  "heartbeat_at": "2026-12-14T22:36:47Z",
-  "expire_at": "2026-12-14T23:21:47Z",
-  "base_sha": "094724e79dd256738a546c13ff2602680de51517"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
