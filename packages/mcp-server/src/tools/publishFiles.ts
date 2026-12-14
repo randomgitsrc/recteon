@@ -121,6 +121,53 @@ class SecurityRejection extends Error {
   }
 }
 
+export type ProgressToken = string | number;
+
+export interface ProgressNotification {
+  method: 'notifications/progress';
+  params: {
+    progressToken: ProgressToken;
+    progress: number;
+    total?: number;
+    message?: string;
+  };
+}
+
+export interface PublishFilesExtra {
+  _meta?: {
+    progressToken?: ProgressToken;
+    [key: string]: unknown;
+  };
+  sendNotification?: (notification: ProgressNotification) => Promise<void> | void;
+}
+
+export interface PublishFilesToolDefinition extends Omit<ToolDefinition, 'handler'> {
+  handler: (args: unknown, ctx: SessionContext, extra?: PublishFilesExtra) => Promise<ToolResult>;
+}
+
+function createProgressEmitter(extra?: PublishFilesExtra) {
+  const progressToken = extra?._meta?.progressToken;
+  const sendNotification = extra?.sendNotification;
+  if (progressToken === undefined || progressToken === null || typeof sendNotification !== 'function') {
+    return async (_progress: number, _total: number, _message: string): Promise<void> => {};
+  }
+  return async (progress: number, total: number, message: string): Promise<void> => {
+    try {
+      await sendNotification({
+        method: 'notifications/progress',
+        params: {
+          progressToken,
+          progress,
+          total,
+          message,
+        },
+      });
+    } catch (err) {
+      logger.debug({ err, progressToken, progress, total }, 'progress notification failed');
+    }
+  };
+}
+
 const schema = z.object({
   summary: z.string().min(1).max(500),
   paths: z.array(z.string().min(1)).min(1).max(50),
@@ -283,7 +330,7 @@ function formatSecurityError(rejection: SecurityRejection, allowedBases: string[
   );
 }
 
-export const publishFilesTool = (client: RecteonClient, config: ServerConfig): ToolDefinition => ({
+export const publishFilesTool = (client: RecteonClient, config: ServerConfig): PublishFilesToolDefinition => ({
   name: 'publish_files',
   description: `Publish local files or directories to Recteon. MCP Server reads files directly.
 
@@ -348,7 +395,7 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
     },
     required: ['summary', 'paths'],
   },
-  handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
+  handler: async (args: unknown, ctx: SessionContext, extra?: PublishFilesExtra): Promise<ToolResult> => {
     try {
       const params = schema.parse(args);
 
@@ -384,9 +431,12 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         pathMode = 'default';
       }
 
+      const emitProgress = createProgressEmitter(extra);
       const skipped: SkippedFile[] = [];
       const collected: CollectedFile[] = [];
       const visited = new Set<string>();
+
+      await emitProgress(0, params.paths.length + 2, `Scanning ${params.paths.length} path(s)...`);
 
       try {
         for (const inputPath of params.paths) {
@@ -481,14 +531,21 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         };
       }
 
+      const totalSteps = collected.length + 2;
+      let completedSteps = 1;
+      await emitProgress(completedSteps, totalSteps, `Scanned ${collected.length} file(s)`);
+
       // 读取内容 + 文本/二进制分类 + 总大小检查
       const files: EntryFile[] = [];
       let totalBytes = 0;
-      for (const cf of collected) {
+      for (let i = 0; i < collected.length; i++) {
+        const cf = collected[i];
         const buf = await fs.readFile(cf.absPath);
         if (looksBinary(buf)) {
           if (buf.length > MAX_BINARY_FILE_BYTES) {
             skipped.push({ path: cf.absPath, reason: 'too_large' });
+            completedSteps += 1;
+            await emitProgress(completedSteps, totalSteps, `Skipped ${cf.relPath} (${i + 1}/${collected.length})`);
             continue;
           }
           totalBytes += buf.length;
@@ -502,6 +559,8 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
             content_base64: buf.toString('base64'),
             path: cf.relPath,
           });
+          completedSteps += 1;
+          await emitProgress(completedSteps, totalSteps, `Read ${cf.relPath} (${i + 1}/${collected.length})`);
           continue;
         }
         totalBytes += buf.length;
@@ -515,6 +574,8 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
           content: buf.toString('utf-8'),
           path: cf.relPath,
         });
+        completedSteps += 1;
+        await emitProgress(completedSteps, totalSteps, `Read ${cf.relPath} (${i + 1}/${collected.length})`);
       }
 
       if (files.length === 0) {
@@ -537,6 +598,9 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         team_id: params.team_id,
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
       }, ctx.userToken);
+
+      completedSteps += 1;
+      await emitProgress(completedSteps, totalSteps, `Uploaded ${files.length} file(s)`);
 
       // 构造结果
       let text = `OK: 已发布 ${files.length} 个文件\n`;
