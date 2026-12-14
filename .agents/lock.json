@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e96-review-T003",
-  "task_id": "T003",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 96,
-  "acquired_at": "2026-12-14T17:07:19Z",
-  "heartbeat_at": "2026-12-14T17:07:19Z",
-  "expire_at": "2026-12-14T17:52:19Z",
-  "base_sha": "6973be41f145a94da1a895c6cb2868a462791f76"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
