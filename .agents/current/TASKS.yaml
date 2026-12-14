@@ -160,7 +160,7 @@ tasks:
   - id: T006
     milestone: G3
     title: "Align Cloud OAuth/MCP config defaults, mcp-service bootstrap & full valid OAuth loop in verify-cloud-stack.sh"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C5
     context_files:

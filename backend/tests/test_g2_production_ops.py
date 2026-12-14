@@ -1,16 +1,21 @@
-"""G2-C1, G2-C1.1 & G2-C2 contract tests: Production Operational Reliability, Cloud Stack Integration & Deployment Boundary."""
+"""G2-C1, G2-C1.1, G2-C2 & G3-C5 contract tests: Production Operational Reliability, Cloud Stack Integration & OAuth/MCP Alignment."""
 
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
 from collections import namedtuple
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import yaml
 from fastapi.testclient import TestClient
+from sqlmodel import Session, select
 
+from recteon.database import init_db
 from recteon.main import create_app
+from recteon.models import ApiKey, Entry, TeamMember, User
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DOCKERFILE = REPO_ROOT / "Dockerfile"
@@ -21,7 +26,9 @@ CADDYFILE = REPO_ROOT / "deploy" / "Caddyfile"
 ENV_CLOUD_EXAMPLE = REPO_ROOT / "deploy" / ".env.cloud.example"
 SMOKE_SCRIPT = REPO_ROOT / "scripts" / "smoke-cloud.sh"
 VERIFY_CLOUD_STACK_SCRIPT = REPO_ROOT / "scripts" / "verify-cloud-stack.sh"
+BOOTSTRAP_MCP_SCRIPT = REPO_ROOT / "scripts" / "bootstrap-mcp-service.py"
 DEPLOYMENT_DOC = REPO_ROOT / "docs" / "guides" / "DEPLOYMENT.md"
+OAUTH_DEPLOYMENT_DOC = REPO_ROOT / "docs" / "guides" / "oauth-deployment.md"
 MAIN_PY = REPO_ROOT / "backend" / "recteon" / "main.py"
 
 
@@ -185,3 +192,137 @@ class TestG2C2DeploymentPlanAndExternalResourceBoundary:
         assert "scripts/smoke-cloud.sh" in text
         assert "scripts/verify-cloud-stack.sh" in text
         assert "docker-compose.yml` 中的 `build.context` 指向 `./backend`" not in text
+
+
+# contract: G3-C5
+class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
+    """Verify Cloud OAuth/MCP defaults, idempotent mcp-service bootstrap, and full OAuth 2.1 + MCP verification loop."""
+
+    def test_g3_c5_cloud_compose_and_env_example_align_oauth_mcp_defaults(self) -> None:
+        cfg = yaml.safe_load(CLOUD_COMPOSE.read_text(encoding="utf-8"))
+        services = cfg["services"]
+
+        recteon_env = {
+            item.split("=", 1)[0]: item.split("=", 1)[1]
+            for item in services["recteon"].get("environment", [])
+            if isinstance(item, str) and "=" in item
+        }
+        assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION" in recteon_env
+        assert "persistent" in recteon_env["RECTEON_OAUTH__REFRESH_TOKEN_ROTATION"]
+
+        mcp_env = {
+            item.split("=", 1)[0]: item.split("=", 1)[1]
+            for item in services["mcp-server"].get("environment", [])
+            if isinstance(item, str) and "=" in item
+        }
+        assert "MCP_OAUTH_SCOPES" in mcp_env
+        assert "read,write" in mcp_env["MCP_OAUTH_SCOPES"]
+        assert "delete" not in mcp_env["MCP_OAUTH_SCOPES"]
+
+        cors_origins = mcp_env.get("MCP_CORS_ORIGINS", "")
+        for origin in (
+            "https://claude.ai",
+            "https://cursor.sh",
+            "https://chatgpt.com",
+            "https://gemini.google.com",
+        ):
+            assert origin in cors_origins, f"Missing {origin} in Cloud Compose MCP_CORS_ORIGINS: {cors_origins}"
+
+        env_template = ENV_CLOUD_EXAMPLE.read_text(encoding="utf-8")
+        assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent" in env_template
+        assert "MCP_OAUTH_SCOPES=read,write" in env_template
+        assert "https://gemini.google.com" in env_template
+        assert "scripts/bootstrap-mcp-service.py" in env_template
+
+        oauth_doc = OAUTH_DEPLOYMENT_DOC.read_text(encoding="utf-8")
+        assert "scripts/bootstrap-mcp-service.py" in oauth_doc
+        assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent" in oauth_doc
+        assert "MCP_OAUTH_SCOPES=read,write" in oauth_doc
+        assert "https://gemini.google.com" in oauth_doc
+        assert "scripts/verify-cloud-stack.sh" in oauth_doc
+
+    def test_g3_c5_bootstrap_mcp_service_is_idempotent_and_non_admin(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "recteon.db"
+        assert BOOTSTRAP_MCP_SCRIPT.is_file()
+
+        first = subprocess.run(
+            [sys.executable, str(BOOTSTRAP_MCP_SCRIPT), "--db-path", str(db_path), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert first.returncode == 0, f"First run failed: {first.stderr}"
+        first_data = json.loads(first.stdout)
+        assert first_data["username"] == "mcp-service"
+        assert first_data["is_admin"] is False
+        assert first_data["entries_count"] == 0
+        assert first_data["teams_count"] == 0
+        assert first_data["created_user"] is True
+        assert first_data["created_key"] is True
+        assert str(first_data["api_key"]).startswith("rc_live_")
+
+        second = subprocess.run(
+            [sys.executable, str(BOOTSTRAP_MCP_SCRIPT), "--db-path", str(db_path), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert second.returncode == 0, f"Second run failed: {second.stderr}"
+        second_data = json.loads(second.stdout)
+        assert second_data["username"] == "mcp-service"
+        assert second_data["is_admin"] is False
+        assert second_data["entries_count"] == 0
+        assert second_data["teams_count"] == 0
+        assert second_data["created_user"] is False
+        assert second_data["created_key"] is False
+        assert second_data["api_key"] is None
+        assert second_data["key_prefix"] == first_data["key_prefix"]
+
+        # Verify DB state directly: single non-admin user, single key, 0 entries, 0 teams
+        engine = init_db(db_path, run_migrations=False)
+        with Session(engine) as session:
+            users = session.exec(select(User).where(User.username == "mcp-service")).all()
+            assert len(users) == 1
+            svc_user = users[0]
+            assert svc_user.is_admin is False
+            assert svc_user.is_active is True
+
+            keys = session.exec(select(ApiKey).where(ApiKey.user_id == svc_user.id)).all()
+            assert len(keys) == 1
+            assert keys[0].scopes is None
+
+            entries = session.exec(select(Entry).where(Entry.owner_id == svc_user.id)).all()
+            teams = session.exec(select(TeamMember).where(TeamMember.user_id == svc_user.id)).all()
+            assert len(entries) == 0
+            assert len(teams) == 0
+
+    def test_g3_c5_verify_cloud_stack_contains_full_oauth_mcp_loop_and_valid_syntax(self) -> None:
+        res = subprocess.run(
+            ["bash", "-n", str(VERIFY_CLOUD_STACK_SCRIPT)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"bash -n failed: {res.stderr}"
+
+        text = VERIFY_CLOUD_STACK_SCRIPT.read_text(encoding="utf-8")
+        for required_snippet in (
+            "scripts/bootstrap-mcp-service.py",
+            "/oauth/register",
+            "code_challenge_method",
+            "S256",
+            "resource",
+            "/api/v1/oauth/consent-context",
+            "/api/v1/oauth/authorize/consent",
+            "X-CSRF-Token",
+            '"iss"',
+            "/oauth/token",
+            "code_verifier",
+            "create_entry",
+            "get_entry",
+            "delete_entry",
+            "isError",
+            "/api/v1/auth/oauth/grants",
+            "assert st == 401",
+        ):
+            assert required_snippet in text, f"Missing {required_snippet!r} in verify-cloud-stack.sh"
