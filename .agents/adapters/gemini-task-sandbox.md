@@ -1,17 +1,20 @@
 # Adapter 3A：云端单命令沙盒（`platform="gemini-task-sandbox"`）
 
-所有经评估的安全命令须以**零权限审批弹窗**方式静默执行，严禁因命令写法不规范频繁触发人类弹窗审批。
+适用于 Gemini Task 的交互、定时、连续与子代理执行。以安全、合规的零不必要审批弹窗为目标；平台实际要求的审批必须遵守，不通过拆分、代理或脚本隐藏受审操作，不承诺平台一定不弹窗。以下规则仅约束本 Adapter，不改变 Forge 全局协议、租约、CAS、Fencing、验收或授权边界（`proto.py` 核心不含任何针对本 Adapter 的硬编码分支）。
 
 ## Pre-Clone（定时空沙箱克隆前）
 
-- 锁预检：公开库用无鉴权公开 `GET`；私有库用独立的 `git clone --depth 1 --filter=blob:none --no-checkout --branch <BRANCH> --single-branch <REPO_URL> <PRECHECK_DIR>` 与 `git show HEAD:.agents/lock.json`（交由原生 `git` 静默认证）。
-- 放行后单条独立执行 `git clone --branch <BRANCH> --single-branch <REPO_URL> "$WORK_ROOT/repo"`，严禁串联 `&&` 或 `cd && git`。
+- 锁预检：公开库用无鉴权公开 `GET`；私有库用独立的 `git clone --depth 1 --filter=blob:none --no-checkout --branch <BRANCH> --single-branch <REPO_URL> <PRECHECK_DIR>` 与 `git show HEAD:.agents/coordination.json`（兼容未迁移的旧版 v0.4.8 布局；交由原生 Git 静默认证）。若为 `bounded_continuous` 模式且状态为 `completed`/`halted`，须同时核对 `.agents/config.json` 与 `.agents/state/control.json` 中的 `project_policy`（`explicit_stop`/`authorization_revoked` 永远停机）并在进仓后运行 `proto.py project-decide --json`。
+- 放行后单条独立执行 `git clone --branch <BRANCH> --single-branch <REPO_URL> <WORK_ROOT>/repo`；通过工具的 `Cwd` 参数指定工作目录。
 
-## In-Repo（进仓后全流程四要素）
+## In-Repo：Gemini Task 沙箱与 Git 执行铁律
 
-1. **命令与工具（单条独立 + 分轮执行）**：
-   - 每条 `git` 命令（`status`、`fetch`、`checkout`、`add`、`commit`、`merge --ff-only`、`pull`、`push`、`branch -d`、`log`、`rev-parse`、`tag` 等）必须作为**唯一一条独立命令**执行；严禁串联（`&&`、`;`、`||`）、管道（`|`）、命令替换（`$(...)` / 反引号）、Here-Doc（`<<`）以及 `cd <dir> && git ...`（必须通过工具的工作目录参数如 `Cwd` 切换目录）。
-   - **文件式提交与分轮节流**：提交/标签说明一律先写入 `$TMPDIR/commit_msg.txt`（或 `proto.py lock/unlock/archive --write-commit-msg "$TMPDIR/commit_msg.txt"`），严禁使用 `git commit -m "..."` 传入多行或含括号/引号/冒号的长文本；`verify_cmd`、`proto.py check`、`proto.py verify-diff` 全部返回 `0` 后，再将 `git add <paths>`、`git commit -F "$TMPDIR/commit_msg.txt"`、`git push` 拆分为**独立轮次**依次执行，严禁与前置修改/加锁/解锁脚本同批排队。
-2. **工作区**：预检放行后创建 `WORK_ROOT` 与仓外 `TMPDIR="$WORK_ROOT/.tmp"`（仓内仅允许回退到被 `.gitignore` 忽略的 `.tmp/`，严禁硬编码全局 `/tmp` 固定文件名或自造其他临时目录）。
-3. **凭证与只读查询（凭据零触碰）**：交由原生 `git` 命令静默调用内置 credential helper；**严禁**在 bash/Python 中读取 `~/.git-credentials`、`.netrc`、凭据环境变量，或调用 `git credential fill`、`git config --global credential.helper`、`chmod ~/.git-credentials`；**严禁**在脚本中携带 `Authorization: Bearer <token>` 向 `api.github.com` 发起任何请求（包括私有库 `GET`）。公开库 CI 查询用无鉴权公开 `GET`；已克隆仓内检查远端状态优先用独立的 `git fetch origin`、`git branch -r`、`git log origin/<branch>`。
-4. **平台特有禁令与能力边界**：除全局 `<universal_denylist>`（见 [PROTOCOL.md](../PROTOCOL.md) §2.4）外，严禁明文 PAT、`git clean -fd`、`git reset --hard`、`rm -rf`；删除已合入分支用 `git branch -d`，快进合并用 `git merge --ff-only`，分支推送仅推非 `<DEFAULT_BRANCH>` 分支；无本地特需能力时遇仅剩 `node_requirement: local_*` 直接 `SKIP`。
+1. **单条独立命令**：每次 bash/Git 工具调用只执行一条独立命令，严禁使用 `&&`、`;`、`||`、管道 `|`、命令替换 `$(...)` / 反引号、heredoc `<<` 或 `cd ... &&`。统一通过工具的 `Cwd` 指定工作目录。复合 `verify_cmd` 按原有验收语义分别顺序执行，不省略任何检查；不得为了减少弹窗降低门禁。
+2. **Driver–Worker 控制反转与分轮提交**：优先采用 Driver–Worker 控制反转（`execution_contract.delivery_contract` + `proto.py deliver-result`）：Worker 仅修改产品代码/测试并输出结构化交付 JSON，不直接手改 `.agents/coordination.json` / `.agents/state/control.json` / `.agents/goals/<gid>/{TASKS.yaml,PROGRESS.jsonl,HANDOFF.md,RELEASE.json}`；由 Driver 统一执行 `lock` / `deliver-result` / `unlock`。严禁使用 `git commit -m`。提交说明统一写入仓内稳定路径 `.tmp/commit_msg.txt`（禁止变体文件名，严禁写入仓外 `/tmp/`），由原生文件工具或 `--write-commit-msg .tmp/commit_msg.txt` 生成。将 `git add <paths>`、`git commit -F <msg_file>`（默认 `.tmp/commit_msg.txt`）、`git push`（非强制）严格拆为独立工具轮次，顺序执行、不并行、不拼接，严禁未 commit 直接 push。
+3. **文件读写与工作区**：读改文件优先使用原生文件工具，不用 `cat`/`sed`/Shell heredoc 代替原生编辑。临时文件统一放在仓内 gitignored `.tmp/`，保持工作区隔离、不跟踪临时文件。
+4. **干净 Git 通道与授权 API 通道隔离**：
+   - 常规拉取、开发、提交、推送使用干净 Git 通道，由原生 Git credential helper 静默认证；禁止读取 `~/.git-credentials`、`.netrc`、环境变量 token，禁止 `git credential fill`、更改全局 credential helper 或暴露明文 PAT。日常操作不调用远端托管 API；批量 Git 流程优先交给具备相应授权的独立子代理串行完成，仍须遵循同等权限与 Forge 单锁规则。
+   - 仅在私有库 CI 日志、PR 或项目已授权的 Issue/Review 发现与回写真正需要托管 API 时，优先用原生授权连接器或受控认证工具；已接触 API 的会话不紧接着执行 `git commit`，后续 Git 写操作交回干净子代理。
+5. **发布优先走仓库自带 CI/PR 工作流**：向受保护默认分支（如 `main`）合流时，优先推送特性/发布分支触发仓库自带 CI 或 Auto-PR（或显式 `workflow_dispatch`），避免在沙箱侧自行调用 API 建/合 PR。
+6. **禁止高危与受保护命令**：除 [PROTOCOL.md](../PROTOCOL.md) §2.4 的全局 `<universal_denylist>` 外，严禁直推默认分支（如 `git push origin main`）、`git push --force` / `-f`、`git branch -D`、`git clean -fd`、`git reset --hard` 及对受控目录执行 `rm -rf`。合法快进合并使用 `git merge --ff-only`，删除已合入本地分支使用 `git branch -d`；禁止为清理而丢弃未交付工作。无本地特需能力时遇仅剩 `node_requirement: local_*` 直接 `SKIP`。
+7. **子代理静默阻塞恢复、分段持久化与合规同步**：如遇子代理静默阻塞或未完成抢锁退出，直接核查 Harness 子代理状态与 `proto.py status` 的 `pre_claim_anomaly`；仅 `.agents/coordination.json` 脏时执行 `python3 .agents/scripts/proto.py recover-preclaim`（存在未提交产品文件时拒绝覆盖），最多执行 **1 次有界重试**，仍异常即升级汇报。每个切片的 `lock` 与 `unlock` 均须完成逐切片远端 CAS/Fencing 持久化；发布后执行 `main` → `dev/auto-dev` 同步合并时，须在合并提交本身将 `.agents/goals/<gid>/` 与 `.agents/coordination.json` 对齐至 `origin/main` 的归档 `halted` 态，并始终维持 `T998` → `T999` 顺序。

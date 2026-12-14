@@ -110,9 +110,13 @@ class TestG2C5CiQualityGates:
     def test_g2_c5_1_playbook_and_agents_have_no_stale_branch_or_ci_instructions(
         self,
     ) -> None:
+        config = json.loads((REPO_ROOT / ".agents" / "config.json").read_text(encoding="utf-8"))
+        integration_branch = config.get("integration_branch", "dev/auto-dev")
+        stale_branch = "dev/auto-forge" if integration_branch == "dev/auto-dev" else "dev/auto-dev"
         for doc in (PLAYBOOK_MD, AGENTS_MD):
             text = doc.read_text(encoding="utf-8")
-            assert "dev/auto-dev" not in text, f"Stale dev/auto-dev reference found in {doc.name}"
+            assert stale_branch not in text, f"Stale {stale_branch} reference found in {doc.name}"
+            assert integration_branch in text, f"Expected {integration_branch} in {doc.name}"
         agents_text = AGENTS_MD.read_text(encoding="utf-8")
         assert "ruff 不在 CI" not in agents_text
 

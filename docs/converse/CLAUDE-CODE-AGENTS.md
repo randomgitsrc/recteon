@@ -112,7 +112,7 @@ export VISION_API_FORMAT="openai"
 
 ```bash
 # 分析单张截图
-claude --agent vision-helper "分析 /home/kity/screenshot.png 中的页面布局"
+claude --agent vision-helper "分析 /tmp/screenshot.png 中的页面布局"
 
 # 对话中派发
 > 用 vision-helper 检查 /tmp/demo-diagrams.png 的 mermaid 渲染效果

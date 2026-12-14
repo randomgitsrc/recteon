@@ -13,15 +13,17 @@ Three packages:
 
 - [Website](https://recteon.com): Product overview, interactive dual-view showcase, documentation
 - [Public Cloud Hub](https://hub.recteon.com): Hosted instance (`https://hub.recteon.com/mcp` for remote MCP)
-- [README](https://github.com/randomgitsrc/recteon/blob/main/README.md): Quick start, rendering capabilities, CLI reference
-- [Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): Self-hosted setup, `RECTEON_*` env vars, systemd, reverse proxy
+- [README](https://github.com/randomgitsrc/recteon/blob/main/README.md): Quick start, four surfaces (Web UI, CLI, REST API, MCP), rendering capabilities
+- [Project Index](https://github.com/randomgitsrc/recteon/blob/main/INDEX.md): Complete documentation & onboarding map
+- [Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/DEPLOYMENT.md): Self-hosted setup, Docker Compose, Cloud stack, `RECTEON_*` env vars, systemd, reverse proxy
+- [Backend API & CLI Reference](https://github.com/randomgitsrc/recteon/blob/main/backend/README.md): REST API endpoints, CLI commands, configuration
 
 ## MCP Integration
 
 - **Remote MCP Endpoint**: `https://<host>/mcp` (Streamable HTTP, OAuth 2.1 with PKCE S256, DCR, CIMD, RFC 8707 `resource`/`aud`, RFC 9207 `iss`, RFC 9728 Protected Resource Metadata).
 - **Tools (7)**: `create_entry`, `publish_files`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams`.
 - [MCP Server README](https://github.com/randomgitsrc/recteon/blob/main/packages/mcp-server/README.md): Tool reference, local/remote dual mode, Docker Path Namespace mapping, security model
-- [OAuth Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/process/oauth-deployment.md): Connecting Claude, ChatGPT, Gemini, Codex, and Cursor
+- [OAuth Deployment Guide](https://github.com/randomgitsrc/recteon/blob/main/docs/guides/oauth-deployment.md): Connecting Claude, ChatGPT, Gemini, Codex, and Cursor
 
 ## Agent Read-Back & Discovery
 

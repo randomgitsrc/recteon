@@ -1,51 +1,70 @@
-# Recteon — 项目导航
+# Recteon — 项目总导航
 
-> Backend/Frontend v0.1.0 · MCP Server v0.1.0
+> Backend/Frontend v0.1.0 · MCP Server v0.1.0 · Forge v0.5.4（默认开发分支 `dev/auto-dev`）
 
-Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP 发布内容，人在浏览器里查看格式化结果，其他 Agent 可通过 API 或 MCP 读回结构化内容。
+Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP 发布内容，人在浏览器网站中查看格式化结果，其他 Agent 可通过 API 或 MCP 读回结构化内容。
 
-## 快速入口
+## 1. 新用户与运维部署动线
 
-| 目的 | 文件 |
-|------|------|
-| 了解项目 | `README.md` / `README.zh-CN.md` |
-| 开始开发 | `CLAUDE.md`（Claude Code）/ `AGENTS.md`（OpenCode / 其他 Agent） |
-| 自动化接力任务 | `.agents/HANDOFF.md`（下轮入口）· `.agents/TASKS.yaml`（任务状态机）· `.agents/PROTOCOL.md`（协议全文） |
-| 部署运行 | `docs/guides/DEPLOYMENT.md` |
-| OAuth 2.1 与远程 MCP 部署（Gemini / ChatGPT） | `docs/process/oauth-deployment.md` |
-| MCP Server 使用与配置 | `packages/mcp-server/README.md` |
-| 后端 API 与 CLI 参考 | `backend/README.md` |
-| 本地调试 | `docs/guides/DEBUGGING.md` |
-| Agent 部署与 UI 提示词 | `docs/guides/agent-deployment-guide.md` · `docs/guides/agent-design-guide.md` |
+| 目标 | 推荐入口 |
+|------|----------|
+| 快速了解产品与四端能力（网站 / CLI / API / MCP） | [README.md](README.md) · [README.zh-CN.md](README.zh-CN.md) · [llms.txt](llms.txt) |
+| 安装与部署（pipx / Docker / systemd / Cloud + Caddy + R2） | [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) |
+| OAuth 2.1 授权与远程多用户 MCP（Gemini / ChatGPT） | [docs/guides/oauth-deployment.md](docs/guides/oauth-deployment.md) |
+| 后端 REST API 与 CLI 命令参考 | [backend/README.md](backend/README.md) |
+| 网站前端（Web UI）功能与构建说明 | [frontend/README.md](frontend/README.md) |
+| MCP Server 安装、双模式配置与 7 个工具参考 | [packages/mcp-server/README.md](packages/mcp-server/README.md) · [packages/recteon-mcp/README.md](packages/recteon-mcp/README.md) |
+| 版本升级与破坏性变更注意事项 | [docs/process/upgrading.md](docs/process/upgrading.md) · [CHANGELOG.md](CHANGELOG.md) |
 
-## 开发与运维流程（`docs/process/`）
+## 2. 新开发者与新 Agent 接手路径
+
+建议按以下顺序阅读，5 分钟内建立完整心智模型：
+
+1. **工程总规范**：[AGENTS.md](AGENTS.md)（架构、环境隔离铁律、常用命令、CI 门禁）；Claude Code 用户同时参考 [CLAUDE.md](CLAUDE.md)。
+2. **自动化研发协议（Agateon Forge v0.5.4）**：
+   - 执行入口与意图路由：[`.agents/skills/autodev-protocol/SKILL.md`](.agents/skills/autodev-protocol/SKILL.md)
+   - 协议全文与配置：[`.agents/PROTOCOL.md`](.agents/PROTOCOL.md) · [`.agents/config.json`](.agents/config.json)（集成分支 `dev/auto-dev`）
+   - 活体工程手册与踩坑记录：[`.agents/PLAYBOOK.md`](.agents/PLAYBOOK.md)
+   - 当前目标与交接快照：[`.agents/current/GOAL.md`](.agents/current/GOAL.md) · [`.agents/current/HANDOFF.md`](.agents/current/HANDOFF.md) · [`.agents/current/TASKS.yaml`](.agents/current/TASKS.yaml) · [`.agents/lock.json`](.agents/lock.json)
+3. **本地调试与前端设计**：[docs/guides/DEBUGGING.md](docs/guides/DEBUGGING.md) · [docs/process/debug-workflow.md](docs/process/debug-workflow.md) · [DESIGN.md](DESIGN.md)。
+
+## 3. 专题指南与工程文档
+
+### 指南（`docs/guides/`）
 
 | 文件 | 说明 |
 |------|------|
-| `~/.agate/current/agate/WORKFLOW.md` | 当前主流程（P0–P8 子 Agent 编排，[agate](https://github.com/randomgitsrc/agateon)） |
-| `docs/process/oauth-deployment.md` | OAuth 2.1 授权服务与远程多用户 MCP 部署运维指南 |
-| `docs/process/release.md` | 发布流程（PyPI / npm / `make ship`） |
-| `docs/process/upgrading.md` | 升级指南（破坏性变更 / 升级顺序 / 注意事项，按版本追加） |
-| `docs/process/debug-workflow.md` | 调试工作流 |
-| `docs/process/doc-sync-pipeline.md` | 文档与版本同步规则 |
-| `docs/process/env-check-protocol.md` | 任务启动前环境自检协议 |
-| `docs/process/gstack-review-guide.md` | 评审角色手册（`/review` `/cso` 等） |
-| `docs/process/subagent-dispatch-guide.md` | 子 Agent 派发规范 |
+| [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) | 自托管、Docker Compose、systemd/launchd 与 Cloud 生产栈部署指南 |
+| [docs/guides/oauth-deployment.md](docs/guides/oauth-deployment.md) | OAuth 2.1 授权服务与远程多用户 MCP 部署运维指南 |
+| [docs/guides/DEBUGGING.md](docs/guides/DEBUGGING.md) | 本地前后端与隔离环境调试手册 |
+| [docs/guides/agent-deployment-guide.md](docs/guides/agent-deployment-guide.md) | 面向 AI Agent 的 Recteon 自动化部署参考 |
+| [docs/guides/agent-design-guide.md](docs/guides/agent-design-guide.md) | 面向 AI Agent 的前端 UI 组件构建提示词 |
+| [docs/guides/cap-captcha-integration-guide.md](docs/guides/cap-captcha-integration-guide.md) | 内置 Cap PoW 验证码集成与配置指南 |
+| [docs/guides/plantuml-syntax-guide.md](docs/guides/plantuml-syntax-guide.md) | PlantUML 图表语法与渲染参考 |
 
-## 架构、设计、决策与路线
+### 流程与发布（`docs/process/`）
+
+| 文件 | 说明 |
+|------|------|
+| [docs/process/debug-workflow.md](docs/process/debug-workflow.md) | 隔离调试服务（`:8888` / 多实例）与 E2E 验证流程 |
+| [docs/process/release.md](docs/process/release.md) | 发布流程（PyPI / npm / GHCR / `make ship`） |
+| [docs/process/upgrading.md](docs/process/upgrading.md) | 升级指南（破坏性变更与升级顺序） |
+| [docs/process/doc-sync-pipeline.md](docs/process/doc-sync-pipeline.md) | 文档与版本号同步机制（`VERSIONS.json`） |
+
+### 架构、决策、设计与笔记
 
 | 目录 / 文件 | 说明 |
 |-------------|------|
-| `docs/architecture/` | 架构边界与安全模型（`authz-model.md`、`html-preview-security-modes.md`、`sqlite-concurrency.md`） |
-| `docs/design-notes/` | 功能设计说明（`team-visibility.md` 等） |
-| `docs/decisions/` | 架构决策记录 ADR（`health-check-200-vs-503.md`、`mcp-no-update-entry.md`、`mcp-vs-cli-positioning.md`） |
-| `docs/specs/` | 生效中的契约规格（`authz-spec.yaml`） |
-| `docs/notes/` | 持续沉淀的踩坑经验（`lessons.md`、`debug-lessons.md`、`svg-mermaid-patterns.md` 等） |
-| `docs/strategy/` | 产品定位与方向（`product-positioning.md`） |
-| `docs/roadmap/improvement-backlog.md` | 待办改进项与演进路线 |
-| `docs/converse/` | 本地 Agent 角色定义源（由 `scripts/setup-local-config.sh` 软链到 `.claude/agents` 与 `.opencode/agents`） |
+| `docs/architecture/` | 架构边界与安全模型：[authz-model.md](docs/architecture/authz-model.md)、[html-preview-security-modes.md](docs/architecture/html-preview-security-modes.md)、[sqlite-concurrency.md](docs/architecture/sqlite-concurrency.md) |
+| `docs/decisions/` | 架构决策记录 ADR：[health-check-200-vs-503.md](docs/decisions/health-check-200-vs-503.md)、[mcp-no-update-entry.md](docs/decisions/mcp-no-update-entry.md)、[mcp-vs-cli-positioning.md](docs/decisions/mcp-vs-cli-positioning.md) |
+| `docs/design-notes/` | 功能设计说明：[team-visibility.md](docs/design-notes/team-visibility.md) |
+| `docs/specs/` | 生效中的契约规格：[authz-spec.yaml](docs/specs/authz-spec.yaml) |
+| `docs/notes/` | 持续沉淀的工程经验：[debug-lessons.md](docs/notes/debug-lessons.md)、[lessons.md](docs/notes/lessons.md)、[svg-mermaid-patterns.md](docs/notes/svg-mermaid-patterns.md) |
+| `docs/strategy/` & `docs/roadmap/` | 产品定位：[product-positioning.md](docs/strategy/product-positioning.md)；待办路线：[improvement-backlog.md](docs/roadmap/improvement-backlog.md) |
+| `docs/converse/` | 本地 IDE Subagent 角色定义源（[CLAUDE-CODE-AGENTS.md](docs/converse/CLAUDE-CODE-AGENTS.md)，由 `scripts/setup-local-config.sh` 软链到 `.claude/agents` 与 `.opencode/agents`） |
 
-## 归档与历史记录
+## 4. 历史归档
 
-- 编排状态（任务看板 `tasks/active-tasks.md`、已完成任务产物、评审/复盘、计划与日志）统一在 agate 工作区 `{AGATE_WORKSPACE}/`（默认 `agate-workspace/`），**不属于本仓库版本控制**。
-- 已过时的过程文档与历史需求稿归档在 `docs/archive/`（如 `multi-device-guide.md`、`plantuml-rendering-feasibility.md`、`recteon-star-function-20260812.md`、`recteon-web-publish-20261001.md`），仅供追溯，不代表当前行为。
+- 已完成的自动化研发里程碑归档在 `.agents/archive/`（如 `G1/`、`G2/`）。
+- 已过时的过程文档、已清偿债项复盘与早期需求稿统一归档在 `docs/archive/`（仅供历史追溯，不代表当前行为）。
+- 一次性验证/调试脚本统一归档在 `scripts/archived/` 与 `frontend/scripts/archived/`。

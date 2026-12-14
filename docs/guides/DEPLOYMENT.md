@@ -2,7 +2,7 @@
 
 > 完整的环境部署、使用教程和卸载说明
 >
-> 如需启用可选的 **OAuth 2.1 授权服务与远程多用户 MCP（Google Gemini / OpenAI ChatGPT 接入）**，请参阅 [OAuth 部署与运维指南](../process/oauth-deployment.md)。
+> 如需启用可选的 **OAuth 2.1 授权服务与远程多用户 MCP（Google Gemini / OpenAI ChatGPT 接入）**，请参阅 [OAuth 部署与运维指南](./oauth-deployment.md)。
 
 ## 📋 目录
 
