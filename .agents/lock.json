@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 97,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e98-review-T004",
+  "task_id": "T004",
+  "fencing_token": 98,
+  "acquired_at": "2026-12-14T17:24:45Z",
+  "heartbeat_at": "2026-12-14T17:24:45Z",
+  "expire_at": "2026-12-14T18:09:45Z",
+  "base_sha": "ca4c7f0d31033b8a81cbbc3e2430131e246b5a48"
 }
