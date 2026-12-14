@@ -331,3 +331,55 @@ class TestG3C4PrimaryFileSemantics:
         by_name = {f["filename"]: f for f in fetched["files"]}
         assert by_name["overview.md"]["is_primary"] is True
         assert by_name["README.md"]["is_primary"] is False
+
+    def test_remote_client_parse_entry_preserves_is_primary(self):
+        from recteon.client import RecteonClient, RemoteFile
+
+        default_file = RemoteFile(1, "a.md", "a.md", "markdown", False, 10, 1)
+        assert default_file.is_primary is False
+
+        client = RecteonClient("http://localhost:8000")
+        entry = client._parse_entry(
+            {
+                "id": 10,
+                "slug": "remote-primary-test",
+                "summary": "remote test",
+                "status": "active",
+                "tags": [],
+                "files": [
+                    {
+                        "id": 1,
+                        "path": "README.md",
+                        "filename": "README.md",
+                        "language": "markdown",
+                        "is_binary": False,
+                        "size": 12,
+                        "line_count": 1,
+                        "is_primary": False,
+                    },
+                    {
+                        "id": 2,
+                        "path": "docs/guide.md",
+                        "filename": "guide.md",
+                        "language": "markdown",
+                        "is_binary": False,
+                        "size": 24,
+                        "line_count": 2,
+                        "is_primary": True,
+                    },
+                    {
+                        "id": 3,
+                        "path": "notes.txt",
+                        "filename": "notes.txt",
+                        "language": "text",
+                        "is_binary": False,
+                        "size": 5,
+                        "line_count": 1,
+                    },
+                ],
+            }
+        )
+        by_name = {f.filename: f for f in entry.files}
+        assert by_name["guide.md"].is_primary is True
+        assert by_name["README.md"].is_primary is False
+        assert by_name["notes.txt"].is_primary is False

@@ -5,14 +5,14 @@
   "task_id": "T005",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_entry_file_order.py tests/test_g2_data_reliability.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "a16bce446d049ac0bf027fc49d5a7366203a3914",
-  "product_tree_digest": "8279cac5064acd91fdfc3820b2368ed4c29590dc44cb616434bdd7e23e1cc712",
-  "executed_at": "2026-12-14T22:22:13Z",
-  "owner": "g3-driver-e100-implement-T005",
-  "fencing_token": 100,
-  "output_sha256": "f68385d8ea4549e30c4cd6a0007579edf68aecb99c87a9cf6e227daf3f999f88",
+  "head_sha": "7cf0bfb14e04261a61e1b55e343ad3bc377b37c8",
+  "product_tree_digest": "2f7b015f69b304fcec701120d3ed6ddcd01267d894a3da9af1aefa1dfffdb41e",
+  "executed_at": "2026-12-14T22:28:08Z",
+  "owner": "g3-driver-e102-rework-T005",
+  "fencing_token": 102,
+  "output_sha256": "267a9591103c890874d9c9990f0ae9148c248b68fbd05d6f175625e1f1dcfa02",
   "output_truncated": false,
-  "stdout_tail": ".................                                                        [100%]\n=============================== warnings summary ===============================\n../.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_b9b8589a65e8fac7/project_work/run_20261214_gov/recteon/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
+  "stdout_tail": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_b9b8589a65e8fac7/project_work/run_20261214_gov/recteon/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
   "stderr_tail": "",
-  "receipt_sha256": "4a8e5354f2dd804756e198f92d008f5f60fade4c45dcc497a2266e8b2010ccb2"
+  "receipt_sha256": "3726d57248cc95dc6f69f50d7400fbbd8c443e4e3d72253f6f1fef36b754b3dc"
 }

@@ -76,6 +76,7 @@ export interface FileResponse {
   is_binary: boolean
   size: number
   line_count: number
+  is_primary?: boolean
 }
 
 export interface EntryListApiResponse {

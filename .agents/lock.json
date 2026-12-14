@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e102-rework-T005",
-  "task_id": "T005",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 102,
-  "acquired_at": "2026-12-14T22:25:20Z",
-  "heartbeat_at": "2026-12-14T22:25:20Z",
-  "expire_at": "2026-12-14T23:10:20Z",
-  "base_sha": "c92a6d3e69c31c857123233671f810e6c1a37560"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

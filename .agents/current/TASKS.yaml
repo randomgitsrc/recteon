@@ -119,7 +119,7 @@ tasks:
   - id: T005
     milestone: G3
     title: "Persisted multi-file primary file semantics (DB, API, CLI, MCP & restore-merge)"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C4
     context_files:

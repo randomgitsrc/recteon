@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { normalizeFileQuery, resolveDefaultFile } from '@/utils/default-file'
+import { transformFile } from '@/api/client'
+import type { FileResponse } from '@/api/types'
 import type { File } from '@/types'
 
 function file(
@@ -95,5 +97,51 @@ describe('resolveDefaultFile', () => {
       file(2, 'aaa.md', 'aaa.md', false),
     ])
     expect(fallbackFirst?.id).toBe(2)
+  })
+
+  // contract: G3-C4
+  it('preserves is_primary end-to-end from API FileResponse through transformFile to resolveDefaultFile', () => {
+    const apiFiles: FileResponse[] = [
+      {
+        id: 1,
+        path: 'README.md',
+        filename: 'README.md',
+        language: 'markdown',
+        is_binary: false,
+        size: 10,
+        line_count: 1,
+        is_primary: false,
+      },
+      {
+        id: 2,
+        path: 'docs/guide.md',
+        filename: 'guide.md',
+        language: 'markdown',
+        is_binary: false,
+        size: 20,
+        line_count: 2,
+        is_primary: true,
+      },
+      {
+        id: 3,
+        path: 'notes.txt',
+        filename: 'notes.txt',
+        language: 'text',
+        is_binary: false,
+        size: 5,
+        line_count: 1,
+      },
+    ]
+
+    const mapped = apiFiles.map(transformFile)
+    expect(mapped[0].is_primary).toBe(false)
+    expect(mapped[0].isPrimary).toBe(false)
+    expect(mapped[1].is_primary).toBe(true)
+    expect(mapped[1].isPrimary).toBe(true)
+    expect(mapped[2].is_primary).toBe(false)
+    expect(mapped[2].isPrimary).toBe(false)
+
+    const resolved = resolveDefaultFile(mapped)
+    expect(resolved?.id).toBe(2)
   })
 })
