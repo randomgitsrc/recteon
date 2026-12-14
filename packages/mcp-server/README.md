@@ -10,8 +10,8 @@ The toolset depends on deployment topology:
 
 | Mode | Topology | Tools | Use case |
 |------|----------|-------|----------|
-| `remote` (default) | Agent → MCP Server → Recteon | `create_entry`, `get_entry`, `list_entries`, `delete_entry` | MCP Server cannot read agent-local files; publish agent-generated content |
-| `local` | Agent + MCP Server → Recteon | `publish_files`, `get_entry`, `list_entries`, `delete_entry` | MCP Server shares the filesystem with the agent; reads files directly |
+| `remote` (default) | Agent → MCP Server → Recteon | `create_entry`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams` | MCP Server cannot read agent-local files; publish agent-generated content |
+| `local` | Agent + MCP Server → Recteon | `publish_files`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams` | MCP Server shares the filesystem with the agent; reads files directly |
 
 `get_entry` works in both modes and accepts **any Recteon link** (see below).
 
@@ -177,7 +177,7 @@ recteon-mcp config set recteon.public_url https://hub.recteon.com
 
 ### Docker
 
-Container agents run with `cwd=/` by default. Configure `allowed_paths` or set `working_dir` (see [Docker section](#docker-容器部署) in the config file docs):
+Container agents run with `cwd=/` by default. Configure `allowed_paths` or set `working_dir` (see the Docker deployment options below):
 
 ```bash
 # Environment variable
@@ -205,7 +205,7 @@ Agent (Alice) → Bearer rc_live_alice → MCP Server → validate via /auth/me 
 Agent (Bob)   → Bearer rc_live_bob   → MCP Server → validate via /auth/me → Recteon (Bob's entries)
 ```
 
-2. **OAuth 2.1 multi-user mode (`MCP_OAUTH_ENABLED=true`)** — for remote MCP clients such as Google Gemini and OpenAI ChatGPT. Inbound client `at_` tokens are **never** passed through to business APIs; the MCP Server verifies and exchanges them via `/api/v1/auth/oauth/exchange` for short-lived per-user downstream tokens (`aud=recteon-api`) preserving the exact user identity and granted scope subset. See [OAuth Deployment Guide](../../docs/process/oauth-deployment.md) for full backend + MCP setup.
+2. **OAuth 2.1 multi-user mode (`MCP_OAUTH_ENABLED=true`)** — for remote MCP clients such as Google Gemini and OpenAI ChatGPT. Inbound client `at_` tokens are **never** passed through to business APIs; the MCP Server verifies and exchanges them via `/api/v1/auth/oauth/exchange` for short-lived per-user downstream tokens (`aud=recteon-api`) preserving the exact user identity and granted scope subset. See [OAuth Deployment Guide](../../docs/guides/oauth-deployment.md) for full backend + MCP setup.
 
 ## Troubleshooting
 

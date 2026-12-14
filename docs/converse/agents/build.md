@@ -30,8 +30,8 @@ permission:
 ## 工作流
 
 - 微/小任务（单文件改动、简单 bug fix）直接做
-- 中/大任务走 [agate](https://github.com/randomgitsrc/agateon)（`~/.agate/current/agate/WORKFLOW.md`）：P0-P8 阶段链
-- 开始前必读 `agate-workspace/tasks/active-tasks.md`
+- 非平凡或批量任务走 Agateon Forge（`.agents/PROTOCOL.md` 与 `.agents/skills/autodev-protocol/SKILL.md`，默认集成分支 `dev/auto-dev`）
+- 开始前必读 `.agents/current/HANDOFF.md` 与 `.agents/lock.json`
 
 ## 常用命令
 
@@ -43,5 +43,5 @@ cd frontend && ./node_modules/.bin/vitest run  # 前端单测（不是 npm run t
 cd frontend && npx vue-tsc --noEmit  # 前端类型检查（CI 强制）
 cd frontend && npm run build         # 前端构建
 cd packages/mcp-server && npm run build && npm run test:unit  # MCP 构建+测试
-NODE_PATH=/home/kity/.nvm/versions/node/v24.15.0/lib/node_modules npx tsx script.ts  # Playwright CDP
+npx tsx script.ts  # Playwright CDP
 ```

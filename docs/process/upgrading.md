@@ -12,7 +12,7 @@
 
 **升级顺序：任意顺序**。后端（recteon 0.29.0）与 MCP（0.13.0）之间**无强版本协同**——MCP 的 `rc_live_` 模式行为完全不变；OAuth 接入是可选新能力，不开启即与旧版一致。
 
-升级动作：`pipx upgrade recteon` → `sudo systemctl restart recteon`。OAuth 相关能力**默认关闭**，需显式配置才生效（见 `docs/process/oauth-deployment.md`）。
+升级动作：`pipx upgrade recteon` → `sudo systemctl restart recteon`。OAuth 相关能力**默认关闭**，需显式配置才生效（见 `docs/guides/oauth-deployment.md`）。
 
 ### 破坏性变更：非成员 admin 对团队 entry 的四条路径由 200 改为 404
 
@@ -36,7 +36,7 @@
 
 ### 新增：OAuth 接入（默认关闭）
 
-开启方式、配置项、迁移与回滚见 `docs/process/oauth-deployment.md`。要点：`ApiKey` 新增可空列 `scopes`（`NULL` = 保持全权，与升级前一致）；不配置 `RECTEON_OAUTH__ENABLED=true` 时不会创建任何 OAuth 表、不会注册任何 OAuth 路由，既有登录 / `rc_live_` Key / 分享链接 / MCP `rc_live_` 模式行为均不变。
+开启方式、配置项、迁移与回滚见 `docs/guides/oauth-deployment.md`。要点：`ApiKey` 新增可空列 `scopes`（`NULL` = 保持全权，与升级前一致）；不配置 `RECTEON_OAUTH__ENABLED=true` 时不会创建任何 OAuth 表、不会注册任何 OAuth 路由，既有登录 / `rc_live_` Key / 分享链接 / MCP `rc_live_` 模式行为均不变。
 
 ## v0.26.1 → v0.27.0（时间字段带 `Z` 后缀，UTC 语义显式化）
 

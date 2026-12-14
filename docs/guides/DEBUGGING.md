@@ -96,7 +96,7 @@ recteon serve --reload
 tmux new -s recteon
 
 # 在 session 中运行
-cd /home/kity/lab/projects/recteon/backend
+cd <repo-root>/backend
 source .venv/bin/activate
 recteon serve
 
@@ -110,11 +110,11 @@ tmux attach -t recteon
 
 ```bash
 # 适用于脚本或其他终端
-/home/kity/lab/projects/recteon/backend/.venv/bin/recteon serve
+<repo-root>/backend/.venv/bin/recteon serve
 
 # 或创建别名（添加到 ~/.bashrc）
-alias pv='/home/kity/lab/projects/recteon/backend/.venv/bin/recteon'
-alias pvdev='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
+alias rc-dev='<repo-root>/backend/.venv/bin/recteon'
+alias rc-serve='cd <repo-root>/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
 ```
 
 ### 后端调试技巧
@@ -388,17 +388,17 @@ Ctrl + F5
 
 ```bash
 # 快速启动后端（添加到 ~/.bashrc）
-alias pv-backend='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
+alias rc-backend='cd <repo-root>/backend && source .venv/bin/activate && uvicorn recteon.main:get_app --factory --reload'
 
 # 快速启动前端
-alias pv-frontend='cd /home/kity/lab/projects/recteon/frontend && npm run dev'
+alias rc-frontend='cd <repo-root>/frontend && npm run dev'
 
 # 快速运行测试
-alias pv-test='cd /home/kity/lab/projects/recteon/backend && source .venv/bin/activate && make test'
-alias pv-test-fe='cd /home/kity/lab/projects/recteon/frontend && npm run test -- --run'
+alias rc-test='cd <repo-root>/backend && source .venv/bin/activate && make test'
+alias rc-test-fe='cd <repo-root>/frontend && npm run test -- --run'
 
 # 快速构建
-alias pv-build='cd /home/kity/lab/projects/recteon/frontend && npm run build'
+alias rc-build='cd <repo-root>/frontend && npm run build'
 ```
 
 ---

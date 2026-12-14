@@ -1,40 +1,46 @@
-# Recteon Frontend v3
+# Recteon Frontend (Web UI)
 
-Vue 3 + Vite + TypeScript SPA for Recteon with Shiki code highlighting, Markdown rendering, and Mermaid diagrams.
+Vue 3 + Vite + TypeScript SPA for Recteon: rich human reading surface with Shiki code highlighting, Markdown/KaTeX rendering, Mermaid/PlantUML diagrams, sandboxed HTML preview, quick publishing, teams, stars, and OAuth 2.1 consent.
 
 ## Features
 
-- **Code Viewer**: Shiki syntax highlighting, line numbers, wrap mode, URL hash linking
-- **Markdown**: GitHub-style rendering with TOC navigation, code block copy
-- **Mermaid**: Diagram rendering with fullscreen, code/diagram toggle, resize
-- **Responsive**: Desktop 3-column layout, mobile drawer navigation + bottom bar
-- **Themes**: Dark/light mode with system preference detection, FOUC prevention
-- **Auth**: JWT login/register, private entries, owner actions (visibility toggle, delete)
-- **API Keys**: Management page at `/settings/apikeys` (create, revoke, copy)
-- **All/Mine Tabs**: Filter entries by ownership
+- **Code Viewer**: Shiki syntax highlighting (100+ languages), line numbers, wrap mode, URL hash linking
+- **Markdown & Diagrams**: GFM Markdown with auto TOC, KaTeX math, Mermaid & PlantUML rendering (fullscreen, zoom, code/diagram toggle)
+- **HTML & Structured Data**: Sandboxed HTML iframe preview (Three.js / Canvas / WebGL), JSON/CSV/TSV/YAML/XML tree & table views, image viewer
+- **Publishing & Sharing**: Quick web publish (`/publish`), multi-file tree & ZIP download, fullscreen view (`/{slug}/f`), share link management
+- **Organization & Collaboration**: Full-text search, All/Mine/Starred filters, Teams management (`/teams`), Stars (`/stars`)
+- **Auth & Settings**: JWT login/register, OAuth 2.1 consent screen (`/oauth/authorize`), API key management (`/settings/apikeys`), quota usage, dark/light themes with FOUC prevention
+- **Responsive**: Desktop 3-column layout, Zen reading mode, mobile drawer navigation + bottom bar
 
 ## Development
 
 ```bash
-npm install
-npm run dev          # http://localhost:5173 (proxies API to :8080)
+npm ci
+# Recommended: build & run via isolated debug server (:8888)
+# (Running `npm run dev` on :5173 proxies /api to :8080, which may hit a local production service)
+cd .. && make debug-quick
 ```
 
-## Build
+## Build & Quality Gates
 
 ```bash
-npm run build        # Output to dist/, auto-copies to backend/recteon/static/
+npx vue-tsc --noEmit    # Type check (required by CI)
+npm run test:unit       # Vitest unit tests (non-watch, required by CI)
+npm run build           # Build to dist/ and copy into backend/recteon/static/
 ```
 
-## Testing
+> **Note**: Avoid `npm run test` in automated/agent runs because it starts Vitest in watch mode. Always use `npm run test:unit` (or `make test-frontend` from repo root). Node.js >= 20 is recommended for Vitest/jsdom.
+
+## E2E Testing
 
 ```bash
-npm run test         # Vitest unit tests
-npm run test:e2e     # Playwright E2E tests (requires debug server)
+cd .. && make debug-test                              # full Playwright suite against :8888
+cd .. && E2E_SPEC=e2e/search.spec.ts make debug-test  # single spec
 ```
 
-## Important Notes
+## Key Conventions
 
-- Router file is `src/router.ts` (NOT `src/router/index.ts`)
-- Adding routes: always modify `src/router.ts`, then rebuild
-- After frontend changes, run `npm run build` to update backend static files
+- Router file is `src/router.ts` (not `src/router/index.ts`)
+- Entry detail route is `/:slug` (not `/entries/:slug`)
+- After frontend changes, run `make build-frontend` (or `npm run build`) to refresh `backend/recteon/static/`
+- Design tokens and UI rules live in [../DESIGN.md](../DESIGN.md)

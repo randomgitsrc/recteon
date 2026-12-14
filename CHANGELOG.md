@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Changed
+- **Repository Governance & Onboarding**: Reorganized documentation and scripts for clear new-user and new-agent onboarding across Web UI, CLI, REST API, and MCP Server; moved `oauth-deployment.md` to `docs/guides/oauth-deployment.md`, archived obsolete legacy process docs (`docs/archive/`) and one-off scripts (`scripts/archived/`, `frontend/scripts/archived/`), and removed machine-specific paths from `AGENTS.md` and `docs/guides/DEBUGGING.md`.
+- **Agateon Forge v0.5.4**: Upgraded `.agents/` runtime assets to `agateon/forge@v0.5.4` and configured default integration branch to `dev/auto-dev`.
+
 ### 新增
 
 - **`GET /{slug}.md` 零摩擦直链**：只读返回 entry 的 markdown 文件（`text/markdown; charset=utf-8`），选取顺序为根 `README.md` → 根 `index.md` → 契约序首个 markdown 文件；无 markdown 条目返回 404，私有条目仍需 `?share=` 或登录态，响应固定带 `Referrer-Policy: no-referrer` 与 `X-Robots-Tag: noindex, nofollow`

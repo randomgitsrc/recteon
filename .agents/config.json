@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project_name": "Recteon",
   "default_branch": "main",
-  "integration_branch": "dev/auto-forge",
+  "integration_branch": "dev/auto-dev",
   "local_tmp_dir": ".tmp",
   "protocol": {
     "lease_minutes": 45,
@@ -15,14 +15,19 @@
     ],
     "protected_docs": [
       ".agents/current/GOAL.md",
-      ".agents/current/ACCEPTANCE.json"
+      ".agents/current/ACCEPTANCE.json",
+      ".agents/goals/*/GOAL.md",
+      ".agents/goals/*/ACCEPTANCE.json",
+      ".agents/config.json",
+      ".agents/project-state.json"
     ],
     "state_files_prefix": ".agents/current/"
   },
   "hygiene": {
     "stale_patterns": [],
     "ignore_globs": [
-      "scripts/seed-data/**/*.md"
+      "scripts/seed-data/**/*.md",
+      "docs/archive/**/*.md"
     ],
     "standard_entrypoints": [
       "README.md",
@@ -32,6 +37,10 @@
       "INDEX.md",
       "DESIGN.md",
       "CHANGELOG.md",
+      "backend/README.md",
+      "frontend/README.md",
+      "packages/mcp-server/README.md",
+      "packages/recteon-mcp/README.md",
       ".agents/PROTOCOL.md",
       ".agents/RELEASE-ACCEPTANCE.md",
       ".agents/TEMPLATES.md",
@@ -39,5 +48,24 @@
       ".agents/PLAYBOOK.md",
       ".agents/skills/autodev-protocol/SKILL.md"
     ]
+  },
+  "project_policy": {
+    "mode": "single_goal",
+    "authorization_revoked": false,
+    "explicit_stop": false,
+    "authorization_ref": "",
+    "allowed_sources": [
+      "design_doc",
+      "github_issue",
+      "pr_review"
+    ],
+    "input_sources": {
+      "design_globs": [],
+      "external_feed": "",
+      "writeback_sink": "",
+      "github_enabled": false,
+      "github_repo": "randomgitsrc/recteon"
+    },
+    "github_repo": "randomgitsrc/recteon"
   }
 }
