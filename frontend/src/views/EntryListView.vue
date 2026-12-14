@@ -1,5 +1,5 @@
 <template>
-  <div class="entry-list">
+  <div ref="listContainerRef" class="entry-list">
     <header class="explore-header">
       <router-link to="/" class="explore-logo">
         <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
@@ -289,6 +289,7 @@ import FilterChip from '@/components/FilterChip.vue'
 import type { Entry } from '@/types'
 import { useDebounce } from '@/composables/useDebounce'
 import { useResponsiveLayout } from '@/composables/useResponsiveLayout'
+import { useKeyboardScroll } from '@/composables/useKeyboardScroll'
 import { mergeQuery } from '@/views/searchUrl.logic'
 import { loadViewMode, saveViewMode } from '@/composables/useViewMode'
 import type { VisibilityTarget } from '@/utils/visibility-options'
@@ -315,6 +316,73 @@ const allTeams = computed(() => [...myOwned.value, ...myJoined.value])
 const teamsFailed = computed(() => (rawTeamsError?.value ?? null) !== null)
 
 const { isMobile, handleResize } = useResponsiveLayout()
+const listContainerRef = ref<HTMLElement | null>(null)
+useKeyboardScroll(listContainerRef, { fallbackToWindow: true })
+
+const SCROLL_STORAGE_PREFIX = 'recteon:entry-list-scroll:'
+let pendingScrollRestore: number | null = null
+
+function getScrollStorageKey(): string {
+  const path = props.owner ? `/users/${props.owner}` : (window.location.pathname || '/explore')
+  return `${SCROLL_STORAGE_PREFIX}${path}${window.location.search}`
+}
+
+function getCurrentScrollY(): number {
+  const el = listContainerRef.value
+  if (el && el.scrollTop > 0) return el.scrollTop
+  return window.scrollY || document.documentElement?.scrollTop || 0
+}
+
+function saveScrollPosition(): void {
+  const y = getCurrentScrollY()
+  try {
+    if (y > 0) {
+      sessionStorage.setItem(getScrollStorageKey(), String(y))
+    } else {
+      sessionStorage.removeItem(getScrollStorageKey())
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readSavedScrollPosition(): number | null {
+  try {
+    const raw = sessionStorage.getItem(getScrollStorageKey())
+    if (raw === null) return null
+    const parsed = Number(raw)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function restoreScrollPosition(): void {
+  if (pendingScrollRestore === null) return
+  const targetY = pendingScrollRestore
+  pendingScrollRestore = null
+  const el = listContainerRef.value
+  if (el && el.scrollHeight > el.clientHeight) {
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: targetY, behavior: 'auto' })
+    } else {
+      el.scrollTop = targetY
+    }
+  } else {
+    if (typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: targetY, behavior: 'auto' })
+    }
+    if (document.documentElement) {
+      document.documentElement.scrollTop = targetY
+    }
+  }
+}
+
+function handleWindowScroll(): void {
+  if (pendingScrollRestore === null) {
+    saveScrollPosition()
+  }
+}
 
 function isVisibilityPending(slug: string): boolean {
   const inFlight: Set<string> | undefined = entryStore.inFlight
@@ -813,18 +881,34 @@ watch(authState, (newState, oldState) => {
   }
 })
 
+watch([loading, () => entries.value.length], async ([isLoading, count]) => {
+  if (!isLoading && count > 0 && pendingScrollRestore !== null) {
+    await nextTick()
+    restoreScrollPosition()
+  }
+})
+
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  window.addEventListener('scroll', handleWindowScroll, { passive: true })
+  pendingScrollRestore = readSavedScrollPosition()
   if (props.owner) {
     currentOwner.value = null
   }
   if (!teamUnavailable.value) {
     loadEntries({ page: currentPage.value, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
   }
+  if (!loading.value && pendingScrollRestore !== null) {
+    nextTick().then(() => restoreScrollPosition())
+  }
 })
 
 onBeforeUnmount(() => {
+  if (getCurrentScrollY() > 0) {
+    saveScrollPosition()
+  }
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('scroll', handleWindowScroll)
 })
 
 onBeforeRouteUpdate((to) => {

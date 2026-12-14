@@ -35,6 +35,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import mermaid from 'mermaid'
 import { useMermaid } from '@/composables/useMermaid'
 import { useDiagramViewer, useModalPanZoom } from '@/composables/useDiagramViewer'
+import { useToast } from '@/composables/useToast'
 
 const mermaidCache = new Map<string, string>()
 
@@ -58,6 +59,7 @@ const isFullscreen = ref(false)
 const cancelled = ref(false)
 
 const { render: renderMermaid } = useMermaid()
+const toast = useToast()
 
 const viewer = useDiagramViewer({
   containerRef,
@@ -223,7 +225,7 @@ async function downloadPng() {
     URL.revokeObjectURL(url)
   } catch (err) {
     console.error('Failed to export PNG:', err)
-    alert('Failed to download PNG image')
+    toast.error('Failed to download PNG image')
   }
 }
 
