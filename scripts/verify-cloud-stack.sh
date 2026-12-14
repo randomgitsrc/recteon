@@ -319,8 +319,8 @@ st, _, set_cookies, body = http_req(
     data=json.dumps({"username": username, "password": password}).encode("utf-8"),
 )
 assert st == 200, f"User login expected 200, got {st}: {body}"
-session_cookie = next((c.split(";", 1)[0] for c in set_cookies if "__Host-recteon_session=" in c), "")
-assert session_cookie.startswith("__Host-recteon_session="), f"Expected __Host-recteon_session cookie, got {set_cookies}"
+session_cookie = next((c.split(";", 1)[0] for c in set_cookies if "__Host-recteon_token=" in c), "")
+assert session_cookie.startswith("__Host-recteon_token="), f"Expected __Host-recteon_token cookie, got {set_cookies}"
 
 # b. Dynamic Client Registration (DCR) POST /oauth/register
 redirect_uri = "http://127.0.0.1:49999/callback"

@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e106-rework-T006",
-  "task_id": "T006",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 106,
-  "acquired_at": "2026-12-14T22:39:57Z",
-  "heartbeat_at": "2026-12-14T22:39:57Z",
-  "expire_at": "2026-12-14T23:24:57Z",
-  "base_sha": "e7bdb6b232ef5aeef10de69232adef15aa26aaef"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

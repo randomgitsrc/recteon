@@ -16,6 +16,11 @@ from sqlmodel import Session, select
 from recteon.database import init_db
 from recteon.main import create_app
 from recteon.models import ApiKey, Entry, TeamMember, User
+from recteon.security.credential import (
+    HOST_COOKIE_PREFIX,
+    SESSION_COOKIE_BASE_NAME,
+    SESSION_COOKIE_NAME,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DOCKERFILE = REPO_ROOT / "Dockerfile"
@@ -326,3 +331,10 @@ class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
             "assert st == 401",
         ):
             assert required_snippet in text, f"Missing {required_snippet!r} in verify-cloud-stack.sh"
+
+    def test_g3_c5_verify_cloud_stack_uses_canonical_session_cookie_name(self) -> None:
+        text = VERIFY_CLOUD_STACK_SCRIPT.read_text(encoding="utf-8")
+        expected_cookie = f"{HOST_COOKIE_PREFIX}{SESSION_COOKIE_BASE_NAME}"
+        assert expected_cookie == SESSION_COOKIE_NAME == "__Host-recteon_token"
+        assert f"{expected_cookie}=" in text
+        assert "__Host-recteon_session" not in text
