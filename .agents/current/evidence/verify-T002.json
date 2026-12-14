@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G3",
+  "task_id": "T002",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g3_self_hosted_cookies.py tests/test_share_cookie.py tests/test_auth.py -q --tb=short",
+  "exit_code": 0,
+  "head_sha": "c6833e12c37c3596da20516acabddf59e901c638",
+  "product_tree_digest": "a88e0a5f19b0fd1f9fa9c160d2671a58ed8a84ddeca255ff71bd3da27e9534a0",
+  "executed_at": "2026-12-14T16:56:03Z",
+  "owner": "g3-driver-e91-implement-T002",
+  "fencing_token": 91,
+  "output_sha256": "1ab8c530077967608032d26abb0d212661e746579af6fbe3bc3b0d469a33c4e8",
+  "output_truncated": false,
+  "stdout_tail": "........................................................................ [ 97%]\n..                                                                       [100%]\n=============================== warnings summary ===============================\ntests/test_auth.py::TestCookieAuth::test_cookie_authenticates_request\ntests/test_auth.py::TestCookieAuth::test_header_jwt_takes_priority_over_cookie\ntests/test_auth.py::TestCookieAuth::test_expired_cookie_returns_anonymous\ntests/test_auth.py::TestCookieAuth::test_invalid_cookie_returns_anonymous\ntests/test_auth.py::TestCookieAuth::test_user_a_cookie_not_valid_for_user_b\ntests/test_auth.py::TestCookieAuth::test_user_a_cookie_not_valid_for_user_b\ntests/test_auth.py::TestCookieAuth::test_legacy_unprefixed_cookie_rejected\n  /working_dir/c_b9b8589a65e8fac7/project_work/run_20261214_gov/recteon/.venv/lib/python3.11/site-packages/httpx/_client.py:1768: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
+  "stderr_tail": "",
+  "receipt_sha256": "6320f7205f68382710650accc81cd9c1d85f804d75aa21cee9f5941f32db3891"
+}

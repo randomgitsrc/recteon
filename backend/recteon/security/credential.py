@@ -1,7 +1,8 @@
-"""Single-source credential classification for Recteon.
+"""Single-source credential classification and cookie policy for Recteon.
 
 Classifies HTTP request credentials into unambiguous CredentialKind values
-without silently downgrading malformed or invalid credentials.
+without silently downgrading malformed or invalid credentials, and enforces
+the unified protocol/mode-aware cookie policy (G3-C1).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-from fastapi import Request
+from fastapi import Request, Response
 
 from recteon.models import API_KEY_PREFIX
 
@@ -29,8 +30,17 @@ SESSION_AUDIENCE = "recteon-api"
 SESSION_FULL_SCOPES: frozenset[str] = frozenset({"read", "write", "share", "delete"})
 
 _SHARE_TOKEN_MAX_LEN = 64
-SHARE_COOKIE_PREFIX = "__Host-recteon_share_"
-SESSION_COOKIE_NAME = "__Host-recteon_token"
+HOST_COOKIE_PREFIX = "__Host-"
+SHARE_COOKIE_BASE_PREFIX = "recteon_share_"
+SESSION_COOKIE_BASE_NAME = "recteon_token"
+OAUTH_STATE_COOKIE_BASE_NAME = "recteon_oauth_state"
+OAUTH_CLI_COOKIE_BASE_NAME = "recteon_oauth_cli"
+
+SHARE_COOKIE_PREFIX = f"{HOST_COOKIE_PREFIX}{SHARE_COOKIE_BASE_PREFIX}"
+SESSION_COOKIE_NAME = f"{HOST_COOKIE_PREFIX}{SESSION_COOKIE_BASE_NAME}"
+OAUTH_STATE_COOKIE_NAME = f"{HOST_COOKIE_PREFIX}{OAUTH_STATE_COOKIE_BASE_NAME}"
+OAUTH_CLI_COOKIE_NAME = f"{HOST_COOKIE_PREFIX}{OAUTH_CLI_COOKIE_BASE_NAME}"
+
 _SHARE_COOKIE_PREFIX = SHARE_COOKIE_PREFIX
 _SESSION_COOKIE_NAME = SESSION_COOKIE_NAME
 _JWT_SHAPE_RE = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
@@ -79,14 +89,173 @@ def _is_jwt_shape(token: str) -> bool:
     return bool(token and _JWT_SHAPE_RE.match(token))
 
 
-def _extract_master_key(request: Request) -> str:
-    app = request.scope.get("app")
+def _extract_config(request: Request | None) -> Any | None:
+    if request is None:
+        return None
+    scope = getattr(request, "scope", None)
+    app = scope.get("app") if isinstance(scope, dict) else None
     if app is None:
-        return ""
+        return None
     state = getattr(app, "state", None)
-    config = getattr(state, "config", None) if state is not None else None
+    return getattr(state, "config", None) if state is not None else None
+
+
+def _extract_master_key(request: Request) -> str:
+    config = _extract_config(request)
     server_cfg = getattr(config, "server", None) if config is not None else None
     return (getattr(server_cfg, "api_key", "") or "") if server_cfg is not None else ""
+
+
+def is_secure_cookie(request: Request | None = None, config: Any | None = None) -> bool:
+    """Return True when cookies must use the ``__Host-`` prefix and ``Secure=True``.
+
+    Policy (G3-C1):
+    - Cloud mode (``config.mode == "cloud"``): ALWAYS ``True`` (zero downgrade).
+    - Configured HTTPS base URL (``config.server.base_url`` starts with ``https://``): ``True``.
+    - HTTPS request (``request.url.scheme == "https"`` or ``X-Forwarded-Proto: https``): ``True``.
+    - Self-hosted plain HTTP (e.g. localhost, 127.0.0.1, LAN IP): ``False``.
+    - Fail-closed (``True``) if neither request nor config is supplied.
+    """
+    cfg = config if config is not None else _extract_config(request)
+    if cfg is None and request is None:
+        return True
+
+    if cfg is not None:
+        if getattr(cfg, "mode", None) == "cloud":
+            return True
+        server_cfg = getattr(cfg, "server", None)
+        base_url = (getattr(server_cfg, "base_url", "") or "").strip().lower()
+        if base_url.startswith("https://"):
+            return True
+
+    if request is not None:
+        url = getattr(request, "url", None)
+        scheme = (getattr(url, "scheme", "") or "").lower()
+        if not scheme:
+            scope = getattr(request, "scope", None)
+            if isinstance(scope, dict):
+                scheme = str(scope.get("scheme", "") or "").lower()
+        if scheme == "https":
+            return True
+        headers = getattr(request, "headers", None)
+        if headers is not None:
+            forwarded_proto = headers.get("x-forwarded-proto", "")
+            if forwarded_proto:
+                first_proto = forwarded_proto.split(",")[0].strip().lower()
+                if first_proto == "https":
+                    return True
+
+    return False
+
+
+def use_host_cookie_prefix(request: Request | None = None, config: Any | None = None) -> bool:
+    """Alias for :func:`is_secure_cookie` indicating whether ``__Host-`` prefix applies."""
+    return is_secure_cookie(request, config)
+
+
+def cookie_name_for(base_name: str, *, secure: bool) -> str:
+    """Return the wire cookie name for ``base_name`` under the given security flag."""
+    if secure:
+        return base_name if base_name.startswith(HOST_COOKIE_PREFIX) else f"{HOST_COOKIE_PREFIX}{base_name}"
+    if base_name.startswith(HOST_COOKIE_PREFIX):
+        return base_name[len(HOST_COOKIE_PREFIX) :]
+    return base_name
+
+
+def get_cookie_value(
+    request: Request,
+    base_name: str,
+    config: Any | None = None,
+) -> str:
+    """Read a cookie value, preferring ``__Host-`` and allowing unprefixed only on self-hosted HTTP."""
+    bare_name = (
+        base_name[len(HOST_COOKIE_PREFIX) :]
+        if base_name.startswith(HOST_COOKIE_PREFIX)
+        else base_name
+    )
+    host_name = f"{HOST_COOKIE_PREFIX}{bare_name}"
+    host_val = request.cookies.get(host_name, "")
+    if host_val:
+        return host_val
+    if not is_secure_cookie(request, config):
+        return request.cookies.get(bare_name, "")
+    return ""
+
+
+def set_policy_cookie(
+    response: Response,
+    request: Request | None,
+    base_name: str,
+    value: str,
+    *,
+    max_age: int,
+    config: Any | None = None,
+) -> None:
+    """Set a cookie on ``response`` using the unified protocol/mode-aware cookie policy."""
+    secure = is_secure_cookie(request, config)
+    response.set_cookie(
+        key=cookie_name_for(base_name, secure=secure),
+        value=value,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
+
+
+def delete_policy_cookie(
+    response: Response,
+    request: Request | None,
+    base_name: str,
+    *,
+    config: Any | None = None,
+) -> None:
+    """Clear a policy cookie cleanly without leaving stale prefixed or unprefixed cookies behind."""
+    bare_name = (
+        base_name[len(HOST_COOKIE_PREFIX) :]
+        if base_name.startswith(HOST_COOKIE_PREFIX)
+        else base_name
+    )
+    host_name = f"{HOST_COOKIE_PREFIX}{bare_name}"
+    secure = is_secure_cookie(request, config)
+    if not secure:
+        response.delete_cookie(
+            key=bare_name,
+            path="/",
+            secure=False,
+            httponly=True,
+            samesite="lax",
+        )
+    response.delete_cookie(
+        key=host_name,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _normalize_http_share_cookies(request: Request, config: Any | None = None) -> None:
+    """Expose unprefixed HTTP share cookies under the canonical prefix for downstream route readers.
+
+    Only runs in self-hosted plain HTTP mode (``not is_secure_cookie(request, config)``).
+    Never runs in Cloud mode or over HTTPS, so unprefixed share cookies are never accepted there.
+    """
+    if is_secure_cookie(request, config):
+        return
+    cookies = getattr(request, "cookies", None)
+    if not isinstance(cookies, dict):
+        return
+    for name, value in list(cookies.items()):
+        if (
+            name.startswith(SHARE_COOKIE_BASE_PREFIX)
+            and len(name) > len(SHARE_COOKIE_BASE_PREFIX)
+            and value
+        ):
+            host_key = f"{HOST_COOKIE_PREFIX}{name}"
+            if host_key not in cookies:
+                cookies[host_key] = value
 
 
 def classify_authorization_header(
@@ -127,7 +296,7 @@ def classify_authorization_header(
 
 def classify_cookie(request: Request) -> Credential | None:
     """Classify session JWT or share cookie from request cookies."""
-    session_cookie = request.cookies.get(_SESSION_COOKIE_NAME)
+    session_cookie = get_cookie_value(request, SESSION_COOKIE_BASE_NAME)
     if session_cookie and _is_jwt_shape(session_cookie):
         return Credential(kind=CredentialKind.SESSION_JWT, material=session_cookie)
 
@@ -141,6 +310,21 @@ def classify_cookie(request: Request) -> Credential | None:
                     share_slug=slug,
                     scopes=frozenset({"read"}),
                 )
+
+    if not is_secure_cookie(request):
+        _normalize_http_share_cookies(request)
+        for name, value in list(request.cookies.items()):
+            if name.startswith(SHARE_COOKIE_BASE_PREFIX) and len(name) > len(
+                SHARE_COOKIE_BASE_PREFIX
+            ):
+                slug = name[len(SHARE_COOKIE_BASE_PREFIX) :]
+                if value and _SHARE_PREFIX_RE.match(value):
+                    return Credential(
+                        kind=CredentialKind.SHARE_COOKIE,
+                        material=value,
+                        share_slug=slug,
+                        scopes=frozenset({"read"}),
+                    )
     return None
 
 
@@ -162,10 +346,11 @@ def classify(request: Request) -> Credential | None:
     Priority:
     1. Authorization header (rc_live_, at_, 3-segment base64url JWT, or master key)
     2. X-API-Key header (rc_live_ or master key)
-    3. Cookie: __Host-recteon_token (JWT shape)
+    3. Cookie: __Host-recteon_token (or recteon_token on self-hosted plain HTTP)
     4. Query: ?share=
-    5. Cookie: __Host-recteon_share_<slug>
+    5. Cookie: __Host-recteon_share_<slug> (or recteon_share_<slug> on self-hosted plain HTTP)
     """
+    _normalize_http_share_cookies(request)
     master_key = _extract_master_key(request)
 
     auth_header = request.headers.get("Authorization", "")
@@ -184,7 +369,7 @@ def classify(request: Request) -> Credential | None:
             )
         return None
 
-    session_cookie = request.cookies.get(_SESSION_COOKIE_NAME)
+    session_cookie = get_cookie_value(request, SESSION_COOKIE_BASE_NAME)
     if session_cookie and _is_jwt_shape(session_cookie):
         return Credential(kind=CredentialKind.SESSION_JWT, material=session_cookie)
 
@@ -200,7 +385,7 @@ def has_presented_auth_material(request: Request) -> bool:
     return bool(
         request.headers.get("Authorization", "").strip()
         or request.headers.get("X-API-Key", "").strip()
-        or request.cookies.get(_SESSION_COOKIE_NAME, "").strip()
+        or get_cookie_value(request, SESSION_COOKIE_BASE_NAME).strip()
     )
 
 

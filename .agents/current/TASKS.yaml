@@ -40,7 +40,7 @@ tasks:
   - id: T002
     milestone: G3
     title: Unified protocol/mode-aware cookie policy for self-hosted HTTP & LAN IP
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C1
     context_files:
