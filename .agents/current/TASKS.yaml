@@ -267,7 +267,7 @@ tasks:
   - id: T010
     milestone: G3
     title: "Fix live GitHub Actions CI failures in verify-cloud-stack.sh and Playwright E2E job"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C5
       - G3-C7
@@ -288,7 +288,7 @@ tasks:
       - "Given .github/workflows/ci.yml e2e job, Then Playwright Chromium installs cleanly on ubuntu-latest without failing on --with-deps apt glitches and runs scripts/run-e2e-tests.sh."
     depends_on: [T006, T009]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py tests/test_g2_ci_quality_gates.py tests/test_g3_release_and_ci.py -q --tb=short
   - id: T998
     milestone: G3
