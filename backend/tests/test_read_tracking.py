@@ -92,10 +92,20 @@ async def _create_entry(
     return resp.json()
 
 
-async def _wait_for_async_write(delay=0.15):
+async def _wait_for_async_write(delay=0.15, *, app=None, min_records=1, min_total_count=1, timeout=3.0):
     import asyncio
 
-    await asyncio.sleep(delay)
+    if app is None:
+        await asyncio.sleep(delay)
+        return
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with Session(app.state.engine) as session:
+            records = session.exec(select(EntryRead)).all()
+            if len(records) >= min_records and sum(r.count for r in records) >= min_total_count:
+                return
+        await asyncio.sleep(0.02)
 
 
 # ============================================================
@@ -467,7 +477,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -481,7 +491,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}", headers={"X-Recteon-Source": "mcp"})
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -508,7 +518,7 @@ class TestAPIReadTracking:
 
         client.cookies.clear()
         await client.get(f"/api/v1/entries/{slug}?share={share_token}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -526,7 +536,7 @@ class TestAPIReadTracking:
 
         user_b = await _register(client, username="readerB", password="testpass123")
         await client.get(f"/api/v1/entries/{slug}", headers=_auth(user_b["access_token"]))
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead).where(EntryRead.channel == "api")).all()
@@ -543,7 +553,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}", headers=_auth(user_a["access_token"]))
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -558,7 +568,7 @@ class TestAPIReadTracking:
 
         client.cookies.clear()
         await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -591,7 +601,7 @@ class TestAPIReadTracking:
 
         for _ in range(10):
             await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app, min_total_count=10)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -610,7 +620,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         resp = await client.get(f"/api/v1/entries/{slug}", headers=_auth(user_a["access_token"]))
         assert resp.status_code == 200
@@ -641,7 +651,7 @@ class TestAPIReadTracking:
         await _create_entry(client, slug="discover-test", is_public=True)
 
         await client.get("/api/v1/entries")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead).where(EntryRead.action == "discover")).all()
@@ -659,7 +669,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}/raw")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead)).all()
@@ -676,7 +686,7 @@ class TestAPIReadTracking:
         slug = entry["slug"]
 
         await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         resp = await client.get(
             f"/api/v1/entries/{slug}/reads",
@@ -711,7 +721,7 @@ class TestAPIReadTracking:
         await _create_entry(client, slug="mcp-list-test", is_public=True)
 
         await client.get("/api/v1/entries", headers={"X-Recteon-Source": "mcp"})
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(
@@ -739,13 +749,13 @@ class TestAPIReadTracking:
 
         client.cookies.clear()
         await client.get(f"/api/v1/entries/{slug}?share={share_token}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         client.cookies.clear()
         cookie_name = f"__Host-recteon_share_{slug}"
         client.cookies.set(cookie_name, share_token)
         await client.get(f"/api/v1/entries/{slug}")
-        await _wait_for_async_write()
+        await _wait_for_async_write(app=app)
 
         with Session(app.state.engine) as session:
             records = session.exec(select(EntryRead).where(EntryRead.channel == "share")).all()
