@@ -52,7 +52,7 @@ pip install -e ".[test]"
 
 # 验证安装
 recteon --version
-# 输出: recteon, version 0.1.0（与 VERSIONS.json 一致）
+# 输出与 VERSIONS.json 中 recteon 版本一致
 ```
 
 ### 前端构建
