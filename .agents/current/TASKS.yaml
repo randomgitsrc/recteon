@@ -238,7 +238,7 @@ tasks:
   - id: T009
     milestone: G3
     title: "Wire Playwright E2E job into CI, downgrade local make publish & add Dependabot"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C7
       - G3-C8
@@ -262,7 +262,7 @@ tasks:
       - "Given Makefile, Then make publish and make publish-npm perform pre-publish verification only (never uploading credentials directly) and direct users to tag-driven CI release; .github/dependabot.yml covers pip, npm, and github-actions."
     depends_on: [T006, T008]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short
   - id: T998
     milestone: G3

@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e117-review-T009",
-  "task_id": "T009",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 117,
-  "acquired_at": "2026-12-15T01:27:31Z",
-  "heartbeat_at": "2026-12-15T01:27:31Z",
-  "expire_at": "2026-12-15T02:12:31Z",
-  "base_sha": "27cfd36480fa6963fc3228219c2a76396f99a10e"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
