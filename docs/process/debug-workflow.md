@@ -91,7 +91,7 @@ make debug-start
 cd backend
 # ⚠️ 必须使用 RECTEON_STORAGE__ 前缀（嵌套配置）
 RECTEON_STORAGE__DATA_DIR=/tmp/recteon-debug/data \
-RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/peek.db \
+RECTEON_STORAGE__DB_PATH=/tmp/recteon-debug/recteon.db \
   uvicorn recteon.main:get_app --host 127.0.0.1 --port 8888 --factory --reload
 ```
 

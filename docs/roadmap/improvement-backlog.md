@@ -56,16 +56,16 @@
 | 47 | 详情页侧边栏可拖拽调整宽度（file tree + TOC，最大宽度约束） | 体验 | 🟡 中期 | ✅ 已完成（T081，`useSidebarResize.ts`） |
 | 48 | Team 可见性机制（团队内成员可见，不 public；design-note 已评审通过） | 产品/权限 | 🟠 近期 | ✅ done（TPV0095 → v0.22.0） |
 | 49 | merge-restore 补齐新表/新字段导入（DEBT0006：stars/tombstones/teams/team_members/entries.team_id） | 运维/数据 | 🟡 中期 | ✅ 已解决（v0.1.0 T001 清偿 + G2/T004 表覆盖机械守卫，笔记 docs/archive/260903-DEBT0006-restore-merge-scope-drift.md） |
-| 50 | E2E 用例可信治理（DEBT0007/0011/0012：CDP 下 18 例预存失败 + 两个死 spec + seed 时序缺条） | 测试/质量 | 🟠 近期 | 🔄 TPV0097 |
-| 51 | E2E 统一入口注册表 + CI E2E job（local/GHA 共用入口，输出用例数与耗时） | 流程/CI | 🟠 近期 | 🔄 TPV0097（CI 改动为强制许可项） |
-| 52 | 本机 E2E 分片并行 + 硬等待剩余治理（分片策略与 CI 相反，本地自有 CPU 宜少 shard） | 测试/性能 | 🟡 中期 | 🔄 TPV0098（依赖 50/51） |
+| 50 | E2E 用例可信治理（DEBT0007/0011/0012：CDP 下 18 例预存失败 + 两个死 spec + seed 时序缺条） | 测试/质量 | 🟠 近期 | ✅ 已完成（G3/T008–T010 修复并纳入 CI 全绿） |
+| 51 | E2E 统一入口注册表 + CI E2E job（local/GHA 共用入口，输出用例数与耗时） | 流程/CI | 🟠 近期 | ✅ 已完成（`scripts/run-e2e-tests.sh` + CI `Playwright E2E`） |
+| 52 | 本机 E2E 分片并行 + 硬等待剩余治理（分片策略与 CI 相反，本地自有 CPU 宜少 shard） | 测试/性能 | 🟡 中期 | ✅ 已完成（G3/T008–T010，移除硬等待并统一本地/CI 入口） |
 | 53 | 净化正则双实现漂移（DEBT0004：后端 purify.py + MCP purify.ts 兜底） | 代码质量 | 🔵 长期 | ⬜ roadmap（自然收敛：后端统一支持 ?purify= 后移除 MCP 兜底） |
 | 54 | agate BDD 补「测试副作用/环境还原」gate（DEBT0008） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 `agateon/forge@v0.5.4`，本仓侧 afterEach 清理已落地） |
 | 55 | P1 补「人工体验路径」验收要求（DEBT0009：seed 后页面应有内容类隐性验收项） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 `agateon/forge@v0.5.4`，本仓侧 seed team 已落地） |
 | 56 | 全屏模式链接 `/{slug}/f`（分享场景直入锁定纯内容视图） | 产品/分享 | 🟠 近期 | ✅ v0.25.0（TPV0099） |
-| 57 | 主文件语义：多文件 entry 的"门面文件"可指定且持久化（README 优先 → `is_primary` 字段 + MCP `primary_path`） | 产品/数据模型 | 🟡 中期 | 🟡 部分完成（阶段 A 已落地 TPV0104 `resolveDefaultFile`；阶段 B schema `is_primary` + MCP `primary_path` 待排期） |
+| 57 | 主文件语义：多文件 entry 的"门面文件"可指定且持久化（README 优先 → `is_primary` 字段 + MCP `primary_path`） | 产品/数据模型 | 🟡 中期 | ✅ 已完成（G3/T005 已落地 `is_primary` 持久化与 MCP `primary_path`） |
 | 58 | `/{slug}/f` 多文件时无法指定展示文件（`/f?file=` + 修清 query 坑） | 产品/URL 契约 | 🟡 中期 | ✅ 已解决（TPV0104 已迁移为 `?file=<id>` 并修复 query 清除，`useEntryDetailUrlSync.ts`） |
-| 59 | 后端依赖漂移系统性加固：lockfile + 坏版本守卫 + dependabot（原 `.agents` T022） | 依赖治理/CI | 🟠 近期 | ✅ 核心已落地（G2 已引入 `backend/requirements.lock` + CI/Dockerfile 强约束 + `test_g2_dependency_lock.py`；仅剩可选 `.github/dependabot.yml`） |
+| 59 | 后端依赖漂移系统性加固：lockfile + 坏版本守卫 + dependabot（原 `.agents` T022） | 依赖治理/CI | 🟠 近期 | ✅ 已完成（`backend/requirements.lock` + `test_g2_dependency_lock.py` + G3/T009 `.github/dependabot.yml`） |
 | 16 | SCOPE+ 影响范围决策矩阵 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
 | 17 | BDD 验收条件可量化门槛 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
 | 18 | P7 一致性检查覆盖度门槛 | 流程 | 🔵 长期 | 🗄️ 已归档（旧 agate 流程，已切换至 Forge） |
