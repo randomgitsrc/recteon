@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e128-impl-T998",
-  "task_id": "T998",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 128,
-  "acquired_at": "2026-12-15T12:23:15Z",
-  "heartbeat_at": "2026-12-15T12:23:15Z",
-  "expire_at": "2026-12-15T13:08:15Z",
-  "base_sha": "064f27ca3b97899915aafdfa5104f3e55ee71d06"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
