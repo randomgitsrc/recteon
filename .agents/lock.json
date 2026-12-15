@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e130-impl-T999",
-  "task_id": "T999",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 130,
-  "acquired_at": "2026-12-15T12:35:55Z",
-  "heartbeat_at": "2026-12-15T12:35:55Z",
-  "expire_at": "2026-12-15T13:20:55Z",
-  "base_sha": "560314c5aa6dcf2ca36a8cfa021e173d2d1fc328"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
