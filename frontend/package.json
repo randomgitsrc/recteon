@@ -40,7 +40,7 @@
     "@types/js-yaml": "^4.0.9",
     "@types/markdown-it": "^14.1.0",
     "@types/node": "^20.0.0",
-    "@vitejs/plugin-vue": "^5.0.0",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.4.10",
     "jsdom": "^29.1.1",
     "typescript": "^5.4.0",
