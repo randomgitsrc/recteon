@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 110,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e111-review2-T007",
+  "task_id": "T007",
+  "fencing_token": 111,
+  "acquired_at": "2026-12-15T00:40:24Z",
+  "heartbeat_at": "2026-12-15T00:40:24Z",
+  "expire_at": "2026-12-15T01:25:24Z",
+  "base_sha": "fe2f37841d7470e146c7bb3ccea55781e46d4a39"
 }
