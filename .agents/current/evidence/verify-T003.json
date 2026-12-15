@@ -5,14 +5,14 @@
   "task_id": "T003",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_cli.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "d0e5b280fecd1ea740e3e6d6b43f8cc8c43bc206",
-  "product_tree_digest": "3c6b991916eae6760e563f331fc4fe321cfc3266379149d60c9c4b60ed3c9837",
-  "executed_at": "2026-12-14T17:09:11Z",
-  "owner": "g3-driver-e96-review-T003",
-  "fencing_token": 96,
+  "head_sha": "aa5fd8f0e85c0b3c3f9229d6bf0137ea170a80c0",
+  "product_tree_digest": "10d5f3a36afce4b22b1a7d664c91754c98d61517a56a8a8d8b95294e3e2e0a75",
+  "executed_at": "2026-12-15T13:38:57Z",
+  "owner": "",
+  "fencing_token": 132,
   "output_sha256": "172421b63874192a65e65d73dc552a9c9c38ef257610676f298322c459a33fd9",
   "output_truncated": false,
   "stdout_tail": "........................................................                 [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "bc17317807329e9c6ffbfd933d5967fe3bb5b7271b1e246a5e7590dfea29a7aa"
+  "receipt_sha256": "9df80b29a161a05dbee8e11ae7d44b9b090a6004acb9c75a82f6cc437f8efd95"
 }

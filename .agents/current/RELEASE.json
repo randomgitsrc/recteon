@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "goal_id": "G3",
-  "candidate": "0003bd133bc23372720a49934dc18c5065ef9e32",
+  "candidate": "aa5fd8f0e85c0b3c3f9229d6bf0137ea170a80c0",
   "acceptance_ref": ".agents/current/ACCEPTANCE.json",
   "verified_at": "2026-12-15T12:36:21Z",
   "verified_by": "g3-driver-e130-impl-T999",
@@ -14,8 +14,8 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T002.json",
+      "sha256": "0820e2d40e1186d5a7e42bfab0f87e33c812eade7f2a939a053f08fdac9f2121"
     },
     "G3-C2": {
       "execution": "OBSERVED",
@@ -25,8 +25,8 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T003.json",
+      "sha256": "ac0ec75b8a1c4c158d62f36bbbe757f761ba6d99d9ab39380045f18c5ff7a566"
     },
     "G3-C3": {
       "execution": "OBSERVED",
@@ -36,8 +36,8 @@
       "observation": "Verified locally via frontend vitest (1581 passed + vue-tsc/vite build), backend pytest (1430 passed), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T004.json",
+      "sha256": "fc100456c069a09dc50fea837b48bc919ab76c772649cc62c0d2c16a671dfe30"
     },
     "G3-C4": {
       "execution": "OBSERVED",
@@ -47,8 +47,8 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T005.json",
+      "sha256": "ded7b82a4503795f8f67f9ece05847acdb73770a95ee7cce475fcd11ed54fd04"
     },
     "G3-C5": {
       "execution": "OBSERVED",
@@ -58,8 +58,8 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T006.json",
+      "sha256": "32b89f29d1f8c9a77dbf086451fbacaf7660b7e7384d92cb40a05081c8ece3c7"
     },
     "G3-C6": {
       "execution": "OBSERVED",
@@ -69,8 +69,8 @@
       "observation": "Verified locally via mcp-server vitest (356 passed + tsc build), backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T007.json",
+      "sha256": "fa2dca6a502674c1c2a2894daba0eb9074d3f144a0be86bedc831087435d4a4d"
     },
     "G3-C7": {
       "execution": "OBSERVED",
@@ -80,8 +80,8 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T008.json",
+      "sha256": "45bc9e6d70c7b694078b50efccd25b727bfbd4db99aeeb06a8ae14bd9f72f031"
     },
     "G3-C8": {
       "execution": "OBSERVED",
@@ -91,8 +91,55 @@
       "observation": "Verified locally via backend pytest (1430 passed), frontend vitest (1581 passed + vue-tsc/vite build), mcp-server vitest (356 passed + tsc build), hygiene_check.py --strict-contracts 8/8, and live GitHub Actions CI run 49537850471 (https://github.com/randomgitsrc/recteon/actions/runs/49537850471 — all 7/7 jobs success, including Cloud Stack & Docker Build https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518964935 and Playwright E2E https://github.com/randomgitsrc/recteon/actions/runs/49537850471/job/152518965293).",
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
-      "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
+      "artifact": ".agents/current/evidence/verify-T009.json",
+      "sha256": "9a144e0b50a232fc9a237686b5def83b3beaefa0ea3e93e72974c2e6aef328f7"
     }
-  }
+  },
+  "evidences": [
+    {
+      "path": ".agents/current/evidence/verify-T002.json",
+      "sha256": "0820e2d40e1186d5a7e42bfab0f87e33c812eade7f2a939a053f08fdac9f2121",
+      "description": "Forge v0.5.6 verified product receipt for T002 (G3-C1)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T003.json",
+      "sha256": "ac0ec75b8a1c4c158d62f36bbbe757f761ba6d99d9ab39380045f18c5ff7a566",
+      "description": "Forge v0.5.6 verified product receipt for T003 (G3-C2)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T004.json",
+      "sha256": "fc100456c069a09dc50fea837b48bc919ab76c772649cc62c0d2c16a671dfe30",
+      "description": "Forge v0.5.6 verified product receipt for T004 (G3-C3)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T005.json",
+      "sha256": "ded7b82a4503795f8f67f9ece05847acdb73770a95ee7cce475fcd11ed54fd04",
+      "description": "Forge v0.5.6 verified product receipt for T005 (G3-C4)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T006.json",
+      "sha256": "32b89f29d1f8c9a77dbf086451fbacaf7660b7e7384d92cb40a05081c8ece3c7",
+      "description": "Forge v0.5.6 verified product receipt for T006 (G3-C5)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T007.json",
+      "sha256": "fa2dca6a502674c1c2a2894daba0eb9074d3f144a0be86bedc831087435d4a4d",
+      "description": "Forge v0.5.6 verified product receipt for T007 (G3-C6)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T008.json",
+      "sha256": "45bc9e6d70c7b694078b50efccd25b727bfbd4db99aeeb06a8ae14bd9f72f031",
+      "description": "Forge v0.5.6 verified product receipt for T008 (G3-C7)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T009.json",
+      "sha256": "9a144e0b50a232fc9a237686b5def83b3beaefa0ea3e93e72974c2e6aef328f7",
+      "description": "Forge v0.5.6 verified product receipt for T009 (G3-C8)"
+    },
+    {
+      "path": ".agents/current/evidence/verify-T998.json",
+      "sha256": "92b1967cd9a0c3393968da2af9bc20823c0eb36f0109628fb570ecb115b56471",
+      "description": "Hygiene and strict contract mapping audit receipt (T998)"
+    }
+  ]
 }
