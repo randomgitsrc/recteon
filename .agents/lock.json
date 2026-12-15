@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e129-review-T998",
-  "task_id": "T998",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 129,
-  "acquired_at": "2026-12-15T12:34:23Z",
-  "heartbeat_at": "2026-12-15T12:34:23Z",
-  "expire_at": "2026-12-15T13:19:23Z",
-  "base_sha": "fb44ffc9c045e5fcfc18d3c3c1f2463e84479bff"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
