@@ -15,7 +15,7 @@
   "dependencies": {
     "@cap.js/widget": "^0.1.56",
     "@iktakahiro/markdown-it-katex": "^4.0.1",
-    "@tanstack/vue-table": "^8.21.3",
+    "@tanstack/vue-table": "^9.3.1",
     "axios": "^1.7.0",
     "dompurify": "^3.4.9",
     "github-markdown-css": "^5.9.0",
