@@ -185,7 +185,7 @@ tasks:
   - id: T007
     milestone: G3
     title: MCP publish_files progress notifications & purify contract alignment
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G3-C6
     context_files:
