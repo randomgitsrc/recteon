@@ -162,8 +162,8 @@ test.describe('T084 Scroll Architecture', () => {
       await page.goto(`${BASE_URL}/t084-long-markdown`)
       await expect(page.locator('.markdown-viewer')).toBeVisible({ timeout: 20000 })
 
-      const tocToggle = page.locator('button[aria-label="Table of Contents"]')
-      const tocLinks = page.locator('.toc-sidebar a, .toc-sidebar [data-heading-id]')
+      const tocToggle = page.locator('.detail-header button[aria-label="Table of Contents"]')
+      const tocLinks = page.locator('.toc-sidebar a')
       if ((await tocLinks.count()) === 0 && (await tocToggle.isVisible())) {
         await tocToggle.click()
       }

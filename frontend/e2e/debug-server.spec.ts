@@ -37,17 +37,6 @@ async function waitForPageReady(page: any, timeout = 30000) {
   )
 }
 
-// Helper: Wait for API data to load with better mobile support
-async function waitForApiData(page: any, selector: string, timeout = 30000) {
-  await page.waitForSelector(selector, { timeout, state: 'attached' })
-  const element = page.locator(selector).first()
-  try {
-    await element.waitFor({ state: 'visible', timeout: 5000 })
-  } catch {
-    // Element might be in DOM but not visible (mobile layout)
-  }
-}
-
 // Helper: Setup auth state and wait for initialization
 async function setupAuth(page: any, token: string) {
   const url = new URL(BASE_URL)
@@ -271,7 +260,7 @@ graph TD
 
     await page.screenshot({ path: '/tmp/e2e-results/05-mermaid-fullscreen.png' })
 
-    await page.click('.diagram-modal .close-btn, .diagram-modal .modal-overlay')
+    await page.click('.diagram-modal .close-btn')
     await expect(modalSvg).not.toBeVisible()
   })
 })
@@ -344,7 +333,7 @@ test.describe('Debug Server - Theme', () => {
       document.documentElement.getAttribute('data-theme'),
     )
 
-    await page.click('.btn-icon[title*="Switch to"]', { timeout: 10000 })
+    await page.click('.theme-toggle', { timeout: 10000 })
 
     await expect
       .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme')))
@@ -375,7 +364,7 @@ test.describe('Debug Server - Mobile', () => {
 
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(`/${entry.slug}`)
-    await expect(page.locator('.mobile-actions')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.mobile-bottom-bar')).toBeVisible({ timeout: 15000 })
 
     await expect(page.locator('.file-sidebar')).not.toBeVisible()
     await expect(page.locator('.toc-sidebar')).not.toBeVisible()
@@ -395,9 +384,9 @@ test.describe('Debug Server - Mobile', () => {
 
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(`/${entry.slug}`)
-    await expect(page.locator('.mobile-actions')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.mobile-bottom-bar')).toBeVisible({ timeout: 15000 })
 
-    await expect(page.locator('.mobile-actions .menu-btn')).not.toBeVisible()
+    await expect(page.locator('[data-testid="mobile-bar-filetree-btn"]')).not.toBeVisible()
 
     await page.screenshot({ path: '/tmp/e2e-results/10-mobile-single-file.png' })
   })
@@ -419,9 +408,9 @@ test.describe('Debug Server - Mobile', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(`/${entry.slug}`)
 
-    const filesButton = page.locator('.mobile-actions .menu-btn')
+    const filesButton = page.locator('[data-testid="mobile-bar-filetree-btn"]')
     await expect(filesButton).toBeVisible({ timeout: 15000 })
-    await expect(filesButton).toContainText('Files (3)')
+    await expect(filesButton.locator('.toggle-badge')).toHaveText('3')
 
     await page.screenshot({ path: '/tmp/e2e-results/11-mobile-multi-file.png' })
   })
@@ -556,9 +545,21 @@ test.describe('Debug Server - Auth', () => {
 
     await setupAuth(page, token)
 
-    const toggleBtn = page.locator('.card-action-btn').first()
+    const card = page.locator('.entry-card', { hasText: 'Toggle Test Entry' }).first()
+    await expect(card).toBeVisible({ timeout: 15000 })
+    await card.hover()
+
+    const toggleBtn = card.locator('[data-testid="visibility-toggle"]')
     await expect(toggleBtn).toBeVisible({ timeout: 15000 })
     await toggleBtn.click()
+
+    const publicItem = page.locator('[data-testid="visibility-item-public"]')
+    await expect(publicItem).toBeVisible({ timeout: 10000 })
+    await publicItem.click()
+
+    const confirmBtn = page.locator('.confirm-dialog .confirm__btn--primary')
+    await expect(confirmBtn).toBeVisible({ timeout: 10000 })
+    await confirmBtn.click()
 
     await expect(page.locator('.toast')).toBeVisible({ timeout: 10000 })
 
@@ -615,8 +616,8 @@ test.describe('Debug Server - All/Mine Tabs', () => {
     })
 
     await expect(page.locator('.owner-tabs')).toBeVisible()
-    await expect(page.locator('.owner-tab').first()).toContainText('All')
-    await expect(page.locator('.owner-tab').last()).toContainText('Mine')
+    await expect(page.locator('[data-testid="tab-all"]')).toContainText('All')
+    await expect(page.locator('[data-testid="tab-mine"]')).toContainText('Mine')
 
     await page.screenshot({ path: '/tmp/e2e-results/30-owner-tabs.png' })
   })
@@ -640,8 +641,13 @@ test.describe('Debug Server - All/Mine Tabs', () => {
 
     await setupAuth(page, token)
 
-    await page.click('.owner-tab:last-child')
-    await page.waitForSelector('.entry-card, .empty', { timeout: 10000 })
+    await Promise.all([
+      page.waitForResponse(
+        (resp) => resp.url().includes('/api/v1/entries') && resp.request().method() === 'GET',
+      ),
+      page.click('[data-testid="tab-mine"]'),
+    ])
+    await page.waitForSelector('.entry-card, .empty-state', { timeout: 10000 })
 
     const entries = await page.locator('.entry-card').count()
     expect(entries).toBeGreaterThanOrEqual(1)
@@ -665,7 +671,7 @@ test.describe('Debug Server - All/Mine Tabs', () => {
 // ========================================
 
 test.describe('Debug Server - API Keys', () => {
-  test('API Keys link in user menu', async ({ page }) => {
+  test('Settings link in user menu navigates to API Keys settings', async ({ page }) => {
     const ts = Date.now()
     const regResp = await page.request.post('/api/v1/auth/register', {
       data: { username: `apikey_${ts}`, password: 'apikeypass123' },
@@ -676,9 +682,17 @@ test.describe('Debug Server - API Keys', () => {
     await setupAuth(page, token)
 
     await page.click('.user-menu-trigger')
-    const firstItem = page.locator('.dropdown-item').first()
-    await expect(firstItem).toBeVisible({ timeout: 10000 })
-    await expect(firstItem).toContainText('API Keys')
+    const settingsItem = page.locator('[data-testid="user-menu-settings-item"]')
+    await expect(settingsItem).toBeVisible({ timeout: 10000 })
+    await expect(settingsItem).toContainText('Settings')
+    await settingsItem.click()
+
+    await expect(page.locator('.settings-page')).toBeVisible({ timeout: 30000 })
+    const apiKeysTabBtn = page.locator('[data-testid="tab-apikeys"]')
+    if (await apiKeysTabBtn.isVisible()) {
+      await apiKeysTabBtn.click()
+    }
+    await expect(page.locator('.apikey-settings-tab:visible')).toBeVisible({ timeout: 15000 })
 
     await page.screenshot({ path: '/tmp/e2e-results/40-apikey-menu.png' })
   })
@@ -693,9 +707,11 @@ test.describe('Debug Server - API Keys', () => {
 
     await setupAuth(page, token)
     await page.goto('/settings/apikeys')
-    await page.waitForSelector('.apikey-page', { timeout: 30000 })
+    await expect(page.locator('.settings-page')).toBeVisible({ timeout: 30000 })
 
-    await expect(page.locator('.apikey-page h1')).toContainText('API Keys')
+    const apiKeysTab = page.locator('.apikey-settings-tab:visible')
+    await expect(apiKeysTab).toBeVisible({ timeout: 30000 })
+    await expect(apiKeysTab.locator('h1')).toContainText('API Keys')
 
     await page.screenshot({ path: '/tmp/e2e-results/41-apikey-page.png' })
   })
@@ -710,9 +726,10 @@ test.describe('Debug Server - API Keys', () => {
 
     await setupAuth(page, token)
     await page.goto('/settings/apikeys')
-    await page.waitForSelector('.apikey-page', { timeout: 30000 })
+    const apiKeysTab = page.locator('.apikey-settings-tab:visible')
+    await expect(apiKeysTab).toBeVisible({ timeout: 30000 })
 
-    await page.click('.apikey-page .btn-primary')
+    await apiKeysTab.locator('.page-title-bar .btn-primary').click()
     await expect(page.locator('.dialog')).toBeVisible({ timeout: 10000 })
 
     await page.fill('#key-name', 'E2E Test Key')
@@ -722,8 +739,8 @@ test.describe('Debug Server - API Keys', () => {
     await page.screenshot({ path: '/tmp/e2e-results/42-apikey-created.png' })
 
     await page.click('.dialog .btn-primary')
-    await expect(page.locator('.key-card')).toBeVisible({ timeout: 10000 })
-    await expect(page.locator('.key-name')).toContainText('E2E Test Key')
+    await expect(apiKeysTab.locator('.key-card')).toBeVisible({ timeout: 10000 })
+    await expect(apiKeysTab.locator('.key-name')).toContainText('E2E Test Key')
 
     await page.screenshot({ path: '/tmp/e2e-results/43-apikey-list.png' })
   })
@@ -773,24 +790,27 @@ test.describe('Debug Server - API Keys', () => {
 
     await setupAuth(page, token)
     await page.goto('/settings/apikeys')
-    await page.waitForSelector('.apikey-page', { timeout: 30000 })
-    await waitForApiData(page, '.key-card, .apikey-page .empty', 30000)
+    const apiKeysTab = page.locator('.apikey-settings-tab:visible')
+    await expect(apiKeysTab).toBeVisible({ timeout: 30000 })
+    await expect(apiKeysTab.locator('.key-card, .empty-state').first()).toBeVisible({
+      timeout: 30000,
+    })
 
-    const keyCount = await page.locator('.key-card').count()
+    const keyCount = await apiKeysTab.locator('.key-card').count()
     if (keyCount === 0) {
       await page.request.post('/api/v1/apikeys', {
         data: { name: 'Test Key' },
         headers: { Authorization: `Bearer ${token}` },
       })
       await page.reload()
-      await waitForApiData(page, '.key-card', 30000)
+      await expect(apiKeysTab.locator('.key-card').first()).toBeVisible({ timeout: 30000 })
     }
 
-    await page.click('.btn-danger')
+    await apiKeysTab.locator('.btn-danger').first().click()
     await expect(page.locator('.confirm-dialog')).toBeVisible({ timeout: 10000 })
 
     await page.click('.confirm-dialog .confirm__btn--destructive')
-    await expect(page.locator('.key-card')).not.toBeVisible({ timeout: 10000 })
+    await expect(apiKeysTab.locator('.key-card')).not.toBeVisible({ timeout: 10000 })
 
     await page.screenshot({ path: '/tmp/e2e-results/44-apikey-revoked.png' })
   })

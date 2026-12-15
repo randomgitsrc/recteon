@@ -63,16 +63,20 @@ test.describe('T022 Diagram Refactor', () => {
 
   test('mermaid PNG download: filename mermaid-diagram-*.png', async ({ page }) => {
     await page.goto(`${BASE_URL}/${MERMAID_SLUG}`)
-    await expect(page.locator('.diagram-block svg').first()).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('.diagram-block[data-type="mermaid"] svg').first()).toBeVisible({
+      timeout: 20000,
+    })
 
     // Open fullscreen modal
     const fullscreenBtn = page
-      .locator('.mermaid-action-btn[title="Fullscreen"], .diagram-block [title="Fullscreen"]')
+      .locator('.diagram-block[data-type="mermaid"] .fullscreen-btn[title="Fullscreen"]')
       .first()
     await expect(fullscreenBtn).toBeVisible()
     await fullscreenBtn.click()
 
-    const downloadBtn = page.locator('.diagram-modal .toolbar-btn[title="Download PNG"]').first()
+    const downloadBtn = page
+      .locator('.diagram-modal .diagram-toolbar-btn[title="Download PNG"]')
+      .first()
     await expect(downloadBtn).toBeVisible({ timeout: 10000 })
 
     // Trigger PNG download
@@ -91,38 +95,40 @@ test.describe('T022 Diagram Refactor', () => {
     expect(filename).toMatch(/^mermaid-diagram.*\.png$/)
   })
 
-  test('plantuml toggle: no toggle-text update', async ({ page }) => {
+  test('plantuml toggle: switches code-active class and Diagram/Code text', async ({ page }) => {
     await page.goto(`${BASE_URL}/${PLANTUML_SLUG}`)
-    const toggle = page.locator('.plantuml-block .plantuml-view-toggle, .diagram-block .diagram-view-toggle').first()
+    const toggle = page.locator('.diagram-block[data-type="plantuml"] .diagram-view-toggle').first()
     await expect(toggle).toBeVisible({ timeout: 20000 })
 
-    const initialText = (await toggle.textContent()) || ''
-    const initialActive = await toggle.evaluate((el) => el.classList.contains('is-active'))
+    const toggleText = toggle.locator('.toggle-text')
+    await expect(toggle).not.toHaveClass(/code-active/)
+    await expect(toggleText).toHaveText('Diagram')
 
     await toggle.click()
 
-    await expect
-      .poll(() => toggle.evaluate((el) => el.classList.contains('is-active')))
-      .not.toBe(initialActive)
+    await expect(toggle).toHaveClass(/code-active/)
+    await expect(toggleText).toHaveText('Code')
 
-    const afterText = (await toggle.textContent()) || ''
-    expect(afterText).toBe(initialText)
+    await toggle.click()
+
+    await expect(toggle).not.toHaveClass(/code-active/)
+    await expect(toggleText).toHaveText('Diagram')
   })
 
   test('svg PNG download: filename svg-diagram-*.png', async ({ page }) => {
     await page.goto(`${BASE_URL}/${SVG_SLUG}`)
-    await expect(page.locator('.diagram-block svg, .svg-block svg').first()).toBeVisible({
+    await expect(page.locator('.diagram-block[data-type="svg"] svg').first()).toBeVisible({
       timeout: 20000,
     })
 
     const fullscreenBtn = page
-      .locator('.svg-action-btn[title="Fullscreen"], .diagram-block [title="Fullscreen"]')
+      .locator('.diagram-block[data-type="svg"] .fullscreen-btn[title="Fullscreen"]')
       .first()
     await expect(fullscreenBtn).toBeVisible()
     await fullscreenBtn.click()
 
     const downloadBtn = page
-      .locator('.svg-modal .toolbar-btn[title="Download PNG"], .diagram-modal .toolbar-btn[title="Download PNG"]')
+      .locator('.diagram-modal .diagram-toolbar-btn[title="Download PNG"]')
       .first()
     await expect(downloadBtn).toBeVisible({ timeout: 10000 })
 
@@ -141,36 +147,36 @@ test.describe('T022 Diagram Refactor', () => {
     expect(filename).toMatch(/^svg-diagram.*\.png$/)
   })
 
-  test('mermaid fullscreen: Escape closes modal', async ({ page }) => {
+  test('mermaid fullscreen: close button closes modal', async ({ page }) => {
     await page.goto(`${BASE_URL}/${MERMAID_SLUG}`)
-    await expect(page.locator('.diagram-block svg').first()).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('.diagram-block[data-type="mermaid"] svg').first()).toBeVisible({
+      timeout: 20000,
+    })
 
     const fullscreenBtn = page
-      .locator('.mermaid-action-btn[title="Fullscreen"], .diagram-block [title="Fullscreen"]')
+      .locator('.diagram-block[data-type="mermaid"] .fullscreen-btn[title="Fullscreen"]')
       .first()
     await expect(fullscreenBtn).toBeVisible()
     await fullscreenBtn.click()
 
-    const overlay = page.locator('.diagram-modal-overlay, .diagram-modal').first()
-    await expect(overlay).toBeVisible({ timeout: 10000 })
+    const modal = page.locator('.diagram-modal').first()
+    await expect(modal).toBeVisible({ timeout: 10000 })
 
-    await page.keyboard.press('Escape')
+    await modal.locator('.diagram-toolbar-btn.close-btn').click()
 
-    await expect(overlay).not.toBeVisible({ timeout: 10000 })
+    await expect(modal).not.toBeVisible({ timeout: 10000 })
   })
 
   test('7.2 plantuml copy-code: no Copied feedback (console.log only)', async ({ page }) => {
     await page.goto(`${BASE_URL}/${PLANTUML_SLUG}`)
-    const block = page.locator('.plantuml-block, .diagram-block').first()
+    const block = page.locator('.diagram-block[data-type="plantuml"]').first()
     await expect(block).toBeVisible({ timeout: 20000 })
 
-    const menuBtn = block.locator('.plantuml-action-btn.menu-btn, .menu-btn').first()
+    const menuBtn = block.locator('.diagram-action-btn.menu-btn').first()
     await expect(menuBtn).toBeVisible()
     await menuBtn.click()
 
-    const copyBtn = block
-      .locator('[data-action="copy-plantuml-code"], .plantuml-dropdown-menu button:has-text("Copy")')
-      .first()
+    const copyBtn = block.locator('.diagram-dropdown-menu button', { hasText: 'Copy Code' }).first()
     await expect(copyBtn).toBeVisible({ timeout: 5000 })
     await copyBtn.click()
 
@@ -180,22 +186,24 @@ test.describe('T022 Diagram Refactor', () => {
 
   test('7.5 renderToken race guard: rapid theme toggle preserves SVG', async ({ page }) => {
     await page.goto(`${BASE_URL}/${MERMAID_SLUG}`)
-    await expect(page.locator('.diagram-block svg').first()).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('.diagram-block[data-type="mermaid"] svg').first()).toBeVisible({
+      timeout: 20000,
+    })
 
-    const themeToggle = page
-      .locator('.theme-toggle, [data-theme-toggle], .btn-icon[title*="Switch to"], button:has-text("Theme")')
-      .first()
+    const themeToggle = page.locator('.theme-toggle').first()
     if ((await themeToggle.count()) > 0) {
       await themeToggle.click()
       await themeToggle.click()
 
-      await expect(page.locator('.diagram-block svg').first()).toBeVisible({ timeout: 15000 })
+      await expect(page.locator('.diagram-block[data-type="mermaid"] svg').first()).toBeVisible({
+        timeout: 15000,
+      })
     }
   })
 
   test('7.7 responsive breakpoint <=768px: header padding applies', async ({ page }) => {
     await page.goto(`${BASE_URL}/${MERMAID_SLUG}`)
-    const header = page.locator('.diagram-block .mermaid-header, .diagram-block .diagram-header').first()
+    const header = page.locator('.diagram-block .diagram-header').first()
     await expect(header).toBeVisible({ timeout: 20000 })
 
     await page.setViewportSize({ width: 375, height: 667 })
