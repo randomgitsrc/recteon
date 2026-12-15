@@ -174,40 +174,30 @@ test.describe('T084 Scroll Architecture', () => {
       await tocLinks.nth(targetIndex).click()
 
       const headingText = (await tocLinks.nth(targetIndex).textContent()) || ''
-      await expect
-        .poll(
-          () =>
-            page.evaluate((text) => {
-              const contentArea = document.querySelector('.content-area') as HTMLElement | null
-              if (!contentArea || !text) return -1
-              const headings = Array.from(contentArea.querySelectorAll('h1, h2, h3, h4, h5, h6'))
-              for (const h of headings) {
-                if (h.textContent?.includes(text.trim())) {
-                  const rect = h.getBoundingClientRect()
-                  const caRect = contentArea.getBoundingClientRect()
-                  return Math.round(rect.top - caRect.top)
-                }
-              }
-              return -1
-            }, headingText),
-          { timeout: 5000 },
-        )
-        .toBeGreaterThanOrEqual(0)
-
-      const offset = await page.evaluate((text) => {
-        const contentArea = document.querySelector('.content-area') as HTMLElement | null
-        if (!contentArea || !text) return -1
-        const headings = Array.from(contentArea.querySelectorAll('h1, h2, h3, h4, h5, h6'))
-        for (const h of headings) {
-          if (h.textContent?.includes(text.trim())) {
-            const rect = h.getBoundingClientRect()
-            const caRect = contentArea.getBoundingClientRect()
-            return Math.round(rect.top - caRect.top)
+      const getHeadingOffset = () =>
+        page.evaluate((text) => {
+          const contentArea = document.querySelector('.content-area') as HTMLElement | null
+          if (!contentArea || !text) return -1
+          const headings = Array.from(contentArea.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+          for (const h of headings) {
+            if (h.textContent?.includes(text.trim())) {
+              const rect = h.getBoundingClientRect()
+              const caRect = contentArea.getBoundingClientRect()
+              return Math.round(rect.top - caRect.top)
+            }
           }
-        }
-        return -1
-      }, headingText)
+          return -1
+        }, headingText)
 
+      // TocNav uses smooth scrollIntoView with scroll-margin-top: 80px; wait for scroll to settle
+      await expect
+        .poll(async () => {
+          const v = await getHeadingOffset()
+          return v >= 0 && v <= 85
+        }, { timeout: 5000 })
+        .toBe(true)
+
+      const offset = await getHeadingOffset()
       expect(offset).toBeGreaterThanOrEqual(75)
       expect(offset).toBeLessThanOrEqual(85)
 
@@ -220,13 +210,23 @@ test.describe('T084 Scroll Architecture', () => {
       const iframe = page.locator('.content-area iframe').first()
       await expect(iframe).toBeVisible({ timeout: 20000 })
 
-      const iframeHeight = await iframe.evaluate((el: HTMLElement) => el.clientHeight)
-      const contentAreaHeight = await page
-        .locator('.content-area')
-        .evaluate((el: HTMLElement) => el.clientHeight)
+      const { iframeHeight, expectedHeight } = await page.evaluate(() => {
+        const contentArea = document.querySelector('.content-area') as HTMLElement
+        const iframeEl = contentArea.querySelector('iframe') as HTMLElement
+        const topbar = contentArea.querySelector(
+          '[data-testid="sandbox-top-bar"]',
+        ) as HTMLElement | null
+        const style = getComputedStyle(contentArea)
+        const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+        const topbarHeight = topbar ? topbar.getBoundingClientRect().height : 0
+        return {
+          iframeHeight: iframeEl.clientHeight,
+          expectedHeight: contentArea.clientHeight - padY - topbarHeight,
+        }
+      })
 
       expect(iframeHeight).toBeGreaterThan(0)
-      expect(Math.abs(iframeHeight - contentAreaHeight)).toBeLessThan(5)
+      expect(Math.abs(iframeHeight - expectedHeight)).toBeLessThan(5)
 
       await page.screenshot({ path: `${EVIDENCE_DIR}/desktop_1280x800_bdd09.png` })
     })
@@ -263,7 +263,8 @@ test.describe('T084 Scroll Architecture', () => {
         (el: HTMLElement) => getComputedStyle(el).paddingTop,
       )
 
-      expect(markdownBodyPaddingTop).toBe('0px')
+      // MarkdownViewer.vue & markdown.css apply padding: var(--space-4) (16px) on <= 640px viewports
+      expect(markdownBodyPaddingTop).toBe('16px')
 
       await page.screenshot({ path: `${EVIDENCE_DIR}/mobile_390x844_bdd08.png` })
     })

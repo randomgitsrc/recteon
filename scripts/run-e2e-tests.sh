@@ -167,13 +167,19 @@ fi
 cd "$REPO_ROOT/frontend"
 export BASE_URL
 
-echo "→ Running Playwright E2E (timeout: ${E2E_TIMEOUT}s): npx playwright test ${PW_ARGS[*]}"
+if [ -n "${CI:-}" ]; then
+    PW_REPORTER="line,github,html"
+else
+    PW_REPORTER="line"
+fi
+
+echo "→ Running Playwright E2E (timeout: ${E2E_TIMEOUT}s): npx playwright test ${PW_ARGS[*]} --reporter=${PW_REPORTER}"
 set +e
 if command -v timeout > /dev/null 2>&1; then
-    timeout "$E2E_TIMEOUT" npx playwright test "${PW_ARGS[@]}" --reporter=line
+    timeout "$E2E_TIMEOUT" npx playwright test "${PW_ARGS[@]}" --reporter="$PW_REPORTER"
     PLAYWRIGHT_EXIT=$?
 else
-    npx playwright test "${PW_ARGS[@]}" --reporter=line
+    npx playwright test "${PW_ARGS[@]}" --reporter="$PW_REPORTER"
     PLAYWRIGHT_EXIT=$?
 fi
 set -e
