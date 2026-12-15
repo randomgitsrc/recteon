@@ -101,6 +101,7 @@ class TestG2C5CiQualityGates:
             "MCP Server Tests (vitest)",
             "Doc & Version Consistency",
             "Cloud Stack & Docker Build",
+            "Playwright E2E",
         ):
             assert required_job in raw, f"auto-pr.yml missing required job check: {required_job}"
 

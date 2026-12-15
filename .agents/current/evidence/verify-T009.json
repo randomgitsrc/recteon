@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G3",
+  "task_id": "T009",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short",
+  "exit_code": 0,
+  "head_sha": "d1a9f139e0d8dd5c1aa854b038c3b52bdb2d4914",
+  "product_tree_digest": "7bd67e56e15cdb4e122ad6e73969aaefcc81ceb2c77f0a56847a200c5f56351e",
+  "executed_at": "2026-12-15T01:27:03Z",
+  "owner": "g3-driver-e116-impl-T009",
+  "fencing_token": 116,
+  "output_sha256": "53b42285d256123724f38aa827885321c57666a21b56f60afea32a8e20113fb3",
+  "output_truncated": false,
+  "stdout_tail": ".................                                                        [100%]\n",
+  "stderr_tail": "",
+  "receipt_sha256": "37eb9cac61c077ddff67cbbffe6826d274b413af30f64f9ce22aa9c8bf90973e"
+}

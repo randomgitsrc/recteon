@@ -53,6 +53,7 @@ jobs:
             "MCP Server Tests (vitest)"
             "Doc & Version Consistency"
             "Cloud Stack & Docker Build"
+            "Playwright E2E"
           )
           for i in $(seq 1 180); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json databaseId,status,conclusion --jq '.[0] // empty')
@@ -112,6 +113,7 @@ jobs:
             "MCP Server Tests (vitest)"
             "Doc & Version Consistency"
             "Cloud Stack & Docker Build"
+            "Playwright E2E"
           )
           MERGE_SHA=$(gh pr view "$PR_NUM" --repo "${{ github.repository }}" --json mergeCommit --jq '.mergeCommit.oid // empty')
           if [ -z "$MERGE_SHA" ]; then

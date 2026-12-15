@@ -11,10 +11,13 @@
 ## 快速发布
 
 ```bash
-make bump-version NEW_VERSION=x.y.z && make release
+make ship DRY=1                     # 预览需要发布的产品
+make ship                           # 交互式 bump 版本 + 生成 tag
+# 填写 CHANGELOG.md 后 amend 并重指 tag，再推送 tag 由 CI OIDC 自动发布：
+git tag -f vX.Y.Z HEAD && git push origin main && git push origin vX.Y.Z
 ```
 
-`bump-version` 自动完成版本同步 + commit + tag。`release` 完成构建 + 发布到 PyPI。
+> **重要策略（G3-C8）**：`make publish` 与 `make publish-npm` 已降级为**纯本地预发布 dry-run 校验**（分别仅执行 `build + twine check dist/*` 与 `build + test:unit + npm pack --dry-run`，绝不执行 `twine upload` 或 `npm publish`）。生产发布**仅通过 Git Tag 驱动的 GitHub Actions CI OIDC 工作流**完成（`.github/workflows/publish.yml` 负责 PyPI Trusted Publishing，`.github/workflows/publish-npm.yml` 负责 npm 发布）。
 
 ## CHANGELOG 暂存区规范
 
@@ -86,18 +89,16 @@ make ship           # 交互式：只对有改动的产品询问新版本号
 
 > **悬空 tag 的防御**：若某产品的 tag 被 rebase 掉（不在 main 祖先链上），`git describe` 找不到它，`ship` 会回退到「该版本 `package.json` 对应的 bump 提交」作基线，避免把已发布改动误算成未发布。（`mcp-v0.11.0`/`0.12.0` 曾如此，已于 2026-11-26 重指回链上。）
 
-## 发布路径：两条，别都走
+## 唯一生产发布路径：Tag 驱动 CI OIDC（本地命令仅做预发布校验）
 
-本项目有**两条**都能把同一版本发到 PyPI 的路径：
-
-| 路径 | 触发 | 认证 | 地位 |
+| 通道 / 命令 | 行为 | 认证 | 说明 |
 |---|---|---|---|
-| **CI trusted publishing** | `git push origin vX.Y.Z`（tag） | GitHub OIDC（`id-token: write`），无需 token | **✅ 推荐**（`.github/workflows/publish.yml` 注释原文即「推荐方式」）|
-| 本地 `make publish` | 手动 | `PYPI_API_TOKEN` | 应急 / 网络受限时的替代 |
+| **PyPI 生产发布**（`.github/workflows/publish.yml`） | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub OIDC Trusted Publishing（`id-token: write`，无需长期 Token） | **✅ 唯一 PyPI 生产发布路径** |
+| **npm 生产发布**（`.github/workflows/publish-npm.yml`） | `git tag mcp-vX.Y.Z && git push origin mcp-vX.Y.Z` | GitHub Actions `npm` environment | **✅ 唯一 npm 生产发布路径** |
+| 本地 `make publish` | 仅执行本地构建 + `verify-wheel` + `twine check dist/*` | 无需上传凭证 | **仅本地预发布 dry-run 校验**（永不运行 `twine upload`） |
+| 本地 `make publish-npm` | 仅执行本地构建 + `test:unit` + `npm pack --dry-run` | 无需上传凭证 | **仅本地预发布 dry-run 校验**（永不运行 `npm publish`） |
 
-> ⚠️ **两条路会发同一个版本，PyPI 不允许重复上传**。选一条走到底，不要先本地 `make publish` 再 `git push --tags`（后者会让 CI 重试同一版本并失败）。当前 CI 已发出过的版本，本地再发会报 `File already exists`。
-
-下文「标准发布流程」描述的是**本地**路径（步骤更细，也适用于 CI 触发前的自查）；若只用 CI，走到「1. 自动更新版本号」+「2/3/4 检查」后直接 `git push origin vX.Y.Z` 即可，跳过「5. 发布到 PyPI」。
+> ⚠️ 所有生产上传完全由 Git Tag + GitHub Actions 完成，彻底消除本地误传或重复上传冲突。
 
 ## 标准发布流程（推荐）
 
@@ -184,61 +185,21 @@ make pre-publish-quick
 make pre-publish
 ```
 
-### 5. 发布到 PyPI（本地路径；CI 路径见上文对比表）
+### 5. 本地预发布校验与 Tag 驱动 CI OIDC 发布
 
-**⚠️ 前提：需要 PyPI API Token**
+在推送 tag 前，可先在本地运行预发布 dry-run 校验（不会上传任何包）：
 
 ```bash
-# 1. 获取 PyPI API Token（只需执行一次）
-# 访问 https://pypi.org/manage/account/token/
-# 点击 "Add API token"
-# Token name: recteon-release (或自定义)
-# Scope: "Entire account" 或 "Project: recteon"
-# 复制生成的 token (pypi-xxxxxxxx)
-
-# 2. 配置 token（三选一）
-# 方式 A：环境变量（临时，当前终端）
-export PYPI_API_TOKEN="pypi-xxxxxxxx"
-
-# 方式 B：写入 ~/.bash_env（推荐，永久，非交互式 shell 也能读取）
-echo 'export PYPI_API_TOKEN="pypi-xxxxxxxx"' >> ~/.bash_env
-
-# 方式 C：写入 ~/.bashrc（需交互式 shell，Makefile 非交互式环境取不到）
-echo 'export PYPI_API_TOKEN="pypi-xxxxxxxx"' >> ~/.bashrc
-
-# 3. 执行发布
+# 本地构建 + 版本/CHANGELOG/wheel 校验 + twine check dist/*（不执行 twine upload）
 make publish
 ```
 
-> **注意**：Makefile 的 `publish` target 会自动从 `~/.bash_env` 或 `~/.recteon/.release-env` 读取 token 作为 fallback，无需每次手动 export。推荐使用方式 B。
-
-### 5.4 发布工具链（twine / metadata 版本 / 受限环境）
-
-`make publish` 的上传步骤是 `pipx run twine upload`。理解这条链路能省掉三类常见困惑。
-
-**twine 是什么**：PyPI 官方上传客户端。`pipx run` 会在隔离环境里装**最新版**执行，因此**全局 `twine` 的版本不参与发布**（本机全局可能是旧的 6.x，不影响 `make publish`）。只有你手动跑 `python3 -m twine` 时才会用到全局版本。
-
-**metadata 版本不匹配（`InvalidDistribution: '2.5' is not a valid metadata version`）**
-
-本项目用 hatchling 构建（`backend/pyproject.toml` 的 `build-system`），新版 hatchling 产出 `Metadata-Version: 2.5`。
-
-> ⚠️ 根因是 **twine 6.x 主动 monkeypatch 删掉了 2.5**（`twine/package.py` 里覆盖 `metadata._VALID_METADATA_VERSIONS`），**不是** `packaging` 落后 —— 所以**升级 `packaging` 没用**，必须让 twine ≥ 7。
->
-> `make publish` 走 `pipx run`，天然取最新版（当前 7.x），**正常情况下不会遇到**。遇到说明 pipx 路径被绕过了。
-
-**受限环境：pipx 启动即崩（`OSError: [Errno 30] Read-only file system: ~/.local/state/pipx/log/...`）**
-
-pipx 启动时会清理旧日志，若它的 state 根不可写就崩。**这只在 `workspace-write` 沙箱会话下发生**；`danger-full-access` 会话不受影响（可写范围见 `~/.dsh/env.md` 的「沙箱可写范围」）。
-
-解法是单命令前置 `PIPX_HOME` 指向可写目录：
+确认通过后，推送版本 tag 触发 `.github/workflows/publish.yml` 通过 GitHub OIDC Trusted Publishing 自动构建并发布到 PyPI：
 
 ```bash
-PIPX_HOME="$(mktemp -d)" make publish
+git tag -f vX.Y.Z HEAD
+git push origin main && git push origin vX.Y.Z
 ```
-
-> ⚠️ **必须单命令前置，不要 `export`**：`PIPX_HOME` 换的是**整个 pipx home**，不只是日志目录 —— 一旦 export，同一 shell 内 `pipx list` / `pipx upgrade recteon` 会认不到已装包（实测输出 `nothing has been installed with pipx`）。
->
-> ⚠️ 首次使用会在该目录重建 venv 并下载 twine（约 60 MB），属正常开销。
 
 ### 5.5 升级并重启生产服务
 
@@ -288,26 +249,34 @@ git push origin main && git push origin --tags
 
 ### 6.5 发布 MCP Server 到 npm（独立版本管理）
 
-MCP Server 与 Python Backend 版本独立管理。发布流程：
+MCP Server 与 Python Backend 版本独立管理。本地 `make publish-npm` 仅执行构建、单测与 `npm pack --dry-run` 预发布校验，实际上传完全由 `mcp-v*` tag 触发 `.github/workflows/publish-npm.yml` 完成：
 
 ```bash
 # 1. 更新 MCP Server 版本
 make bump-mcp-version NEW_MCP_VERSION=0.3.0
 
-# 2. 编辑 CHANGELOG.md，填写 [mcp-v0.3.0] 变更内容
+# 2. 编辑 CHANGELOG.md，填写 [mcp-v0.3.0] 变更内容并 amend
+git add CHANGELOG.md && git commit --amend --no-edit
+git tag -f mcp-v0.3.0 HEAD
 
-# 3. 预发布检查（unit test + dry-run）
-make pre-publish-npm
-
-# 4. 手动发布到 npm
+# 3. 本地预发布 dry-run 校验（build + test:unit + npm pack --dry-run，不上传）
 make publish-npm
 
-# 5. 推送 tag 触发 CI 自动发布
-# bump-mcp-version 已自动 commit + tag，只需 push
-git push origin main && git push origin --tags
+# 4. 推送 tag 触发 CI 自动发布到 npm
+git push origin main && git push origin mcp-v0.3.0
 ```
 
-**CI 自动发布**：推送 `mcp-v*` tag 会触发 GitHub Actions，自动在 Node 18/20 并行测试后发布到 npm。
+**CI 自动发布**：推送 `mcp-v*` tag 会触发 `.github/workflows/publish-npm.yml`，在多版本 Node 测试通过后自动发布到 npm。
+
+## 依赖更新自动化（Dependabot）
+
+仓库通过 `.github/dependabot.yml` 启用每周自动依赖检查（周一 09:00 UTC，每个生态最多 5 个并发 PR）：
+
+- **`pip`**（`/backend`）：监控 Python 后端依赖安全与版本更新
+- **`npm`**（`/frontend` 与 `/packages/mcp-server`）：监控前端与 MCP Server 依赖更新
+- **`github-actions`**（`/`）：监控 `.github/workflows/*.yml` 中引用的 Actions 版本
+
+所有 Dependabot PR 均受 `.github/workflows/ci.yml`（含后端 pytest/ruff、前端 Vitest/vue-tsc、MCP Vitest、Cloud Stack Docker 验证及 Headless Playwright E2E）门禁保护。
 
 ## 详细步骤说明
 
@@ -445,7 +414,8 @@ recteon list --json | jq -r '.[] | select(.summary | contains("TEST:")) | .slug'
 | `make debug` | 启动调试服务 + E2E 测试 + 数据隔离验证 |
 | `make pre-publish` | 发布前完整检查 |
 | `make pre-publish-quick` | 发布前快速检查 |
-| `make publish` | 发布到 PyPI |
+| `make publish` | 本地预发布校验（build + `twine check dist/*`，不上传；生产发布走 `git tag vX.Y.Z && git push origin vX.Y.Z`） |
+| `make publish-npm` | 本地 MCP 预发布校验（build + `test:unit` + `npm pack --dry-run`，不上传；生产发布走 `mcp-vX.Y.Z` tag） |
 | `make publish-test` | 发布到 TestPyPI |
 
 ## 常见问题
