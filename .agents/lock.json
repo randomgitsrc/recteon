@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 119,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e120-impl-T010",
+  "task_id": "T010",
+  "fencing_token": 120,
+  "acquired_at": "2026-12-15T11:44:22Z",
+  "heartbeat_at": "2026-12-15T11:44:22Z",
+  "expire_at": "2026-12-15T12:29:22Z",
+  "base_sha": "a29d6ec6e853cf07395c78f2d258162b1023506e"
 }
