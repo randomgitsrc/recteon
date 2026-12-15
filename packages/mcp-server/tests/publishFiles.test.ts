@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
+import { createMCPServer, sessionContext } from '../src/server.js';
 import { publishFilesTool, translatePath } from '../src/tools/publishFiles.js';
 import { createEntryTool } from '../src/tools/createEntry.js';
 import { expandHome } from '../src/config/merge.js';
@@ -896,5 +897,80 @@ describe('G3-C6: publish_files MCP progress notifications', () => {
     expect(result.isError).toBeFalsy();
     expect(result.content[0].text).toContain('已发布 1 个文件');
     expect(sendNotification).toHaveBeenCalled();
+  });
+
+  // contract: G3-C6
+  it('forwards _meta.progressToken and sendNotification end-to-end through createMCPServer tools/call handler', async () => {
+    await fs.writeFile(path.join(tmpDir, 'one.md'), '# One');
+    await fs.writeFile(path.join(tmpDir, 'two.ts'), 'export const two = 2;');
+    mockMultiFileEntry();
+
+    const tools = createTools(client, makeConfig('local', [tmpDir]));
+    const server = createMCPServer(tools, client);
+
+    type CallToolHandler = (
+      request: {
+        method: 'tools/call';
+        params: {
+          name: string;
+          arguments?: Record<string, unknown>;
+          _meta?: { progressToken?: string | number };
+        };
+      },
+      extra: {
+        signal: AbortSignal;
+        requestId: number;
+        _meta?: { progressToken?: string | number };
+        sendNotification: (notification: {
+          method: string;
+          params: { progressToken: string | number; progress: number; total?: number; message?: string };
+        }) => Promise<void>;
+      },
+    ) => Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    const handlers = (server as unknown as { _requestHandlers: Map<string, CallToolHandler> })._requestHandlers;
+    const callToolHandler = handlers.get('tools/call');
+    expect(callToolHandler).toBeDefined();
+
+    const notifications: Array<{
+      method: string;
+      params: { progressToken: string | number; progress: number; total?: number; message?: string };
+    }> = [];
+    const sendNotification = vi.fn(async (notification) => {
+      notifications.push(notification);
+    });
+
+    const result = await sessionContext.run(ctx, () =>
+      callToolHandler!(
+        {
+          method: 'tools/call',
+          params: {
+            name: 'publish_files',
+            arguments: { summary: 'Server E2E Progress', paths: [tmpDir] },
+            _meta: { progressToken: 'tok-server-e2e' },
+          },
+        },
+        {
+          signal: new AbortController().signal,
+          requestId: 1,
+          sendNotification,
+        },
+      ),
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toContain('已发布 2 个文件');
+    expect(sendNotification).toHaveBeenCalled();
+    expect(notifications.length).toBe(5);
+    for (const n of notifications) {
+      expect(n.method).toBe('notifications/progress');
+      expect(n.params.progressToken).toBe('tok-server-e2e');
+    }
+    for (let i = 1; i < notifications.length; i++) {
+      expect(notifications[i].params.progress).toBeGreaterThan(notifications[i - 1].params.progress);
+    }
+    const last = notifications[notifications.length - 1];
+    expect(last.params.progress).toBe(last.params.total);
+    expect(last.params.total).toBe(4);
   });
 });
