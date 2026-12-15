@@ -208,7 +208,7 @@ tasks:
   - id: T008
     milestone: G3
     title: "Repair stale Playwright E2E specs, debug-seed 422 gaps & add keyboard/HTTP E2E coverage"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C7
     context_files:
