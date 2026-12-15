@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 125,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e126-rework-T010",
+  "task_id": "T010",
+  "fencing_token": 126,
+  "acquired_at": "2026-12-15T12:14:35Z",
+  "heartbeat_at": "2026-12-15T12:14:35Z",
+  "expire_at": "2026-12-15T12:59:35Z",
+  "base_sha": "bf33bdecb7dbc976deedf29267e731c83b13a76a"
 }
