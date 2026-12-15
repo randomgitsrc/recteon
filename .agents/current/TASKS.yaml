@@ -267,7 +267,7 @@ tasks:
   - id: T010
     milestone: G3
     title: "Fix live GitHub Actions CI failures in verify-cloud-stack.sh and Playwright E2E job"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C5
       - G3-C7

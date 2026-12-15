@@ -50,7 +50,9 @@ class TestG3C7PlaywrightE2eCiGate:
         assert "e2e" in jobs, "ci.yml must define an `e2e` job for headless Playwright E2E"
         e2e_job = jobs["e2e"]
         assert e2e_job.get("name") == "Playwright E2E"
-        assert e2e_job.get("runs-on") == "ubuntu-latest"
+        assert e2e_job.get("runs-on") == "ubuntu-24.04", (
+            "ci.yml e2e job must pin ubuntu-24.04 so Playwright 1.60.0 installs cleanly in CI"
+        )
 
         steps = e2e_job.get("steps", [])
         uses_list = [str(s.get("uses", "")) for s in steps]
