@@ -5,14 +5,14 @@
   "task_id": "T009",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "458e2386017c6f27fca354ee22b0e669118a4253",
+  "head_sha": "1a589ed7fb83ab638a034493592cd0ed77b3943b",
   "product_tree_digest": "9a755663fc136f519f96b69f88adbfa571fcdb6b440fe0a1e4bca9748105d80b",
-  "executed_at": "2026-12-15T01:33:38Z",
-  "owner": "g3-driver-e118-rework-T009",
-  "fencing_token": 118,
+  "executed_at": "2026-12-15T01:35:58Z",
+  "owner": "g3-driver-e119-review2-T009",
+  "fencing_token": 119,
   "output_sha256": "9b1c5871422b1d3d0a629cc4efa8c4a3931edff347d313538fd7b18bddb92483",
   "output_truncated": false,
   "stdout_tail": "...................                                                      [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "dfcf133606003e8ecbd52807d42e406d711647f662efa17eb45840950e26fef2"
+  "receipt_sha256": "8b41e67ccddeff1fab1c11d33adec8e8e6345695e8e03edce50ed3d139141e98"
 }
