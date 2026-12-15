@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 131,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e132-review-T999",
+  "task_id": "T999",
+  "fencing_token": 132,
+  "acquired_at": "2026-12-15T12:42:56Z",
+  "heartbeat_at": "2026-12-15T12:42:56Z",
+  "expire_at": "2026-12-15T13:27:56Z",
+  "base_sha": "39ae5f49ebca42ae548bfd89284e2531aca12c3b"
 }
