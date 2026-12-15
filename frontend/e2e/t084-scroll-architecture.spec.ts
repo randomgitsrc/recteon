@@ -142,17 +142,24 @@ test.describe('T084 Scroll Architecture', () => {
 
     test('test_bdd_03_code_horizontal_scroll_retained', async ({ page }) => {
       await page.goto(`${BASE_URL}/t084-wide-code`)
-      const codeBody = page.locator('.code-body')
-      await expect(codeBody).toBeVisible({ timeout: 20000 })
+      const codePre = page.locator('.code-body pre').first()
+      await expect(codePre).toBeVisible({ timeout: 20000 })
 
-      const initialScrollLeft = await codeBody.evaluate((el: HTMLElement) => el.scrollLeft)
+      await expect
+        .poll(
+          () => codePre.evaluate((el: HTMLElement) => el.scrollWidth > el.clientWidth),
+          { timeout: 20000 },
+        )
+        .toBe(true)
 
-      await codeBody.evaluate((el: HTMLElement) => {
+      const initialScrollLeft = await codePre.evaluate((el: HTMLElement) => el.scrollLeft)
+
+      await codePre.evaluate((el: HTMLElement) => {
         el.scrollLeft = 100
       })
 
       await expect
-        .poll(() => codeBody.evaluate((el: HTMLElement) => el.scrollLeft))
+        .poll(() => codePre.evaluate((el: HTMLElement) => el.scrollLeft))
         .toBeGreaterThan(initialScrollLeft)
 
       await page.screenshot({ path: `${EVIDENCE_DIR}/desktop_1280x800_bdd03.png` })
