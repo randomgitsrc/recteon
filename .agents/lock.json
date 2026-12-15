@@ -1,10 +1,11 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 109,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "g3-driver-e110-rework-T007",
+  "task_id": "T007",
+  "fencing_token": 110,
+  "acquired_at": "2026-12-15T00:37:04Z",
+  "heartbeat_at": "2026-12-15T00:37:04Z",
+  "expire_at": "2026-12-15T01:22:04Z",
+  "base_sha": "d442b0b3b9218dc66ca76ec172f74b79fba9f181"
 }
