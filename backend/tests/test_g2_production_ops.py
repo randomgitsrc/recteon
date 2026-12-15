@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from collections import namedtuple
@@ -338,3 +339,12 @@ class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
         assert expected_cookie == SESSION_COOKIE_NAME == "__Host-recteon_token"
         assert f"{expected_cookie}=" in text
         assert "__Host-recteon_session" not in text
+
+    def test_g3_c5_verify_cloud_stack_never_pipes_into_python_heredoc_stdin(self) -> None:
+        text = VERIFY_CLOUD_STACK_SCRIPT.read_text(encoding="utf-8")
+        assert not re.search(r"\|\s*python3\s+-\s+<<", text), (
+            "verify-cloud-stack.sh must not pipe into `python3 - <<` (heredoc overrides stdin)"
+        )
+        assert "json.load(sys.stdin)" not in text, (
+            "verify-cloud-stack.sh must pass captured JSON via argv and parse with json.loads(sys.argv[1])"
+        )

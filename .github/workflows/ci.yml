@@ -395,9 +395,9 @@ jobs:
           npm run build
 
       - name: Install Playwright Chromium
+        working-directory: frontend
         run: |
-          cd frontend
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium || npx playwright install chromium
 
       - name: Run Playwright E2E suite
         env:

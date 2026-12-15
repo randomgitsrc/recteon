@@ -199,10 +199,11 @@ API_KEY="$(dc exec -T recteon python3 - --print-key-only < "$REPO_ROOT/scripts/b
 test -n "$API_KEY"
 
 # Verify bootstrap-mcp-service.py is idempotent on re-run
-dc exec -T recteon python3 - --json < "$REPO_ROOT/scripts/bootstrap-mcp-service.py" | python3 - << 'PY'
+BOOTSTRAP_JSON="$(dc exec -T recteon python3 - --json < "$REPO_ROOT/scripts/bootstrap-mcp-service.py")"
+python3 - "$BOOTSTRAP_JSON" << 'PY'
 import json
 import sys
-data = json.load(sys.stdin)
+data = json.loads(sys.argv[1])
 assert data["username"] == "mcp-service", data
 assert data["is_admin"] is False, data
 assert data["entries_count"] == 0 and data["teams_count"] == 0, data

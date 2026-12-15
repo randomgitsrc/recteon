@@ -70,6 +70,14 @@ class TestG3C7PlaywrightE2eCiGate:
         assert "playwright install --with-deps chromium" in run_blob, (
             "ci.yml e2e job must install Playwright Chromium with system dependencies"
         )
+        install_pw_steps = [s for s in steps if s.get("name") == "Install Playwright Chromium"]
+        assert install_pw_steps, "ci.yml e2e job must have an 'Install Playwright Chromium' step"
+        assert install_pw_steps[0].get("working-directory") == "frontend", (
+            "Install Playwright Chromium step must set working-directory: frontend"
+        )
+        assert "|| npx playwright install chromium" in str(install_pw_steps[0].get("run", "")), (
+            "Install Playwright Chromium step must fall back cleanly to `npx playwright install chromium`"
+        )
         assert "scripts/run-e2e-tests.sh" in run_blob, (
             "ci.yml e2e job must invoke the unified scripts/run-e2e-tests.sh runner"
         )

@@ -19,8 +19,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PRODUCTION_PORT=8080
 E2E_TIMEOUT="${E2E_TIMEOUT:-600}"
 
-# Resolve Python interpreter (prefer repo .venv, then backend/.venv, then python3)
-if [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+# Resolve Python interpreter (prefer PYTHON_BIN override, repo .venv, backend/.venv, then python3)
+if [ -n "${PYTHON_BIN:-}" ] && [ -x "$PYTHON_BIN" ]; then
+    PYTHON="$PYTHON_BIN"
+elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
     PYTHON="$REPO_ROOT/.venv/bin/python"
 elif [ -x "$REPO_ROOT/backend/.venv/bin/python" ]; then
     PYTHON="$REPO_ROOT/backend/.venv/bin/python"
@@ -52,7 +54,8 @@ if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ] && [ ! -f "$REPO_ROOT/backend/
 fi
 
 # Auto-detect system Chromium when Playwright's managed browser cache is absent
-if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ] && [ ! -d "${HOME:-/root}/.cache/ms-playwright" ]; then
+PLAYWRIGHT_CACHE_DIR="${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}"
+if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ] && [ ! -d "$PLAYWRIGHT_CACHE_DIR" ]; then
     for candidate in chromium chromium-browser google-chrome; do
         if command -v "$candidate" > /dev/null 2>&1; then
             export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v "$candidate")"
@@ -114,7 +117,7 @@ fi
     RECTEON_AUTH__CAPTCHA_ENABLED=false \
     RECTEON_SERVER__RATE_LIMIT_ENABLED=false \
     RECTEON_DEBUG_MODE=1 \
-        "$PYTHON" -m uvicorn recteon.main:get_app \
+        exec "$PYTHON" -m uvicorn recteon.main:get_app \
         --host 127.0.0.1 \
         --port "$E2E_PORT" \
         --factory \
