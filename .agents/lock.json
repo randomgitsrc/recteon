@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "status": "halted",
+  "status": "unlocked",
   "owner": "",
   "task_id": "",
-  "fencing_token": 87,
+  "fencing_token": 132,
   "acquired_at": "",
   "heartbeat_at": "",
   "expire_at": ""

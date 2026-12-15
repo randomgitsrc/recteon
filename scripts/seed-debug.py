@@ -9,8 +9,10 @@ Each subdirectory = one entry, with a meta.json (summary/tags/is_public/owner)
 and content files. Binary files use .bin extension with content_base64 in meta.
 
 Creates:
-- 3 users: alice, bob, carol (password: testpass123)
-- 18 entries from seed-data/ directory
+- 4 users: alice, bob, carol, dave (password: testpass123; dave disabled at end)
+- 2 teams: frontend-team (alice owned, bob joined), backend-solo (carol owned)
+- Entries from seed-data/ directory (created after teams so team_id references resolve)
+- Public PKCE OAuth client 'mcp' (best-effort)
 """
 
 import json
@@ -52,7 +54,7 @@ MINI_PNG_B64 = (
     "zAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzA"
     "EEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEE"
     "zAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzA"
-    "EEzAEEzAEEzAEEzAEEzAEEzAEa23dfvxc7wFYJXdgCCZgCCZgCCZgCCZgCCZgCCZgCCZgCCZgC"
+    "EEzAEEzAEEzAEEzAEEzAEEzAEEzAEEzAEa23dfvxc7wFYJXdgCCZgCCZgCCZgCCZgCCZgCCZgC"
     "CZgCCZgCCZgCCZgCCZgCCZgCCZgCCZgCCZgCPYvd4xbnNfrIwIAAAAASUVORK5CYII="
 )
 
@@ -69,6 +71,14 @@ BINARY_OVERRIDES = {
         "arch.png": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGOoCDhBU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAASLQFsH05tHAAAAAElFTkSuQmCC",
     },
 }
+
+# Teams (TPV0095): 2 teams, owner + member, for manual UX of owned/joined views.
+# Slugs must NOT collide with E2E fixtures (team-visibility uses 'proj-a'; teams-page uses T-<ts> random).
+# Must be seeded BEFORE entries so entries declaring team_id in meta.json do not fail with HTTP 422.
+TEAM_SEEDS = [
+    {"slug": "frontend-team", "name": "frontend-team", "owner": "alice", "members": ["bob"]},
+    {"slug": "backend-solo", "name": "backend-solo", "owner": "carol", "members": []},
+]
 
 
 def register(username: str, password: str = "testpass123") -> str | None:
@@ -128,6 +138,70 @@ def create_entry(token: str, slug: str, meta: dict, files: list[dict]) -> dict |
         return None
     r.raise_for_status()
     return r.json()
+
+
+def seed_teams(tokens: dict[str, str | None]) -> int:
+    """Create seed teams and members idempotently before seeding entries."""
+    failed_teams = 0
+
+    def ensure_members(team_slug: str, usernames: list[str], owner_token: str) -> None:
+        """Idempotently add expected members (skip already-added)."""
+        detail_resp = requests.get(
+            f"{BASE}/api/v1/teams/{team_slug}",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        detail_resp.raise_for_status()
+        detail = detail_resp.json()
+        existing = {m["username"] for m in detail.get("members", [])}
+        for username in usernames:
+            if username in existing:
+                continue
+            if tokens.get(username) is None:
+                continue
+            mr = requests.post(
+                f"{BASE}/api/v1/teams/{team_slug}/members",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"username": username},
+            )
+            if mr.ok:
+                print(f"      + member {username} -> {team_slug}")
+            else:
+                print(f"  WARN member {username} -> {team_slug}: {mr.status_code} {mr.text[:120]}")
+
+    for t in TEAM_SEEDS:
+        owner_token = tokens.get(t["owner"])
+        if owner_token is None:
+            print(f"  SKIP team {t['slug']}: owner disabled")
+            continue
+        try:
+            existing_resp = requests.get(
+                f"{BASE}/api/v1/teams",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            existing_resp.raise_for_status()
+            existing = existing_resp.json()
+            owned_slugs = {team["slug"] for team in existing.get("owned", [])}
+            if t["slug"] in owned_slugs:
+                ensure_members(t["slug"], t["members"], owner_token)
+                print(f"  OK   team {t['slug']}: already exists (idempotent)")
+                continue
+            r = requests.post(
+                f"{BASE}/api/v1/teams",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"name": t["name"]},
+            )
+            if not r.ok:
+                failed_teams += 1
+                print(f"  FAIL team {t['slug']}: create {r.status_code} {r.text[:120]}")
+                continue
+            team = r.json()
+            ensure_members(team["slug"], t["members"], owner_token)
+            print(f"  OK   team {t['slug']}: created (owner={t['owner']}, members={len(t['members'])})")
+        except Exception as e:
+            failed_teams += 1
+            print(f"  FAIL team {t['slug']}: {e}")
+
+    return failed_teams
 
 
 def seed_oauth_client(admin_token: str | None) -> None:
@@ -203,12 +277,16 @@ def main():
     tokens = {"alice": alice, "bob": bob, "carol": carol, "dave": dave}
     print("Users: alice, bob, carol, dave")
 
+    # Seed teams BEFORE entries so meta.json team_id references resolve without HTTP 422.
+    failed_teams = seed_teams(tokens)
+
     # Load all entry directories
     entry_dirs = sorted(
         d for d in SEED_DIR.iterdir()
         if d.is_dir() and (d / "meta.json").exists()
     )
 
+    failed_entries = 0
     for entry_dir in entry_dirs:
         slug = entry_dir.name
         meta = json.loads((entry_dir / "meta.json").read_text(encoding="utf-8"))
@@ -245,7 +323,9 @@ def main():
                     json={"status": "archived"},
                 )
         except requests.HTTPError as e:
-            print(f"  FAIL {slug}: {e}")
+            failed_entries += 1
+            body = e.response.text[:160] if e.response is not None else ""
+            print(f"  FAIL {slug}: {e} {body}")
 
     # Disable dave (disabled user sample) -- must be after entry creation
     if dave is None:
@@ -272,64 +352,6 @@ def main():
         except Exception as e:
             print(f"  WARN disable dave: {e}")
 
-    # Teams (TPV0095): 2 teams, owner + member, for manual UX of owned/joined views.
-    # Slugs must NOT collide with E2E fixtures (team-visibility uses 'proj-a'; teams-page uses T-<ts> random).
-    TEAM_SEEDS = [
-        {"slug": "frontend-team", "name": "frontend-team", "owner": "alice", "members": ["bob"]},
-        {"slug": "backend-solo", "name": "backend-solo", "owner": "carol", "members": []},
-    ]
-    created_teams = 0
-
-    def ensure_members(team_slug: str, usernames: list[str], owner_token: str) -> None:
-        """Idempotently add expected members (skip already-added)."""
-        detail = requests.get(
-            f"{BASE}/api/v1/teams/{team_slug}",
-            headers={"Authorization": f"Bearer {owner_token}"},
-        ).json()
-        existing = {m["username"] for m in detail.get("members", [])}
-        for username in usernames:
-            if username in existing:
-                continue
-            if tokens.get(username) is None:
-                continue
-            mr = requests.post(
-                f"{BASE}/api/v1/teams/{team_slug}/members",
-                headers={"Authorization": f"Bearer {owner_token}"},
-                json={"username": username},
-            )
-            if mr.ok:
-                print(f"      + member {username} -> {team_slug}")
-
-    for t in TEAM_SEEDS:
-        owner_token = tokens.get(t["owner"])
-        if owner_token is None:
-            print(f"  SKIP team {t['slug']}: owner disabled")
-            continue
-        try:
-            existing = requests.get(
-                f"{BASE}/api/v1/teams",
-                headers={"Authorization": f"Bearer {owner_token}"},
-            ).json()
-            owned_slugs = {team["slug"] for team in existing.get("owned", [])}
-            if t["slug"] in owned_slugs:
-                ensure_members(t["slug"], t["members"], owner_token)
-                print(f"  OK   team {t['slug']}: already exists (idempotent)")
-                continue
-            r = requests.post(
-                f"{BASE}/api/v1/teams",
-                headers={"Authorization": f"Bearer {owner_token}"},
-                json={"name": t["name"]},
-            )
-            if not r.ok:
-                print(f"  WARN team {t['slug']}: create {r.status_code} {r.text[:80]}")
-                continue
-            team = r.json()
-            ensure_members(team["slug"], t["members"], owner_token)
-            created_teams += 1
-            print(f"  OK   team {t['slug']}: created (owner={t['owner']}, members={len(t['members'])})")
-        except Exception as e:
-            print(f"  WARN team {t['slug']}: {e}")
-
     # Summary
     r = requests.get(f"{BASE}/api/v1/entries", headers={"Authorization": f"Bearer {alice}"})
     total = r.json().get("total", "?")
@@ -339,6 +361,10 @@ def main():
     print(f"Entries: {len(entry_dirs)} loaded from seed-data/")
 
     seed_oauth_client(alice)
+
+    if failed_teams > 0 or failed_entries > 0:
+        print(f"FATAL: seeding completed with {failed_teams} team error(s) and {failed_entries} entry error(s)")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

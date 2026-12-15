@@ -74,6 +74,8 @@ export interface File {
   isBinary: boolean
   size: number
   lineCount: number
+  is_primary?: boolean
+  isPrimary?: boolean
 }
 
 // API response types

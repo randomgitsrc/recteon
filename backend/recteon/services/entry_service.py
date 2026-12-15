@@ -141,6 +141,73 @@ def can_read_entry(entry, user_id, is_admin, is_team_member, is_team_owner=False
     return decide(cred, "read", resource).allow
 
 
+def _normalize_primary_path(raw: str | None) -> str | None:
+    """Normalize a relative primary file path by stripping whitespace and leading ./ or /."""
+    if raw is None:
+        return None
+    cleaned = raw.strip().replace("\\", "/")
+    while True:
+        if cleaned.startswith("./"):
+            cleaned = cleaned[2:]
+        elif cleaned.startswith("/"):
+            cleaned = cleaned[1:]
+        else:
+            break
+    return cleaned or None
+
+
+def _resolve_primary_file_flags(
+    files_info: list[dict[str, Any]],
+    primary_path: str | None,
+) -> None:
+    """Resolve and validate at-most-one primary file across files_info in place."""
+    explicit_indices = [i for i, fi in enumerate(files_info) if fi.get("is_primary")]
+    if len(explicit_indices) > 1:
+        raise ParameterValidationError("At most one file can be marked as primary")
+
+    norm_primary = _normalize_primary_path(primary_path)
+    matched_idx: int | None = None
+
+    if norm_primary is not None:
+        if not files_info:
+            raise ParameterValidationError(
+                f"Primary file not found in entry files: {primary_path}"
+            )
+        # First pass: exact normalized effective path match (path or filename)
+        for i, fi in enumerate(files_info):
+            effective = _normalize_primary_path(fi.get("path") or fi.get("filename"))
+            if effective == norm_primary:
+                matched_idx = i
+                break
+        # Second pass: unambiguous filename match
+        if matched_idx is None:
+            filename_matches = [
+                i
+                for i, fi in enumerate(files_info)
+                if _normalize_primary_path(fi.get("filename")) == norm_primary
+            ]
+            if len(filename_matches) == 1:
+                matched_idx = filename_matches[0]
+            elif len(filename_matches) > 1:
+                raise ParameterValidationError(
+                    f"Ambiguous primary_path {primary_path!r}: matches multiple files"
+                )
+        if matched_idx is None:
+            raise ParameterValidationError(
+                f"Primary file not found in entry files: {primary_path}"
+            )
+        if explicit_indices and explicit_indices[0] != matched_idx:
+            raise ParameterValidationError(
+                "Conflicting primary file specifications: primary_path and is_primary refer to different files"
+            )
+        target_idx: int | None = matched_idx
+    else:
+        target_idx = explicit_indices[0] if explicit_indices else None
+
+    for i, fi in enumerate(files_info):
+        fi["is_primary"] = i == target_idx
+
+
 def _files_of_entry_query(entry_id: int):
     """Single source of the file-order contract (BDD-13).
 
@@ -239,6 +306,7 @@ class EntryService:
         team_id: str | None = None,
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
+        primary_path: str | None = None,
     ) -> tuple[CreateEntryResponse, bool]:
         """Create a new entry with files.
 
@@ -364,6 +432,9 @@ class EntryService:
         # Collect all files
         files_info = self._collect_files(files_data or [], dirs_data or [])
 
+        # Resolve and enforce at-most-one primary file (G3-C4)
+        _resolve_primary_file_flags(files_info, primary_path)
+
         # Validate limits
         self._validate_limits(files_info)
         if effective_user_id is not None and not is_api_key_auth:
@@ -438,6 +509,7 @@ class EntryService:
                             filename=filename,
                             language=lang,
                             is_binary=is_binary,
+                            is_primary=bool(fi.get("is_primary", False)),
                             size=len(content),
                             sha256=self.storage.compute_sha256(content) if content else None,
                             line_count=line_count,
@@ -459,6 +531,7 @@ class EntryService:
                             filename=f.filename,
                             language=f.language,
                             is_binary=f.is_binary,
+                            is_primary=f.is_primary,
                             size=f.size,
                             line_count=f.line_count,
                         )
@@ -494,6 +567,7 @@ class EntryService:
                 team_id,
                 credential=credential,
                 is_api_key_auth=is_api_key_auth,
+                primary_path=primary_path,
             )
 
         self._update_fts_content(entry_id)
@@ -1073,6 +1147,15 @@ class EntryService:
 
             # Add new files
             if add_files:
+                primary_count = sum(1 for fd in add_files if fd.get("is_primary"))
+                if primary_count > 1:
+                    raise ParameterValidationError("At most one file can be marked as primary")
+                if primary_count == 1:
+                    for existing_file in session.exec(
+                        select(File).where(File.entry_id == entry_id, File.is_primary.is_(True))
+                    ).all():
+                        existing_file.is_primary = False
+                        session.add(existing_file)
                 for fd in add_files:
                     file_info = self._process_file_input(fd)
                     if file_info:
@@ -1095,6 +1178,7 @@ class EntryService:
                             filename=filename,
                             language=lang,
                             is_binary=is_binary,
+                            is_primary=bool(file_info.get("is_primary", False)),
                             size=len(content),
                             sha256=self.storage.compute_sha256(content) if content else None,
                         )
@@ -1284,6 +1368,7 @@ class EntryService:
                     filename=f.filename,
                     language=f.language,
                     is_binary=f.is_binary,
+                    is_primary=f.is_primary,
                     size=f.size,
                     line_count=f.line_count,
                 )
@@ -1314,6 +1399,7 @@ class EntryService:
         team_id: str | None = None,
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
+        primary_path: str | None = None,
     ) -> tuple[CreateEntryResponse, bool]:
         """Retry entry creation with slug-N suffix on IntegrityError (TOCTOU protection)."""
         for n in range(2, 100):
@@ -1332,6 +1418,7 @@ class EntryService:
                     team_id=team_id,
                     credential=credential,
                     is_api_key_auth=is_api_key_auth,
+                    primary_path=primary_path,
                 )
             except IntegrityError:
                 continue
@@ -1367,6 +1454,7 @@ class EntryService:
                         "content_bytes": content,
                         "language": sf.language,
                         "is_binary": sf.is_binary,
+                        "is_primary": False,
                         "size": len(content),
                     }
                 )
@@ -1378,6 +1466,7 @@ class EntryService:
 
         path = fd.get("path")
         filename = fd.get("filename") or "untitled"
+        is_primary = bool(fd.get("is_primary", False))
 
         # Content inline
         if "content" in fd and fd["content"] is not None:
@@ -1390,6 +1479,7 @@ class EntryService:
                 "content_bytes": content_bytes,
                 "language": detect_language(filename) if not binary else None,
                 "is_binary": binary,
+                "is_primary": is_primary,
                 "size": len(content_bytes),
             }
 
@@ -1402,6 +1492,7 @@ class EntryService:
                 "content_bytes": content_bytes,
                 "language": None,
                 "is_binary": True,
+                "is_primary": is_primary,
                 "size": len(content_bytes),
             }
 
@@ -1420,6 +1511,7 @@ class EntryService:
                 "content_bytes": content_bytes,
                 "language": detect_language(resolved.name) if not binary else None,
                 "is_binary": binary,
+                "is_primary": is_primary,
                 "size": len(content_bytes),
             }
 
@@ -1581,6 +1673,7 @@ class EntryService:
                     filename=f.filename,
                     language=f.language,
                     is_binary=f.is_binary,
+                    is_primary=f.is_primary,
                     size=f.size,
                     line_count=f.line_count,
                 )

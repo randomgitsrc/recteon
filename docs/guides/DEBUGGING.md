@@ -52,7 +52,7 @@ pip install -e ".[test]"
 
 # 验证安装
 recteon --version
-# 输出: recteon, version 0.1.65
+# 输出与 VERSIONS.json 中 recteon 版本一致
 ```
 
 ### 前端构建
@@ -74,20 +74,25 @@ ls ../backend/recteon/static/index.html
 
 ## 调试后端
 
-### 方法 1：直接运行（前台）
+### 方法 1：使用隔离调试服务（推荐，避免污染 `~/.recteon/` 或冲突 `:8080`）
+
+```bash
+# 在仓库根目录一键构建、启动并灌入测试数据（端口 :8888，数据目录 /tmp/recteon-debug/）
+make debug-quick
+# 停止并清理
+make debug-stop
+```
+
+如需手动前台热重载调试（同样强制隔离数据目录）：
 
 ```bash
 cd backend
 source .venv/bin/activate
 
-# 使用开发模式（带热重载）
-uvicorn recteon.main:get_app --factory --reload --port 8080
-
-# 或使用 CLI
-recteon serve --reload
+RECTEON_DEBUG_MODE=1 uvicorn recteon.main:get_app --factory --reload --host 127.0.0.1 --port 8888
 ```
 
-访问 http://localhost:8080
+访问 http://127.0.0.1:8888（详见 [docs/process/debug-workflow.md](../process/debug-workflow.md)）。
 
 ### 方法 2：在 tmux/screen 中运行（后台）
 

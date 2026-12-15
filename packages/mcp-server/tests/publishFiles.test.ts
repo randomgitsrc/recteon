@@ -6,7 +6,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { RecteonClient } from '../src/client.js';
 import { createTools } from '../src/tools/index.js';
+import { createMCPServer, sessionContext } from '../src/server.js';
 import { publishFilesTool, translatePath } from '../src/tools/publishFiles.js';
+import { createEntryTool } from '../src/tools/createEntry.js';
 import { expandHome } from '../src/config/merge.js';
 import type { ServerConfig } from '../src/config.js';
 import type { SessionContext as BaseSessionContext } from '../src/types.js';
@@ -633,5 +635,342 @@ describe('T001: expandHome (AC7)', () => {
   it('~other 不展开（仅 ~ 和 ~/ 展开）', () => {
     const result = expandHome('~other/projects');
     expect(result).toBe('~other/projects');
+  });
+});
+
+
+// contract: G3-C4
+describe('G3-C4: primary_path forwarding in publish_files & create_entry', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-primary-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('publish_files forwards primary_path to backend API when specified', async () => {
+    await fs.writeFile(path.join(tmpDir, 'README.md'), '# Readme');
+    await fs.writeFile(path.join(tmpDir, 'guide.md'), '# Guide');
+    let capturedBody: { primary_path?: string; files?: Array<{ filename: string }> } | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody;
+        return HttpResponse.json({
+          id: 1,
+          slug: 'pub-primary',
+          summary: 'Primary Publish',
+          tags: [],
+          files: [
+            { id: 1, filename: 'README.md', path: 'README.md', language: 'markdown', size: 8, is_primary: false },
+            { id: 2, filename: 'guide.md', path: 'guide.md', language: 'markdown', size: 7, is_primary: true },
+          ],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler(
+      { summary: 'Primary Publish', paths: [tmpDir], primary_path: 'guide.md' },
+      ctx,
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody?.primary_path).toBe('guide.md');
+  });
+
+  it('publish_files omits primary_path when not provided (preserves fallback)', async () => {
+    const file = path.join(tmpDir, 'README.md');
+    await fs.writeFile(file, '# Readme');
+    let capturedBody: Record<string, unknown> | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          id: 1,
+          slug: 'pub-default',
+          summary: 'Default Publish',
+          tags: [],
+          files: [{ id: 1, filename: 'README.md', path: 'README.md', language: 'markdown', size: 8 }],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler({ summary: 'Default Publish', paths: [file] }, ctx);
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody).not.toBeNull();
+    expect('primary_path' in capturedBody!).toBe(false);
+  });
+
+  it('create_entry forwards primary_path to backend API when specified', async () => {
+    let capturedBody: { primary_path?: string; files?: Array<{ filename: string; is_primary?: boolean }> } | null = null;
+
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody;
+        return HttpResponse.json({
+          id: 2,
+          slug: 'create-primary',
+          summary: 'Create Primary',
+          tags: [],
+          files: [
+            { id: 1, filename: 'README.md', path: null, language: 'markdown', size: 8, is_primary: false },
+            { id: 2, filename: 'spec.md', path: 'docs/spec.md', language: 'markdown', size: 6, is_primary: true },
+          ],
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+
+    const tool = createEntryTool(client, 'http://localhost:8080');
+    const result = await tool.handler(
+      {
+        summary: 'Create Primary',
+        files: [
+          { filename: 'README.md', content: '# Readme' },
+          { filename: 'spec.md', path: 'docs/spec.md', content: '# Spec' },
+        ],
+        primary_path: 'docs/spec.md',
+      },
+      ctx,
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody?.primary_path).toBe('docs/spec.md');
+  });
+});
+
+
+// contract: G3-C6
+describe('G3-C6: publish_files MCP progress notifications', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-progress-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  function mockMultiFileEntry() {
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        const body = (await request.json()) as { files: Array<{ filename: string; path?: string }> };
+        return HttpResponse.json({
+          id: 10,
+          slug: 'pub-progress',
+          summary: 'Progress Test',
+          tags: [],
+          files: body.files.map((f, i) => ({
+            id: i + 1,
+            filename: f.filename,
+            path: f.path ?? null,
+            language: 'text',
+            size: 10,
+          })),
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: null,
+          is_public: true,
+        });
+      })
+    );
+  }
+
+  it('emits increasing notifications/progress with matching progressToken across scan, read, and upload', async () => {
+    await fs.mkdir(path.join(tmpDir, 'sub'));
+    await fs.writeFile(path.join(tmpDir, 'a.md'), '# A');
+    await fs.writeFile(path.join(tmpDir, 'b.ts'), 'export const b = 1;');
+    await fs.writeFile(path.join(tmpDir, 'sub', 'c.txt'), 'hello');
+    mockMultiFileEntry();
+
+    const notifications: Array<{
+      method: string;
+      params: { progressToken: string | number; progress: number; total?: number; message?: string };
+    }> = [];
+    const sendNotification = vi.fn(async (notification) => {
+      notifications.push(notification);
+    });
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler(
+      { summary: 'Multi-file progress', paths: [tmpDir] },
+      ctx,
+      { _meta: { progressToken: 'tok-multi-1' }, sendNotification },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toContain('已发布 3 个文件');
+
+    // Expect scan start + scan complete + 3 file reads + upload complete = 6 notifications
+    expect(notifications.length).toBe(6);
+    for (const n of notifications) {
+      expect(n.method).toBe('notifications/progress');
+      expect(n.params.progressToken).toBe('tok-multi-1');
+      expect(typeof n.params.total).toBe('number');
+      expect(typeof n.params.message).toBe('string');
+      expect(n.params.message!.length).toBeGreaterThan(0);
+    }
+
+    // Progress must strictly increase and end at progress === total
+    for (let i = 1; i < notifications.length; i++) {
+      expect(notifications[i].params.progress).toBeGreaterThan(notifications[i - 1].params.progress);
+    }
+    const last = notifications[notifications.length - 1];
+    expect(last.params.progress).toBe(last.params.total);
+    expect(last.params.total).toBe(5);
+  });
+
+  it('supports numeric progressToken including 0', async () => {
+    const file = path.join(tmpDir, 'zero.txt');
+    await fs.writeFile(file, 'zero token');
+    mockMultiFileEntry();
+
+    const sendNotification = vi.fn(async () => {});
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler(
+      { summary: 'Numeric token 0', paths: [file] },
+      ctx,
+      { _meta: { progressToken: 0 }, sendNotification },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(sendNotification).toHaveBeenCalled();
+    for (const [notification] of sendNotification.mock.calls) {
+      expect(notification.params.progressToken).toBe(0);
+    }
+  });
+
+  it('succeeds cleanly with zero notifications when progressToken is omitted', async () => {
+    await fs.writeFile(path.join(tmpDir, 'one.txt'), '1');
+    await fs.writeFile(path.join(tmpDir, 'two.txt'), '2');
+    mockMultiFileEntry();
+
+    const sendNotification = vi.fn(async () => {});
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+
+    // Case 1: extra omitted completely
+    const res1 = await tool.handler({ summary: 'No extra', paths: [tmpDir] }, ctx);
+    expect(res1.isError).toBeFalsy();
+    expect(res1.content[0].text).toContain('已发布 2 个文件');
+
+    // Case 2: sendNotification provided but _meta.progressToken omitted
+    const res2 = await tool.handler(
+      { summary: 'No token', paths: [tmpDir] },
+      ctx,
+      { _meta: {}, sendNotification },
+    );
+    expect(res2.isError).toBeFalsy();
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('degrades gracefully when sendNotification throws', async () => {
+    const file = path.join(tmpDir, 'resilient.txt');
+    await fs.writeFile(file, 'still publishes');
+    mockMultiFileEntry();
+
+    const sendNotification = vi.fn(async () => {
+      throw new Error('transport closed');
+    });
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    const result = await tool.handler(
+      { summary: 'Throwing notifier', paths: [file] },
+      ctx,
+      { _meta: { progressToken: 'tok-err' }, sendNotification },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toContain('已发布 1 个文件');
+    expect(sendNotification).toHaveBeenCalled();
+  });
+
+  // contract: G3-C6
+  it('forwards _meta.progressToken and sendNotification end-to-end through createMCPServer tools/call handler', async () => {
+    await fs.writeFile(path.join(tmpDir, 'one.md'), '# One');
+    await fs.writeFile(path.join(tmpDir, 'two.ts'), 'export const two = 2;');
+    mockMultiFileEntry();
+
+    const tools = createTools(client, makeConfig('local', [tmpDir]));
+    const server = createMCPServer(tools, client);
+
+    type CallToolHandler = (
+      request: {
+        method: 'tools/call';
+        params: {
+          name: string;
+          arguments?: Record<string, unknown>;
+          _meta?: { progressToken?: string | number };
+        };
+      },
+      extra: {
+        signal: AbortSignal;
+        requestId: number;
+        _meta?: { progressToken?: string | number };
+        sendNotification: (notification: {
+          method: string;
+          params: { progressToken: string | number; progress: number; total?: number; message?: string };
+        }) => Promise<void>;
+      },
+    ) => Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    const handlers = (server as unknown as { _requestHandlers: Map<string, CallToolHandler> })._requestHandlers;
+    const callToolHandler = handlers.get('tools/call');
+    expect(callToolHandler).toBeDefined();
+
+    const notifications: Array<{
+      method: string;
+      params: { progressToken: string | number; progress: number; total?: number; message?: string };
+    }> = [];
+    const sendNotification = vi.fn(async (notification) => {
+      notifications.push(notification);
+    });
+
+    const result = await sessionContext.run(ctx, () =>
+      callToolHandler!(
+        {
+          method: 'tools/call',
+          params: {
+            name: 'publish_files',
+            arguments: { summary: 'Server E2E Progress', paths: [tmpDir] },
+            _meta: { progressToken: 'tok-server-e2e' },
+          },
+        },
+        {
+          signal: new AbortController().signal,
+          requestId: 1,
+          sendNotification,
+        },
+      ),
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toContain('已发布 2 个文件');
+    expect(sendNotification).toHaveBeenCalled();
+    expect(notifications.length).toBe(5);
+    for (const n of notifications) {
+      expect(n.method).toBe('notifications/progress');
+      expect(n.params.progressToken).toBe('tok-server-e2e');
+    }
+    for (let i = 1; i < notifications.length; i++) {
+      expect(notifications[i].params.progress).toBeGreaterThan(notifications[i - 1].params.progress);
+    }
+    const last = notifications[notifications.length - 1];
+    expect(last.params.progress).toBe(last.params.total);
+    expect(last.params.total).toBe(4);
   });
 });

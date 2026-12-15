@@ -344,3 +344,91 @@ jobs:
         env:
           DOCKER_BUILDKIT_GHA_CACHE: "1"
         run: bash scripts/verify-cloud-stack.sh
+  # ──────────────────────────────────────────
+  # Job 6: Playwright 端到端测试 (Headless Chromium)
+  # 覆盖自托管纯 HTTP Cookie 认证、键盘滚动、滚动架构与 Mermaid/图表渲染
+  # ──────────────────────────────────────────
+  e2e:
+    name: Playwright E2E
+    # Playwright 1.60.x requires ubuntu-24.04; ubuntu-latest migrated to 26.04
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(
+        startsWith(github.head_ref, 'feat/') ||
+        startsWith(github.head_ref, 'fix/') ||
+        startsWith(github.head_ref, 'chore/') ||
+        startsWith(github.head_ref, 'refactor/') ||
+        startsWith(github.head_ref, 'docs/')
+      )
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/requirements.lock
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          pip install -c requirements.lock -e .
+
+      - name: Install frontend dependencies & build
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium || true
+          else
+            npx playwright install --with-deps chromium || npx playwright install chromium
+          fi
+
+      - name: Run Playwright E2E suite
+        env:
+          E2E_PROJECT: chromium
+        run: |
+          bash scripts/run-e2e-tests.sh \
+            e2e/g3-keyboard-and-http-auth.spec.ts \
+            e2e/debug-server.spec.ts \
+            e2e/t084-scroll-architecture.spec.ts \
+            e2e/t022-diagram-refactor.spec.ts \
+            e2e/verify-mermaid.spec.ts
+
+      - name: Upload Playwright report & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

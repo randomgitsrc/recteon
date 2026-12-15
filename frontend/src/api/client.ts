@@ -1,6 +1,6 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
-import type { EntryResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
+import type { Entry, File, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
+import type { EntryResponse, FileResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
 
@@ -43,6 +43,21 @@ export function extractApiErrorMessage(err: unknown): string {
   return '发布失败，请稍后重试'
 }
 
+export function transformFile(file: FileResponse): File {
+  const isPrimary = Boolean(file.is_primary)
+  return {
+    id: file.id,
+    path: file.path,
+    filename: file.filename,
+    language: file.language,
+    isBinary: file.is_binary,
+    size: file.size,
+    lineCount: file.line_count,
+    is_primary: isPrimary,
+    isPrimary,
+  }
+}
+
 class RecteonAPI {
   private client: AxiosInstance
 
@@ -67,16 +82,8 @@ class RecteonAPI {
     )
   }
 
-  private transformFile(file: import('./types').FileResponse) {
-    return {
-      id: file.id,
-      path: file.path,
-      filename: file.filename,
-      language: file.language,
-      isBinary: file.is_binary,
-      size: file.size,
-      lineCount: file.line_count,
-    }
+  private transformFile(file: FileResponse): File {
+    return transformFile(file)
   }
 
   private transformCountdown(countdown?: CountdownResponse | null): CountdownInfo | null {

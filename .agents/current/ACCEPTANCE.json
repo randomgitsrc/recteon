@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "goal_id": "G3",
+  "obligations": {
+    "G3-C1": {
+      "criterion": "Self-hosted plain HTTP (localhost, 127.0.0.1, LAN IP) login, logout, private entries, and private share sub-resources work out of the box via a unified protocol/mode-aware cookie policy, while HTTPS requests and RECTEON_MODE=cloud strictly preserve __Host- prefix and Secure=True with zero downgrade. Verified locally in sandbox via backend pytest (test_g3_self_hosted_cookies.py, test_share_cookie.py, test_auth.py) and live plain-HTTP Chromium Playwright E2E (g3-keyboard-and-http-auth.spec.ts), and in CI via backend-test and Playwright E2E jobs.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C2": {
+      "criterion": "recteon serve --host/--port/--base-url CLI flags propagate into factory-created get_app() config and generated share URLs without silent fallback to :8080; root docker-compose.yml supports local build fallback and includes claude.ai, cursor.sh, chatgpt.com, and gemini.google.com in MCP_CORS_ORIGINS; frontend/package.json declares engines.node >= 20.19.0. Verified locally in sandbox via backend pytest (test_cli.py) and static compose/package.json assertions; container build/compose runtime verified in CI Docker job (local sandbox has no Docker daemon).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C3": {
+      "criterion": "Keyboard scrolling (PageUp, PageDown, ArrowUp, ArrowDown, Space, Home, End, plus ArrowLeft/ArrowRight on horizontally overflowing code blocks) scrolls active containers deterministically across EntryDetailView and EntryListView when not focused in inputs, modals, or iframes; EntryListView restores scroll position on back navigation; MermaidRenderer replaces all window.alert/window.confirm calls with unified toast notifications. Verified locally in sandbox and CI via frontend vue-tsc --noEmit, Vitest (g3-keyboard-scroll.spec.ts and full test:unit, TZ-safe), and real Chromium Playwright E2E (g3-keyboard-and-http-auth.spec.ts).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C4": {
+      "criterion": "Multi-file entries persist File.is_primary via idempotent DB migration and AdminService._restore_merge coverage, configurable across API, CLI (recteon create --primary), and MCP (publish_files / create_entry primary_path), with frontend resolveDefaultFile selecting is_primary ahead of README.md while preserving README.md > index.md > first-file fallback when unset. Verified locally in sandbox and CI via backend pytest (test_entry_file_order.py, test_g2_data_reliability.py, test_cli.py), MCP build and Vitest (publishFiles.test.ts), and frontend vue-tsc and Vitest (default-file.spec.ts).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C5": {
+      "criterion": "Cloud stack OAuth/MCP defaults are aligned (deploy/docker-compose.cloud.yml sets MCP_OAUTH_SCOPES=read,write and includes https://gemini.google.com in MCP_CORS_ORIGINS; deploy/.env.cloud.example documents/wires RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent; scripts/bootstrap-mcp-service.py idempotently provisions a non-admin mcp-service account with zero entries/teams), and scripts/verify-cloud-stack.sh executes the full valid OAuth 2.1 (DCR + PKCE S256 + RFC 8707/9207) -> Token Exchange -> MCP create_entry/get_entry -> scope-denied delete_entry -> Grant revocation -> immediate 401 loop. Verified locally in sandbox via backend pytest (test_g2_production_ops.py), bootstrap script execution, and bash -n syntax check; full containerized Docker Compose + Caddy + Recteon + MCP loop verified in CI cloud-stack-verify job (local sandbox has no Docker daemon; public Gemini/ChatGPT hosted UI clicks remain out-of-scope).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C6": {
+      "criterion": "MCP publish_files emits MCP progress notifications during multi-file/large directory scans when progressToken is supplied without breaking clients that omit progressToken, and dual-side purify behavior stays contract-aligned with backend ?purify= semantics via shared fixture tests without silent regex drift. Verified locally in sandbox and CI via packages/mcp-server npm run build and npm run test:unit (publishFiles.test.ts, purify.test.ts).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C7": {
+      "criterion": "Stale Playwright E2E specs (zero /entries/ routes or dead selectors) and scripts/seed-debug.py HTTP 422 gaps are repaired, critical fixed waits are replaced with deterministic waits, a unified local/GHA E2E entrypoint (scripts/run-e2e-tests.sh) reports test counts and duration without local-only CDP coupling, and headless Playwright E2E (including real keyboard scrolling and plain-HTTP self-hosted auth) runs in .github/workflows/ci.yml and is enforced by auto-pr.yml. Verified locally in sandbox via make debug-seed (zero 422s), local Chromium Playwright run via scripts/run-e2e-tests.sh, and workflow pytest guards; CI headless runner execution verified in GitHub Actions ci.yml.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G3-C8": {
+      "criterion": "Local Makefile targets make publish and make publish-npm are downgraded to pre-publish verification only (no direct twine upload or npm publish uploads, directing maintainers to Git tag + CI release), and .github/dependabot.yml monitors pip, npm (frontend and packages/mcp-server), and github-actions dependencies. Verified locally in sandbox and CI via backend pytest (test_g3_release_and_ci.py, test_g2_ci_quality_gates.py) and Makefile/Dependabot config validation.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    }
+  }
+}

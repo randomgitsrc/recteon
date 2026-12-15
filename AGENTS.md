@@ -135,9 +135,9 @@ git push && git push --tags      # 推 tag → CI 自动发布：v* → PyPI & G
 - **Agent 读路径**：`GET /api/v1/entries/{slug}/raw`、`GET /{slug}/raw`、`GET /{slug}.md`、`Accept: application/json` 内容协商
 - **CI 门禁**（`.github/workflows/ci.yml`）：Forge Protocol Gate（`proto.py check` / `verify-history` / `hygiene_check.py`）+ 后端 `ruff check recteon tests` & pytest（`requirements.lock`）+ 前端 `vue-tsc` / Vitest / `npm run build` + MCP Vitest + 文档版本一致性 + 生产等价隔离 `Cloud Stack & Docker Build`（`scripts/verify-cloud-stack.sh`）
 
-## 自动化研发接力（Agateon Forge v0.5.4）
+## 自动化研发接力（Agateon Forge）
 
-非平凡的批量研发走 `.agents/` 状态机（默认集成分支 `dev/auto-dev`，由 `agateon/forge@v0.5.4` 驱动）。
+非平凡的批量研发走 `.agents/` 状态机（集成策略见 `.agents/config.json`，当前协议版本见 `.agents/forge-install.json`）。
 
 | 文件 | 作用 |
 |------|------|
@@ -145,7 +145,7 @@ git push && git push --tags      # 推 tag → CI 自动发布：v* → PyPI & G
 | `.agents/PLAYBOOK.md` | 活体工程手册（≤200 行：验证命令、红线、环境踩坑） |
 | `.agents/current/` / `.agents/goals/` | 当前目标 `GOAL.md`、`ACCEPTANCE.json`、`TASKS.yaml`、`HANDOFF.md`、`DECISIONS.md`、`PROGRESS.jsonl` |
 | `.agents/lock.json` / `.agents/coordination.json` | 45 分钟租约 + 单调 `fencing_token` 防冲突锁与多目标协调状态 |
-| `.agents/PROTOCOL.md` | Agateon Forge v0.5.4 协议全文（含全生命周期、适配器与发布验收） |
+| `.agents/PROTOCOL.md` | Agateon Forge 协议全文（含全生命周期、适配器与发布验收） |
 
 - **持锁唯一判据**：非强推 `git push origin dev/auto-dev` 返回 `0`。push 失败后严禁 `pull`/`rebase`/`merge`/`--force` 绕过 CAS
 - **合流门禁**：`TASKS.yaml` 全部 `DONE`（含独立 `T999` 验收与 `RELEASE.json`）且云端 CI 全绿，通过特性分支触发 `auto-pr.yml` 合入 `main`
@@ -162,7 +162,7 @@ git push && git push --tags      # 推 tag → CI 自动发布：v* → PyPI & G
 <!-- FORGE:BEGIN -->
 # Forge Autonomous Engineering Entrypoint
 
-This repository uses **Forge** autonomous engineering (unified v0.5.3 state under `.agents/coordination.json` and `.agents/goals/<gid>/`).
+This repository uses **Forge** autonomous engineering (unified v0.5.6 state under `.agents/coordination.json` and `.agents/goals/<gid>/`).
 
 - **Natural entrypoint (any engineering/development goal)**: Sync `integration_branch`, run `python3 .agents/scripts/proto.py project-decide --json` (or `python3 .agents/scripts/proto.py status --json` and follow `next_action.recommended_command`), or drive externally via `sh .agents/scripts/forge-loop.sh --driver-managed`, and follow `.agents/skills/autodev-protocol/SKILL.md`.
 - **Active workflow & intent routing**: `.agents/skills/autodev-protocol/SKILL.md`.

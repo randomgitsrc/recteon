@@ -112,6 +112,22 @@ async def auth_client(tmp_path):
         yield ac
 
 
+@pytest.fixture
+async def https_auth_client(tmp_path):
+    """Async client for testing auth endpoints over HTTPS."""
+    from recteon.main import create_app
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    db_path = tmp_path / "test.db"
+
+    app = create_app(data_dir=data_dir, db_path=db_path)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
+        ac.cookies.clear()
+        yield ac
+
+
 class TestRegister:
     """Test POST /api/v1/auth/register."""
 
@@ -1028,8 +1044,8 @@ class TestCookieAuth:
     """Test httpOnly Cookie-based JWT authentication."""
 
     @pytest.mark.asyncio
-    async def test_login_sets_cookie(self, auth_client: AsyncClient):
-        reg = await auth_client.post(
+    async def test_login_sets_cookie(self, https_auth_client: AsyncClient):
+        reg = await https_auth_client.post(
             "/api/v1/auth/register",
             json={
                 "username": "cookieuser",
@@ -1038,7 +1054,7 @@ class TestCookieAuth:
         )
         assert reg.status_code == 201
 
-        resp = await auth_client.post(
+        resp = await https_auth_client.post(
             "/api/v1/auth/login",
             json={
                 "username": "cookieuser",
@@ -1055,8 +1071,8 @@ class TestCookieAuth:
         assert "domain=" not in set_cookie.lower()
 
     @pytest.mark.asyncio
-    async def test_register_sets_cookie(self, auth_client: AsyncClient):
-        resp = await auth_client.post(
+    async def test_register_sets_cookie(self, https_auth_client: AsyncClient):
+        resp = await https_auth_client.post(
             "/api/v1/auth/register",
             json={
                 "username": "regcookie",
@@ -1072,8 +1088,8 @@ class TestCookieAuth:
         assert "domain=" not in set_cookie.lower()
 
     @pytest.mark.asyncio
-    async def test_logout_clears_cookie(self, auth_client: AsyncClient):
-        reg = await auth_client.post(
+    async def test_logout_clears_cookie(self, https_auth_client: AsyncClient):
+        reg = await https_auth_client.post(
             "/api/v1/auth/register",
             json={
                 "username": "logoutcookie",
@@ -1082,7 +1098,7 @@ class TestCookieAuth:
         )
         token = reg.json()["access_token"]
 
-        resp = await auth_client.post(
+        resp = await https_auth_client.post(
             "/api/v1/auth/logout",
             headers={
                 "Authorization": f"Bearer {token}",
@@ -1225,8 +1241,8 @@ class TestCookieAuth:
         assert resp2.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_legacy_unprefixed_cookie_rejected(self, auth_client: AsyncClient):
-        reg = await auth_client.post(
+    async def test_legacy_unprefixed_cookie_rejected(self, https_auth_client: AsyncClient):
+        reg = await https_auth_client.post(
             "/api/v1/auth/register",
             json={
                 "username": "legacycookieuser",
@@ -1234,8 +1250,9 @@ class TestCookieAuth:
             },
         )
         token = reg.json()["access_token"]
+        https_auth_client.cookies.clear()
 
-        resp = await auth_client.get(
+        resp = await https_auth_client.get(
             "/api/v1/auth/me",
             cookies={
                 "recteon_token": token,

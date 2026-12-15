@@ -12,7 +12,7 @@ SHELL := /bin/bash
 LOG_DIR ?= /tmp/recteon-bg
 $(shell mkdir -p $(LOG_DIR))
 
-.PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry bg-clean
+.PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry publish-test bg-clean
 
 # Default target
 help:
@@ -49,9 +49,9 @@ help:
 	@echo ""
 	@echo "  两个产品：recteon → PyPI（tag v*）；@recteon/mcp-server → npm（tag mcp-v*）"
 	@echo ""
-	@echo "  兜底（仅 CI 不可用时，正常不要用）:"
-	@echo "    make publish      - 本地 build + twine 上传 PyPI"
-	@echo "    make publish-npm  - 本地 npm publish"
+	@echo "  本地预发布校验（仅校验，不执行实际上传；实际发布一律走 Git Tag + CI OIDC）:"
+	@echo "    make publish      - 本地构建 + verify-wheel + twine check dist/*"
+	@echo "    make publish-npm  - 本地构建 + test:unit + npm pack --dry-run"
 	@echo ""
 	@echo "DOCUMENTATION:"
 	@echo "  make doc-checklist      - 查看当前变更需要更新哪些文档"
@@ -65,8 +65,8 @@ help:
 	@echo "  make build-mcp          - Build MCP Server"
 	@echo "  make test-mcp-unit      - Run MCP unit tests"
 	@echo "  make test-mcp           - Run MCP unit tests (integration/e2e separated)"
-	@echo "  make publish-npm-dry    - Dry-run npm publish"
-	@echo "  make publish-npm        - Publish MCP Server to npm"
+	@echo "  make publish-npm-dry    - Local dry-run pack check (npm pack --dry-run)"
+	@echo "  make publish-npm        - Local pre-publish verification only (no upload; use Git tag + CI)"
 	@echo "  make bump-mcp-version NEW_MCP_VERSION=x.y.z - Bump MCP version independently"
 	@echo ""
 	@echo "Full docs: docs/process/debug-workflow.md docs/process/release.md"
@@ -293,7 +293,7 @@ bump-version:
 	@echo ""
 	@echo "  3. 推送代码与 tag，由 GitHub Deployments 自动发布："
 	@echo "     git push && git push origin v$(NEW_VERSION)"
-	@echo "     （应急兜底才用：make publish FORCE_LOCAL_PUBLISH=1）"
+	@echo "     （如需先在本地做预发布校验：make publish；仅执行 build + twine check，不上传 PyPI）"
 	@echo ""
 	@echo "  4. 查看整体流程：docs/process/release.md（含两条发布路径对比、工具链说明）"
 	@echo ""
@@ -409,7 +409,7 @@ ship:
 	[ $$MCP_CHANGED = 1 ] && echo "  4. git tag -f mcp-v$$MCP_NEW HEAD"; \
 	echo "  5. git push && git push --tags    # CI 自动发布到对应渠道"; \
 	echo ""; \
-	echo "  ⚠️ 不要再跑 make publish / make publish-npm——CI 会做，重复会因版本已存在而失败。"; \
+	echo "  ℹ️ make publish / make publish-npm 仅做本地预发布校验（不上传）；实际发布由 push tag 触发 CI OIDC 完成。"; \
 	echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 release:
@@ -426,8 +426,8 @@ release:
 	@echo "  1. bump-version (版本号 + 构建 + 提交 + tag)"
 	@echo "  2. 等待你编辑 CHANGELOG"
 	@echo "  3. pre-publish-quick (快速验证)"
-	@echo "  4. publish (发布到 PyPI)"
-	@echo "  5. push (推送到 GitHub)"
+	@echo "  4. publish (本地预发布校验：build + verify-wheel + twine check，不上传)"
+	@echo "  5. push tag (推送到 GitHub，由 CI OIDC 自动发布到 PyPI)"
 	@echo ""
 	@read -p "确定要继续? [y/N] " confirm && [ "$$confirm" = "y" ] || exit 1
 	@echo ""
@@ -445,7 +445,7 @@ release:
 	@echo "→ Step 4/5: 运行预发布检查..."
 	@make pre-publish-quick
 	@echo ""
-	@echo "→ Step 5/5: 发布到 PyPI..."
+	@echo "→ Step 5/5: 运行本地预发布校验（不上传，稍后由 push tag 触发 CI OIDC 发布）..."
 	@make publish
 	@echo ""
 	@echo "→ 推送到 GitHub..."
@@ -483,7 +483,7 @@ pre-publish-quick: dev check-version check-changelog test-quick verify-wheel
 	@echo "✓ Quick pre-publish checks passed"
 	@echo "  Use this after code fixes to avoid full rebuild"
 	@echo ""
-	@echo "Ready to publish with: make publish"
+	@echo "Next: run 'make publish' for local twine check, then push tag ('git tag vX.Y.Z && git push origin vX.Y.Z') for CI OIDC release"
 
 # Full pre-publish check (clean build + test) - use for final verification
 pre-publish: clean build dev check-version check-changelog test verify-wheel
@@ -495,110 +495,54 @@ pre-publish: clean build dev check-version check-changelog test verify-wheel
 	@echo "  - Version: OK"
 	@echo "  - Wheel: OK"
 	@echo ""
-	@echo "Ready to publish with: make publish"
+	@echo "Next: run 'make publish' for local twine check, then push tag ('git tag vX.Y.Z && git push origin vX.Y.Z') for CI OIDC release"
 
-# Publish pipeline: 每次重建 static+wheel（build-fast）→ 校验版本一致 → 只上传该版本 wheel
+# Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to PyPI)
 publish:
-	@if [ "$(FORCE_LOCAL_PUBLISH)" != "1" ]; then \
-		echo ""; \
-		echo "✗ 已禁用默认本地发布，避免与 GitHub Deployments (publish.yml) 重复发布同名版本冲突。"; \
-		echo "  标准发布流程：make ship → 填 CHANGELOG.md → git tag -f → git push && git push --tags"; \
-		echo "  仅在 CI 不可用需紧急兜底时执行：make publish FORCE_LOCAL_PUBLISH=1"; \
-		echo ""; \
-		exit 1; \
-	fi
-	@echo ""
-	@echo "⚠️  你正在走【应急本地发布】路径（FORCE_LOCAL_PUBLISH=1，跳过 CI）。"
-	@echo "    正常流程请用：make ship  →  填 CHANGELOG  →  git tag -f  →  git push --tags"
-	@echo "    CI 会自动上传；本命令仅用于 CI 不可用时的兜底。"
-	@echo "    继续本地发布会在 push tag 时导致 CI 重复发布失败（PyPI 不接受重名版本）。"
-	@echo ""
-	@echo "→ Step 1/4: 检查静态文件是否已构建..."
-	@if [ ! -f "backend/recteon/static/index.html" ]; then \
-		echo ""; \
-		echo "✗ 错误: 静态文件未构建 (backend/recteon/static/index.html 不存在)"; \
-		echo ""; \
-		echo "解决方案:"; \
-		echo "  1. 运行 make build 构建前端并复制到 static/"; \
-		echo ""; \
-		exit 1; \
-	fi
-	@echo "  ✓ 静态文件已构建"
-	@echo "→ Step 2/4: 重建 static + wheel（build-fast：前端 static 与后端 wheel 均按当前源码/版本重建）..."
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "🔍 Local Pre-Publish Verification Only (recteon / PyPI)"
+	@echo "   Direct local uploads are disabled. Production releases are exclusively tag-driven via CI OIDC."
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "→ Step 1/3: Building frontend static assets + backend wheel (build-fast)..."
 	@$(MAKE) build-fast
-	@echo "→ Step 3/4: 运行最终检查..."
+	@echo "→ Step 2/3: Running version, changelog, and wheel integrity checks..."
 	@$(MAKE) check-version check-changelog verify-wheel
 	@VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['recteon'])"); \
 	WHEEL="backend/dist/recteon-$$VER-py3-none-any.whl"; \
 	if [ ! -f "$$WHEEL" ]; then \
-		echo "✗ Error: 待发布 wheel 不存在: $$WHEEL"; exit 1; \
+		echo "✗ Error: Expected wheel missing: $$WHEEL"; exit 1; \
 	fi; \
 	N=$$(ls backend/dist/*.whl 2>/dev/null | wc -l); \
 	if [ "$$N" != "1" ]; then \
-		echo "✗ Error: backend/dist/ 有 $$N 个 wheel（应恰好 1 个当前版本）:"; \
+		echo "✗ Error: backend/dist/ contains $$N wheels (expected exactly 1 for $$VER):"; \
 		ls backend/dist/*.whl; \
-		echo "  解决：make build-backend（清理 dist 并按当前版本重建）"; \
 		exit 1; \
 	fi; \
-	echo "  ✓ wheel 就绪: $$WHEEL"
-	@echo "→ Step 4/4: 发布到 PyPI (filtering ANSI escape codes)..."
-	@set -o pipefail; \
-	VER=$$(python3 -c "import json;print(json.load(open('VERSIONS.json'))['recteon'])"); \
-	WHEEL="dist/recteon-$$VER-py3-none-any.whl"; \
-	TOKEN="$$PYPI_API_TOKEN"; \
-	if [ -z "$$TOKEN" ]; then \
-		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.recteon/.release-env"; do \
-			if [ -f "$$f" ]; then \
-				TOKEN=$$(bash -c 'set -a && source "$$1" 2>/dev/null && echo $$PYPI_API_TOKEN' _ "$$f"); \
-				[ -n "$$TOKEN" ] && break; \
-			fi; \
-		done; \
-	fi; \
-	if [ -z "$$TOKEN" ]; then \
-		echo "✗ Error: PYPI_API_TOKEN not set"; \
-		echo ""; \
-		echo "  获取方式：https://pypi.org/manage/account/token/"; \
-		echo "  配置方式：echo 'PYPI_API_TOKEN=\"pypi-...\"' >> ~/.env"; \
-		echo ""; \
-		exit 1; \
-	fi; \
-	# 注意：以下仅适用于 publish 的 twine upload（用 \r 覆盖同一行做进度条）。 \
-	# sed 删 ANSI 码并将 \r 转 \n，让进度数字可见。不适用于其他命令。 \
-	cd backend && { pipx run twine upload "$$WHEEL" \
-		-u __token__ -p "$$TOKEN" --non-interactive 2>&1 \
-		| sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/\r/\n/g' ; } \
-		|| { \
-			echo ""; \
-			echo "✗ 上传失败。常见原因与解法（详见 docs/process/release.md 「5.4 发布工具链」）："; \
-			echo "  1. pipx 启动即 OSError errno 30（~/.local/state 只读，仅 workspace-write 沙箱会发生）"; \
-			echo "     → 用可写 state 根重跑：PIPX_HOME=\"\$$(mktemp -d)\" make publish"; \
-			echo "  2. InvalidDistribution: '2.x' is not a valid metadata version → twine 需 ≥7（pipx run 会自动取最新）"; \
-			echo "  3. File already exists → 该版本已发布（CI 或上一次本地发布已成功），PyPI 不允许重传"; \
-			exit 1; \
-		}
+	echo "  ✓ wheel ready: $$WHEEL"
+	@echo "→ Step 3/3: Running twine check dist/* (metadata & package verification only)..."
+	@cd backend && ( \
+		if [ -x "../.venv/bin/python" ] && ../.venv/bin/python -m twine --version >/dev/null 2>&1; then \
+			../.venv/bin/python -m twine check dist/*; \
+		elif python3 -m twine --version >/dev/null 2>&1; then \
+			python3 -m twine check dist/*; \
+		else \
+			pipx run twine check dist/*; \
+		fi \
+	)
 	@echo ""
-	@echo "✅ Published to PyPI"
-	@echo "   URL: https://pypi.org/project/recteon/$$(cd backend && python3 -c 'from recteon import __version__; print(__version__)')/"
+	@echo "✅ Local pre-publish verification passed (no upload was performed)."
+	@echo ""
+	@echo "To release to PyPI via tag-driven GitHub Actions OIDC (.github/workflows/publish.yml):"
+	@echo "  git tag vX.Y.Z && git push origin vX.Y.Z"
+	@echo ""
 
-# Publish to TestPyPI
-publish-test: clean build test check-version
-	@echo "→ Publishing to TestPyPI..."
-	@TOKEN="$$PYPI_TEST_API_TOKEN"; \
-	if [ -z "$$TOKEN" ]; then \
-		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.recteon/.release-env"; do \
-			if [ -f "$$f" ]; then \
-				TOKEN=$$(bash -c 'source "$$1" 2>/dev/null && echo $$PYPI_TEST_API_TOKEN' _ "$$f"); \
-				[ -n "$$TOKEN" ] && break; \
-			fi; \
-		done; \
-	fi; \
-	if [ -z "$$TOKEN" ]; then \
-		echo "✗ Error: PYPI_TEST_API_TOKEN not set"; \
-		exit 1; \
-	fi; \
-	cd backend && pipx run twine upload dist/* \
-		-u __token__ -p "$$TOKEN" --non-interactive
-	@echo "✓ Published to TestPyPI"
+# Pre-publish verification only (downgraded per G3-C8: NEVER uploads to TestPyPI or PyPI)
+publish-test:
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "🔍 Local Pre-Publish Verification Only (publish-test; TestPyPI upload disabled)"
+	@echo "   Direct local uploads are disabled. Production releases are exclusively tag-driven via CI OIDC."
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@$(MAKE) publish
 
 # =============================================================================
 # Development Targets
@@ -654,7 +598,7 @@ debug: debug-build debug-start debug-verify-isolation debug-test debug-test-mcp
 	@echo "请进行人工验证，确认无误后:"
 	@echo "  make debug-stop     - 停止调试服务"
 	@echo "  make pre-publish    - 预发布检查"
-	@echo "  make publish        - 发布到 PyPI"
+	@echo "  make publish        - 本地预发布校验（不上传；生产发布走 Git tag + CI OIDC）"
 
 # Quick debug: build (skip clean/npm-ci) + start + seed — for visual inspection only
 debug-quick: build-frontend-fast debug-start debug-seed
@@ -829,32 +773,31 @@ test-mcp:
 	@echo "✓ MCP unit tests passed"
 
 pre-publish-npm: test-mcp-unit
-	@echo "→ Dry-run npm publish..."
-	cd packages/mcp-server && npm publish --access public --dry-run
-	@echo "✓ MCP Server pre-publish checks passed (dry-run OK)"
-	@echo "  Note: npm publish automatically runs prepublishOnly (build + test:unit)"
-publish-npm-dry:
-	@echo "→ Dry-run npm publish..."
-	cd packages/mcp-server && npm publish --access public --dry-run
-	@echo "✓ Dry-run complete"
+	@echo "→ Dry-run npm pack..."
+	cd packages/mcp-server && npm run build && npm pack --dry-run
+	@echo "✓ MCP Server pre-publish checks passed (npm pack --dry-run OK)"
 
+publish-npm-dry:
+	@echo "→ Dry-run npm pack..."
+	cd packages/mcp-server && npm run build && npm pack --dry-run
+	@echo "✓ Dry-run pack complete"
+
+# Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to npm)
 publish-npm:
-	@if [ "$(FORCE_LOCAL_PUBLISH)" != "1" ]; then \
-		echo ""; \
-		echo "✗ 已禁用默认本地 npm 发布，避免与 GitHub Deployments (publish-npm.yml) 重复发布冲突。"; \
-		echo "  标准发布流程：make ship → 填 CHANGELOG.md → git tag -f → git push && git push --tags"; \
-		echo "  仅在 CI 不可用需紧急兜底时执行：make publish-npm FORCE_LOCAL_PUBLISH=1"; \
-		echo ""; \
-		exit 1; \
-	fi
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "🔍 Local Pre-Publish Verification Only (@recteon/mcp-server / npm)"
+	@echo "   Direct local uploads are disabled. Production releases are exclusively tag-driven via CI."
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "→ Step 1/2: Building and testing MCP Server..."
+	cd packages/mcp-server && npm run build && npm run test:unit
+	@echo "→ Step 2/2: Running npm pack --dry-run (no upload)..."
+	cd packages/mcp-server && npm pack --dry-run
 	@echo ""
-	@echo "⚠️  你正在走【应急本地发布】路径（FORCE_LOCAL_PUBLISH=1，跳过 CI）。"
-	@echo "    正常流程请用：make ship（涉及 mcp-server 改动时会自动 bump）→ git push --tags"
-	@echo "    CI 的 publish-npm.yml 会自动上传；本命令仅用于兜底。"
+	@echo "✅ Local MCP pre-publish verification passed (no upload was performed)."
 	@echo ""
-	@echo "→ Publishing MCP Server to npm..."
-	cd packages/mcp-server && npm publish --access public
-	@echo "✓ Published @recteon/mcp-server"
+	@echo "To release @recteon/mcp-server via tag-driven GitHub Actions (.github/workflows/publish-npm.yml):"
+	@echo "  git tag mcp-vX.Y.Z && git push origin mcp-vX.Y.Z"
+	@echo ""
 
 # =============================================================================
 # Documentation Consistency Checks

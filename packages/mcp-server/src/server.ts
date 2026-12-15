@@ -90,7 +90,7 @@ export function createMCPServer(tools: ToolDefinition[], client?: RecteonClient)
     };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const ctx = sessionContext.getStore();
     if (!ctx) {
       logger.error('No session context in CallToolRequest');
@@ -110,7 +110,10 @@ export function createMCPServer(tools: ToolDefinition[], client?: RecteonClient)
     }
 
     try {
-      const result = await tool.handler(request.params.arguments, ctx);
+      const result = await tool.handler(request.params.arguments, ctx, {
+        _meta: request.params._meta ?? extra?._meta,
+        sendNotification: extra?.sendNotification,
+      });
       return toSDKResult(result);
     } catch (error) {
       logger.error({ tool: request.params.name, error }, 'tool execution failed');

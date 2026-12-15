@@ -20,7 +20,7 @@
     </aside>
 
     <!-- Main Content Area -->
-    <main class="content-area entry-content" data-testid="content-area" tabindex="-1">
+    <main ref="contentAreaRef" class="content-area entry-content" data-testid="content-area" tabindex="-1">
       <EntryMetaTagsBar
         v-if="isMobile && currentEntry"
         :current-entry="currentEntry"
@@ -139,6 +139,7 @@ import type { Entry, File, Team, TocHeading } from '@/types'
 import type { PathMap } from '@/utils/path-map'
 import type { VisibilityTarget } from '@/utils/visibility-options'
 import { useSidebarResize } from '@/composables/useSidebarResize'
+import { useKeyboardScroll } from '@/composables/useKeyboardScroll'
 import { IsMobileKey, ZenModeKey } from '@/composables/entryDetailKeys'
 
 const props = defineProps<{
@@ -191,6 +192,9 @@ defineEmits<{
   'close-toc-drawer': []
   'select-visibility': [target: VisibilityTarget]
 }>()
+
+const contentAreaRef = ref<HTMLElement | null>(null)
+useKeyboardScroll(contentAreaRef)
 
 const parseError = ref<string | null>(null)
 

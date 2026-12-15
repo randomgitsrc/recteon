@@ -32,7 +32,9 @@ RemoteEntry = namedtuple(
 )
 
 RemoteFile = namedtuple(
-    "RemoteFile", ["id", "path", "filename", "language", "is_binary", "size", "line_count"]
+    "RemoteFile",
+    ["id", "path", "filename", "language", "is_binary", "size", "line_count", "is_primary"],
+    defaults=(False,),
 )
 
 
@@ -80,6 +82,7 @@ class RecteonClient:
                 is_binary=f.get("is_binary", False),
                 size=f.get("size", 0),
                 line_count=f.get("line_count"),
+                is_primary=bool(f.get("is_primary", False)),
             )
             for f in data.get("files", [])
         ]

@@ -34,7 +34,7 @@ MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用
 | `RECTEON_OAUTH__CLIENT_REGISTRATION` | `disabled` | `disabled`（仅管理员通过 `/api/v1/admin/oauth/clients` 手工注册）或 `dynamic`（启用 RFC 7591 `POST /oauth/register` 动态注册并在 AS 元数据中公布 `registration_endpoint`；**Gemini 接入推荐 `dynamic`**） |
 | `RECTEON_OAUTH__CIMD_ENABLED` | `true` | 是否启用基于 URL `client_id` 的客户端元数据发现（SEP-3149 / CIMD，**ChatGPT 首选识别方式**） |
 | `RECTEON_OAUTH__CIMD_ALLOWED_HOSTS` | `[]` | 可选 CIMD 允许主机白名单（如 `["chatgpt.com"]`）；留空表示允许通过 SSRF 防护校验的公网 HTTPS 主机 |
-| `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION` | `rotate` | `rotate`（默认，每次刷新轮换新 RT 并吊销旧 RT）或 `persistent`（刷新时返回同一 RT 并延长有效期，适配 **Gemini Persistent Linking**） |
+| `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION` | `rotate` | `rotate`（默认，每次刷新轮换新 RT 并吊销旧 RT）或 `persistent`（刷新时返回同一 RT 并延长有效期，适配 **Gemini Persistent Linking**；Cloud 生产栈默认设为 `persistent`） |
 | `RECTEON_OAUTH__ALLOWED_SCOPES` | `["read", "write"]` | 允许客户端申请的 scope 上限，必须是 `{read, write, share, delete}` 的子集。默认不含 `delete`（保守安全默认值）；若需允许 MCP 删除条目，须显式加入 `"delete"` |
 | `RECTEON_OAUTH__ACCESS_TOKEN_TTL_SECONDS` | `3600` | 访问令牌有效期（秒） |
 | `RECTEON_OAUTH__REFRESH_TOKEN_TTL_SECONDS` | `2592000` | 刷新令牌有效期（默认 30 天） |
@@ -43,7 +43,7 @@ MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用
 ### 1.2 关键约束（必须成对理解）
 
 - **同源校验基准必填**：授权确认接口 `POST /api/v1/oauth/authorize/consent` 的同源校验**只信任部署配置**（`RECTEON_OAUTH__ISSUER_URL` 或 `RECTEON_SERVER__BASE_URL`），绝不信任请求 `Host` 头。两者皆空时将返回 `403 CSRF_ORIGIN_UNCONFIGURED`。
-- **`allowed_scopes` 与 MCP PRM 对齐**：`RECTEON_OAUTH__ALLOWED_SCOPES` 默认是 `["read", "write"]`，而 MCP Server 的 `MCP_OAUTH_SCOPES` 默认公布 `read,write,delete`。若后端保持默认不开放 `delete`，请同步在 MCP 侧设置 `MCP_OAUTH_SCOPES=read,write`；若需开放删除能力，请在后端显式设置 `RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'`。
+- **`allowed_scopes` 与 MCP PRM 对齐**：`RECTEON_OAUTH__ALLOWED_SCOPES` 默认是 `["read", "write"]`，而 MCP Server 的 `MCP_OAUTH_SCOPES` 默认公布 `read,write,delete`。若后端保持默认不开放 `delete`，请同步在 MCP 侧设置 `MCP_OAUTH_SCOPES=read,write`（Cloud 生产配置已默认对齐为 `read,write`）；若需开放删除能力，请在后端显式设置 `RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'`。
 - **权限不变式**：实际权限始终等于 `用户自身权限 ∩ OAuth Grant Scope ∩ 资源可见性规则`。Token Exchange 签发的下游令牌严格保留入站令牌的 Scope 子集，绝不扩权。
 
 ## 2. 数据库迁移与升级
@@ -81,8 +81,8 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 | `MCP_PUBLIC_URL` | 双域名必填 | 回退 `RECTEON_PUBLIC_URL` | MCP Server 自身对外基址（如 `https://mcp.example.com`），用于 PRM `resource`、`WWW-Authenticate` `resource_metadata` 与 RFC 8707 `expected_audience` |
 | `MCP_OAUTH_ISSUER_URL` | 推荐 | 回退 `RECTEON_URL` | Recteon AS 的 `issuer`，须与 `RECTEON_OAUTH__ISSUER_URL` 完全一致 |
 | `RECTEON_API_KEY` | OAuth 必填 | — | MCP Server 调用 `/api/v1/auth/oauth/introspect` 与 `/exchange` 的第一方服务端凭证（详见 §3.2） |
-| `MCP_CORS_ORIGINS` | 推荐 | 回环地址 | 精确 Origin 白名单（逗号分隔，如 `https://chatgpt.com,https://gemini.google.com`），防止跨站与 DNS rebinding |
-| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 对齐 |
+| `MCP_CORS_ORIGINS` | 推荐 | 回环地址 | 精确 Origin 白名单（逗号分隔，Cloud 默认含 `https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com`），防止跨站与 DNS rebinding |
+| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 对齐（Cloud 默认 `read,write`） |
 
 > **多用户远程模式无需也不应设置 `MCP_OAUTH_REFRESH_TOKEN`**。未设置该变量时，MCP Server 自动启用多用户 Token Exchange 主路径，支持任意数量的授权用户并发使用同一 MCP 实例且彼此严格隔离。
 
@@ -94,8 +94,15 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
   - 若使用**管理员账号**签发该 Key：攻击者可调用 `/api/v1/admin/*`（管理用户与 OAuth Client）并操作该管理员可见的全部资源——**多用户/团队部署强烈不建议**（单人自用实例可结合自身风险承受度自行权衡）。
   - 若使用**专用非管理员服务账号**签发该 Key：攻击者**无法**调用任何管理员接口（`403`），**无法**读写其他用户的私有或团队条目（L4 资源隔离阻止），也**无法**在没有用户有效 `at_` 令牌的情况下凭空换取其他用户的下游令牌（`/exchange` 强校验 `subject_token` 签名与数据库状态）。泄露暴露面被收敛为：以该空服务账号自身身份操作公开/自建条目，以及在已窃取他人有效 `at_` 令牌的前提下调用自省/换取接口。
 - **推荐部署规范**：
-  1. 在 Recteon 中注册一个**专用非管理员服务账号**（如 `mcp-service`，确认 `is_admin=false`），**不存放任何业务条目、不加入任何 Team**。
-  2. 登录该账号创建一个不限 scope 的 `rc_live_` Key（`POST /api/v1/apikeys`，`{"name": "mcp-service-caller"}`），将其注入 MCP 进程的 `RECTEON_API_KEY`。
+  1. 使用幂等初始化脚本 `scripts/bootstrap-mcp-service.py` 自动创建专用非管理员服务账号 `mcp-service`（校验 `is_admin=false`、0 条目、0 Team）并签发服务 `rc_live_` Key（重复执行不产生重复账号或重复 Key；如需轮换可传 `--rotate`）：
+     ```bash
+     # 本地 / 宿主机直连数据库
+     python3 scripts/bootstrap-mcp-service.py --db-path /data/recteon.db
+     # Docker Compose 容器内执行（输出可直接写入 deploy/.env.cloud 的 MCP_INTROSPECTION_API_KEY）
+     docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud \
+       exec -T recteon python3 - < scripts/bootstrap-mcp-service.py
+     ```
+  2. 将生成的 `rc_live_` Key 注入 MCP 进程的 `RECTEON_API_KEY`（Cloud Compose 中对应 `deploy/.env.cloud` 的 `MCP_INTROSPECTION_API_KEY`）。
   3. 仅在服务端环境变量或 `0600` 权限的密钥文件中保存，不提交到代码库，不暴露到前端，按周期轮换。
 
 ### 3.3 已废弃的旧模式说明：`MCP_OAUTH_REFRESH_TOKEN`（Legacy 单用户模式）
@@ -112,6 +119,8 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 
 ## 4. 完整部署示例（ChatGPT & Gemini 远程多用户 MCP）
 
+> **Cloud Compose 官方模板默认对齐**：`deploy/docker-compose.cloud.yml` 与 `deploy/.env.cloud.example` 已默认配置 `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent`、`MCP_OAUTH_SCOPES=read,write`（与后端默认 `allowed_scopes` 一致），并在 `MCP_CORS_ORIGINS` 中包含 `https://gemini.google.com`、`https://claude.ai`、`https://cursor.sh` 与 `https://chatgpt.com`。
+
 ### 4.1 Recteon 后端启动配置
 
 ```bash
@@ -125,7 +134,7 @@ export RECTEON_OAUTH__CIMD_ENABLED=true
 # 适配 Gemini Persistent Linking（刷新时返回同一 RT 并续期）；若仅需轮换保持默认 rotate
 export RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent
 # 保守默认可仅开放 ["read","write"]；如需允许 MCP 删除条目则包含 "delete"
-export RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'
+export RECTEON_OAUTH__ALLOWED_SCOPES='["read","write"]'
 # 生产建议配置独立的 OAuth 签名密钥（>=32 字节随机值）
 export RECTEON_OAUTH__SIGNING_SECRET="$(openssl rand -hex 32)"
 ```
@@ -141,16 +150,26 @@ export RECTEON_PUBLIC_URL=https://hub.recteon.com
 export MCP_PUBLIC_URL=https://mcp.example.com
 export MCP_OAUTH_ISSUER_URL=https://hub.recteon.com
 # 与后端 RECTEON_OAUTH__ALLOWED_SCOPES 对齐
-export MCP_OAUTH_SCOPES=read,write,delete
-# 使用 §3.2 中专用非管理员服务账号创建的无 scope 限制 rc_live_ Key
+export MCP_OAUTH_SCOPES=read,write
+# 使用 §3.2 中 scripts/bootstrap-mcp-service.py 创建的专用非管理员服务账号 rc_live_ Key
 export RECTEON_API_KEY=rc_live_dedicated_non_admin_service_key
 # 精确 Origin 白名单
-export MCP_CORS_ORIGINS=https://chatgpt.com,https://gemini.google.com
+export MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com
 
 recteon-mcp serve --port 33333
 ```
 
 ### 4.3 上线后可执行验证步骤
+
+隔离环境一键全链路验证（使用官方 `deploy/docker-compose.cloud.yml`、`scripts/bootstrap-mcp-service.py` 与真实 OAuth 2.1 + Token Exchange + MCP 闭环）：
+
+```bash
+bash scripts/verify-cloud-stack.sh
+```
+
+该脚本自动覆盖：Cloud 模式与匿名写 `401`、AS/PRM 发现元数据、幂等初始化非管理员 `mcp-service` 服务账号、DCR（`POST /oauth/register`）、PKCE S256 + RFC 8707 `resource` + 同源 CSRF 授权确认 + RFC 9207 `iss` 校验、`POST /oauth/token` 换取 `read write` 令牌、MCP `initialize` / `create_entry` / `get_entry` 回读 / `delete_entry` 缺 `delete` scope 拒绝，以及撤销 Grant 后 `/mcp` 立即返回 `401`。
+
+公网实例快速探测命令：
 
 ```bash
 # 1. 验证 AS 元数据（应 200 JSON，含 authorization_response_iss_parameter_supported: true；dynamic 下含 registration_endpoint）

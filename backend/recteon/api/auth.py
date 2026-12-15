@@ -39,7 +39,20 @@ from recteon.models import (
     UserRegister,
     UserResponse,
 )
-from recteon.security.credential import SESSION_COOKIE_NAME
+from recteon.security.credential import (
+    OAUTH_CLI_COOKIE_BASE_NAME,
+    OAUTH_STATE_COOKIE_BASE_NAME,
+    SESSION_COOKIE_BASE_NAME,
+    delete_policy_cookie,
+    get_cookie_value,
+    set_policy_cookie,
+)
+from recteon.security.credential import (
+    OAUTH_CLI_COOKIE_NAME as OAUTH_CLI_COOKIE_NAME,
+)
+from recteon.security.credential import (
+    OAUTH_STATE_COOKIE_NAME as OAUTH_STATE_COOKIE_NAME,
+)
 from recteon.security.credential_limit import require_non_oauth_auth
 
 logger = logging.getLogger(__name__)
@@ -114,14 +127,13 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     if cli_redirect is not None:
         return cli_redirect
 
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
+    set_policy_cookie(
+        response,
+        request,
+        SESSION_COOKIE_BASE_NAME,
+        token,
         max_age=config.auth.token_expire_days * 86400,
-        path="/",
+        config=config,
     )
 
     return AuthResponse(
@@ -172,14 +184,13 @@ async def login(data: UserLogin, request: Request, response: Response) -> AuthRe
     secret_key = _load_or_generate_secret_key(config.auth.secret_key)
     token = create_access_token(user.id, secret_key, config.auth.token_expire_days)
 
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
+    set_policy_cookie(
+        response,
+        request,
+        SESSION_COOKIE_BASE_NAME,
+        token,
         max_age=config.auth.token_expire_days * 86400,
-        path="/",
+        config=config,
     )
 
     return AuthResponse(
@@ -196,14 +207,9 @@ async def login(data: UserLogin, request: Request, response: Response) -> AuthRe
 
 
 @router.post("/logout", status_code=204)
-async def logout(response: Response):
-    response.delete_cookie(
-        key=SESSION_COOKIE_NAME,
-        path="/",
-        secure=True,
-        httponly=True,
-        samesite="lax",
-    )
+async def logout(request: Request, response: Response):
+    config = getattr(request.app.state, "config", None)
+    delete_policy_cookie(response, request, SESSION_COOKIE_BASE_NAME, config=config)
 
 
 @router.get("/me")
@@ -452,7 +458,6 @@ async def exchange_oauth_token(
     )
 
 
-OAUTH_STATE_COOKIE_NAME = "__Host-recteon_oauth_state"
 _SUPPORTED_SOCIAL_PROVIDERS = ("github", "google")
 
 
@@ -615,7 +620,6 @@ def _provision_or_get_social_user(
         return user
 
 
-OAUTH_CLI_COOKIE_NAME = "__Host-recteon_oauth_cli"
 
 
 def _validate_cli_callback_url(cli_callback: str) -> str:
@@ -639,7 +643,7 @@ def _validate_cli_callback_url(cli_callback: str) -> str:
 
 def _build_cli_redirect(request: Request, token: str, username: str, config) -> Response | None:
     """Return a 302 to the validated loopback CLI callback when the CLI handoff cookie is present."""
-    cli_cookie = request.cookies.get(OAUTH_CLI_COOKIE_NAME, "")
+    cli_cookie = get_cookie_value(request, OAUTH_CLI_COOKIE_BASE_NAME, config=config)
     if not cli_cookie or "|" not in cli_cookie:
         return None
 
@@ -651,16 +655,15 @@ def _build_cli_redirect(request: Request, token: str, username: str, config) -> 
     validated_cb = _validate_cli_callback_url(cb_raw)
     redirect_target = f"{validated_cb}?{urlencode({'token': token, 'state': cli_st, 'username': username})}"
     redir = RedirectResponse(url=redirect_target, status_code=302)
-    redir.delete_cookie(key=OAUTH_STATE_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
-    redir.delete_cookie(key=OAUTH_CLI_COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
-    redir.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
+    delete_policy_cookie(redir, request, OAUTH_STATE_COOKIE_BASE_NAME, config=config)
+    delete_policy_cookie(redir, request, OAUTH_CLI_COOKIE_BASE_NAME, config=config)
+    set_policy_cookie(
+        redir,
+        request,
+        SESSION_COOKIE_BASE_NAME,
+        token,
         max_age=config.auth.token_expire_days * 86400,
-        path="/",
+        config=config,
     )
     return redir
 
@@ -714,24 +717,22 @@ async def social_oauth_login(
     validated_cli_cb = _validate_cli_callback_url(cli_callback) if cli_callback.strip() else ""
 
     resp = RedirectResponse(url=authorize_url, status_code=302)
-    resp.set_cookie(
-        key=OAUTH_STATE_COOKIE_NAME,
-        value=state,
-        httponly=True,
-        secure=True,
-        samesite="lax",
+    set_policy_cookie(
+        resp,
+        request,
+        OAUTH_STATE_COOKIE_BASE_NAME,
+        state,
         max_age=600,
-        path="/",
+        config=config,
     )
     if validated_cli_cb:
-        resp.set_cookie(
-            key=OAUTH_CLI_COOKIE_NAME,
-            value=f"{validated_cli_cb}|{cli_state.strip()}",
-            httponly=True,
-            secure=True,
-            samesite="lax",
+        set_policy_cookie(
+            resp,
+            request,
+            OAUTH_CLI_COOKIE_BASE_NAME,
+            f"{validated_cli_cb}|{cli_state.strip()}",
             max_age=600,
-            path="/",
+            config=config,
         )
     return resp
 
@@ -760,7 +761,7 @@ async def social_oauth_callback(
     if not client_id or not client_secret:
         raise ValidationError(f"OAuth provider '{provider_norm}' is not configured")
 
-    cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME, "")
+    cookie_state = get_cookie_value(request, OAUTH_STATE_COOKIE_BASE_NAME, config=config)
     if (
         not code.strip()
         or not state.strip()
@@ -793,21 +794,14 @@ async def social_oauth_callback(
     if cli_redirect is not None:
         return cli_redirect
 
-    response.delete_cookie(
-        key=OAUTH_STATE_COOKIE_NAME,
-        path="/",
-        secure=True,
-        httponly=True,
-        samesite="lax",
-    )
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
+    delete_policy_cookie(response, request, OAUTH_STATE_COOKIE_BASE_NAME, config=config)
+    set_policy_cookie(
+        response,
+        request,
+        SESSION_COOKIE_BASE_NAME,
+        token,
         max_age=config.auth.token_expire_days * 86400,
-        path="/",
+        config=config,
     )
 
     return AuthResponse(

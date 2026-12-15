@@ -1,136 +1,195 @@
-#!/bin/bash
-# Recteon E2E 测试脚本
-# 确保调试服务运行后再执行
+#!/usr/bin/env bash
+# Unified Recteon Playwright E2E runner (works identically locally and in GitHub Actions).
 #
-# SAFETY: This script has multiple guards against production access
-# IMPORTANT: Must be run via 'make debug-test' which sets E2E_GUARD_ENABLED
+# Lifecycle:
+#   1. Creates an isolated temporary data directory (never touches ~/.recteon or :8080).
+#   2. Starts an ephemeral backend serving built frontend/dist on a clean localhost port.
+#   3. Waits for GET /health to return 200.
+#   4. Runs headless Playwright E2E specs against http://127.0.0.1:<PORT>.
+#   5. Always tears down the backend and temporary data directory via trap, exiting with Playwright's status code.
+#
+# Usage:
+#   bash scripts/run-e2e-tests.sh [playwright args / spec paths...]
+#   E2E_SPEC="e2e/g3-keyboard-and-http-auth.spec.ts" bash scripts/run-e2e-tests.sh
+#   E2E_PROJECT="chromium" bash scripts/run-e2e-tests.sh
 
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PRODUCTION_PORT=8080
+E2E_TIMEOUT="${E2E_TIMEOUT:-600}"
+
+# Resolve Python interpreter (prefer PYTHON_BIN override, repo .venv, backend/.venv, then python3)
+if [ -n "${PYTHON_BIN:-}" ] && [ -x "$PYTHON_BIN" ]; then
+    PYTHON="$PYTHON_BIN"
+elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+    PYTHON="$REPO_ROOT/.venv/bin/python"
+elif [ -x "$REPO_ROOT/backend/.venv/bin/python" ]; then
+    PYTHON="$REPO_ROOT/backend/.venv/bin/python"
+else
+    PYTHON="$(command -v python3)"
+fi
+
+# Resolve a clean localhost port (never allow production :8080)
+if [ -n "${PORT:-}" ]; then
+    if [ "$PORT" = "$PRODUCTION_PORT" ]; then
+        echo "FATAL: refusing to run E2E against production port $PRODUCTION_PORT" >&2
+        exit 1
+    fi
+    E2E_PORT="$PORT"
+else
+    E2E_PORT="$("$PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); p=s.getsockname()[1]; s.close(); print(p)')"
+fi
+
+BASE_URL="http://127.0.0.1:${E2E_PORT}"
+if echo "$BASE_URL" | grep -Eq "(:${PRODUCTION_PORT}|recteon\.ai|peek\.gsis\.top)"; then
+    echo "FATAL: BASE_URL points to production ($BASE_URL)" >&2
+    exit 1
+fi
+
+# Verify built frontend assets exist (backend/recteon/main.py serves frontend/dist automatically)
+if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ] && [ ! -f "$REPO_ROOT/backend/recteon/static/index.html" ]; then
+    echo "FATAL: built frontend not found at frontend/dist/index.html (run 'cd frontend && npm run build' first)" >&2
+    exit 1
+fi
+
+# Auto-detect system Chromium when Playwright's managed browser cache is absent
+PLAYWRIGHT_CACHE_DIR="${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}"
+if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ] && [ ! -d "$PLAYWRIGHT_CACHE_DIR" ]; then
+    for candidate in chromium chromium-browser google-chrome; do
+        if command -v "$candidate" > /dev/null 2>&1; then
+            export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v "$candidate")"
+            break
+        fi
+    done
+fi
+
+# Create isolated temp data directory and register teardown trap
+DATA_DIR="$(mktemp -d "${TMPDIR:-/tmp}/recteon-e2e-XXXXXX")"
+mkdir -p "$DATA_DIR/data" /tmp/e2e-results
+DB_PATH="$DATA_DIR/recteon.db"
+SERVER_LOG="$DATA_DIR/server.log"
+SERVER_PID=""
+
+cleanup() {
+    local exit_code=$?
+    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+        kill "$SERVER_PID" 2>/dev/null || true
+        for _ in $(seq 1 10); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+                break
+            fi
+            sleep 0.2
+        done
+        if kill -0 "$SERVER_PID" 2>/dev/null; then
+            kill -9 "$SERVER_PID" 2>/dev/null || true
+        fi
+        wait "$SERVER_PID" 2>/dev/null || true
+    fi
+    rm -rf "$DATA_DIR"
+    exit "$exit_code"
+}
+trap cleanup EXIT INT TERM
+
+echo "=== Recteon E2E Runner ==="
+echo "  Repo:     $REPO_ROOT"
+echo "  Python:   $PYTHON"
+echo "  Base URL: $BASE_URL"
+echo "  Data dir: $DATA_DIR"
+if [ -n "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]; then
+    echo "  Browser:  $PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"
+fi
+
+# Start isolated ephemeral backend serving built frontend/dist
+(
+    cd "$REPO_ROOT/backend"
+    unset PYTHONPATH
+    RECTEON_STORAGE__DATA_DIR="$DATA_DIR/data" \
+    RECTEON_STORAGE__DB_PATH="$DB_PATH" \
+    RECTEON_PORT="$E2E_PORT" \
+    RECTEON_SERVER__BASE_URL="$BASE_URL" \
+    RECTEON_OAUTH__ENABLED=true \
+    RECTEON_OAUTH__ALLOW_PUBLIC_CLIENTS=true \
+    RECTEON_OAUTH__ISSUER_URL="$BASE_URL" \
+    RECTEON_CLEANUP__INTERVAL_SECONDS=600 \
+    RECTEON_AUTH__ALLOW_ANONYMOUS_CREATE=true \
+    RECTEON_AUTH__ALLOW_REGISTRATION=true \
+    RECTEON_AUTH__CAPTCHA_ENABLED=false \
+    RECTEON_SERVER__RATE_LIMIT_ENABLED=false \
+    RECTEON_DEBUG_MODE=1 \
+        exec "$PYTHON" -m uvicorn recteon.main:get_app \
+        --host 127.0.0.1 \
+        --port "$E2E_PORT" \
+        --factory \
+        > "$SERVER_LOG" 2>&1
+) &
+SERVER_PID=$!
+
+# Wait for /health to become ready
+HEALTH_OK=0
+for _ in $(seq 1 60); do
+    if curl -sf "${BASE_URL}/health" > /dev/null 2>&1; then
+        HEALTH_OK=1
+        break
+    fi
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+        echo "FATAL: backend exited prematurely; server log:" >&2
+        tail -40 "$SERVER_LOG" >&2 || true
+        exit 1
+    fi
+    sleep 0.5
+done
+
+if [ "$HEALTH_OK" -ne 1 ]; then
+    echo "FATAL: backend did not become healthy at ${BASE_URL}/health within 30s" >&2
+    tail -40 "$SERVER_LOG" >&2 || true
+    exit 1
+fi
+echo "✓ Backend healthy at ${BASE_URL}/health (PID: $SERVER_PID)"
+
+# Build Playwright argument list
+PW_ARGS=()
+if [ -n "${E2E_PROJECT:-}" ]; then
+    PW_ARGS+=(--project="$E2E_PROJECT")
+elif [ -n "${CI:-}" ]; then
+    PW_ARGS+=(--project=chromium)
+fi
+
+if [ "$#" -gt 0 ]; then
+    PW_ARGS+=("$@")
+elif [ -n "${E2E_SPEC:-}" ]; then
+    # shellcheck disable=SC2206
+    PW_ARGS+=($E2E_SPEC)
+else
+    PW_ARGS+=(e2e/g3-keyboard-and-http-auth.spec.ts e2e/debug-server.spec.ts)
+fi
+
+cd "$REPO_ROOT/frontend"
+export BASE_URL
+
+if [ -n "${CI:-}" ]; then
+    PW_REPORTER="line,github,html"
+else
+    PW_REPORTER="line"
+fi
+
+echo "→ Running Playwright E2E (timeout: ${E2E_TIMEOUT}s): npx playwright test ${PW_ARGS[*]} --reporter=${PW_REPORTER}"
+set +e
+if command -v timeout > /dev/null 2>&1; then
+    timeout "$E2E_TIMEOUT" npx playwright test "${PW_ARGS[@]}" --reporter="$PW_REPORTER"
+    PLAYWRIGHT_EXIT=$?
+else
+    npx playwright test "${PW_ARGS[@]}" --reporter="$PW_REPORTER"
+    PLAYWRIGHT_EXIT=$?
+fi
 set -e
 
-# Safety Check 0: Verify running through make debug-test
-if [ -z "$E2E_GUARD_ENABLED" ]; then
-    echo "✗ FATAL ERROR: 必须通过 'make debug-test' 运行 E2E 测试"
-    echo "   直接运行此脚本被禁止，以确保数据隔离安全"
-    echo ""
-    echo "正确用法:"
-    echo "  make debug-test"
-    echo ""
-    exit 1
-fi
-
-PORT="${PORT:-8888}"
-BASE_URL="http://127.0.0.1:$PORT"
-PRODUCTION_PORT=8080
-
-echo "=== Recteon E2E 测试 ==="
-echo "✓ 安全守卫已启用 (E2E_GUARD_ENABLED)"
-
-# Safety Check 1: Verify we're not accidentally targeting production
-echo "→ Safety Check: Verifying target is not production..."
-if [ "$BASE_URL" = "http://127.0.0.1:$PRODUCTION_PORT" ] || echo "$BASE_URL" | grep -q ":$PRODUCTION_PORT"; then
-    echo "✗ FATAL ERROR: BASE_URL points to production ($BASE_URL)"
-    echo "   E2E tests MUST NOT run against production"
-    exit 1
-fi
-
-# Safety Check 2: Verify debug service is running
-echo "→ 检查服务状态..."
-if ! curl -s "$BASE_URL/health" > /dev/null 2>&1; then
-    echo "✗ 错误: 调试服务未运行"
-    echo "   请先运行: make debug-start"
-    echo "   服务应运行在: $BASE_URL"
-    exit 1
-fi
-echo "✓ 服务运行中: $BASE_URL"
-
-# Safety Check 3: Verify it's actually the debug server (check DB path)
-PID=$(lsof -t -i :$PORT 2>/dev/null || echo "")
-if [ -n "$PID" ]; then
-    DB_PATH=$(lsof -p $PID 2>/dev/null | grep "recteon.db" | head -1 | awk '{print $NF}')
-    if [ -n "$DB_PATH" ]; then
-        if echo "$DB_PATH" | grep -q "\.recteon"; then
-            echo "✗ FATAL ERROR: Service on port $PORT is using production database!"
-            echo "   DB_PATH: $DB_PATH"
-            echo "   Expected: /tmp/recteon-debug/recteon.db"
-            exit 1
-        fi
-        if echo "$DB_PATH" | grep -q "/tmp/recteon-debug"; then
-            echo "✓ Service using debug database: $DB_PATH"
-        fi
-    fi
-fi
-
-# Safety Check 4: Get production entry count before test
-PROD_COUNT=$(curl -s "http://127.0.0.1:$PRODUCTION_PORT/api/v1/entries" 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('items',[])))" 2>/dev/null || echo "unknown")
-if [ "$PROD_COUNT" != "unknown" ]; then
-    echo "ℹ  Production entry count (before test): $PROD_COUNT"
-fi
-
-# 创建测试数据目录
-mkdir -p /tmp/e2e-results
-
-cd frontend
-
-# 设置 Playwright baseURL
-export BASE_URL=$BASE_URL
-
-echo ""
-spec="${E2E_SPEC:-e2e/debug-server.spec.ts}"
-echo "→ 运行 E2E 测试 ($spec)..."
-
-# Check if CDP Chrome is available (WSL environment)
-if curl -sf http://127.0.0.1:18800/json/version > /dev/null 2>&1; then
-    export CDP_ENDPOINT="http://127.0.0.1:18800"
-    echo "✓ 使用 CDP Chrome: $CDP_ENDPOINT"
-else
-    echo "ℹ  CDP Chrome 不可用，使用本地 Chromium"
-fi
-
-# Timeout 保护：CDP 模式下 Playwright 可能挂起（连接异常/测试卡死），
-# 用 GNU timeout 强制上限（默认 600s，可用 E2E_TIMEOUT 覆盖）。
-# 超时退出码 124 → 明确报错，避免无限等待（TPV0093 P5 教训：subagent 卡死无感知）。
-E2E_TIMEOUT="${E2E_TIMEOUT:-600}"
-echo "→ E2E 超时上限: ${E2E_TIMEOUT}s（可用 E2E_TIMEOUT 覆盖）"
-
-timeout "$E2E_TIMEOUT" npx playwright test "$spec" --reporter=line
-PLAYWRIGHT_EXIT=$?
-
 if [ "$PLAYWRIGHT_EXIT" -eq 124 ]; then
-    echo ""
-    echo "✗ E2E 测试超时（${E2E_TIMEOUT}s），已强制终止"
-    echo "   可能原因: CDP 连接挂起 / 测试卡死 / 单 spec 超预算"
-    echo "   查看截图: /tmp/e2e-results/"
-    exit 124
+    echo "✗ Playwright E2E timed out after ${E2E_TIMEOUT}s" >&2
+elif [ "$PLAYWRIGHT_EXIT" -ne 0 ]; then
+    echo "✗ Playwright E2E failed (exit code: $PLAYWRIGHT_EXIT)" >&2
+else
+    echo "✓ Playwright E2E passed"
 fi
 
-if [ "$PLAYWRIGHT_EXIT" -ne 0 ]; then
-    echo ""
-    echo "✗ E2E 测试失败"
-    echo "   查看截图: /tmp/e2e-results/"
-    echo "   查看报告: npx playwright show-report"
-    exit "$PLAYWRIGHT_EXIT"
-fi
-
-echo ""
-echo "=== ✓ 所有 E2E 测试通过 ==="
-echo "截图保存位置: /tmp/e2e-results/"
-echo ""
-echo "请访问 $BASE_URL 进行人工验证"
-echo "确认无误后运行: make debug-stop"
-echo ""
-
-# Safety Check 5: Verify production wasn't polluted
-if [ "$PROD_COUNT" != "unknown" ]; then
-    NEW_PROD_COUNT=$(curl -s "http://127.0.0.1:$PRODUCTION_PORT/api/v1/entries" 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('items',[])))" 2>/dev/null || echo "unknown")
-    if [ "$NEW_PROD_COUNT" != "unknown" ] && [ "$NEW_PROD_COUNT" -gt "$PROD_COUNT" ]; then
-        echo "⚠️  WARNING: Production database gained $(($NEW_PROD_COUNT - $PROD_COUNT)) entries during test!"
-        echo "   Before: $PROD_COUNT, After: $NEW_PROD_COUNT"
-        echo "   Check for test data pollution"
-    else
-        echo "✓ Production database unchanged"
-    fi
-fi
-
-# 显示测试结果摘要
-echo "测试截图:"
-ls -la /tmp/e2e-results/*.png 2>/dev/null | awk '{print "  - " $9}' || echo "  无截图"
+exit "$PLAYWRIGHT_EXIT"

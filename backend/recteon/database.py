@@ -296,6 +296,15 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
             conn.commit()
             logger.info("Migration: added scopes column to api_keys")
 
+        # G3-C4: persisted primary file flag on files table
+        file_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(files)"))}
+        if "is_primary" not in file_columns:
+            conn.execute(
+                text("ALTER TABLE files ADD COLUMN is_primary BOOLEAN NOT NULL DEFAULT 0")
+            )
+            conn.commit()
+            logger.info("Migration: added is_primary column to files")
+
         if oauth_enabled:
             _ensure_oauth_tables(conn)
 

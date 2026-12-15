@@ -24,9 +24,11 @@ from recteon.models import (
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import (
     SESSION_FULL_SCOPES,
-    SHARE_COOKIE_PREFIX,
+    SHARE_COOKIE_BASE_PREFIX,
     Credential,
     CredentialKind,
+    cookie_name_for,
+    is_secure_cookie,
 )
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
@@ -335,12 +337,27 @@ class ShareService:
             s.commit()
             return result
 
+    def _should_use_secure_cookie(
+        self,
+        *,
+        is_secure: bool = False,
+        request: Any | None = None,
+    ) -> bool:
+        if is_secure:
+            return True
+        if request is not None:
+            return is_secure_cookie(request, self.config)
+        if self.config is not None:
+            return is_secure_cookie(None, self.config)
+        return False
+
     def build_share_cookie_params(
         self,
         slug: str,
         token_prefix: str,
         expires_at: datetime | None,
         is_secure: bool = False,
+        request: Any | None = None,
     ) -> dict:
         now = datetime.now(timezone.utc)
         if expires_at:
@@ -353,24 +370,38 @@ class ShareService:
         else:
             max_age = PERMANENT_COOKIE_MAX_AGE
 
+        secure = self._should_use_secure_cookie(is_secure=is_secure, request=request)
         return {
-            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
+            "key": cookie_name_for(f"{SHARE_COOKIE_BASE_PREFIX}{slug}", secure=secure),
             "value": token_prefix,
             "path": "/",
             "httponly": True,
             "samesite": "lax",
             "max_age": max_age,
-            "secure": True,
+            "secure": secure,
         }
 
-    def clear_share_cookie_params(self, slug: str) -> dict:
+    def clear_share_cookie_params(
+        self,
+        slug: str,
+        *,
+        is_secure: bool | None = None,
+        request: Any | None = None,
+    ) -> dict:
+        if is_secure is None and request is None and self.config is None:
+            secure = True
+        else:
+            secure = self._should_use_secure_cookie(
+                is_secure=bool(is_secure),
+                request=request,
+            )
         return {
-            "key": f"{SHARE_COOKIE_PREFIX}{slug}",
+            "key": cookie_name_for(f"{SHARE_COOKIE_BASE_PREFIX}{slug}", secure=secure),
             "value": "",
             "path": "/",
             "httponly": True,
             "samesite": "lax",
-            "secure": True,
+            "secure": secure,
             "max_age": 0,
         }
 

@@ -95,7 +95,27 @@ export interface SessionContext {
 }
 
 
-export type ToolHandler = (args: unknown, context: SessionContext) => Promise<ToolResult>;
+export interface ToolCallExtra {
+  _meta?: {
+    progressToken?: string | number;
+    [key: string]: unknown;
+  };
+  sendNotification?: (notification: {
+    method: 'notifications/progress';
+    params: {
+      progressToken: string | number;
+      progress: number;
+      total?: number;
+      message?: string;
+    };
+  }) => Promise<void> | void;
+}
+
+export type ToolHandler = (
+  args: unknown,
+  context: SessionContext,
+  extra?: ToolCallExtra,
+) => Promise<ToolResult>;
 
 export interface ToolAnnotations {
   readOnlyHint?: boolean;
