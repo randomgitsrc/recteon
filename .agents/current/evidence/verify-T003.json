@@ -5,14 +5,14 @@
   "task_id": "T003",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_cli.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "aa5fd8f0e85c0b3c3f9229d6bf0137ea170a80c0",
-  "product_tree_digest": "10d5f3a36afce4b22b1a7d664c91754c98d61517a56a8a8d8b95294e3e2e0a75",
-  "executed_at": "2026-12-15T13:38:57Z",
+  "head_sha": "1f24ec63f049213fe519ccc5576d3204f9fcf35a",
+  "product_tree_digest": "6841f351a7a70cf85ca62b5d7df7f23165a4f371a8f64666ae06703f37297117",
+  "executed_at": "2026-12-15T13:50:25Z",
   "owner": "",
   "fencing_token": 132,
   "output_sha256": "172421b63874192a65e65d73dc552a9c9c38ef257610676f298322c459a33fd9",
   "output_truncated": false,
   "stdout_tail": "........................................................                 [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "9df80b29a161a05dbee8e11ae7d44b9b090a6004acb9c75a82f6cc437f8efd95"
+  "receipt_sha256": "fbad4f15dbc9b7315dab57843ea70dbee0cf4b0de51eb27c63f28fa81e8554c6"
 }

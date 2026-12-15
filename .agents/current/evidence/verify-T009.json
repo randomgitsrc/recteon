@@ -5,14 +5,14 @@
   "task_id": "T009",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "aa5fd8f0e85c0b3c3f9229d6bf0137ea170a80c0",
-  "product_tree_digest": "10d5f3a36afce4b22b1a7d664c91754c98d61517a56a8a8d8b95294e3e2e0a75",
-  "executed_at": "2026-12-15T13:44:21Z",
+  "head_sha": "1f24ec63f049213fe519ccc5576d3204f9fcf35a",
+  "product_tree_digest": "6841f351a7a70cf85ca62b5d7df7f23165a4f371a8f64666ae06703f37297117",
+  "executed_at": "2026-12-15T13:55:48Z",
   "owner": "",
   "fencing_token": 132,
   "output_sha256": "9b1c5871422b1d3d0a629cc4efa8c4a3931edff347d313538fd7b18bddb92483",
   "output_truncated": false,
   "stdout_tail": "...................                                                      [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "c2700a9246fb1a91d4d9cdc95d93162c0a34aff162bc0e42f47fa9f45d30f5d4"
+  "receipt_sha256": "c52c3c3980e4c57e0007842ee75698392e46ca4390ffd11d9e04f843004784cc"
 }

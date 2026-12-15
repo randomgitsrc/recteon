@@ -5,14 +5,14 @@
   "task_id": "T002",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g3_self_hosted_cookies.py tests/test_share_cookie.py tests/test_auth.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "aa5fd8f0e85c0b3c3f9229d6bf0137ea170a80c0",
-  "product_tree_digest": "10d5f3a36afce4b22b1a7d664c91754c98d61517a56a8a8d8b95294e3e2e0a75",
-  "executed_at": "2026-12-15T13:38:52Z",
+  "head_sha": "1f24ec63f049213fe519ccc5576d3204f9fcf35a",
+  "product_tree_digest": "6841f351a7a70cf85ca62b5d7df7f23165a4f371a8f64666ae06703f37297117",
+  "executed_at": "2026-12-15T13:50:19Z",
   "owner": "",
   "fencing_token": 132,
   "output_sha256": "9c1f79e58f523d6d1ba03e91574a396d008dacd6f829390cef8db3e068564146",
   "output_truncated": false,
   "stdout_tail": "........................................................................ [ 96%]\n...                                                                      [100%]\n=============================== warnings summary ===============================\ntests/test_auth.py::TestCookieAuth::test_cookie_authenticates_request\ntests/test_auth.py::TestCookieAuth::test_header_jwt_takes_priority_over_cookie\ntests/test_auth.py::TestCookieAuth::test_expired_cookie_returns_anonymous\ntests/test_auth.py::TestCookieAuth::test_invalid_cookie_returns_anonymous\ntests/test_auth.py::TestCookieAuth::test_user_a_cookie_not_valid_for_user_b\ntests/test_auth.py::TestCookieAuth::test_user_a_cookie_not_valid_for_user_b\ntests/test_auth.py::TestCookieAuth::test_legacy_unprefixed_cookie_rejected\n  /working_dir/c_b9b8589a65e8fac7/project_work/run_20261214_gov/recteon/.venv/lib/python3.11/site-packages/httpx/_client.py:1768: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
   "stderr_tail": "",
-  "receipt_sha256": "dd00576fcfb5a043f081542332e67641ed290989070371b64ad3fafa72284eb0"
+  "receipt_sha256": "acc2bacae3de1a883af5ff2de7ae6e2acb11a2c2a009372d8bf4beed2a26ab7e"
 }
