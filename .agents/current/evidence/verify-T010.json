@@ -5,14 +5,14 @@
   "task_id": "T010",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py tests/test_g2_ci_quality_gates.py tests/test_g3_release_and_ci.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "11d3317195fe4ddfc3604b5f8783076d95031626",
+  "head_sha": "0d02b3e34645e5dd85d975bef2dae109a0be79ca",
   "product_tree_digest": "d5884af22df3a991deaf5c9d7de8ab5f640ae6e70c3fd7f096974101731f42d5",
-  "executed_at": "2026-12-15T12:15:58Z",
-  "owner": "g3-driver-e126-rework-T010",
-  "fencing_token": 126,
+  "executed_at": "2026-12-15T12:22:30Z",
+  "owner": "g3-driver-e127-review-T010",
+  "fencing_token": 127,
   "output_sha256": "2fd641dd13609c8c222ce97a6947ab460301b671b2dc4d0805552a2fdc644854",
   "output_truncated": false,
   "stdout_tail": ".............................                                            [100%]\n=============================== warnings summary ===============================\n../.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_b9b8589a65e8fac7/project_work/run_20261214_gov/recteon/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
   "stderr_tail": "",
-  "receipt_sha256": "4d2e5339777ceadea68c2b5e790c7ad586e7e9bf8f7fd0f74e0445811e2d97e5"
+  "receipt_sha256": "1b72c5e0699d5639dc8dd26e0d70db5a229283a91bc1c617341096397aec52ab"
 }
