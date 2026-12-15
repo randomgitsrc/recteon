@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "goal_id": "G3",
-  "candidate": "1782f843a2dbfd041e25deb3a0f8b32712feb89a",
+  "candidate": "0003bd133bc23372720a49934dc18c5065ef9e32",
   "acceptance_ref": ".agents/current/ACCEPTANCE.json",
   "verified_at": "2026-12-15T12:36:21Z",
   "verified_by": "g3-driver-e130-impl-T999",
@@ -15,7 +15,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C2": {
       "execution": "OBSERVED",
@@ -26,7 +26,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C3": {
       "execution": "OBSERVED",
@@ -37,7 +37,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C4": {
       "execution": "OBSERVED",
@@ -48,7 +48,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C5": {
       "execution": "OBSERVED",
@@ -59,7 +59,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C6": {
       "execution": "OBSERVED",
@@ -70,7 +70,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C7": {
       "execution": "OBSERVED",
@@ -81,7 +81,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     },
     "G3-C8": {
       "execution": "OBSERVED",
@@ -92,7 +92,7 @@
       "producer": "g3-impl-workers",
       "verifier": "g3-driver-e130-impl-T999",
       "artifact": ".agents/current/evidence/verify-T998.json",
-      "sha256": "7ee77fc508e5b2afbf5ed4dfb8b7100a9c47e86071afa313cecd64b524096f1e"
+      "sha256": "8fa7858b46539e58170ca85b1ca54e710fc9ceeee6b7c178e951c9a770e9df29"
     }
   }
 }

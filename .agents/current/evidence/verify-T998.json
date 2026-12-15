@@ -5,14 +5,14 @@
   "task_id": "T998",
   "verify_cmd": "python3 .agents/scripts/hygiene_check.py --strict-contracts",
   "exit_code": 0,
-  "head_sha": "da7623027d62beec96383aacd314be253bc0ac88",
-  "product_tree_digest": "d5884af22df3a991deaf5c9d7de8ab5f640ae6e70c3fd7f096974101731f42d5",
-  "executed_at": "2026-12-15T12:35:21Z",
-  "owner": "g3-driver-e129-review-T998",
-  "fencing_token": 129,
+  "head_sha": "0003bd133bc23372720a49934dc18c5065ef9e32",
+  "product_tree_digest": "fe7067008f6188b1282b25e7e4f83a66a3fb89986fd04b065bea9ae116037e75",
+  "executed_at": "2026-12-15T13:27:30Z",
+  "owner": "",
+  "fencing_token": 132,
   "output_sha256": "24d3104d0d3555e20ca0f9f47ff590b3a7cc3a55f5e90cb4fbfcac4f34db8102",
   "output_truncated": false,
   "stdout_tail": "[hygiene] Goal contract clauses: 8/8 mapped to contract tests\n[hygiene] OK (88 Markdown files checked, 0 broken links, 0 stale claims).\n",
   "stderr_tail": "",
-  "receipt_sha256": "e4978cf86e30fb87720b5587d402bb0bc0822f1e28d099af0050928d230cf83f"
+  "receipt_sha256": "31a16a8ad0cc9f9c8a03ec9ab561f32f6ae1db13284b72b386ce5693ea39b441"
 }
