@@ -208,7 +208,7 @@ tasks:
   - id: T008
     milestone: G3
     title: "Repair stale Playwright E2E specs, debug-seed 422 gaps & add keyboard/HTTP E2E coverage"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G3-C7
     context_files:
@@ -233,7 +233,7 @@ tasks:
       - "Given repaired E2E specs, Then zero stale /entries/ routes remain and g3-keyboard-and-http-auth.spec.ts verifies real keyboard PageDown/ArrowDown/ArrowRight scrolling and plain-HTTP self-hosted login/share flow."
     depends_on: [T002, T004]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: "cd frontend && npx vue-tsc --noEmit && npm run test:unit"
   - id: T009
     milestone: G3
