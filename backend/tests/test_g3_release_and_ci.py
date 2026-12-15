@@ -139,6 +139,47 @@ class TestG3C8ReleaseGovernanceAndDependabot:
             "Makefile `publish-npm` target must direct maintainers to tag-driven CI release"
         )
 
+    def test_makefile_has_zero_direct_upload_commands_anywhere(self) -> None:
+        text = MAKEFILE.read_text(encoding="utf-8")
+        publish_test_recipe = _extract_make_target_body(text, "publish-test")
+        assert "twine upload" not in publish_test_recipe, (
+            "Makefile `publish-test` target must NEVER invoke `twine upload`"
+        )
+
+        offending_lines: list[str] = []
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if not line.startswith("	"):
+                continue
+            stripped = line.lstrip("	 @-+")
+            if stripped.startswith("#"):
+                continue
+            if re.search(r"\btwine\s+upload\b|\bnpm\s+publish\b", stripped):
+                offending_lines.append(f"L{lineno}: {line.strip()}")
+
+        assert not offending_lines, (
+            "Makefile must contain ZERO `twine upload` or `npm publish` executable recipe lines; "
+            f"found: {offending_lines}"
+        )
+
+    def test_makefile_echo_lines_have_no_unescaped_backticks_in_double_quotes(self) -> None:
+        text = MAKEFILE.read_text(encoding="utf-8")
+        double_quoted_echo = re.compile(r'@?echo\s+"((?:[^"\\]|\\.)*)"')
+        unescaped_backtick = re.compile(r"(?<!\\)`")
+
+        offending_lines: list[str] = []
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if not line.startswith("	"):
+                continue
+            for match in double_quoted_echo.finditer(line):
+                quoted_body = match.group(1)
+                if unescaped_backtick.search(quoted_body):
+                    offending_lines.append(f"L{lineno}: {line.strip()}")
+
+        assert not offending_lines, (
+            'Makefile must contain ZERO double-quoted `@echo "..."` lines with unescaped '
+            f"backticks (shell command substitution hazard); found: {offending_lines}"
+        )
+
     def test_dependabot_config_covers_pip_npm_and_github_actions(self) -> None:
         assert DEPENDABOT_CONFIG.exists(), ".github/dependabot.yml must exist"
         config = yaml.safe_load(DEPENDABOT_CONFIG.read_text(encoding="utf-8"))

@@ -12,7 +12,7 @@ SHELL := /bin/bash
 LOG_DIR ?= /tmp/recteon-bg
 $(shell mkdir -p $(LOG_DIR))
 
-.PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry bg-clean
+.PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry publish-test bg-clean
 
 # Default target
 help:
@@ -409,7 +409,7 @@ ship:
 	[ $$MCP_CHANGED = 1 ] && echo "  4. git tag -f mcp-v$$MCP_NEW HEAD"; \
 	echo "  5. git push && git push --tags    # CI 自动发布到对应渠道"; \
 	echo ""; \
-	echo "  ⚠️ 不要再跑 make publish / make publish-npm——CI 会做，重复会因版本已存在而失败。"; \
+	echo "  ℹ️ make publish / make publish-npm 仅做本地预发布校验（不上传）；实际发布由 push tag 触发 CI OIDC 完成。"; \
 	echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 release:
@@ -483,7 +483,7 @@ pre-publish-quick: dev check-version check-changelog test-quick verify-wheel
 	@echo "✓ Quick pre-publish checks passed"
 	@echo "  Use this after code fixes to avoid full rebuild"
 	@echo ""
-	@echo "Next: run `make publish` for local twine check, then push tag (`git tag vX.Y.Z && git push origin vX.Y.Z`) for CI OIDC release"
+	@echo "Next: run 'make publish' for local twine check, then push tag ('git tag vX.Y.Z && git push origin vX.Y.Z') for CI OIDC release"
 
 # Full pre-publish check (clean build + test) - use for final verification
 pre-publish: clean build dev check-version check-changelog test verify-wheel
@@ -495,7 +495,7 @@ pre-publish: clean build dev check-version check-changelog test verify-wheel
 	@echo "  - Version: OK"
 	@echo "  - Wheel: OK"
 	@echo ""
-	@echo "Next: run `make publish` for local twine check, then push tag (`git tag vX.Y.Z && git push origin vX.Y.Z`) for CI OIDC release"
+	@echo "Next: run 'make publish' for local twine check, then push tag ('git tag vX.Y.Z && git push origin vX.Y.Z') for CI OIDC release"
 
 # Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to PyPI)
 publish:
@@ -536,25 +536,13 @@ publish:
 	@echo "  git tag vX.Y.Z && git push origin vX.Y.Z"
 	@echo ""
 
-# Publish to TestPyPI
-publish-test: clean build test check-version
-	@echo "→ Publishing to TestPyPI..."
-	@TOKEN="$$PYPI_TEST_API_TOKEN"; \
-	if [ -z "$$TOKEN" ]; then \
-		for f in "$$HOME/.env" "$$HOME/.bash_env" "$$HOME/.recteon/.release-env"; do \
-			if [ -f "$$f" ]; then \
-				TOKEN=$$(bash -c 'source "$$1" 2>/dev/null && echo $$PYPI_TEST_API_TOKEN' _ "$$f"); \
-				[ -n "$$TOKEN" ] && break; \
-			fi; \
-		done; \
-	fi; \
-	if [ -z "$$TOKEN" ]; then \
-		echo "✗ Error: PYPI_TEST_API_TOKEN not set"; \
-		exit 1; \
-	fi; \
-	cd backend && pipx run twine upload dist/* \
-		-u __token__ -p "$$TOKEN" --non-interactive
-	@echo "✓ Published to TestPyPI"
+# Pre-publish verification only (downgraded per G3-C8: NEVER uploads to TestPyPI or PyPI)
+publish-test:
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@echo "🔍 Local Pre-Publish Verification Only (publish-test; TestPyPI upload disabled)"
+	@echo "   Direct local uploads are disabled. Production releases are exclusively tag-driven via CI OIDC."
+	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+	@$(MAKE) publish
 
 # =============================================================================
 # Development Targets
@@ -610,7 +598,7 @@ debug: debug-build debug-start debug-verify-isolation debug-test debug-test-mcp
 	@echo "请进行人工验证，确认无误后:"
 	@echo "  make debug-stop     - 停止调试服务"
 	@echo "  make pre-publish    - 预发布检查"
-	@echo "  make publish        - 发布到 PyPI"
+	@echo "  make publish        - 本地预发布校验（不上传；生产发布走 Git tag + CI OIDC）"
 
 # Quick debug: build (skip clean/npm-ci) + start + seed — for visual inspection only
 debug-quick: build-frontend-fast debug-start debug-seed

@@ -416,7 +416,7 @@ recteon list --json | jq -r '.[] | select(.summary | contains("TEST:")) | .slug'
 | `make pre-publish-quick` | 发布前快速检查 |
 | `make publish` | 本地预发布校验（build + `twine check dist/*`，不上传；生产发布走 `git tag vX.Y.Z && git push origin vX.Y.Z`） |
 | `make publish-npm` | 本地 MCP 预发布校验（build + `test:unit` + `npm pack --dry-run`，不上传；生产发布走 `mcp-vX.Y.Z` tag） |
-| `make publish-test` | 发布到 TestPyPI |
+| `make publish-test` | 本地预发布校验（已降级为同 `make publish` 的 dry-run 校验，不上传 TestPyPI/PyPI） |
 
 ## 常见问题
 

@@ -5,14 +5,14 @@
   "task_id": "T009",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short",
   "exit_code": 0,
-  "head_sha": "d1a9f139e0d8dd5c1aa854b038c3b52bdb2d4914",
-  "product_tree_digest": "7bd67e56e15cdb4e122ad6e73969aaefcc81ceb2c77f0a56847a200c5f56351e",
-  "executed_at": "2026-12-15T01:27:03Z",
-  "owner": "g3-driver-e116-impl-T009",
-  "fencing_token": 116,
-  "output_sha256": "53b42285d256123724f38aa827885321c57666a21b56f60afea32a8e20113fb3",
+  "head_sha": "458e2386017c6f27fca354ee22b0e669118a4253",
+  "product_tree_digest": "9a755663fc136f519f96b69f88adbfa571fcdb6b440fe0a1e4bca9748105d80b",
+  "executed_at": "2026-12-15T01:33:38Z",
+  "owner": "g3-driver-e118-rework-T009",
+  "fencing_token": 118,
+  "output_sha256": "9b1c5871422b1d3d0a629cc4efa8c4a3931edff347d313538fd7b18bddb92483",
   "output_truncated": false,
-  "stdout_tail": ".................                                                        [100%]\n",
+  "stdout_tail": "...................                                                      [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "37eb9cac61c077ddff67cbbffe6826d274b413af30f64f9ce22aa9c8bf90973e"
+  "receipt_sha256": "dfcf133606003e8ecbd52807d42e406d711647f662efa17eb45840950e26fef2"
 }

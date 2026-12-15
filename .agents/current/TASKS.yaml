@@ -238,7 +238,7 @@ tasks:
   - id: T009
     milestone: G3
     title: "Wire Playwright E2E job into CI, downgrade local make publish & add Dependabot"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G3-C7
       - G3-C8

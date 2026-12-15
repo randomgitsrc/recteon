@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e118-rework-T009",
-  "task_id": "T009",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 118,
-  "acquired_at": "2026-12-15T01:30:21Z",
-  "heartbeat_at": "2026-12-15T01:30:21Z",
-  "expire_at": "2026-12-15T02:15:21Z",
-  "base_sha": "fb3b6aca3191b892bea9c138d6c526fe746e972c"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
