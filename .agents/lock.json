@@ -1,11 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "g3-driver-e123-review-T010",
-  "task_id": "T010",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 123,
-  "acquired_at": "2026-12-15T11:59:58Z",
-  "heartbeat_at": "2026-12-15T11:59:58Z",
-  "expire_at": "2026-12-15T12:44:58Z",
-  "base_sha": "7a0d6896bb775a953519365090601a7f00b55d7e"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }
