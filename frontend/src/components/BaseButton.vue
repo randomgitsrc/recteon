@@ -84,7 +84,7 @@ defineEmits<{
   background: var(--c-accent);
   color: var(--text-on-accent);
   border-color: var(--c-accent);
-  box-shadow: 0 6px 20px var(--c-glow);
+  box-shadow: none;
 }
 
 .btn-primary:hover {

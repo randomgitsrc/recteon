@@ -24,25 +24,25 @@ const label = props.label || labelMap[props.status] || props.status
   display: inline-flex;
   align-items: center;
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 3px 8px;
   font-size: var(--font-xs);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   text-transform: capitalize;
 }
 
 .badge-public {
   background: var(--c-badge-public-bg);
-  color: var(--c-success);
+  color: var(--c-text-secondary);
 }
 
 .badge-private {
   background: var(--c-badge-private-bg);
-  color: var(--c-error);
+  color: var(--c-text-secondary);
 }
 
 .badge-shared {
   background: var(--c-badge-shared-bg);
-  color: var(--c-warning);
+  color: var(--c-text-secondary);
 }
 
 .badge-archived {
@@ -62,11 +62,11 @@ const label = props.label || labelMap[props.status] || props.status
 
 .badge-admin {
   background: var(--c-badge-shared-bg);
-  color: var(--c-warning);
+  color: var(--c-text-secondary);
 }
 
 .badge-team {
   background: var(--c-badge-shared-bg);
-  color: var(--c-warning);
+  color: var(--c-text-secondary);
 }
 </style>

@@ -1,8 +1,10 @@
 # Recteon
 
-> Agent writes. Humans read. Agents can read too.
+<img src="frontend/public/logo.svg" width="72" alt="Recteon" />
 
-Recteon turns AI agent output into shareable pages: an agent publishes files via CLI, MCP, or REST API, humans open a link to a beautifully rendered web page, and other agents read the structured content back with zero friction.
+> Publish. Present. Share.
+
+Recteon is an open, self-hostable digital publishing platform for people and agents. Publish documents, code, data and interactive artifacts through Web, CLI, MCP or REST API; share native rendered views and retrieve structured content. The official portal source lives in [portal/](portal/); the hosted Hub and independent instances share the same product.
 
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/randomgitsrc/recteon/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)

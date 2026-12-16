@@ -251,8 +251,8 @@ watch(manuallyTriggered, (triggered) => {
   font-weight: 600;
   font-size: 11px;
   letter-spacing: 0.04em;
-  background: rgba(255, 79, 0, 0.12);
-  color: #ff4f00;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 
 .sandbox-label {

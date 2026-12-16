@@ -8,15 +8,15 @@ const variablesCss = fs.readFileSync(path.join(repoFrontendRoot, 'src/styles/var
 const baseCss = fs.readFileSync(path.join(repoFrontendRoot, 'src/styles/base.css'), 'utf-8')
 const indexHtml = fs.readFileSync(path.join(repoFrontendRoot, 'index.html'), 'utf-8')
 
-describe('T011 Editorial Tech Design Tokens & Geometric SVG Logo', () => {
-  it('BDD-1: variables.css defines Editorial Tech palette (#FAF9F6 light, #0E0F11 dark, #FF4F00 accent)', () => {
+describe('T011 Open Editorial Design Tokens & Geometric SVG Logo', () => {
+  it('BDD-1: variables.css defines Open Editorial palette (#F5F7FA light, #151C25 dark, #315D77 accent)', () => {
     const darkBlock = variablesCss.match(/\[data-theme="dark"\]\s*\{[\s\S]*?\}/)?.[0] || ''
     const lightBlock = variablesCss.match(/\[data-theme="light"\]\s*\{[\s\S]*?\}/)?.[0] || ''
 
-    expect(darkBlock.toUpperCase()).toContain('--C-BG: #0E0F11')
-    expect(darkBlock.toUpperCase()).toContain('--C-ACCENT: #FF4F00')
-    expect(lightBlock.toUpperCase()).toContain('--C-BG: #FAF9F6')
-    expect(lightBlock.toUpperCase()).toContain('--C-ACCENT: #FF4F00')
+    expect(darkBlock.toUpperCase()).toContain('--C-BG: #151C25')
+    expect(darkBlock.toUpperCase()).toContain('--C-ACCENT: #92C4E1')
+    expect(lightBlock.toUpperCase()).toContain('--C-BG: #F5F7FA')
+    expect(lightBlock.toUpperCase()).toContain('--C-ACCENT: #315D77')
   })
 
   it('BDD-2: typography tokens define Inter UI font stack and JetBrains Mono monospace stack', () => {
@@ -32,7 +32,7 @@ describe('T011 Editorial Tech Design Tokens & Geometric SVG Logo', () => {
     expect(fs.existsSync(logoSvgPath)).toBe(true)
     const logoSvg = fs.readFileSync(logoSvgPath, 'utf-8')
     expect(logoSvg).toContain('<svg')
-    expect(logoSvg.toUpperCase()).toContain('#FF4F00')
+    expect(logoSvg.toUpperCase()).toContain('#315D77')
     expect(indexHtml).toContain('/logo.svg')
   })
 
@@ -53,7 +53,7 @@ describe('T011 Editorial Tech Design Tokens & Geometric SVG Logo', () => {
       // Legacy PeekView "P" stem path must be completely replaced
       expect(content, `${rel} still contains legacy P logo path`).not.toContain('M12 23.5V9.5h5.4a4.6 4.6 0 0 1 0 9.2H12')
       // Must include the new geometric Recteon R / dual-plane mark
-      expect(content, `${rel} missing new geometric R mark`).toContain('M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23')
+      expect(content, `${rel} missing canonical symbol`).toContain('<BrandSymbol')
     }
   })
 })

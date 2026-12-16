@@ -9,7 +9,7 @@ This document records **design decisions** — why we chose these rules and what
 
 ## 1. Visual Theme & Atmosphere
 
-Recteon is a **developer-native, self-hosted rendering layer** for AI agent output. The interface should feel like a polished developer tool: precise, trustworthy, and slightly technical — not like a consumer app or a generic SaaS dashboard.
+Recteon is an open, self-hostable platform for publishing, presenting and sharing digital work by people and agents. Open Editorial is the visual direction: precise, calm, content-first and independent of the artifact's own style. Atlantic is the default design candidate; Mineral Teal is a comparison palette, not an implemented theme.
 
 ### Key Attributes
 - **Clean**: No visual noise. Every element earns its place.
@@ -19,14 +19,14 @@ Recteon is a **developer-native, self-hosted rendering layer** for AI agent outp
 - **Dual-theme**: Neither theme feels like an afterthought.
 
 ### Density
-- **Marketing surfaces** (landing): generous whitespace, large type, centered composition.
+- **Official portal**: generous whitespace, large type, editorial composition. **Instance landing**: direct access and connection guidance, with product demonstrations secondary.
 - **Functional surfaces** (explore, detail, settings): medium density, compact but breathable, information-forward.
 
 ### Signature Elements
-- Hero gradient text on the landing page.
-- Monospace eyebrows with a glowing dot.
-- Subtle accent radial glow behind the landing hero.
-- Faint CSS grid background on the landing page only.
+- Two-part flowing 03E-1 symbol; consistent geometry across light, dark and monochrome.
+- Inter 600 wordmark, normal case, tight tracking.
+- Solid typography, restrained borders and no decorative glow or gradient.
+- See [brand assets and design decisions](docs/design-notes/brand-v1/README.md).
 
 ---
 
@@ -39,7 +39,7 @@ This section defines what each color *means* and *why*. The complete token regis
 |------|-------|-------|
 | Primary accent | `--c-accent` | CTAs, links, active states |
 | Secondary accent / hover | `--c-accent-secondary` | Hover states, emphasis |
-| Glow | `--c-glow` | Primary button shadow, focus rings |
+| Glow | `--c-glow` | Reserved compatibility token; no decorative glow |
 
 ### Neutral Surfaces
 | Role | Token | Semantic Alias | Usage |
@@ -56,7 +56,7 @@ This section defines what each color *means* and *why*. The complete token regis
 | Primary text | `--c-text` | `--text-primary` | Body, headings |
 | Secondary text | `--c-text-secondary` | `--text-secondary` | Descriptions, labels |
 | Tertiary text | `--c-text-tertiary` | `--text-tertiary` | Meta, placeholders, disabled |
-| Text on accent | — | `--text-on-accent` | White text on colored backgrounds |
+| Text on accent | — | `--text-on-accent` | Theme-specific contrasting text on accent backgrounds |
 
 ### Semantic Status
 | Role | Color Token | Background Token | Usage |
@@ -84,7 +84,7 @@ This section defines what each color *means* and *why*. The complete token regis
 
 | Name | Size | Weight | Font | Usage |
 |------|------|--------|------|-------|
-| Hero Display | 76px / 48px mobile | 700 | UI | Main landing headline (gradient) |
+| Hero Display | 76px / 48px mobile | 700 | UI | Main landing headline (solid) |
 | Section Headline | 38px / 28px mobile | 700 | UI | Section titles |
 | Page Title | 28px | 600 | UI | View titles (Explore, Settings) |
 | Card Title | 18px | 600 | UI | Card and list-item titles |
@@ -96,8 +96,8 @@ This section defines what each color *means* and *why*. The complete token regis
 | Code / Command | 13px | 400 | Mono | Commands, file paths, inline code |
 | Meta | 12px | 400 | Mono | Timestamps, IDs, version strings |
 
-### Gradient Text
-- Hero headline uses a vertical gradient from bright to muted text color.
+### Display type
+- Solid foreground color; no gradient or glow.
 
 ---
 
@@ -115,7 +115,7 @@ This section defines what each color *means* and *why*. The complete token regis
 - **Exception**: the detail page's `.content-area` intentionally uses `var(--space-3) var(--space-2)` (12px/8px) on mobile instead of the 16px general rule — kept deliberately tight because `MarkdownViewer` and `EntryMetaTagsBar` each add their own inner padding on top of it (see "Markdown Body Spacing (Mobile)" and "Meta Tags Bar (Mobile)" below), bringing the effective total inset to 24px. This is a scoped, deliberate override, not a violation of the general container rule.
 
 ### Grid
-- **Landing page**: centered hero; 2-column feature cards; 3-column format cards.
+- **Instance landing**: concise operational introduction, access and connection guidance, optional examples.
 - **Explore page**: responsive card grid, 1-3 columns depending on viewport.
 - **Detail page**: three-pane layout on desktop (file tree + viewer + TOC), single column on mobile.
 
@@ -137,7 +137,7 @@ This section defines what each color *means* and *why*. The complete token regis
 ### Elevation Hierarchy
 | Element | Elevation behavior |
 |---------|-------------------|
-| Primary button | Glow shadow (`--c-glow`) |
+| Primary button | Solid accent, no glow |
 | Interactive card hover | Lift + shadow increase |
 | Panel / card | Medium shadow |
 | Modal | Deep shadow + backdrop |
@@ -153,7 +153,7 @@ This section defines which components exist, what variants they support, and beh
 
 ### Buttons
 - All buttons use `BaseButton` component. Variants: **primary**, **secondary**, **ghost**, **danger**. Sizes: default, small. No new variants without design review.
-- Primary buttons have a glow shadow effect.
+- Primary buttons use a solid accent and explicit on-accent foreground.
 - When `href` prop is provided, renders as `<a>` with button styling.
 
 ### Icon Buttons
@@ -335,3 +335,7 @@ This section defines which components exist, what variants they support, and beh
 - Use spacing values that are not multiples of 4px (except 1px borders).
 - Animate content entrances in data-dense views.
 - Use color alone to indicate status.
+
+
+## Deployment identities
+The official portal is maintained in portal/ and deployed separately. The product frontend serves both official Hub and independent instances. Cloud mode alone never implies official identity: the current official Hub identity requires cloud mode and the canonical HTTPS Hub origin. Unknown configuration uses neutral instance identity. Current-instance links and connection instructions must never silently send private work to the official service. Official-only links are optional; self-host operation remains independent. All authenticated surfaces and renderers retain one product design. No template runtime.
