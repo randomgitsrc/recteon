@@ -7,9 +7,9 @@ FROM node:22-alpine AS frontend-builder
 
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY frontend/ ./
-RUN npm run build
+RUN npx vite build
 
 # Stage 2: Production Python 3.12 runtime
 FROM python:3.12-slim AS runtime
@@ -23,10 +23,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Pre-install locked third-party dependencies so source edits hit Docker layer cache
+COPY backend/pyproject.toml backend/requirements.lock ./backend/
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3 -c "import subprocess, sys, tomllib; deps = tomllib.load(open('./backend/pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-c', './backend/requirements.lock', *deps])"
+
 COPY backend/ ./backend/
 COPY --from=frontend-builder /build/frontend/dist/ ./backend/recteon/static/
 
-RUN pip install --no-cache-dir -c ./backend/requirements.lock ./backend \
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-deps -c ./backend/requirements.lock ./backend \
     && useradd --system --uid 1000 --create-home recteon \
     && mkdir -p /data \
     && chown -R recteon:recteon /data /app

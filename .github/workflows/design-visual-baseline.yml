@@ -1,10 +1,15 @@
 name: Design visual baseline
+
 on:
-  push:
-    branches: ['design/recteon-identity']
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: design-visual-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   capture:
     runs-on: ubuntu-24.04
@@ -22,12 +27,24 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: pip install -c backend/requirements.lock -e ./backend
-      - run: npm ci && npm run build
+      - run: npm ci && npx vite build
         working-directory: frontend
       - run: npm run test:unit -- src/styles/__tests__/t011-editorial-tokens.spec.ts src/components/__tests__/t031-landing-view.spec.ts src/__tests__/landing-auth.spec.ts src/components/renderers/__tests__/MermaidRenderer.spec.ts
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install Playwright Chromium
         working-directory: frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium || true
+          else
+            npx playwright install --with-deps chromium || npx playwright install chromium
+          fi
       - run: bash scripts/run-e2e-tests.sh e2e/design-visual-baseline.spec.ts e2e/design-portal.spec.ts
         env:
           E2E_PROJECT: chromium

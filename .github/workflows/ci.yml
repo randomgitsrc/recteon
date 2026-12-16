@@ -19,6 +19,9 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -32,6 +35,7 @@ jobs:
   protocol-gate:
     name: Forge Protocol Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +75,7 @@ jobs:
   backend-test:
     name: Backend Tests (pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
@@ -135,6 +140,7 @@ jobs:
   frontend-build:
     name: Frontend Build & Type Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
@@ -176,7 +182,7 @@ jobs:
       - name: Build
         run: |
           cd frontend
-          npm run build
+          npx vite build
 
       - name: Verify build output
         run: |
@@ -192,6 +198,7 @@ jobs:
   mcp-test:
     name: MCP Server Tests (vitest)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
@@ -236,6 +243,10 @@ jobs:
   doc-consistency:
     name: Doc & Version Consistency
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
@@ -302,6 +313,7 @@ jobs:
   cloud-stack-verify:
     name: Cloud Stack & Docker Build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
@@ -353,6 +365,7 @@ jobs:
     name: Playwright E2E
     # Playwright 1.60.x requires ubuntu-24.04; ubuntu-latest migrated to 26.04
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||

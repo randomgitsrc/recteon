@@ -29,8 +29,8 @@
 - **零拉取锁预检 + Git Ref CAS 抢锁铁律**：
   1. 拉库前先读远端 `.agents/lock.json`（禁用带缓存的 raw URL）；未过期 `locked` 直接 `SKIP`。
   2. 仅当 `unlocked` 或过期时同步仓库并抢锁前置（未持锁前不跑构建/测试）。
-  3. 唯一持锁真源是非强推 `git push origin design/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻放弃并 `SKIP`。
-- **防僵尸守卫与优雅退出**：终推前 `git fetch origin design/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
+  3. 唯一持锁真源是非强推 `git push origin dev/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻放弃并 `SKIP`。
+- **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
 
 ## 4. 已验证环境踩坑与经验教训（精简保留高价值项）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
