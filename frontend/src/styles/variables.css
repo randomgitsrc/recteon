@@ -1,4 +1,4 @@
-/* ===== Design Tokens (Editorial Tech: #FAF9F6 / #0E0F11 / #FF4F00 / Inter + JetBrains Mono) ===== */
+/* ===== Open Editorial / Atlantic — design candidate ===== */
 :root {
   /* Spacing */
   --space-1: 4px;
@@ -40,104 +40,104 @@
   --toc-width-max: 400px;
 }
 
-/* Dark Theme — Editorial Obsidian (#0E0F11) & International Signal Orange (#FF4F00) */
+/* Dark — Atlantic */
 [data-theme="dark"] {
-  --c-bg: #0E0F11;
-  --c-surface: #16181D;
-  --c-surface-lower: #121418;
+  --c-bg: #151C25;
+  --c-surface: #1F2934;
+  --c-surface-lower: #19232E;
   --c-border: rgba(255,255,255,.08);
   --c-border-strong: rgba(255,255,255,.14);
-  --c-text: #FAF9F6;
-  --c-text-secondary: #A1A6B0;
-  --c-text-tertiary: #6E737D;
-  --c-accent: #FF4F00;
-  --c-accent-secondary: #FF6E2E;
-  --c-glow: rgba(255,79,0,.22);
+  --c-text: #E8EDF2;
+  --c-text-secondary: #A2AFBC;
+  --c-text-tertiary: #8999A9;
+  --c-accent: #92C4E1;
+  --c-accent-secondary: #B5D9EC;
+  --c-glow: transparent;
   --c-success: #7ee787;
   --c-warning: #febc2e;
   --c-error: #ff7b72;
-  --c-tag-bg: rgba(255,79,0,.14);
-  --c-accent-surface: rgba(255,79,0,.14);
-  --c-badge-public-bg: rgba(126,231,135,.15);
-  --c-badge-private-bg: rgba(255,123,114,.15);
-  --c-badge-shared-bg: rgba(254,188,46,.15);
+  --c-tag-bg: #293B4C;
+  --c-accent-surface: #293B4C;
+  --c-badge-public-bg: #2B3533;
+  --c-badge-private-bg: #30383D;
+  --c-badge-shared-bg: #34382F;
   --c-badge-archived-bg: rgba(128,128,128,.15);
   --c-badge-expired-bg: rgba(254,188,46,.15);
   --c-warning-surface: rgba(254,188,46,.1);
   --c-error-surface: rgba(255,123,114,.1);
-  --c-glass-bg: rgba(22, 24, 29, 0.88);
+  --c-glass-bg: rgba(31, 41, 52, 0.88);
 
   --bg-primary: var(--c-bg);
   --bg-secondary: var(--c-surface);
   --bg-tertiary: var(--c-surface-lower);
   --bg-code: var(--c-surface-lower);
   --bg-code-odd: var(--bg-code);
-  --bg-code-even: rgba(255, 79, 0, 0.04);
+  --bg-code-even: rgba(255,255,255,.025);
   --bg-overlay: rgba(0,0,0,.55);
   --border-color: var(--c-border);
   --border-hover: var(--c-text-tertiary);
   --text-primary: var(--c-text);
   --text-secondary: var(--c-text-secondary);
   --text-tertiary: var(--c-text-tertiary);
-  --text-on-accent: #ffffff;
+  --text-on-accent: #151C25;
   --accent-color: var(--c-accent);
   --accent-hover: var(--c-accent-secondary);
   --accent-light: var(--c-tag-bg);
   --success-color: var(--c-success);
-  --success-bg: var(--c-badge-public-bg);
+  --success-bg: rgba(126,231,135,.12);
   --success-text: var(--c-success);
   --success-border: rgba(126,231,135,.3);
   --warning-color: var(--c-warning);
-  --warning-bg: var(--c-badge-shared-bg);
+  --warning-bg: rgba(254,188,46,.12);
   --warning-text: var(--c-warning);
   --warning-border: rgba(254,188,46,.3);
   --error-color: var(--c-error);
-  --error-bg: var(--c-badge-private-bg);
+  --error-bg: rgba(255,123,114,.12);
   --error-text: var(--c-error);
   --error-border: rgba(255,123,114,.3);
   --tag-bg: var(--c-tag-bg);
-  --tag-text: var(--c-accent-secondary);
+  --tag-text: var(--c-text-secondary);
   --tag-string: var(--c-success);
-  --tag-number: var(--c-accent);
+  --tag-number: #D6BC81;
   --tag-boolean: var(--c-warning);
   --tag-null: var(--c-text-tertiary);
   --shadow-sm: 0 1px 2px rgba(0,0,0,.08);
   --shadow-md: 0 4px 12px rgba(0,0,0,.12);
 }
 
-/* Light Theme — Editorial Paper (#FAF9F6) & International Signal Orange (#FF4F00) */
+/* Light — Atlantic */
 [data-theme="light"] {
-  --c-bg: #FAF9F6;
+  --c-bg: #F5F7FA;
   --c-surface: #FFFFFF;
-  --c-surface-lower: #F1EFEA;
+  --c-surface-lower: #E7EDF3;
   --c-border: rgba(14,15,17,.09);
   --c-border-strong: rgba(14,15,17,.16);
-  --c-text: #0E0F11;
-  --c-text-secondary: #52565E;
-  --c-text-tertiary: #848992;
-  --c-accent: #FF4F00;
-  --c-accent-secondary: #E04400;
-  --c-glow: rgba(255,79,0,.14);
+  --c-text: #202832;
+  --c-text-secondary: #52616E;
+  --c-text-tertiary: #657381;
+  --c-accent: #315D77;
+  --c-accent-secondary: #25485D;
+  --c-glow: transparent;
   --c-success: #1a7f37;
   --c-warning: #9a6700;
   --c-error: #cf222e;
-  --c-tag-bg: rgba(255,79,0,.10);
-  --c-accent-surface: rgba(255,79,0,.10);
-  --c-badge-public-bg: rgba(26,127,55,.1);
-  --c-badge-private-bg: rgba(207,34,46,.1);
-  --c-badge-shared-bg: rgba(154,103,0,.1);
+  --c-tag-bg: #E7EDF3;
+  --c-accent-surface: #E7EDF3;
+  --c-badge-public-bg: #E8EFEB;
+  --c-badge-private-bg: #E8ECEE;
+  --c-badge-shared-bg: #EEEEE5;
   --c-badge-archived-bg: rgba(128,128,128,.1);
   --c-badge-expired-bg: rgba(154,103,0,.1);
   --c-warning-surface: rgba(154,103,0,.08);
   --c-error-surface: rgba(207,34,46,.08);
-  --c-glass-bg: rgba(250, 249, 246, 0.88);
+  --c-glass-bg: rgba(245, 247, 250, 0.88);
 
   --bg-primary: var(--c-bg);
   --bg-secondary: var(--c-surface);
   --bg-tertiary: var(--c-surface-lower);
   --bg-code: var(--c-surface-lower);
   --bg-code-odd: var(--bg-code);
-  --bg-code-even: rgba(255, 79, 0, 0.04);
+  --bg-code-even: rgba(28,45,45,.025);
   --bg-overlay: rgba(14,15,17,.5);
   --border-color: var(--c-border);
   --border-hover: var(--c-text-tertiary);
@@ -149,21 +149,21 @@
   --accent-hover: var(--c-accent-secondary);
   --accent-light: var(--c-tag-bg);
   --success-color: var(--c-success);
-  --success-bg: var(--c-badge-public-bg);
+  --success-bg: rgba(26,127,55,.1);
   --success-text: var(--c-success);
   --success-border: rgba(26,127,55,.3);
   --warning-color: var(--c-warning);
-  --warning-bg: var(--c-badge-shared-bg);
+  --warning-bg: rgba(154,103,0,.1);
   --warning-text: var(--c-warning);
   --warning-border: rgba(154,103,0,.3);
   --error-color: var(--c-error);
-  --error-bg: var(--c-badge-private-bg);
+  --error-bg: rgba(207,34,46,.1);
   --error-text: var(--c-error);
   --error-border: rgba(207,34,46,.3);
   --tag-bg: var(--c-tag-bg);
-  --tag-text: var(--c-accent-secondary);
+  --tag-text: var(--c-text-secondary);
   --tag-string: #116329;
-  --tag-number: #E04400;
+  --tag-number: #805C27;
   --tag-boolean: #825a00;
   --tag-null: #57606a;
   --shadow-sm: 0 1px 2px rgba(14,15,17,.04);

@@ -32,7 +32,6 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import mermaid from 'mermaid'
 import { useMermaid } from '@/composables/useMermaid'
 import { useDiagramViewer, useModalPanZoom } from '@/composables/useDiagramViewer'
 import { useToast } from '@/composables/useToast'
@@ -111,10 +110,9 @@ async function exportPng(): Promise<Blob> {
   const exportId = `export-${crypto.randomUUID()}`
   let svgString: string | undefined
   try {
-    const result = await mermaid.render(exportId, props.code)
-    svgString = result.svg
+    svgString = await renderMermaid(exportId, props.code, props.theme)
   } catch (err) {
-    document.getElementById(`dmermaid-${exportId}`)?.remove()
+    document.getElementById(`dmermaid-mermaid-${exportId}`)?.remove()
     throw err
   }
   if (!svgString) {
@@ -203,7 +201,7 @@ async function exportPng(): Promise<Blob> {
   canvas.height = height
 
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = props.theme === 'dark' ? '#151C25' : '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(img, 0, 0, width, height)
 

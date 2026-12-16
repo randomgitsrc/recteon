@@ -1,0 +1,54 @@
+{
+  "status": "candidate",
+  "roles": [
+    "canvas",
+    "surface",
+    "recessed",
+    "accent",
+    "text",
+    "secondaryText",
+    "border"
+  ],
+  "palettes": {
+    "Atlantic": {
+      "light": [
+        "#F5F7FA",
+        "#FFFFFF",
+        "#E7EDF3",
+        "#315D77",
+        "#202832",
+        "#52616E",
+        "#D9E0E7"
+      ],
+      "dark": [
+        "#151C25",
+        "#1F2934",
+        "#19232E",
+        "#92C4E1",
+        "#E8EDF2",
+        "#A2AFBC",
+        "#35414D"
+      ]
+    },
+    "Mineral": {
+      "light": [
+        "#F7F8F5",
+        "#FFFFFF",
+        "#E8EFEB",
+        "#176B64",
+        "#202826",
+        "#52635D",
+        "#D9E2DC"
+      ],
+      "dark": [
+        "#151D1D",
+        "#202A28",
+        "#192321",
+        "#83C8B7",
+        "#F2F5F2",
+        "#A6B8B0",
+        "#36443F"
+      ]
+    }
+  }
+}

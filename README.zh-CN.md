@@ -1,8 +1,10 @@
 # Recteon
 
-> Agent 写，人看，Agent 也能读。
+<img src="frontend/public/logo.svg" width="72" alt="Recteon" />
 
-Recteon 把 AI Agent 的产出变成可分享的页面：Agent 通过 CLI、MCP 或 REST API 发布文件，人打开链接看到渲染精美的网页，其他 Agent 通过 API 或 MCP 零摩擦读回结构化内容。
+> 发布、呈现、分享数字成果。
+
+Recteon 是面向人类与 Agent 的开放、自托管数字成果发布平台。通过 Web、CLI、MCP 或 REST API 发布文档、代码、数据及交互成果，分享原生呈现页面并读回结构化内容。官方门户源码位于 [portal/](portal/)，官方 Hub 与独立实例共享同一套产品。
 
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/randomgitsrc/recteon/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)

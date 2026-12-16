@@ -130,3 +130,9 @@ a:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Open Editorial: visible keyboard focus, independent of decorative glow. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+}

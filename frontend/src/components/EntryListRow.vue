@@ -246,11 +246,11 @@ function handleSelectVisibility(target: VisibilityTarget): void {
   gap: 4px;
   font-size: 13px;
   color: var(--c-text-tertiary);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
 }
 
 .meta-username {
-  color: var(--c-accent);
+  color: var(--c-text-secondary);
   text-decoration: none;
 }
 

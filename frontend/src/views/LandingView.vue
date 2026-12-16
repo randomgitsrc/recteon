@@ -1,13 +1,12 @@
 <template>
   <div class="stage">
-    <div class="glow"></div>
-    <div class="grid-bg"></div>
+    
 
     <div class="wrap">
       <nav>
         <router-link to="/" class="brand">
-          <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
-          <span class="word">Recteon</span>
+          <BrandSymbol :size="28" />
+          <span class="word">Recteon</span><span v-if="officialHub" class="instance-badge">Hub</span>
         </router-link>
         <div class="nav-links">
           <a href="https://github.com/randomgitsrc/recteon" target="_blank" rel="noopener">GitHub</a>
@@ -24,9 +23,9 @@
 
       <!-- HERO -->
       <section class="hero">
-        <span class="eyebrow"><span class="dot"></span>Rendered for humans. Structured for agents.</span>
-        <h1>Agent writes. You read. Agents read too.</h1>
-        <p class="sub">Your agents generate code, docs and data around the clock. Recteon renders every artifact into a fast, beautiful view you can share with one link — and recall via structured JSON or MCP.</p>
+        <span class="eyebrow" data-testid="instance-identity">{{ instanceLabel }}</span>
+        <h1>{{ officialHub ? "Explore digital work." : "Digital work, ready to explore." }}</h1>
+        <p class="sub">{{ officialHub ? "Discover public creations, or sign in to publish your own work on the official hosted instance." : "Browse shared documents, code, data and interactive work on this instance. Sign in to publish and manage your own entries." }}</p>
         <div class="hero-cta">
           <router-link to="/explore" class="btn btn-primary">Browse public</router-link>
           <span class="cmd"><span><span class="pr">$</span> pipx install recteon</span>
@@ -35,13 +34,13 @@
             </span>
           </span>
         </div>
-        <p class="hero-note">For humans &amp; agents. Wiring up an agent? <a href="#access">Connect Remote MCP in one click →</a></p>
+        <p v-if="officialHub" class="hero-note"><a href="https://recteon.com/">About Recteon and self-hosting ↗</a></p><p class="hero-note">Using an agent or another application? <a href="#access">Connection guide →</a></p>
 
-        <div class="preview-wrap">
+        <details class="instance-demo"><summary>Preview how entries are presented (illustrative example)</summary><div class="preview-wrap">
           <div class="window">
             <div class="titlebar">
               <span class="dots"><i style="background:#ff5f57"/><i style="background:#febc2e"/><i style="background:#28c840"/></span>
-              <span class="urlbar">{{ activeUrlBar }}</span>
+              <span class="urlbar">Illustrative example · {{ heroView === "human" ? "agent-runbook" : "JSON" }}</span>
               <div class="view-toggle" role="tablist" aria-label="Hero artifact surface view">
                 <button
                   type="button"
@@ -81,7 +80,7 @@
               </div>
               <div class="doc">
                 <div class="md-h1">Agent Runbook</div>
-                <div class="md-meta">README.md · rendered with Mermaid</div>
+                <div class="md-meta">README.md · rendered with Mermaid</div><p class="md-meta">Rendered for humans. Structured for agents.</p>
                 <div class="md-p">The planner loops until the task reads complete. Every step is logged, rendered and published to Recteon — for humans and agents to review.</div>
                 <div class="diagram">
                   <span class="node">Plan</span><span class="arrow"></span><span class="node">Act</span><span class="arrow"></span><span class="node">Observe</span>
@@ -110,14 +109,14 @@
             </div>
           </div>
         </div>
-      </section>
+      </details></section>
 
       <!-- ACCESS: TWO FRONT DOORS + REMOTE MCP ONE-CLICK ONBOARDING -->
       <section class="access" id="access">
         <div class="sec-head">
-          <span class="eyebrow"><span class="dot"></span>One viewer · Two ways to publish</span>
-          <h2>Get agent output published.</h2>
-          <p>Your agents do the producing. Recteon gives their output two entry points — push it from a terminal or connect Remote MCP in one click — and every link lands in the same dual-surface viewer.</p>
+          <span class="eyebrow"><span class="dot"></span>Connect your tools</span>
+          <h2>Connect and publish.</h2>
+          <p>Use the CLI, REST API or MCP to publish and retrieve work on this instance.</p><div class="instance-address"><span>Instance address</span><code data-testid="instance-address">{{ instanceOrigin }}</code><button type="button" class="btn btn-ghost btn-sm" @click="copyCmd(instanceOrigin)">Copy address</button></div>
         </div>
         <div class="door-grid">
           <div class="door">
@@ -131,8 +130,7 @@
           </div>
           <div class="door" data-testid="remote-mcp-guide">
             <span class="tag"><span class="dot"></span>recteon-mcp · Remote &amp; Local MCP</span>
-            <h3>One-Click Remote MCP Onboarding</h3>
-            <p>{{ activeMcpOption.description }}</p>
+            <h3>{{ officialHub ? "Remote MCP onboarding" : "Connect an MCP client" }}</h3><p v-if="!officialHub">MCP is a separately configured service. Enter its configured URL; the web address is not automatically an MCP endpoint.</p><p v-else>{{ activeMcpOption.description }}</p>
 
             <div class="mcp-tabs" role="tablist" aria-label="MCP client setup">
               <button
@@ -150,25 +148,33 @@
               </button>
             </div>
 
+            <div v-if="!officialHub && activeMcpTab !== 'local-stdio'" class="instance-mcp-fields">
+              <label for="instance-mcp-url">MCP service URL</label>
+              <input id="instance-mcp-url" v-model="remoteEndpoint" type="url" placeholder="http://your-host:33333/mcp" />
+              <label for="instance-mcp-auth">Authentication configured by administrator</label>
+              <select id="instance-mcp-auth" v-model="remoteAuth"><option value="api-key">API key</option><option value="oauth">OAuth (if enabled)</option></select>
+            </div>
+            <p v-if="activeMcpTab === 'local-stdio'">Configure the local MCP process to use this instance address and your instance credentials before publishing. See the MCP documentation.</p>
             <div class="mcp-snippet-box">
               <div class="mcp-snippet-head">
-                <span class="mcp-transport">{{ activeMcpOption.transport }}</span>
+                <span class="mcp-transport">{{ activeMcpTab === 'local-stdio' ? 'Local process' : 'Streamable HTTP' }}</span>
                 <button
                   type="button"
                   class="copy-pill"
                   data-testid="copy-mcp-config"
-                  @click="copyActiveMcpSnippet()"
+                  :disabled="!connectionReady" @click="copyConnectionSnippet()"
                 >
-                  {{ mcpCopied ? 'Copied!' : 'Copy snippet' }}
+                  {{ connectionCopied ? 'Copied!' : 'Copy snippet' }}
                 </button>
               </div>
-              <pre class="mcp-snippet-code">{{ activeMcpOption.snippet }}</pre>
+              <pre class="mcp-snippet-code">{{ connectionSnippet }}</pre>
             </div>
-            <span class="who">Supports Claude Code, Cursor, Claude Desktop, Gemini &amp; ChatGPT via OAuth 2.1 or <code>rc_live_</code> API keys</span>
+            <span class="who">Use OAuth only when configured, or an instance API key. Consult your MCP service configuration.</span>
           </div>
         </div>
       </section>
 
+      <details class="instance-about"><summary>About Recteon · supported formats and examples</summary>
       <!-- FORMATS -->
       <section class="formats">
         <div class="sec-head">
@@ -232,10 +238,11 @@
         </div>
       </section>
 
+      </details>
       <!-- CTA BAND -->
       <section class="cta-band">
-        <h2>Give agent output a place to live.</h2>
-        <p>Self-hosted, open source — install with one command, run your own instance.</p>
+        <h2>Explore this Recteon instance.</h2>
+        <p>Browse public entries or consult the project documentation.</p>
         <div class="hero-cta">
           <router-link to="/explore" class="btn btn-primary">Browse public</router-link>
           <a href="https://github.com/randomgitsrc/recteon" target="_blank" rel="noopener" class="btn btn-ghost">Read the docs</a>
@@ -246,7 +253,7 @@
     <footer>
       <div class="wrap foot">
         <router-link to="/" class="brand">
-          <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
+          <BrandSymbol :size="22" />
           <span class="word">Recteon</span>
         </router-link>
         <div class="links">
@@ -264,7 +271,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import BrandSymbol from "@/components/BrandSymbol.vue"
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
@@ -278,11 +286,41 @@ const router = useRouter()
 const authStore = useAuthStore()
 const { authState } = storeToRefs(authStore)
 const showLogin = ref(false)
+const deploymentMode = ref<'cloud' | 'self-hosted' | 'unknown'>('unknown')
+const instanceOrigin = window.location.origin
+const officialHub = computed(() => deploymentMode.value === 'cloud' && instanceOrigin === 'https://hub.recteon.com')
+const remoteEndpoint = ref('')
+const remoteAuth = ref<'api-key' | 'oauth'>('api-key')
+const remoteUrl = computed(() => {
+  if (officialHub.value) return 'https://hub.recteon.com/mcp'
+  try {
+    const url = new URL(remoteEndpoint.value.trim())
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.hash && !url.search ? url.href : ''
+  } catch { return '' }
+})
+const connectionReady = computed(() => activeMcpTab.value === 'local-stdio' || !!remoteUrl.value)
+const connectionSnippet = computed(() => {
+  if (activeMcpTab.value === 'local-stdio') return 'npx -y @recteon/mcp-server'
+  if (!remoteUrl.value) return 'Enter the MCP service URL configured by your administrator.'
+  if (activeMcpTab.value === 'claude-code') {
+    const quoted = "'" + remoteUrl.value.replace(/'/g, "'\\''") + "'"
+    return 'claude mcp add --transport http recteon ' + quoted + (officialHub.value || remoteAuth.value === 'oauth' ? '' : ' --header "Authorization: Bearer YOUR_INSTANCE_API_KEY"')
+  }
+  return JSON.stringify({ mcpServers: { recteon: { url: remoteUrl.value, ...(officialHub.value || remoteAuth.value === 'oauth' ? {} : { headers: { Authorization: 'Bearer YOUR_INSTANCE_API_KEY' } }) } } }, null, 2)
+})
+const instanceLabel = computed(() => officialHub.value ? 'Official Hub' : deploymentMode.value === 'self-hosted' ? 'Self-hosted instance' : 'Recteon instance')
+async function loadDeploymentMode() {
+  try {
+    const response = await fetch('/api/v1/config/mode', { credentials: 'same-origin' })
+    if (!response.ok) return
+    const data = await response.json()
+    if (data.mode === 'cloud' || data.mode === 'self-hosted') deploymentMode.value = data.mode
+  } catch { /* neutral instance identity on unavailable configuration */ }
+}
 
 const {
   heroView,
   heroJsonCopied,
-  activeUrlBar,
   agentJsonPayload,
   agentJsonFormatted,
   setHeroView,
@@ -290,17 +328,21 @@ const {
   mcpOptions,
   activeMcpTab,
   activeMcpOption,
-  mcpCopied,
   setMcpTab,
-  copyActiveMcpSnippet,
 } = useLandingHero()
 
+const connectionCopied = ref(false)
+watch([connectionSnippet, activeMcpTab], () => { connectionCopied.value = false })
+async function copyConnectionSnippet() {
+  if (!connectionReady.value) return
+  try { await navigator.clipboard.writeText(connectionSnippet.value); connectionCopied.value = true } catch { connectionCopied.value = false }
+}
 function handleLogout() {
   authStore.logout()
 }
 
-const SEO_TITLE = 'Recteon — Rendered for humans. Structured for agents.'
-const SEO_DESC = 'Your agents generate code, docs and data around the clock. Recteon renders every artifact into a fast, beautiful view you can share with one link.'
+const SEO_TITLE = 'Recteon — Publish, present and share digital work.'
+const SEO_DESC = 'Browse and share documents, code, data and interactive work on this Recteon instance.'
 
 declare const __APP_VERSION__: string
 const appVersion = ref(__APP_VERSION__)
@@ -319,6 +361,7 @@ async function copyCmd(text: string) { try { await navigator.clipboard.writeText
 watch(authState, (state) => { if (state === 'authenticated') router.replace('/explore') })
 onMounted(async () => {
   injectMeta()
+  void loadDeploymentMode()
   await nextTick()
   if (authState.value === 'authenticated') {
     router.replace('/explore')
@@ -369,21 +412,21 @@ const dataFmt = `<div style="display:flex;align-items:center;justify-content:cen
 * { box-sizing:border-box }
 .stage { position:relative;isolation:isolate;background:var(--c-bg);color:var(--c-text);font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh }
 a { color:inherit;text-decoration:none }
-.glow { position:absolute;top:-260px;left:50%;transform:translateX(-50%);width:1100px;height:720px;z-index:-1;pointer-events:none;background:radial-gradient(50% 50% at 50% 50%,var(--c-glow) 0%,rgba(255,79,0,.06) 40%,transparent 70%);filter:blur(8px) }
-.grid-bg { position:absolute;inset:0;z-index:-2;pointer-events:none;background-image:linear-gradient(var(--c-border) 1px,transparent 1px),linear-gradient(90deg,var(--c-border) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(70% 55% at 50% 30%,#000 0%,transparent 75%);-webkit-mask-image:radial-gradient(70% 55% at 50% 30%,#000 0%,transparent 75%);opacity:.5 }
+.glow { position:absolute;top:-260px;left:50%;transform:translateX(-50%);width:1100px;height:720px;z-index:-1;pointer-events:none;background:radial-gradient(50% 50% at 50% 50%,var(--c-glow) 0%,var(--c-accent-surface) 40%,transparent 70%);display:none }
+.grid-bg { position:absolute;inset:0;z-index:-2;pointer-events:none;background-image:linear-gradient(var(--c-border) 1px,transparent 1px),linear-gradient(90deg,var(--c-border) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(70% 55% at 50% 30%,#000 0%,transparent 75%);-webkit-mask-image:radial-gradient(70% 55% at 50% 30%,#000 0%,transparent 75%);opacity:.15 }
 .wrap { max-width:1120px;margin:0 auto;padding:0 32px }
 
 /* nav */
 nav { display:flex;align-items:center;justify-content:space-between;height:72px }
 .brand { display:flex;align-items:center;gap:11px }
-.word { font-size:20px;font-weight:700;letter-spacing:-0.02em;color:var(--c-text) }
+.word { font-size:20px;font-weight:600;letter-spacing:-0.02em;color:var(--c-text) }
 .nav-links { display:flex;align-items:center;gap:30px }
 .nav-links a { font-size:14px;color:var(--c-text-secondary);transition:color .15s }
 .nav-links a:hover { color:var(--c-text) }
 .nav-cta { display:flex;align-items:center;gap:14px }
 
 .btn { display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:8px;font-size:14px;font-weight:600;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;border:1px solid transparent;transition:all .15s;white-space:nowrap }
-.btn-primary { background:var(--c-accent);color:var(--text-on-accent);box-shadow:0 6px 20px rgba(255,79,0,.28) }
+.btn-primary { background:var(--c-accent);color:var(--text-on-accent);box-shadow:none }
 .btn-primary:hover { background:var(--c-accent-secondary) }
 .btn-ghost { background:transparent;color:var(--c-text);border-color:var(--c-border-strong) }
 .btn-ghost:hover { background:var(--c-border);border-color:var(--c-text-secondary) }
@@ -392,8 +435,8 @@ nav { display:flex;align-items:center;justify-content:space-between;height:72px 
 /* hero */
 .hero { text-align:center;padding:64px 0 0 }
 .eyebrow { display:inline-flex;align-items:center;gap:10px;margin-bottom:26px;font-family:var(--font-mono);font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.18em;color:var(--c-accent-secondary) }
-.eyebrow .dot { width:6px;height:6px;border-radius:50%;background:var(--c-accent);box-shadow:0 0 12px var(--c-accent) }
-h1 { margin:0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.035em;background:var(--c-hero-grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent }
+.eyebrow .dot { width:6px;height:6px;border-radius:50%;background:var(--c-accent);box-shadow:none }
+h1 { margin:0;font-size:68px;line-height:1.06;font-weight:700;letter-spacing:-.035em;color:var(--c-text) }
 .sub { max-width:640px;margin:26px auto 0;font-size:19px;line-height:1.6;color:var(--c-text-secondary);text-wrap:balance }
 .hero-cta { display:flex;align-items:center;justify-content:center;gap:14px;margin-top:36px;flex-wrap:wrap }
 .cmd { display:inline-flex;align-items:center;gap:12px;height:40px;padding:0 8px 0 16px;border-radius:8px;border:1px solid var(--c-border-strong);background:var(--c-surface-lower);font-family:var(--font-mono);font-size:13.5px;color:var(--c-text) }
@@ -406,7 +449,7 @@ h1 { margin:0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.0
 
 /* preview window — dual-view interactive */
 .preview-wrap { margin:68px auto 0;max-width:980px;perspective:1600px }
-.window { border-radius:13px;overflow:hidden;border:1px solid var(--c-border-strong);background:var(--pw-bg);box-shadow:0 40px 90px -30px rgba(0,0,0,.3);text-align:left }
+.window { border-radius:13px;overflow:hidden;border:1px solid var(--c-border-strong);background:var(--pw-bg);box-shadow:0 18px 48px -32px rgba(0,0,0,.24);text-align:left }
 .titlebar { display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px;padding:0 16px;background:var(--pw-bar);border-bottom:1px solid var(--pw-border) }
 .dots { display:flex;gap:8px;flex:none }
 .dots i { width:12px;height:12px;border-radius:50%;display:block }
@@ -420,13 +463,13 @@ h1 { margin:0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.0
 .filetree { background:var(--pw-tree);border-right:1px solid var(--pw-border);padding:14px 10px }
 .ft-h { font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--pw-meta);padding:0 8px 10px;font-weight:600 }
 .ft-row { display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-family:var(--font-mono);font-size:13px;color:var(--pw-muted) }
-.ft-row.active { background:rgba(255,79,0,.14);color:var(--c-accent-secondary) }
+.ft-row.active { background:var(--c-accent-surface);color:var(--c-accent-secondary) }
 .doc { padding:26px 30px;overflow:hidden }
 .doc .md-h1 { font-size:22px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px;color:var(--pw-text) }
 .doc .md-meta { font-family:var(--font-mono);font-size:11.5px;color:var(--pw-meta);margin-bottom:18px }
 .doc .md-p { font-size:14px;line-height:1.65;color:var(--pw-muted);margin:0 0 18px;max-width:54ch }
 .diagram { border:1px solid var(--pw-border);border-radius:10px;background:var(--pw-bg);padding:22px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0;margin-bottom:16px }
-.node { padding:9px 15px;border-radius:8px;border:1px solid rgba(255,79,0,.35);background:rgba(255,79,0,.1);color:var(--c-accent-secondary);font-family:var(--font-mono);font-size:12.5px;white-space:nowrap }
+.node { padding:9px 15px;border-radius:8px;border:1px solid var(--c-accent-surface);background:var(--c-accent-surface);color:var(--c-accent-secondary);font-family:var(--font-mono);font-size:12.5px;white-space:nowrap }
 .arrow { width:38px;height:2px;background:var(--c-border-strong);position:relative }
 .arrow::after { content:'';position:absolute;right:-1px;top:50%;transform:translateY(-50%);border-left:6px solid var(--c-border-strong);border-top:4px solid transparent;border-bottom:4px solid transparent }
 .md-code { border:1px solid var(--pw-border);border-radius:10px;background:var(--pw-bg);padding:13px 16px;font-family:var(--font-mono);font-size:12.5px;line-height:1.75;color:var(--pw-muted);white-space:pre-wrap }
@@ -496,7 +539,7 @@ h1 { margin:0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.0
 .feat-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:20px }
 .feat { padding:28px;border-radius:14px;border:1px solid var(--c-border);background:linear-gradient(180deg,var(--c-surface) 0%,var(--c-surface-lower) 100%);transition:border-color .2s,transform .2s }
 .feat:hover { border-color:var(--c-border-strong);transform:translateY(-3px) }
-.feat .ico { display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:11px;background:rgba(255,79,0,.12);border:1px solid rgba(255,79,0,.25);color:var(--c-accent-secondary);margin-bottom:20px }
+.feat .ico { display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:11px;background:var(--c-accent-surface);border:1px solid var(--c-accent-surface);color:var(--c-accent-secondary);margin-bottom:20px }
 .feat h3 { margin:0 0 9px;font-size:18px;font-weight:650;letter-spacing:-.01em }
 .feat p { margin:0;font-size:14.5px;line-height:1.62;color:var(--c-text-secondary) }
 .feat code { font-family:var(--font-mono);font-size:.92em;color:var(--c-accent-secondary) }
@@ -504,7 +547,7 @@ h1 { margin:0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.0
 .teams-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:32px }
 .team-bit { padding:28px;border-radius:14px;border:1px solid var(--c-border);background:linear-gradient(180deg,var(--c-surface) 0%,var(--c-surface-lower) 100%);transition:border-color .2s,transform .2s }
 .team-bit:hover { border-color:var(--c-border-strong);transform:translateY(-3px) }
-.team-bit .ico { display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:11px;background:rgba(255,79,0,.12);border:1px solid rgba(255,79,0,.25);color:var(--c-accent-secondary);margin-bottom:20px }
+.team-bit .ico { display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:11px;background:var(--c-accent-surface);border:1px solid var(--c-accent-surface);color:var(--c-accent-secondary);margin-bottom:20px }
 .team-bit h3 { margin:0 0 9px;font-size:18px;font-weight:650;letter-spacing:-.01em }
 .team-bit p { margin:0;font-size:14.5px;line-height:1.62;color:var(--c-text-secondary) }
 .flow { display:flex;align-items:stretch;gap:0;margin-top:64px;border:1px solid var(--c-border);border-radius:14px;overflow:hidden }
@@ -552,4 +595,20 @@ footer { border-top:1px solid var(--c-border);padding:40px 0 }
   .fmt-grid { grid-template-columns:1fr }
   .teams-grid { grid-template-columns:1fr }
 }
+.hero { padding: 48px 0 24px; text-align:left; max-width: 840px; }
+.hero h1 { font-size: clamp(36px, 5vw, 64px); line-height:1.1; }
+.hero .sub { margin: 20px 0 0; text-wrap: initial; }
+.hero .hero-cta { justify-content:flex-start; margin-top:24px; }
+.hero .eyebrow { margin-bottom:16px; letter-spacing:.08em; }
+.instance-demo,.instance-about { margin:24px 0; border-top:1px solid var(--c-border-strong); padding-top:16px; }
+.instance-demo summary,.instance-about summary { cursor:pointer; color:var(--c-accent); font-weight:600; padding:8px 0; }
+.instance-demo .preview-wrap { margin-top:20px; }
+@media(max-width:640px){.hero{padding-top:28px}.hero h1{font-size:36px}.hero .sub{font-size:16px}}
+.access { padding-top: 40px; }
+.hero { max-width: 100%; }
+.hero h1 { max-width: 800px; }
+.hero .sub { max-width: 640px; }
+.instance-demo summary,.instance-about summary { min-height:44px; }
+.instance-badge{font-size:12px;color:var(--c-accent);border:1px solid var(--c-border-strong);border-radius:4px;padding:2px 6px}.instance-address{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0;color:var(--c-text-secondary);font-size:13px}.instance-address code{overflow-wrap:anywhere;color:var(--c-text)}
+.instance-mcp-fields{display:grid;gap:8px;margin:14px 0;color:var(--c-text-secondary);font-size:13px}.instance-mcp-fields input,.instance-mcp-fields select{width:100%;padding:10px;border:1px solid var(--c-border-strong);border-radius:6px;background:var(--c-surface);color:var(--c-text);font:inherit}.copy-pill:disabled{opacity:.5;cursor:not-allowed}
 </style>

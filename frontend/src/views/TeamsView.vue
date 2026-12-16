@@ -2,7 +2,7 @@
   <div class="teams-page" data-testid="teams-page">
     <header class="teams-header">
       <router-link to="/" class="teams-logo">
-        <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
+        <BrandSymbol :size="28" />
         <span class="teams-logo-word">Recteon</span>
       </router-link>
       <div class="teams-actions">
@@ -158,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandSymbol from "@/components/BrandSymbol.vue"
 import { ref, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useTeamStore } from '@/stores/team'
@@ -372,7 +373,7 @@ watch(owned, (teams) => {
 .teams-page { min-height: 100vh; background: var(--c-bg); display: flex; flex-direction: column; }
 .teams-header { display: flex; align-items: center; gap: var(--space-3); background: var(--c-surface); border-bottom: 1px solid var(--c-border); padding: 0 var(--space-5); height: var(--header-height); flex-shrink: 0; }
 .teams-logo { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; flex-shrink: 0; }
-.teams-logo-word { font-size: 20px; font-weight: 700; color: var(--c-text); letter-spacing: -0.02em; }
+.teams-logo-word { font-size: 20px; font-weight:600; color: var(--c-text); letter-spacing: -0.02em; }
 .teams-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
 .teams-body { padding: var(--space-5); max-width: 900px; margin: 0 auto; width: 100%; flex: 1; }
 .teams-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
