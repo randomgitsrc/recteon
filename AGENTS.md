@@ -141,13 +141,13 @@ git push && git push --tags      # 推 tag → CI 自动发布：v* → PyPI & G
 
 | 文件 | 作用 |
 |------|------|
-| `.agents/config.json` | 项目策略与协议配置（`default_branch: main`、`integration_branch: dev/auto-dev`） |
+| `.agents/config.json` | 项目策略与协议配置（`default_branch: main`、`integration_branch: design/auto-dev`） |
 | `.agents/PLAYBOOK.md` | 活体工程手册（≤200 行：验证命令、红线、环境踩坑） |
 | `.agents/current/` / `.agents/goals/` | 当前目标 `GOAL.md`、`ACCEPTANCE.json`、`TASKS.yaml`、`HANDOFF.md`、`DECISIONS.md`、`PROGRESS.jsonl` |
 | `.agents/lock.json` / `.agents/coordination.json` | 45 分钟租约 + 单调 `fencing_token` 防冲突锁与多目标协调状态 |
 | `.agents/PROTOCOL.md` | Agateon Forge 协议全文（含全生命周期、适配器与发布验收） |
 
-- **持锁唯一判据**：非强推 `git push origin dev/auto-dev` 返回 `0`。push 失败后严禁 `pull`/`rebase`/`merge`/`--force` 绕过 CAS
+- **持锁唯一判据**：非强推 `git push origin design/auto-dev` 返回 `0`。push 失败后严禁 `pull`/`rebase`/`merge`/`--force` 绕过 CAS
 - **合流门禁**：`TASKS.yaml` 全部 `DONE`（含独立 `T999` 验收与 `RELEASE.json`）且云端 CI 全绿，通过特性分支触发 `auto-pr.yml` 合入 `main`
 
 ## 详细参考
