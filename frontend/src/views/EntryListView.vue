@@ -2,7 +2,7 @@
   <div ref="listContainerRef" class="entry-list">
     <header class="explore-header">
       <router-link to="/" class="explore-logo">
-        <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
+        <BrandSymbol :size="28" />
         <span class="explore-logo-word">Recteon</span>
       </router-link>
       <div class="explore-actions">
@@ -267,6 +267,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandSymbol from "@/components/BrandSymbol.vue"
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter, onBeforeRouteUpdate } from 'vue-router'
 import { useEntryListStore } from '@/stores/entryList'
@@ -947,7 +948,7 @@ onBeforeRouteUpdate((to) => {
 
 .explore-logo-word {
   font-size: 20px;
-  font-weight: 700;
+  font-weight:600;
   color: var(--c-text);
   letter-spacing: -0.02em;
 }

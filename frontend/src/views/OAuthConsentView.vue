@@ -1,7 +1,7 @@
 <template>
   <div class="oauth-consent-page" data-testid="oauth-consent-page" :data-consent-state="state">
     <header class="oauth-consent-header">
-      <router-link to="/" class="oauth-consent-brand">Recteon</router-link>
+      <router-link to="/" class="oauth-consent-brand"><BrandSymbol :size="24" /> Recteon</router-link>
     </header>
 
     <main class="oauth-consent-main">
@@ -119,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandSymbol from "@/components/BrandSymbol.vue"
 import { ref, computed, watch, onMounted, isRef } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -366,7 +367,7 @@ watch(authState, (next) => {
 
 .oauth-consent-brand {
   font-size: var(--font-md);
-  font-weight: 700;
+  font-weight:600;
   color: var(--text-primary);
   text-decoration: none;
 }
@@ -529,4 +530,5 @@ watch(authState, (next) => {
     min-height: 44px;
   }
 }
+.oauth-consent-brand { display:inline-flex; align-items:center; gap:8px; }
 </style>

@@ -2,7 +2,7 @@
   <!-- Mobile sticky header -->
   <div v-if="isMobile" v-show="!zenMode" class="mobile-sticky-header">
     <router-link to="/" class="mobile-logo-link" aria-label="Back to home">
-      <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
+      <BrandSymbol :size="24" />
     </router-link>
     <span class="sticky-title two-line">{{ entryTitle }}</span>
     <AuthButton v-if="authState === 'anonymous'" page-type="functional" mobile-override="true" @sign-in="$emit('open-login')" />
@@ -13,7 +13,7 @@
   <header v-if="isDesktop" v-show="!zenMode" class="detail-header">
     <div class="title-row">
       <router-link to="/" class="detail-logo" title="Back to home">
-        <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--c-accent)"/><path d="M10 23V9h6.2a4.2 4.2 0 0 1 0 8.4H10m5.4 0L21 23" stroke="var(--text-on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="7.5" width="4" height="4" rx="1" fill="var(--c-bg)"/></svg>
+        <BrandSymbol :size="28" />
         <span class="detail-logo-word">Recteon</span>
       </router-link>
       <span class="brand-sep"></span>
@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandSymbol from "@/components/BrandSymbol.vue"
 import { inject, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatExpiresIn } from '@/utils/expires'
@@ -186,7 +187,7 @@ function navigateToTag(href: string) {
 .detail-header { background: var(--c-surface); border-bottom: 1px solid var(--c-border); padding: var(--space-3) var(--space-5); }
 .title-row { display: flex; align-items: center; gap: var(--space-3); }
 .detail-logo { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; flex-shrink: 0; }
-.detail-logo-word { font-size: 20px; font-weight: 700; color: var(--c-text); letter-spacing: -0.02em; }
+.detail-logo-word { font-size: 20px; font-weight:600; color: var(--c-text); letter-spacing: -0.02em; }
 .brand-sep { width: 1px; height: 24px; background: var(--c-border); }
 .title-group { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .title-group .title { margin: 0; padding: 0; }

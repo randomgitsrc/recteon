@@ -11,6 +11,7 @@ on:
       - "refactor/**"
       - "docs/**"
       - "dev/**"
+      - "design/auto-dev"
     paths-ignore:
       - ".agents/lock.json"
       - ".agents/archive/**"

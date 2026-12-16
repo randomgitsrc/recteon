@@ -44,30 +44,32 @@ class TestT016ReleaseInfraAndSecurityTxt:
         assert "packages/mcp-server/Dockerfile" in wf_raw
 
     def test_bdd_2_cloudflare_pages_portal_config(self):
-        """Given Cloudflare Pages static portal config, Then wrangler.toml, _headers, _redirects, robots.txt, and security.txt exist."""
+        """Given Cloudflare Pages static portal config, Then wrangler.toml, independent portal, _headers, robots.txt, and security.txt exist."""
         wrangler = REPO_ROOT / "deploy" / "cloudflare-pages" / "wrangler.toml"
         assert wrangler.exists(), "deploy/cloudflare-pages/wrangler.toml must exist"
         wrangler_text = wrangler.read_text(encoding="utf-8")
         assert "pages_build_output_dir" in wrangler_text
-        assert "frontend/dist" in wrangler_text
+        assert 'pages_build_output_dir = "./dist"' in wrangler_text
+        assert "cp -R portal/." in wrangler_text
+        assert "frontend/dist" not in wrangler_text
+        assert (REPO_ROOT / "portal" / "index.html").exists()
 
-        headers_file = REPO_ROOT / "frontend" / "public" / "_headers"
-        assert headers_file.exists(), "frontend/public/_headers must exist"
+        headers_file = REPO_ROOT / "portal" / "_headers"
+        assert headers_file.exists(), "portal/_headers must exist"
         headers_text = headers_file.read_text(encoding="utf-8")
         assert "Referrer-Policy: no-referrer" in headers_text
         assert "X-Content-Type-Options: nosniff" in headers_text
         assert "X-Frame-Options: DENY" in headers_text
 
-        redirects_file = REPO_ROOT / "frontend" / "public" / "_redirects"
-        assert redirects_file.exists(), "frontend/public/_redirects must exist"
-        assert "/index.html 200" in redirects_file.read_text(encoding="utf-8")
+        # A static portal has no SPA fallback; unknown paths should not become the app.
+        assert not (REPO_ROOT / "portal" / "_redirects").exists()
 
-        static_robots = REPO_ROOT / "frontend" / "public" / "robots.txt"
-        assert static_robots.exists(), "frontend/public/robots.txt must exist"
+        static_robots = REPO_ROOT / "portal" / "robots.txt"
+        assert static_robots.exists(), "portal/robots.txt must exist"
         assert "User-agent: *" in static_robots.read_text(encoding="utf-8")
 
-        static_sec = REPO_ROOT / "frontend" / "public" / ".well-known" / "security.txt"
-        assert static_sec.exists(), "frontend/public/.well-known/security.txt must exist"
+        static_sec = REPO_ROOT / "portal" / ".well-known" / "security.txt"
+        assert static_sec.exists(), "portal/.well-known/security.txt must exist"
         sec_text = static_sec.read_text(encoding="utf-8")
         assert "Contact:" in sec_text
         assert "Expires:" in sec_text

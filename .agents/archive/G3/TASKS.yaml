@@ -1,0 +1,325 @@
+goal_id: G3
+tasks:
+  - id: T000
+    milestone: G3
+    title: Verify baseline environment and test suite
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+      - docs/strategy/product-positioning.md
+      - docs/roadmap/improvement-backlog.md
+      - docs/guides/DEPLOYMENT.md
+      - docs/guides/oauth-deployment.md
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G3
+    title: Holistic Goal kickoff quality review and acceptance baseline
+    status: DONE
+    context_files:
+      - .agents/current/GOAL.md
+      - .agents/current/TASKS.yaml
+      - docs/strategy/product-positioning.md
+      - docs/roadmap/improvement-backlog.md
+      - docs/guides/DEPLOYMENT.md
+      - docs/guides/oauth-deployment.md
+    write_scope:
+      - .agents/current/GOAL.md
+      - .agents/current/TASKS.yaml
+      - .agents/current/ACCEPTANCE.json
+    bdd_criteria:
+      - "Independent reviewer verifies semantic completeness of user intent, specs, design, plan, and ACCEPTANCE.json"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T002
+    milestone: G3
+    title: Unified protocol/mode-aware cookie policy for self-hosted HTTP & LAN IP
+    status: DONE
+    clauses:
+      - G3-C1
+    context_files:
+      - backend/recteon/security/credential.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/services/share_service.py
+      - backend/recteon/api/shares.py
+      - backend/recteon/api/entries.py
+      - frontend/src/api/client.ts
+    write_scope:
+      - backend/recteon/security/credential.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/api/shares.py
+      - backend/recteon/services/share_service.py
+      - backend/tests/test_g3_self_hosted_cookies.py
+      - backend/tests/test_share_cookie.py
+      - backend/tests/test_auth.py
+    bdd_criteria:
+      - "Given self-hosted mode over plain HTTP (localhost, 127.0.0.1, or LAN IP), When user logs in or opens a private share link, Then session and share cookies are accepted without Secure/__Host- rejection and private sub-resources load with 200."
+      - "Given HTTPS requests or RECTEON_MODE=cloud, When cookies are issued, Then __Host- prefix and Secure=True remain strictly enforced with zero downgrade."
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 1
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g3_self_hosted_cookies.py tests/test_share_cookie.py tests/test_auth.py -q --tb=short
+  - id: T003
+    milestone: G3
+    title: "Fix recteon serve CLI flag propagation, local Docker build fallback & Node engines"
+    status: DONE
+    clauses:
+      - G3-C2
+    context_files:
+      - backend/recteon/cli.py
+      - backend/recteon/main.py
+      - docker-compose.yml
+      - frontend/package.json
+    write_scope:
+      - backend/recteon/cli.py
+      - backend/tests/test_cli.py
+      - docker-compose.yml
+      - frontend/package.json
+    bdd_criteria:
+      - "Given `recteon serve --host 0.0.0.0 --port 9090 --base-url http://192.168.1.10:9090`, When get_app() initializes inside uvicorn factory, Then effective server port and base_url reflect CLI flags and generated share URLs use http://192.168.1.10:9090."
+      - "Given root docker-compose.yml, When a user runs docker compose up -d from a fresh clone, Then local build fallback works and MCP_CORS_ORIGINS includes claude.ai, cursor.sh, chatgpt.com, and gemini.google.com."
+      - "Given frontend/package.json, Then engines.node declares >=20.19.0."
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_cli.py -q --tb=short
+  - id: T004
+    milestone: G3
+    title: "Fix keyboard scrolling across main views, list scroll restoration & remove native alert"
+    status: DONE
+    clauses:
+      - G3-C3
+    context_files:
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/views/EntryListView.vue
+      - frontend/src/components/renderers/MermaidRenderer.vue
+      - frontend/src/styles/layout.css
+    write_scope:
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/views/EntryListView.vue
+      - frontend/src/composables/useKeyboardScroll.ts
+      - frontend/src/components/renderers/MermaidRenderer.vue
+      - frontend/src/__tests__/g3-keyboard-scroll.spec.ts
+    bdd_criteria:
+      - "Given EntryDetailView or EntryListView after initial load or button click (non-input, no modal open), When user presses PageDown, PageUp, ArrowDown, ArrowUp, Space, Home, or End, Then the active scroll container scrolls deterministically."
+      - "Given a horizontally overflowing code block, When user presses ArrowRight/ArrowLeft in non-input mode, Then horizontal scroll advances cleanly without interfering with inputs or HTML iframe focus."
+      - "Given MermaidRenderer error/copy actions, Then zero window.alert/window.confirm calls exist and unified toast notifications are used; navigating back from EntryDetailView to EntryListView restores prior scroll position."
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "cd frontend && npx vue-tsc --noEmit && npm run test:unit"
+  - id: T005
+    milestone: G3
+    title: "Persisted multi-file primary file semantics (DB, API, CLI, MCP & restore-merge)"
+    status: DONE
+    clauses:
+      - G3-C4
+    context_files:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/services/entry_service.py
+      - backend/recteon/services/admin_service.py
+      - backend/recteon/cli.py
+      - packages/mcp-server/src/tools/publishFiles.ts
+      - packages/mcp-server/src/tools/createEntry.ts
+      - frontend/src/utils/default-file.ts
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/api/entries.py
+      - backend/recteon/services/entry_service.py
+      - backend/recteon/services/admin_service.py
+      - backend/recteon/cli.py
+      - backend/tests/test_entry_file_order.py
+      - backend/tests/test_g2_data_reliability.py
+      - packages/mcp-server/src/tools/publishFiles.ts
+      - packages/mcp-server/src/tools/createEntry.ts
+      - packages/mcp-server/src/client.ts
+      - packages/mcp-server/tests/publishFiles.test.ts
+      - backend/recteon/client.py
+      - frontend/src/api/client.ts
+      - frontend/src/api/types.ts
+      - frontend/src/types/index.ts
+      - frontend/src/utils/default-file.ts
+      - frontend/src/utils/__tests__/default-file.spec.ts
+    bdd_criteria:
+      - "Given multi-file creation via API, CLI (`recteon create --primary`), or MCP (`publish_files`/`create_entry` `primary_path`), When the entry is saved and later opened or restored via _restore_merge, Then File.is_primary persists and frontend resolveDefaultFile selects the marked primary file ahead of README.md."
+      - "Given an entry without explicit is_primary, Then existing README.md > index.md > first file fallback remains unchanged."
+    depends_on: [T001, T003]
+    fail_count: 1
+    review_rounds: 1
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_entry_file_order.py tests/test_g2_data_reliability.py -q --tb=short
+  - id: T006
+    milestone: G3
+    title: "Align Cloud OAuth/MCP config defaults, mcp-service bootstrap & full valid OAuth loop in verify-cloud-stack.sh"
+    status: DONE
+    clauses:
+      - G3-C5
+    context_files:
+      - deploy/docker-compose.cloud.yml
+      - deploy/.env.cloud.example
+      - scripts/verify-cloud-stack.sh
+      - docs/guides/oauth-deployment.md
+    write_scope:
+      - deploy/docker-compose.cloud.yml
+      - deploy/.env.cloud.example
+      - scripts/bootstrap-mcp-service.py
+      - scripts/verify-cloud-stack.sh
+      - backend/tests/test_g2_production_ops.py
+      - docs/guides/oauth-deployment.md
+    bdd_criteria:
+      - "Given deploy/docker-compose.cloud.yml and deploy/.env.cloud.example, Then MCP_OAUTH_SCOPES=read,write matches backend default, MCP_CORS_ORIGINS includes https://gemini.google.com, RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent is documented/wired, and scripts/bootstrap-mcp-service.py idempotently provisions a non-admin mcp-service account with zero entries/teams."
+      - "Given scripts/verify-cloud-stack.sh running against the Docker Compose + Caddy stack, Then it executes a full valid OAuth 2.1 flow (DCR + PKCE S256 + RFC 8707/9207) -> Token Exchange -> MCP create_entry & get_entry -> scope-denied delete_entry -> Grant revocation -> immediate 401 on subsequent MCP call."
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 1
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py -q --tb=short
+  - id: T007
+    milestone: G3
+    title: MCP publish_files progress notifications & purify contract alignment
+    status: DONE
+    clauses:
+      - G3-C6
+    context_files:
+      - packages/mcp-server/src/tools/publishFiles.ts
+      - packages/mcp-server/src/lib/
+      - backend/recteon/services/purify.py
+    write_scope:
+      - packages/mcp-server/src/tools/publishFiles.ts
+      - packages/mcp-server/tests/publishFiles.test.ts
+      - packages/mcp-server/src/server.ts
+      - packages/mcp-server/src/types.ts
+      - packages/mcp-server/tests/purify.test.ts
+    bdd_criteria:
+      - "Given publish_files scanning a multi-file directory when the MCP client supplies a progressToken, Then progress notifications are emitted without breaking clients that omit progressToken."
+      - "Given shared purify fixture inputs, Then MCP purify tests verify exact parity with backend ?purify= semantics."
+    depends_on: [T005]
+    fail_count: 0
+    review_rounds: 1
+    verify_cmd: "cd packages/mcp-server && npm run build && npm run test:unit"
+  - id: T008
+    milestone: G3
+    title: "Repair stale Playwright E2E specs, debug-seed 422 gaps & add keyboard/HTTP E2E coverage"
+    status: DONE
+    clauses:
+      - G3-C7
+    context_files:
+      - scripts/seed-debug.py
+      - scripts/run-e2e-tests.sh
+      - frontend/playwright.config.ts
+      - frontend/e2e/t084-scroll-architecture.spec.ts
+      - frontend/e2e/t022-diagram-refactor.spec.ts
+      - frontend/e2e/verify-mermaid.spec.ts
+      - frontend/e2e/debug-server.spec.ts
+    write_scope:
+      - scripts/seed-debug.py
+      - scripts/run-e2e-tests.sh
+      - frontend/playwright.config.ts
+      - frontend/e2e/t084-scroll-architecture.spec.ts
+      - frontend/e2e/t022-diagram-refactor.spec.ts
+      - frontend/e2e/verify-mermaid.spec.ts
+      - frontend/e2e/debug-server.spec.ts
+      - frontend/e2e/g3-keyboard-and-http-auth.spec.ts
+    bdd_criteria:
+      - "Given make debug-seed, Then zero HTTP 422 errors occur and all seeded entries and teams load cleanly."
+      - "Given repaired E2E specs, Then zero stale /entries/ routes remain and g3-keyboard-and-http-auth.spec.ts verifies real keyboard PageDown/ArrowDown/ArrowRight scrolling and plain-HTTP self-hosted login/share flow."
+    depends_on: [T002, T004]
+    fail_count: 0
+    review_rounds: 1
+    verify_cmd: "cd frontend && npx vue-tsc --noEmit && npm run test:unit"
+  - id: T009
+    milestone: G3
+    title: "Wire Playwright E2E job into CI, downgrade local make publish & add Dependabot"
+    status: DONE
+    clauses:
+      - G3-C7
+      - G3-C8
+    context_files:
+      - .github/workflows/ci.yml
+      - .github/workflows/auto-pr.yml
+      - Makefile
+      - backend/tests/test_g2_ci_quality_gates.py
+      - backend/tests/test_t020_main_ci_gate.py
+    write_scope:
+      - .github/workflows/ci.yml
+      - .github/workflows/auto-pr.yml
+      - .github/dependabot.yml
+      - Makefile
+      - backend/tests/test_g2_ci_quality_gates.py
+      - backend/tests/test_g3_release_and_ci.py
+      - docs/process/release.md
+      - CHANGELOG.md
+    bdd_criteria:
+      - "Given .github/workflows/ci.yml and auto-pr.yml, Then a deterministic Playwright E2E job runs headless in CI and is enforced in required merge checks."
+      - "Given Makefile, Then make publish and make publish-npm perform pre-publish verification only (never uploading credentials directly) and direct users to tag-driven CI release; .github/dependabot.yml covers pip, npm, and github-actions."
+    depends_on: [T006, T008]
+    fail_count: 0
+    review_rounds: 1
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_ci_quality_gates.py tests/test_t020_main_ci_gate.py tests/test_g3_release_and_ci.py -q --tb=short
+  - id: T010
+    milestone: G3
+    title: "Fix live GitHub Actions CI failures in verify-cloud-stack.sh and Playwright E2E job"
+    status: DONE
+    clauses:
+      - G3-C5
+      - G3-C7
+    context_files:
+      - scripts/verify-cloud-stack.sh
+      - .github/workflows/ci.yml
+      - scripts/run-e2e-tests.sh
+      - backend/tests/test_g2_production_ops.py
+      - backend/tests/test_g3_release_and_ci.py
+    write_scope:
+      - scripts/verify-cloud-stack.sh
+      - .github/workflows/ci.yml
+      - scripts/run-e2e-tests.sh
+      - backend/tests/test_g2_production_ops.py
+      - backend/tests/test_g3_release_and_ci.py
+      - frontend/e2e/
+    bdd_criteria:
+      - "Given scripts/verify-cloud-stack.sh step 4 idempotency check, Then it passes BOOTSTRAP_JSON via argv instead of piping into a python3 heredoc on stdin (fixing JSONDecodeError on EOF)."
+      - "Given .github/workflows/ci.yml e2e job, Then Playwright Chromium installs cleanly on ubuntu-latest without failing on --with-deps apt glitches and runs scripts/run-e2e-tests.sh."
+    depends_on: [T006, T009]
+    fail_count: 0
+    review_rounds: 3
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g2_production_ops.py tests/test_g2_ci_quality_gates.py tests/test_g3_release_and_ci.py -q --tb=short
+  - id: T998
+    milestone: G3
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/current/GOAL.md
+      - docs/strategy/product-positioning.md
+      - docs/roadmap/improvement-backlog.md
+      - docs/guides/DEPLOYMENT.md
+      - docs/guides/oauth-deployment.md
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T007, T009, T010]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G3
+    title: Validate the release candidate in the target environment
+    status: DONE
+    context_files:
+      - .agents/current/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/current/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

@@ -190,15 +190,15 @@ function handleSelectVisibility(target: VisibilityTarget): void {
   position: relative;
   background: var(--c-surface);
   border: 1px solid var(--c-border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   display: flex;
   flex-direction: column;
 }
 
 .entry-card:hover {
-  border-color: var(--c-accent);
-  box-shadow: var(--shadow-md);
+  border-color: var(--c-text-tertiary);
+  box-shadow: var(--shadow-sm);
 }
 
 .card-actions {
@@ -300,12 +300,12 @@ function handleSelectVisibility(target: VisibilityTarget): void {
   gap: 4px;
   font-size: 13px;
   color: var(--c-text-tertiary);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   margin-bottom: var(--space-2);
 }
 
 .meta-username {
-  color: var(--c-accent);
+  color: var(--c-text-secondary);
   text-decoration: none;
   min-width: 0;
   overflow: hidden;
