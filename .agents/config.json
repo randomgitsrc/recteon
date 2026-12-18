@@ -39,6 +39,7 @@
       "CHANGELOG.md",
       "backend/README.md",
       "frontend/README.md",
+      "portal/README.md",
       "packages/mcp-server/README.md",
       "packages/recteon-mcp/README.md",
       ".agents/PROTOCOL.md",

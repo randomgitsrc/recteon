@@ -21,7 +21,9 @@ engineering defaults and non-blocking empirical guidance (warnings):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -413,16 +415,28 @@ def _branch_exists(repo_root: Path, branch: str) -> bool:
 
 
 def check_integration_branch(repo_root: Path) -> tuple[bool, str | None, str]:
-    full_cfg = load_config(repo_root)
-    expected = str(full_cfg.get("integration_branch") or "dev/auto-dev").strip()
     current = _current_branch(repo_root)
-    if current is None or not expected:
-        return True, current, expected
-    if current == expected:
-        return True, current, expected
-    if _branch_exists(repo_root, expected):
-        return False, current, expected
-    return True, current, expected
+    local_override, _local_src = config_policy.get_local_integration_branch_override(
+        repo_root, env_branch=str(os.environ.get("FORGE_INTEGRATION_BRANCH") or "")
+    )
+    if local_override:
+        if current is None or current == local_override:
+            return True, current, local_override
+        if _branch_exists(repo_root, local_override):
+            return False, current, local_override
+        return True, current, local_override
+
+    full_cfg = load_config(repo_root)
+    allowed = config_policy.get_allowed_integration_branches(full_cfg)
+    primary = allowed[0] if allowed else str(full_cfg.get("integration_branch") or "dev/auto-dev").strip()
+    if current is None or not allowed:
+        return True, current, primary
+    if current in allowed:
+        return True, current, current
+    if any(_branch_exists(repo_root, br) for br in allowed):
+        expected_label = primary if len(allowed) == 1 else ", ".join(allowed)
+        return False, current, expected_label
+    return True, current, primary
 
 
 def _task_readiness(
@@ -907,6 +921,10 @@ compute_product_tree_digest = auto_exec.compute_product_tree_digest
 compute_verify_receipt_digest = auto_exec.compute_verify_receipt_digest
 
 
+def _product_tree_digest_at_ref(repo_root: Path, ref: str) -> str:
+    return compute_product_tree_digest(repo_root, ref=ref)
+
+
 def validate_verify_receipt(
     repo_root: Path,
     task_id: str,
@@ -920,6 +938,7 @@ def validate_verify_receipt(
     expected_fencing_token: int | None = None,
     expected_owner: str | None = None,
     require_head_ancestor_of: str | None = None,
+    require_head_descendant_of: str | None = None,
 ) -> list[str]:
     if goal_rel is None and not coordination.is_unified_state(repo_root):
         return auto_exec.validate_verify_receipt(
@@ -933,6 +952,7 @@ def validate_verify_receipt(
             expected_fencing_token=expected_fencing_token,
             expected_owner=expected_owner,
             require_head_ancestor_of=require_head_ancestor_of,
+            require_head_descendant_of=require_head_descendant_of,
         )
     tid = str(task_id or "").strip()
     expected_cmd = str(task_obj.get("verify_cmd") or "").strip()
@@ -998,19 +1018,52 @@ def validate_verify_receipt(
     expected_sha = compute_verify_receipt_digest(receipt)
     if str(receipt.get("receipt_sha256") or "").strip() != expected_sha:
         errors.append(f"verify-proof: receipt_sha256 integrity mismatch in verify-{tid}.json")
+    is_reused_receipt = bool(str(receipt.get("reused_from_task") or "").strip())
     if expected_fencing_token is not None:
-        rec_tok = receipt.get("fencing_token")
+        if is_reused_receipt and "reused_fencing_token" in receipt:
+            rec_tok = receipt.get("reused_fencing_token")
+        else:
+            rec_tok = receipt.get("fencing_token")
         if type(rec_tok) is not int or rec_tok != expected_fencing_token:
             errors.append(
                 f"verify-proof: fencing_token mismatch in verify-{tid}.json "
                 f"(got {rec_tok!r}, expected {expected_fencing_token})"
             )
     if expected_owner is not None:
-        rec_owner = str(receipt.get("owner") or "").strip()
-        if rec_owner != expected_owner:
+        if is_reused_receipt and "reused_by" in receipt:
+            rec_owner = str(receipt.get("reused_by") or "").strip()
+        else:
+            rec_owner = str(receipt.get("owner") or "").strip()
+        if rec_owner != str(expected_owner).strip():
             errors.append(
                 f"verify-proof: owner mismatch in verify-{tid}.json "
                 f"(got {rec_owner!r}, expected {expected_owner!r})"
+            )
+    head_sha = receipt.get("head_sha")
+    head_sha_valid = isinstance(head_sha, str) and bool(re.fullmatch(r"[0-9a-f]{40}", head_sha))
+    if not head_sha_valid:
+        errors.append(f"verify-proof: invalid 40-hex head_sha {head_sha!r} in verify-{tid}.json")
+    if require_head_ancestor_of and head_sha_valid:
+        anc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", head_sha, str(require_head_ancestor_of).strip()],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if anc.returncode != 0:
+            errors.append(
+                f"verify-proof: receipt head_sha {head_sha[:12]} is not an ancestor of {str(require_head_ancestor_of)[:12]}"
+            )
+    if require_head_descendant_of and head_sha_valid:
+        desc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", str(require_head_descendant_of).strip(), head_sha],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if desc.returncode != 0:
+            errors.append(
+                f"verify-proof: candidate {str(require_head_descendant_of)[:12]} is not an ancestor of receipt head_sha {head_sha[:12]}"
             )
     if check_digest:
         actual_tree = compute_product_tree_digest(repo_root, ref=ref)
@@ -1030,6 +1083,7 @@ def cmd_run_verify(
     goal_id: str | None = None,
     owner: str | None = None,
     fencing_token: int | None = None,
+    allow_reuse: bool = True,
     as_json: bool = False,
     now: datetime | None = None,
 ) -> int:
@@ -1068,6 +1122,170 @@ def cmd_run_verify(
                 receipt_path.unlink()
         except (OSError, ValueError):
             pass
+
+    non_reusable_kinds = coordination.EXPERIENTIAL_OBLIGATION_KINDS | frozenset(
+        {"real_environment", "live", "independent_observation", "model_behavior"}
+    )
+    non_reusable_envs = frozenset({"TARGET", "LIVE", "REAL", "EXTERNAL", "STAGING", "PRODUCTION"})
+
+    def _collect_kind_tokens(obj: dict[str, Any], keys: tuple[str, ...]) -> set[str]:
+        tokens: set[str] = set()
+        for k in keys:
+            val = obj.get(k)
+            if isinstance(val, str):
+                s = val.strip().lower()
+                if s:
+                    tokens.add(s)
+            elif isinstance(val, (list, tuple, set)):
+                for item in val:
+                    s = str(item or "").strip().lower()
+                    if s:
+                        tokens.add(s)
+        return tokens
+
+    acceptance_doc: dict[str, Any] = {}
+    acc_path = goal_dir / "ACCEPTANCE.json"
+    if acc_path.is_file() and not acc_path.is_symlink():
+        try:
+            loaded_acc = json.loads(acc_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_acc, dict):
+                acceptance_doc = loaded_acc
+        except (OSError, ValueError):
+            acceptance_doc = {}
+    acc_obligations = acceptance_doc.get("obligations") if isinstance(acceptance_doc.get("obligations"), dict) else {}
+
+    def _is_reuse_disqualified(check_tid: str, check_task: dict[str, Any] | None, check_cmd: str) -> bool:
+        if check_task is None:
+            return True
+        if check_tid in {"T001", "T998", "T999"}:
+            return True
+        if auto_exec.is_meta_release_verify_cmd(check_tid, check_cmd) or auto_exec.is_hygiene_or_meta_verify_cmd(check_cmd):
+            return True
+        if (
+            check_task.get("deterministic") is False
+            or check_task.get("verify_deterministic") is False
+            or check_task.get("reusable") is False
+        ):
+            return True
+        if check_task.get("independent") is True:
+            return True
+        if str(check_task.get("node_requirement") or "").strip():
+            return True
+        if str(check_task.get("environment") or "").strip().upper() in non_reusable_envs:
+            return True
+        if _collect_kind_tokens(check_task, ("obligation_kind", "obligation_kinds", "verification_kind")) & non_reusable_kinds:
+            return True
+        task_clauses = {str(c).strip() for c in (check_task.get("clauses") or []) if str(c).strip()}
+        if task_clauses and acc_obligations:
+            for oid, ob in acc_obligations.items():
+                if not isinstance(ob, dict):
+                    continue
+                oid_s = str(oid).strip()
+                refines_s = str(ob.get("refines") or "").strip()
+                if oid_s in task_clauses or (refines_s and refines_s in task_clauses):
+                    if (
+                        ob.get("deterministic") is False
+                        or ob.get("verify_deterministic") is False
+                        or ob.get("reusable") is False
+                    ):
+                        return True
+                    if ob.get("independent") is True:
+                        return True
+                    if str(ob.get("node_requirement") or "").strip():
+                        return True
+                    if str(ob.get("environment") or "").strip().upper() in non_reusable_envs:
+                        return True
+                    if _collect_kind_tokens(ob, ("obligation_kind", "obligation_kinds", "kind", "verification_kind")) & non_reusable_kinds:
+                        return True
+        return False
+
+    explicit_deterministic = (
+        task_obj.get("verify_deterministic") is True or task_obj.get("deterministic") is True
+    )
+    task_map = {
+        str(t.get("id", "")).strip(): t
+        for t in parsed.get("tasks", [])
+        if isinstance(t, dict)
+    }
+
+    if (
+        allow_reuse
+        and explicit_deterministic
+        and not _is_reuse_disqualified(tid, task_obj, verify_cmd)
+        and ev_dir.is_dir()
+    ):
+        try:
+            current_digest = compute_product_tree_digest(repo_root)
+        except ValueError:
+            current_digest = ""
+        if current_digest:
+            for other_path in sorted(ev_dir.glob("verify-*.json")):
+                other_tid = other_path.stem[len("verify-"):]
+                if other_tid == tid or other_path.is_symlink() or not other_path.is_file():
+                    continue
+                try:
+                    other_rec = json.loads(other_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(other_rec, dict):
+                    continue
+                if other_rec.get("reused_from_task"):
+                    continue
+                if type(other_rec.get("schema_version")) is not int or other_rec.get("schema_version") != 1:
+                    continue
+                if str(other_rec.get("goal_id") or "").strip() != goal_id:
+                    continue
+                if type(other_rec.get("exit_code")) is not int or other_rec.get("exit_code") != 0:
+                    continue
+                if other_rec.get("execution_source") not in auto_exec.TRUSTED_VERIFY_EXECUTION_SOURCES:
+                    continue
+                if str(other_rec.get("verify_cmd") or "").strip() != verify_cmd:
+                    continue
+                if str(other_rec.get("product_tree_digest") or "").strip() != current_digest:
+                    continue
+                if str(other_rec.get("receipt_sha256") or "").strip() != compute_verify_receipt_digest(other_rec):
+                    continue
+                if _is_reuse_disqualified(other_tid, task_map.get(other_tid), verify_cmd):
+                    continue
+                now_utc = (now or datetime.now(UTC)).astimezone(UTC)
+                head_sha = _current_head_sha(repo_root)
+                receipt = {
+                    "schema_version": 1,
+                    "execution_source": "proto.run-verify",
+                    "goal_id": goal_id,
+                    "task_id": tid,
+                    "verify_cmd": verify_cmd,
+                    "exit_code": 0,
+                    "head_sha": head_sha,
+                    "product_tree_digest": current_digest,
+                    "executed_at": str(other_rec.get("executed_at") or ""),
+                    "owner": str(other_rec.get("owner") or ""),
+                    "fencing_token": int(other_rec.get("fencing_token", 0) or 0),
+                    "output_sha256": str(other_rec.get("output_sha256") or ""),
+                    "output_truncated": bool(other_rec.get("output_truncated", False)),
+                    "stdout_tail": str(other_rec.get("stdout_tail") or ""),
+                    "stderr_tail": str(other_rec.get("stderr_tail") or ""),
+                    "reused_at": _format_iso_utc(now_utc),
+                    "reused_by": lock_owner,
+                    "reused_fencing_token": eff_fencing_token,
+                    "reused_from_task": other_tid,
+                    "reused_from_receipt": f"{goal_rel}/evidence/verify-{other_tid}.json",
+                    "reused_from_receipt_sha256": str(other_rec.get("receipt_sha256") or ""),
+                    "original_head_sha": str(other_rec.get("head_sha") or ""),
+                    "original_execution_source": str(other_rec.get("execution_source") or ""),
+                    "reuse_basis": "explicit_deterministic_same_candidate",
+                }
+                receipt["receipt_sha256"] = compute_verify_receipt_digest(receipt)
+                ev_dir.mkdir(parents=True, exist_ok=True)
+                receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                if as_json:
+                    print(json.dumps(receipt, ensure_ascii=False, indent=2))
+                else:
+                    print(
+                        f"[proto] run-verify {tid}: PASS (reused from {other_tid}, "
+                        f"digest={current_digest[:12]}, receipt={goal_rel}/evidence/verify-{tid}.json)"
+                    )
+                return 0
 
     verify_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     proc = subprocess.run(
@@ -1420,10 +1638,8 @@ def _conservative_incremental_reuse_holds(
     rpath: Path,
     candidate: str,
 ) -> bool:
-    """Return True only when write_scope is non-empty and zero scoped/dependency product files changed since receipt."""
+    """Return True when zero scoped/dependency product files changed since receipt, or only unreferenced pure docs changed for a non-hygiene product task."""
     write_scope = [str(x).strip() for x in (task_obj.get("write_scope") or []) if str(x).strip()]
-    if not write_scope:
-        return False
     try:
         rdata = json.loads(rpath.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -1479,24 +1695,65 @@ def _conservative_incremental_reuse_holds(
     if not changed_product:
         return True
 
-    norm_scope = [coordination._normalize_rel_path(x) for x in write_scope if coordination._normalize_rel_path(x)]
-    if not norm_scope:
-        return False
-    deps = (
-        coordination.extract_static_import_dependencies(repo_root, verified_ref, norm_scope)
-        | coordination.extract_static_import_dependencies(repo_root, candidate, norm_scope)
-    )
+    proto_cfg = load_config(repo_root).get("protocol") or {}
+    doc_only_globs = [str(g).strip() for g in (proto_cfg.get("doc_only_globs") or []) if str(g).strip()]
+    protected_docs = [
+        coordination._normalize_rel_path(str(x).strip())
+        for x in (proto_cfg.get("protected_docs") or [])
+        if str(x).strip()
+    ]
     shared_norm = [
         coordination._normalize_rel_path(x)
         for x in coordination.DEFAULT_SHARED_CONTRACT_PATHS
         if coordination._normalize_rel_path(x)
     ]
+    norm_scope = [coordination._normalize_rel_path(x) for x in write_scope if coordination._normalize_rel_path(x)]
+    deps = (
+        coordination.extract_static_import_dependencies(repo_root, verified_ref, norm_scope)
+        | coordination.extract_static_import_dependencies(repo_root, candidate, norm_scope)
+    ) if norm_scope else set()
+
+    task_cmd = str(task_obj.get("verify_cmd") or "").strip()
+    task_cmd_l = task_cmd.lower()
+    is_non_hygiene_product_cmd = (
+        bool(task_cmd)
+        and not auto_exec.is_hygiene_or_meta_verify_cmd(task_cmd)
+        and not any(tok in task_cmd_l for tok in ("hygiene_check", "markdownlint", "mdl ", "vale ", "lychee", "doclint"))
+    )
+    task_touches_docs = any(
+        any(_matches_glob(s, g) for g in doc_only_globs)
+        for s in norm_scope
+    )
+
+    all_pure_unreferenced_docs = bool(doc_only_globs)
+    for rel in changed_product:
+        norm_rel = coordination._normalize_rel_path(rel)
+        is_doc = any(_matches_glob(norm_rel, g) for g in doc_only_globs)
+        is_protected = any(_matches_glob(norm_rel, pd) or norm_rel == pd for pd in protected_docs)
+        is_shared_or_cfg = (
+            coordination._path_matches_any_scope(norm_rel, shared_norm)
+            or Path(norm_rel).name in coordination.BUILD_TEST_CONFIG_FILENAMES
+        )
+        is_referenced = (norm_rel in deps) or (
+            bool(norm_scope) and coordination._path_matches_any_scope(norm_rel, norm_scope)
+        )
+        if not is_doc or is_protected or is_shared_or_cfg or is_referenced:
+            all_pure_unreferenced_docs = False
+            break
+
+    if all_pure_unreferenced_docs and is_non_hygiene_product_cmd and not task_touches_docs:
+        return True
+
+    if not norm_scope or not is_non_hygiene_product_cmd:
+        return False
+
     for rel in changed_product:
         norm_rel = coordination._normalize_rel_path(rel)
         if (
             norm_rel in deps
             or coordination._path_matches_any_scope(norm_rel, norm_scope)
             or coordination._path_matches_any_scope(norm_rel, shared_norm)
+            or any(_matches_glob(norm_rel, pd) or norm_rel == pd for pd in protected_docs)
             or Path(norm_rel).name in coordination.BUILD_TEST_CONFIG_FILENAMES
         ):
             return False
@@ -1511,6 +1768,7 @@ def check_release(
     require_verify_proof: bool = True,
 ) -> list[str]:
     """Check recorded release eligibility for a product candidate and its Goal."""
+    repo_root = Path(repo_root).resolve()
     gid_opt = str(goal_id or "").strip() or None
     try:
         baseline = _release_record(repo_root, "ACCEPTANCE.json", goal_id=gid_opt)
@@ -1655,9 +1913,10 @@ def check_release(
         if tid not in task_map:
             errors.append(f"release: verify-proof: unknown task_id {tid!r} in {rpath.name}")
             continue
+        task_cmd = str(task_map[tid].get("verify_cmd") or "").strip()
+        is_meta_t999 = (tid == "T999") and auto_exec.is_meta_release_verify_cmd("T999", task_cmd)
         enforce_digest = True
-        if tid != "T998":
-            task_cmd = str(task_map[tid].get("verify_cmd") or "").strip()
+        if tid != "T998" and not is_meta_t999:
             if tid in {"T000", "T001"} and has_t998_receipt:
                 enforce_digest = False
             elif (
@@ -1679,7 +1938,8 @@ def check_release(
             check_digest=enforce_digest,
             ref=candidate,
             receipt_ref="WORKTREE",
-            require_head_ancestor_of=candidate,
+            require_head_ancestor_of=None if is_meta_t999 else candidate,
+            require_head_descendant_of=candidate if is_meta_t999 else None,
         )
         errors.extend(f"release: {e}" for e in v_errs)
         checked_tids.add(tid)
@@ -2997,6 +3257,14 @@ def _render_tasks_yaml(goal_id: str, tasks: list[dict[str, Any]]) -> str:
         lines.append(f"    review_rounds: {int(t.get('review_rounds', 0))}")
         if t.get("node_requirement"):
             lines.append(f"    node_requirement: {_yaml_scalar(t['node_requirement'])}")
+        for bool_key in ("verify_deterministic", "deterministic", "reusable", "independent"):
+            if isinstance(t.get(bool_key), bool):
+                lines.append(f"    {bool_key}: {'true' if t[bool_key] else 'false'}")
+        for str_key in ("environment", "obligation_kind", "verification_kind"):
+            if t.get(str_key):
+                lines.append(f"    {str_key}: {_yaml_scalar(t[str_key])}")
+        if t.get("obligation_kinds"):
+            lines.append("    obligation_kinds: [" + ", ".join(_yaml_scalar(x) for x in t["obligation_kinds"]) + "]")
         if t.get("verify_cmd"):
             lines.append(f"    verify_cmd: {_yaml_scalar(t['verify_cmd'])}")
     return "\n".join(lines) + "\n"
@@ -3309,7 +3577,8 @@ def cmd_archive(
             if needs_completed_lock:
                 print(
                     f"[proto] FAIL: Release-gated Goal {goal_id!r} must reach lock status 'completed' "
-                    f"(formal delivery verified) before archival; current status is {status!r}."
+                    f"(formal delivery verified) before archival; current status is {status!r}. "
+                    f"Run `python3 .agents/scripts/proto.py complete-release` first."
                 )
             for err in release_errors:
                 print(f"[proto] FAIL: {err}")
@@ -3606,7 +3875,7 @@ def cmd_init_goal(
         if not verify_cmd:
             print(f"[proto] FAIL: Task {tid} missing non-empty verify_cmd.")
             return 1
-        built_tasks.append({
+        t_entry: dict[str, Any] = {
             "id": tid,
             "milestone": str(item.get("milestone") or goal_id),
             "title": ttitle,
@@ -3620,7 +3889,16 @@ def cmd_init_goal(
             "review_rounds": 0,
             "node_requirement": str(item.get("node_requirement") or "").strip(),
             "verify_cmd": verify_cmd,
-        })
+        }
+        for bool_key in ("verify_deterministic", "deterministic", "reusable", "independent"):
+            if isinstance(item.get(bool_key), bool):
+                t_entry[bool_key] = item[bool_key]
+        for str_key in ("environment", "obligation_kind", "verification_kind"):
+            if str(item.get(str_key) or "").strip():
+                t_entry[str_key] = str(item.get(str_key)).strip()
+        if item.get("obligation_kinds"):
+            t_entry["obligation_kinds"] = [str(x).strip() for x in item["obligation_kinds"] if str(x).strip()]
+        built_tasks.append(t_entry)
 
     # Auto-complete T000, optional T001 (holistic kickoff review), T998 (convergence), T999 (L3 acceptance)
     prefix_tasks: list[dict[str, Any]] = []
@@ -3730,6 +4008,7 @@ def cmd_init_goal(
             "milestone": goal_id,
             "title": "Validate the release candidate in the target environment",
             "context_files": [f"{target_goal_rel}/GOAL.md", ".agents/RELEASE-ACCEPTANCE.md"],
+            "write_scope": [f"{target_goal_rel}/RELEASE.json"],
             "bdd_criteria": [
                 "All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json"
             ],
@@ -4724,6 +5003,14 @@ def build_dispatch_plan(
         goal_title=goal_title,
         anti_goals=anti_goals,
     )
+    result_template = auto_exec.build_worker_result_template(
+        mode=mode,
+        decision=decision,
+        task_id=task_id,
+        owner=worker_owner,
+        epoch=next_epoch,
+        base_sha=head_sha,
+    )
     execution_contract["delivery_contract"] = {
         "driver_managed": bool(driver_managed),
         "driver_owned_state": sorted(auto_exec.AUTHORITATIVE_STATE_FILES | {coordination.COORDINATION_REL}),
@@ -4732,6 +5019,7 @@ def build_dispatch_plan(
         "required_fields": ["delivery_type", "task_id", "owner", "epoch", "verdict", "summary"],
         "valid_implement_verdicts": ["DONE", "PASS", "READY_FOR_REVIEW"],
         "valid_review_verdicts": ["APPROVE", "REJECT"],
+        "result_template": result_template,
     }
 
     if action == "DISPATCH":
@@ -4895,7 +5183,7 @@ def build_dispatch_plan(
                     f"The Driver owns the lease, `verify_cmd`, `deliver-result`, `unlock`, `commit`, and `push`. "
                     f"Do NOT run `proto.py lock`/`unlock`, `git commit`, or `git push`, and do NOT edit `{disp_lock_rel}` or `{disp_goal_rel}/{{TASKS.yaml,PROGRESS.jsonl,HANDOFF.md}}`. "
                     f"Perform `{mode or decision}` for `{task_id or 'release'}` within `write_scope` and write the structured JSON delivery result to `$FORGE_RESULT_FILE` "
-                    f"(`schema_version: 1`, `delivery_type`, `verdict`, `task_id`, `owner`, `epoch`, `summary`, optional `evidence_refs`)."
+                    f"(`schema_version: 1`, `delivery_type: \"{result_template['delivery_type']}\"`, `verdict: \"{result_template['verdict']}\"`, `task_id`, `owner`, `epoch`, `base_sha`, `summary`, optional `evidence_refs`)."
                 )
                 exp_task_flag = f" --expected-task-id {task_id}" if task_id else ""
                 child_process_cmd = (
@@ -7435,9 +7723,14 @@ def cmd_deliver_result(
         t999_obj = next((t for t in deliv_tasks if str(t.get("id") or "").strip() == "T999"), None)
         if isinstance(t999_obj, dict):
             t999_scope = [str(s).strip() for s in (t999_obj.get("write_scope") or []) if str(s).strip()]
-            for rel_cand in release_candidates:
-                if any(_matches_glob(rel_cand, pat) for pat in t999_scope):
-                    allowed_auth_paths.add(rel_cand)
+            if not t999_scope:
+                allowed_auth_paths.add(f"{goal_rel_deliv}/RELEASE.json")
+                if not coordination.is_unified_state(repo_root):
+                    allowed_auth_paths.add(".agents/current/RELEASE.json")
+            else:
+                for rel_cand in release_candidates:
+                    if any(_matches_glob(rel_cand, pat) for pat in t999_scope):
+                        allowed_auth_paths.add(rel_cand)
 
     ok_val, val_errors, norm = auto_exec.validate_worker_delivery(
         payload,
@@ -7686,6 +7979,998 @@ def cmd_deliver_result(
             "verdict": norm["verdict"],
             "unlocked": bool(unlock),
             "summary": norm["summary"],
+        },
+        0,
+    )
+
+
+
+def _verify_delivery_fact(
+    repo_root: Path,
+    *,
+    resolved_gid: str,
+    goal_rel: str,
+    clean_merge_sha: str,
+    fetch: bool = True,
+    is_unified: bool = False,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Verify actual delivery of candidate/HEAD on authoritative default_branch (U6M6-C1)."""
+    authority = hosting.detect_git_authority(repo_root, config=load_config(repo_root))
+    remote = str(authority.get("remote") or "origin").strip() or "origin"
+    default_branch = str(authority.get("default_branch") or "main").strip() or "main"
+    has_remote = bool(authority.get("has_remote"))
+    delivery_provider = str(authority.get("provider") or "none").strip() or "none"
+
+    if has_remote:
+        delivery_ref = f"refs/remotes/{remote}/{default_branch}"
+        if fetch:
+            refspec = f"+refs/heads/{default_branch}:{delivery_ref}"
+            fetch_proc = subprocess.run(
+                ["git", "fetch", "--no-tags", remote, refspec],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if fetch_proc.returncode != 0:
+                err_detail = (fetch_proc.stderr or fetch_proc.stdout or "").strip()
+                return None, [
+                    f"DELIVERY_FETCH_FAILED: Failed to fetch {default_branch!r} from remote {remote!r}: {err_detail}"
+                ]
+    else:
+        delivery_ref = f"refs/heads/{default_branch}"
+
+    ref_proc = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{delivery_ref}^{{commit}}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ref_proc.returncode != 0 or not ref_proc.stdout.strip():
+        return None, [
+            f"DELIVERY_REF_UNAVAILABLE: Authoritative delivery ref {delivery_ref!r} does not resolve to a commit."
+        ]
+    default_head_sha = ref_proc.stdout.strip()
+
+    resolved_merge_sha = ""
+    if clean_merge_sha:
+        m_proc = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{clean_merge_sha}^{{commit}}"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if m_proc.returncode != 0 or not m_proc.stdout.strip():
+            return None, [
+                f"MERGE_SHA_NOT_ON_DEFAULT_BRANCH: --merge-sha {clean_merge_sha!r} is not a valid commit."
+            ]
+        resolved_merge_sha = m_proc.stdout.strip()
+        anc_proc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", resolved_merge_sha, default_head_sha],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if anc_proc.returncode != 0:
+            return None, [
+                f"MERGE_SHA_NOT_ON_DEFAULT_BRANCH: --merge-sha {resolved_merge_sha[:12]} is not an ancestor of "
+                f"{delivery_ref} ({default_head_sha[:12]})."
+            ]
+
+    target_sha = resolved_merge_sha or default_head_sha
+
+    def _is_ancestor(anc_sha: str, desc_sha: str) -> bool:
+        if not anc_sha or not desc_sha:
+            return False
+        p = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", anc_sha, desc_sha],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        return p.returncode == 0
+
+    def _release_record_at_ref(ref_sha: str, rel_paths: list[str], expected_gid: str) -> dict[str, Any] | None:
+        for rp in rel_paths:
+            sp = subprocess.run(
+                ["git", "show", f"{ref_sha}:{rp}"],
+                cwd=repo_root,
+                capture_output=True,
+                check=False,
+            )
+            if sp.returncode != 0:
+                continue
+            try:
+                doc = json.loads(sp.stdout.decode("utf-8", errors="replace"))
+            except ValueError:
+                continue
+            if isinstance(doc, dict) and str(doc.get("goal_id") or "").strip() == expected_gid:
+                return doc
+        return None
+
+    release_path = repo_root / goal_rel / "RELEASE.json"
+    if release_path.is_file() and not release_path.is_symlink():
+        try:
+            release_rec = _release_record(repo_root, "RELEASE.json", goal_id=resolved_gid if is_unified else None)
+        except (OSError, ValueError) as exc:
+            return None, [f"DELIVERY_NOT_CONFIRMED: Unable to read RELEASE.json: {exc}"]
+        candidate_sha = str(release_rec.get("candidate") or "").strip()
+        cand_digest = ""
+        if candidate_sha:
+            try:
+                cand_digest = _product_tree_digest_at_ref(repo_root, candidate_sha)
+            except (ValueError, RuntimeError):
+                cand_digest = ""
+        if not cand_digest:
+            cand_digest = str(release_rec.get("product_tree_digest") or "").strip()
+
+        delivery_verification = ""
+        if candidate_sha and _is_ancestor(candidate_sha, target_sha):
+            delivery_verification = "ancestry"
+        elif cand_digest:
+            try:
+                target_digest = _product_tree_digest_at_ref(repo_root, target_sha)
+            except (ValueError, RuntimeError):
+                target_digest = ""
+            if target_digest and target_digest == cand_digest:
+                rel_candidates = [f"{goal_rel}/RELEASE.json"]
+                if resolved_gid:
+                    rel_candidates.append(f".agents/archive/{resolved_gid}/RELEASE.json")
+                target_rel = _release_record_at_ref(target_sha, rel_candidates, resolved_gid)
+                if (
+                    isinstance(target_rel, dict)
+                    and str(target_rel.get("goal_id") or "").strip() == resolved_gid
+                    and target_rel.get("verdict") == "PASS"
+                    and target_rel.get("accepted") is True
+                    and str(target_rel.get("product_tree_digest") or "").strip() == cand_digest
+                ):
+                    delivery_verification = "tree_digest_and_release_record"
+
+        if not delivery_verification:
+            return None, [
+                f"DELIVERY_NOT_CONFIRMED: Candidate {candidate_sha[:12] or '(missing)'} for goal {resolved_gid!r} "
+                f"is not confirmed landed on {delivery_ref} ({target_sha[:12]}) via ancestry or matching "
+                f"product_tree_digest + accepted RELEASE.json."
+            ]
+    else:
+        # acceptance_mode == "none" (no RELEASE.json): require HEAD ancestry on target_sha, or
+        # squash-merge proof where head_digest == target_digest AND head_digest != merge_base_digest
+        # (blocking false confirmation for undelivered .agents/-only or unchanged goals).
+        head_sha = _current_head_sha(repo_root)
+        delivery_verification = ""
+        if _is_ancestor(head_sha, target_sha):
+            delivery_verification = "ancestry"
+        else:
+            mb_proc = subprocess.run(
+                ["git", "merge-base", head_sha, target_sha],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            mb_sha = mb_proc.stdout.strip() if mb_proc.returncode == 0 else ""
+            if mb_sha:
+                try:
+                    head_digest = _product_tree_digest_at_ref(repo_root, head_sha)
+                    target_digest = _product_tree_digest_at_ref(repo_root, target_sha)
+                    mb_digest = _product_tree_digest_at_ref(repo_root, mb_sha)
+                except (ValueError, RuntimeError):
+                    head_digest, target_digest, mb_digest = "", "", ""
+                if (
+                    head_digest
+                    and target_digest
+                    and mb_digest
+                    and head_digest == target_digest
+                    and head_digest != mb_digest
+                ):
+                    delivery_verification = "tree_digest"
+        if not delivery_verification:
+            return None, [
+                f"DELIVERY_NOT_CONFIRMED: HEAD {head_sha[:12]} for goal {resolved_gid!r} "
+                f"is not confirmed landed on {delivery_ref} ({target_sha[:12]})."
+            ]
+
+    return {
+        "delivery_ref": delivery_ref,
+        "delivery_sha": target_sha,
+        "delivery_provider": delivery_provider,
+        "delivery_verification": delivery_verification,
+    }, []
+
+
+def cmd_complete_release(
+    repo_root: Path,
+    *,
+    goal_id: str | None = None,
+    merge_sha: str = "",
+    fetch: bool = True,
+    write_commit_msg: Path | None = None,
+    as_json: bool = False,
+    now: datetime | None = None,
+) -> int:
+    """Protected release completion command for both legacy lock.json and unified coordination.json."""
+    repo_root = Path(repo_root).resolve()
+    now_utc = (now or datetime.now(UTC)).astimezone(UTC)
+    clean_merge_sha = str(merge_sha or "").strip()
+
+    def _emit(ok: bool, data: dict[str, Any], code: int) -> int:
+        data["ok"] = ok
+        if as_json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            if ok:
+                print(
+                    f"[proto] complete-release OK: goal={data.get('goal_id', '')} "
+                    f"layout={data.get('layout', '')} status={data.get('status', '')}"
+                )
+            else:
+                for err in data.get("errors") or []:
+                    print(f"[proto] FAIL: {err}")
+        return code
+
+    if coordination.is_unified_state(repo_root):
+        try:
+            coord = coordination._ensure_coord_defaults(coordination.load_coordination(repo_root))
+        except Exception as exc:
+            return _emit(False, {"errors": [f"Unable to load {coordination.COORDINATION_REL}: {exc}"]}, 1)
+        active_goals = coord.get("active_goals") or {}
+        if not isinstance(active_goals, dict) or not active_goals:
+            return _emit(False, {"errors": ["No active goals in .agents/coordination.json."]}, 1)
+        req_gid = str(goal_id or "").strip()
+        if req_gid:
+            if req_gid not in active_goals:
+                return _emit(
+                    False,
+                    {"errors": [f"Goal {req_gid!r} is not registered in {coordination.COORDINATION_REL} active_goals."]},
+                    1,
+                )
+            resolved_gid = req_gid
+        else:
+            resolved_gid = coordination._resolve_default_goal_id(coord)
+            if not resolved_gid or resolved_gid not in active_goals:
+                resolved_gid = sorted(active_goals)[0]
+
+        for uk, lobj in (coord.get("leases") or {}).items():
+            if not isinstance(lobj, dict):
+                continue
+            lease_gid = str(lobj.get("goal_id") or "").strip()
+            if lease_gid != resolved_gid and not str(uk).startswith(f"{resolved_gid}/"):
+                continue
+            lstate = coordination._lease_state(lobj)
+            if coordination._is_lease_active(lobj, now_utc) and lstate not in {"RELEASING", "COMPLETED"}:
+                return _emit(
+                    False,
+                    {
+                        "errors": [
+                            f"ACTIVE_LEASE_BLOCKS_COMPLETION: Active lease {uk!r} held by "
+                            f"{lobj.get('owner', '')} blocks complete-release."
+                        ],
+                        "goal_id": resolved_gid,
+                    },
+                    1,
+                )
+
+        goal_entry = active_goals.get(resolved_gid) if isinstance(active_goals.get(resolved_gid), dict) else {}
+        goal_rel = str(goal_entry.get("goal_dir") or f"{coordination.GOALS_DIR_REL}/{resolved_gid}").rstrip("/")
+        tasks_path = repo_root / goal_rel / "TASKS.yaml"
+        if not tasks_path.is_file():
+            return _emit(False, {"errors": [f"Missing {goal_rel}/TASKS.yaml"], "goal_id": resolved_gid}, 1)
+        parsed = parse_tasks_yaml(tasks_path.read_text(encoding="utf-8"))
+
+        goal_dir_path = repo_root / goal_rel
+        is_release_gated = (
+            (goal_dir_path / "ACCEPTANCE.json").exists()
+            or (goal_dir_path / "RELEASE.json").exists()
+            or any(str(t.get("id") or "").strip() == "T999" for t in parsed.get("tasks", []) if isinstance(t, dict))
+        )
+        inv_errs = check_invariants(repo_root, require_release=is_release_gated)
+        rel_errs = _release_task_errors(repo_root, parsed, require=is_release_gated)
+        if not is_release_gated and any(
+            str(t.get("status") or "").strip() not in {"DONE", "DEFERRED"}
+            for t in parsed.get("tasks", [])
+            if isinstance(t, dict)
+        ):
+            rel_errs.append("release: current Goal still has unfinished tasks")
+        all_errs = list(dict.fromkeys([*inv_errs, *rel_errs]))
+        if all_errs:
+            return _emit(False, {"errors": all_errs, "goal_id": resolved_gid}, 1)
+
+        delivery_info, delivery_errs = _verify_delivery_fact(
+            repo_root,
+            resolved_gid=resolved_gid,
+            goal_rel=goal_rel,
+            clean_merge_sha=clean_merge_sha,
+            fetch=fetch,
+            is_unified=True,
+        )
+        if delivery_errs or delivery_info is None:
+            return _emit(False, {"errors": delivery_errs, "goal_id": resolved_gid}, 1)
+
+        if not isinstance(coord["active_goals"].get(resolved_gid), dict):
+            coord["active_goals"][resolved_gid] = {}
+        coord["active_goals"][resolved_gid]["status"] = "COMPLETED"
+        coord["active_goals"][resolved_gid]["completed_at"] = _format_iso_utc(now_utc)
+        coord["active_goals"][resolved_gid]["delivery_ref"] = delivery_info["delivery_ref"]
+        coord["active_goals"][resolved_gid]["delivery_sha"] = delivery_info["delivery_sha"]
+        coord["active_goals"][resolved_gid]["delivery_provider"] = delivery_info["delivery_provider"]
+        coord["active_goals"][resolved_gid]["delivery_verification"] = delivery_info["delivery_verification"]
+        if clean_merge_sha:
+            coord["active_goals"][resolved_gid]["merge_sha"] = clean_merge_sha
+        coordination.save_coordination(repo_root, coord)
+
+        if write_commit_msg is not None:
+            write_commit_msg.parent.mkdir(parents=True, exist_ok=True)
+            msg = f"chore(release): complete release for {resolved_gid}\n"
+            if clean_merge_sha:
+                msg += f"\nmerge_sha: {clean_merge_sha}\n"
+            write_commit_msg.write_text(msg, encoding="utf-8")
+        return _emit(
+            True,
+            {
+                "layout": "unified",
+                "goal_id": resolved_gid,
+                "status": "COMPLETED",
+                "completed_at": _format_iso_utc(now_utc),
+                "merge_sha": clean_merge_sha,
+                **delivery_info,
+            },
+            0,
+        )
+
+    # Legacy layout (.agents/lock.json)
+    lock_path = repo_root / ".agents/lock.json"
+    if not lock_path.is_file():
+        return _emit(False, {"errors": ["Missing .agents/lock.json"]}, 1)
+    lock, expired = _load_lock_state(repo_root, now=now_utc)
+    status = str(lock.get("status") or "").strip()
+    if status == "locked" and not expired:
+        return _emit(
+            False,
+            {
+                "errors": [
+                    f"ACTIVE_LEASE_BLOCKS_COMPLETION: Active lock held by {lock.get('owner', '')} "
+                    f"on {lock.get('task_id', '')} blocks complete-release."
+                ]
+            },
+            1,
+        )
+    if status not in {"unlocked", "releasing", "completed"} and not (status == "locked" and expired):
+        return _emit(
+            False,
+            {"errors": [f"INVALID_LOCK_STATUS: Cannot complete release from lock status {status!r}."]},
+            1,
+        )
+
+    tasks_path = repo_root / ".agents/current/TASKS.yaml"
+    if not tasks_path.is_file():
+        return _emit(False, {"errors": ["Missing .agents/current/TASKS.yaml"]}, 1)
+    parsed = parse_tasks_yaml(tasks_path.read_text(encoding="utf-8"))
+    resolved_gid = str(parsed.get("goal_id") or goal_id or "").strip()
+
+    goal_dir_path = repo_root / ".agents/current"
+    is_release_gated = (
+        (goal_dir_path / "ACCEPTANCE.json").exists()
+        or (goal_dir_path / "RELEASE.json").exists()
+        or any(str(t.get("id") or "").strip() == "T999" for t in parsed.get("tasks", []) if isinstance(t, dict))
+    )
+    inv_errs = check_invariants(repo_root, require_release=is_release_gated)
+    rel_errs = _release_task_errors(repo_root, parsed, require=is_release_gated)
+    if not is_release_gated and any(
+        str(t.get("status") or "").strip() not in {"DONE", "DEFERRED"}
+        for t in parsed.get("tasks", [])
+        if isinstance(t, dict)
+    ):
+        rel_errs.append("release: current Goal still has unfinished tasks")
+    all_errs = list(dict.fromkeys([*inv_errs, *rel_errs]))
+    if all_errs:
+        return _emit(False, {"errors": all_errs, "goal_id": resolved_gid}, 1)
+
+    delivery_info, delivery_errs = _verify_delivery_fact(
+        repo_root,
+        resolved_gid=resolved_gid,
+        goal_rel=".agents/current",
+        clean_merge_sha=clean_merge_sha,
+        fetch=fetch,
+        is_unified=False,
+    )
+    if delivery_errs or delivery_info is None:
+        return _emit(False, {"errors": delivery_errs, "goal_id": resolved_gid}, 1)
+
+    token = int(lock.get("fencing_token", 0) or 0)
+    completed_lock: dict[str, Any] = {
+        "schema_version": 2,
+        "status": "completed",
+        "owner": "",
+        "task_id": "",
+        "fencing_token": token,
+        "acquired_at": "",
+        "heartbeat_at": "",
+        "expire_at": "",
+        "completed_at": _format_iso_utc(now_utc),
+        "delivery_ref": delivery_info["delivery_ref"],
+        "delivery_sha": delivery_info["delivery_sha"],
+        "delivery_provider": delivery_info["delivery_provider"],
+        "delivery_verification": delivery_info["delivery_verification"],
+    }
+    if clean_merge_sha:
+        completed_lock["merge_sha"] = clean_merge_sha
+    _write_lock_state(repo_root, completed_lock)
+
+    if write_commit_msg is not None:
+        write_commit_msg.parent.mkdir(parents=True, exist_ok=True)
+        msg = f"chore(release): complete release for {resolved_gid or 'current-goal'} epoch {token}\n"
+        if clean_merge_sha:
+            msg += f"\nmerge_sha: {clean_merge_sha}\n"
+        write_commit_msg.write_text(msg, encoding="utf-8")
+    return _emit(
+        True,
+        {
+            "layout": "legacy",
+            "goal_id": resolved_gid,
+            "status": "completed",
+            "fencing_token": token,
+            "completed_at": _format_iso_utc(now_utc),
+            "merge_sha": clean_merge_sha,
+            **delivery_info,
+        },
+        0,
+    )
+
+
+def _git_has_origin(repo_root: Path) -> bool:
+    proc = subprocess.run(
+        ["git", "remote", "get-url", "origin"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def cmd_driver_begin(
+    repo_root: Path,
+    *,
+    owner: str = "",
+    harness: str = "generic",
+    adapter: str = "",
+    capabilities: set[str] | None = None,
+    result_file: str = ".tmp/worker-result.json",
+    no_sync: bool = False,
+    no_push: bool = False,
+    allow_any_branch: bool = False,
+    as_json: bool = False,
+) -> int:
+    """Deterministic low-friction Driver pre-slice compound command: sync -> dispatch -> lock -> commit -> push."""
+    repo_root = Path(repo_root).resolve()
+    caps = set(capabilities or ())
+
+    def _emit(payload: dict[str, Any], code: int) -> int:
+        if as_json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            if payload.get("ok"):
+                print(
+                    f"[proto] driver-begin OK: action={payload.get('action')} "
+                    f"task={payload.get('task_id') or '-'} owner={payload.get('owner') or '-'} "
+                    f"epoch={payload.get('epoch', '')} commit={str(payload.get('commit_sha') or '')[:12]}"
+                )
+            else:
+                print(f"[proto] driver-begin FAIL: {payload.get('reason') or payload.get('error') or payload}")
+        return code
+
+    has_origin = _git_has_origin(repo_root)
+    if not no_sync and has_origin:
+        fetch_proc = subprocess.run(
+            ["git", "fetch", "origin"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if fetch_proc.returncode != 0:
+            return _emit(
+                {"ok": False, "action": "ERROR", "reason": f"git fetch origin failed: {fetch_proc.stderr.strip()}"},
+                1,
+            )
+        cur_br = _current_branch(repo_root)
+        if cur_br:
+            rem_check = subprocess.run(
+                ["git", "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{cur_br}"],
+                cwd=repo_root,
+                capture_output=True,
+                check=False,
+            )
+            if rem_check.returncode == 0:
+                pull_proc = subprocess.run(
+                    ["git", "pull", "--ff-only", "origin", cur_br],
+                    cwd=repo_root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if pull_proc.returncode != 0:
+                    return _emit(
+                        {
+                            "ok": False,
+                            "action": "ERROR",
+                            "reason": f"git pull --ff-only origin {cur_br} failed: {pull_proc.stderr.strip()}",
+                        },
+                        1,
+                    )
+
+    plan = build_dispatch_plan(
+        repo_root,
+        owner=owner.strip() or "driver",
+        harness=harness or "generic",
+        adapter=adapter.strip(),
+        capabilities=caps,
+        allow_any_branch=allow_any_branch,
+        fixed_owner=bool(owner.strip()),
+        driver_managed=True,
+    )
+    action = str(plan.get("action") or "")
+    project_action = str(plan.get("project_action") or "")
+    decision = str(plan.get("decision") or "")
+
+    if action != "DISPATCH" or project_action != "EXECUTE_SLICE":
+        is_err = (
+            action in {"WRONG_BRANCH", "ERROR"}
+            or decision in {"WRONG_BRANCH", "ERROR"}
+            or project_action in {"WRONG_BRANCH", "ERROR"}
+        )
+        return _emit(
+            {
+                "ok": not is_err,
+                "action": action,
+                "project_action": project_action,
+                "decision": decision,
+                "reason": str(plan.get("reason") or ""),
+                "task_id": str(plan.get("task_id") or ""),
+                "goal_id": str(plan.get("goal_id") or ""),
+            },
+            1 if is_err else 0,
+        )
+
+    cur_epoch = int(plan.get("expected_epoch") if plan.get("expected_epoch") is not None else (plan.get("fencing_token") or 0))
+    task_id = str(plan.get("task_id") or "").strip()
+    goal_id = str(plan.get("goal_id") or "").strip()
+    mode = str(plan.get("mode") or decision).strip()
+    worker_owner = str(plan.get("worker_owner") or owner or "").strip()
+
+    pre_lock_head = _current_head_sha(repo_root)
+    goal_rel = _resolve_goal_rel(repo_root, goal_id=goal_id or None).rstrip("/")
+    tasks_rel = f"{goal_rel}/TASKS.yaml"
+    lock_rel = coordination.COORDINATION_REL if coordination.is_unified_state(repo_root) else ".agents/lock.json"
+
+    with tempfile.TemporaryDirectory(prefix="forge-driver-begin-") as tmpdir:
+        msg_path = Path(tmpdir) / "lock-msg.txt"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            lock_rc = cmd_lock(
+                repo_root,
+                owner=worker_owner,
+                task_id=task_id,
+                capabilities=caps,
+                expected_epoch=cur_epoch,
+                write_commit_msg=msg_path,
+            )
+        if lock_rc not in {0, 2}:
+            return _emit(
+                {
+                    "ok": False,
+                    "action": "LOCK_FAILED",
+                    "decision": decision,
+                    "task_id": task_id,
+                    "goal_id": goal_id,
+                    "reason": buf.getvalue().strip() or f"proto.py lock failed (exit={lock_rc})",
+                },
+                lock_rc,
+            )
+
+        commit_paths = [lock_rel]
+        tasks_diff = subprocess.run(
+            ["git", "status", "--porcelain", "--", tasks_rel],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if tasks_diff.returncode == 0 and tasks_diff.stdout.strip():
+            commit_paths.append(tasks_rel)
+
+        add_proc = subprocess.run(
+            ["git", "add", "--", *commit_paths],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if add_proc.returncode != 0:
+            return _emit(
+                {"ok": False, "action": "ERROR", "reason": f"git add {commit_paths} failed: {add_proc.stderr.strip()}"},
+                1,
+            )
+        commit_cmd = (
+            ["git", "commit", "--only", "-F", str(msg_path), "--", *commit_paths]
+            if msg_path.is_file() and msg_path.read_text(encoding="utf-8").strip()
+            else ["git", "commit", "--only", "-m", f"chore: lock {task_id} for {worker_owner} epoch {cur_epoch + 1}", "--", *commit_paths]
+        )
+        commit_proc = subprocess.run(
+            commit_cmd,
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if commit_proc.returncode != 0:
+            return _emit(
+                {
+                    "ok": False,
+                    "action": "ERROR",
+                    "reason": f"git commit lock failed: {commit_proc.stderr.strip() or commit_proc.stdout.strip()}",
+                },
+                1,
+            )
+
+    commit_sha = _current_head_sha(repo_root)
+
+    pushed = False
+    if not no_push and has_origin:
+        push_proc = subprocess.run(
+            ["git", "push", "origin", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if push_proc.returncode != 0:
+            if pre_lock_head:
+                subprocess.run(
+                    ["git", "reset", "--hard", pre_lock_head],
+                    cwd=repo_root,
+                    capture_output=True,
+                    check=False,
+                )
+            return _emit(
+                {
+                    "ok": False,
+                    "action": "PUSH_FAILED",
+                    "task_id": task_id,
+                    "goal_id": goal_id,
+                    "commit_sha": pre_lock_head or commit_sha,
+                    "pushed": False,
+                    "reason": f"git push origin HEAD failed: {push_proc.stderr.strip()}",
+                },
+                1,
+            )
+        pushed = True
+
+    if lock_rc == 2:
+        return _emit(
+            {
+                "ok": True,
+                "action": "NO_DISPATCH",
+                "project_action": "BLOCKED_GOAL",
+                "decision": "BLOCKED_ALL",
+                "reason": buf.getvalue().strip() or "Expired lease takeover blocked remaining task; released lock cleanly.",
+                "task_id": "",
+                "goal_id": goal_id,
+                "commit_sha": commit_sha,
+                "pushed": pushed,
+            },
+            0,
+        )
+
+    new_lock, _ = _load_lock_state(repo_root)
+    new_epoch = int(new_lock.get("fencing_token", cur_epoch + 1) or (cur_epoch + 1))
+
+    result_template = auto_exec.build_worker_result_template(
+        mode=mode,
+        decision=decision,
+        task_id=task_id,
+        owner=worker_owner,
+        epoch=new_epoch,
+        base_sha=commit_sha,
+    )
+    ec = plan.get("execution_contract") or {}
+    sp_full = ec.get("session_policy") or {}
+    session_policy = {
+        "session_reuse_allowed": bool(sp_full.get("session_reuse_allowed", False)),
+        "requires_fresh_independent_session": bool(sp_full.get("requires_fresh_independent_session", False)),
+        "role": str(sp_full.get("role") or ec.get("role") or ""),
+    }
+
+    return _emit(
+        {
+            "ok": True,
+            "action": action,
+            "decision": decision,
+            "mode": mode,
+            "goal_id": goal_id,
+            "task_id": task_id,
+            "owner": worker_owner,
+            "epoch": new_epoch,
+            "base_sha": commit_sha,
+            "result_file": str(result_file),
+            "result_template": result_template,
+            "session_policy": session_policy,
+            "worker_prompt": str(plan.get("worker_prompt") or ""),
+            "commit_sha": commit_sha,
+            "pushed": pushed,
+        },
+        0,
+    )
+
+
+def cmd_driver_settle(
+    repo_root: Path,
+    *,
+    result_file: str = ".tmp/worker-result.json",
+    owner: str = "",
+    expected_epoch: int | None = None,
+    base_sha: str = "",
+    goal_id: str | None = None,
+    task_id: str | None = None,
+    unit_mode: bool = False,
+    no_verify: bool = False,
+    no_push: bool = False,
+    as_json: bool = False,
+) -> int:
+    """Deterministic low-friction Driver post-slice compound command: deliver-result -> verify-diff -> commit -> push."""
+    repo_root = Path(repo_root).resolve()
+    rf = Path(result_file)
+    if not rf.is_absolute():
+        rf = (repo_root / rf).resolve()
+
+    def _emit(payload: dict[str, Any], code: int) -> int:
+        if as_json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            if payload.get("ok"):
+                print(
+                    f"[proto] driver-settle OK: task={payload.get('task_id')} "
+                    f"verdict={payload.get('verdict')} commit={str(payload.get('commit_sha') or '')[:12]}"
+                )
+            else:
+                errs = payload.get("errors") or [payload.get("reason") or "settlement failed"]
+                print(f"[proto] driver-settle FAIL: {'; '.join(str(e) for e in errs)}")
+        return code
+
+    # Inspect active lock/lease before deliver-result to infer defaults & pre_settle_head
+    lock_owner = ""
+    lock_epoch: int | None = None
+    lock_base_sha = ""
+    if unit_mode and goal_id and task_id and coordination.is_unified_state(repo_root):
+        coord_u = coordination._ensure_coord_defaults(coordination.load_coordination(repo_root))
+        lobj = (coord_u.get("leases") or {}).get(f"{goal_id}/{task_id}")
+        if isinstance(lobj, dict):
+            lock_owner = str(lobj.get("owner") or "").strip()
+            lock_epoch = int(lobj.get("lease_epoch", 0) or 0)
+            lock_base_sha = str(lobj.get("base_sha") or "").strip()
+    elif _has_lock_state(repo_root):
+        lock_v, _ = _load_lock_state(repo_root)
+        lock_owner = str(lock_v.get("owner") or "").strip()
+        lock_epoch = int(lock_v.get("fencing_token", 0) or 0)
+        lock_base_sha = str(lock_v.get("base_sha") or "").strip()
+
+    head_proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    cur_head = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+    pre_settle_head = str(base_sha or "").strip() or lock_base_sha or cur_head
+
+    eff_owner = str(owner or "").strip() or lock_owner
+    eff_epoch = expected_epoch if expected_epoch is not None else (lock_epoch if lock_epoch is not None else 0)
+
+    # Allow result_file base_sha to match either cur_head (driver-begin lock commit) or lock_base_sha
+    deliver_base_sha = str(base_sha or "").strip()
+    if not deliver_base_sha and rf.is_file():
+        try:
+            _raw_payload = json.loads(rf.read_text(encoding="utf-8"))
+            if isinstance(_raw_payload, dict):
+                _pbase = str(_raw_payload.get("base_sha") or "").strip()
+                if _pbase and cur_head and _pbase == cur_head:
+                    deliver_base_sha = cur_head
+        except (OSError, ValueError):
+            pass
+
+    # Check if result_file is an untracked file inside repo_root so we do not commit it
+    rf_untracked_rel: str | None = None
+    try:
+        rf_rel = rf.relative_to(repo_root).as_posix()
+        ls_proc = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", rf_rel],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if ls_proc.returncode != 0:
+            rf_untracked_rel = rf_rel
+    except ValueError:
+        rf_untracked_rel = None
+
+    with tempfile.TemporaryDirectory(prefix="forge-driver-settle-") as tmpdir:
+        msg_path = Path(tmpdir) / "settle-msg.txt"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            deliv_rc = cmd_deliver_result(
+                repo_root,
+                result_file=rf,
+                owner=eff_owner,
+                expected_epoch=eff_epoch,
+                base_sha=deliver_base_sha,
+                unit_mode=unit_mode,
+                goal_id=goal_id,
+                task_id=task_id,
+                run_verify=not no_verify,
+                unlock=True,
+                write_commit_msg=msg_path,
+                as_json=True,
+            )
+        raw_deliv = buf.getvalue().strip()
+        deliv_data: dict[str, Any] = {}
+        if raw_deliv:
+            try:
+                parsed_d = json.loads(raw_deliv)
+                if isinstance(parsed_d, dict):
+                    deliv_data = parsed_d
+            except ValueError:
+                # cmd_deliver_result may emit [proto] lines from run-verify / unlock before JSON
+                idx = raw_deliv.rfind("\n{")
+                if idx == -1 and raw_deliv.startswith("{"):
+                    idx = 0
+                elif idx != -1:
+                    idx += 1
+                if idx != -1:
+                    try:
+                        parsed_d = json.loads(raw_deliv[idx:])
+                        if isinstance(parsed_d, dict):
+                            deliv_data = parsed_d
+                    except ValueError:
+                        deliv_data = {}
+        if deliv_rc != 0:
+            return _emit(
+                {
+                    "ok": False,
+                    "task_id": deliv_data.get("task_id") or task_id or "",
+                    "owner": eff_owner,
+                    "epoch": eff_epoch,
+                    "errors": deliv_data.get("errors") or [raw_deliv or f"deliver-result failed (exit={deliv_rc})"],
+                },
+                deliv_rc,
+            )
+
+        res_task_id = str(deliv_data.get("task_id") or task_id or "").strip()
+        if pre_settle_head:
+            ref_ok = subprocess.run(
+                ["git", "rev-parse", "--verify", pre_settle_head],
+                cwd=repo_root,
+                capture_output=True,
+                check=False,
+            ).returncode == 0
+            if ref_ok:
+                diff_errors = verify_diff(
+                    repo_root,
+                    base_ref=pre_settle_head,
+                    task_id=res_task_id or None,
+                    require_verify_proof=not no_verify,
+                )
+                if diff_errors:
+                    return _emit(
+                        {
+                            "ok": False,
+                            "task_id": res_task_id,
+                            "owner": deliv_data.get("owner") or eff_owner,
+                            "epoch": deliv_data.get("epoch", eff_epoch),
+                            "errors": diff_errors,
+                        },
+                        1,
+                    )
+
+        add_proc = subprocess.run(
+            ["git", "add", "-A"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if add_proc.returncode != 0:
+            return _emit({"ok": False, "errors": [f"git add -A failed: {add_proc.stderr.strip()}"]}, 1)
+        if rf_untracked_rel:
+            subprocess.run(
+                ["git", "reset", "--", rf_untracked_rel],
+                cwd=repo_root,
+                capture_output=True,
+                check=False,
+            )
+
+        commit_cmd = (
+            ["git", "commit", "-F", str(msg_path)]
+            if msg_path.is_file() and msg_path.read_text(encoding="utf-8").strip()
+            else ["git", "commit", "-m", f"forge(settle): {res_task_id} epoch {eff_epoch}"]
+        )
+        commit_proc = subprocess.run(
+            commit_cmd,
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if commit_proc.returncode != 0:
+            return _emit(
+                {
+                    "ok": False,
+                    "task_id": res_task_id,
+                    "errors": [f"git commit settle failed: {commit_proc.stderr.strip() or commit_proc.stdout.strip()}"],
+                },
+                1,
+            )
+
+    new_head_proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    commit_sha = new_head_proc.stdout.strip() if new_head_proc.returncode == 0 else ""
+
+    pushed = False
+    if not no_push and _git_has_origin(repo_root):
+        push_proc = subprocess.run(
+            ["git", "push", "origin", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if push_proc.returncode != 0:
+            return _emit(
+                {
+                    "ok": False,
+                    "task_id": res_task_id,
+                    "commit_sha": commit_sha,
+                    "pushed": False,
+                    "errors": [f"git push origin HEAD failed: {push_proc.stderr.strip()}"],
+                },
+                1,
+            )
+        pushed = True
+
+    next_hint: dict[str, Any] = {}
+    try:
+        nxt = compute_next(repo_root, capabilities=set())
+        proj = compute_project_decision(repo_root, capabilities=set())
+        next_hint = {
+            "decision": str(nxt.get("decision") or ""),
+            "task_id": str(nxt.get("task_id") or ""),
+            "mode": str(nxt.get("mode") or ""),
+            "project_action": str(proj.get("project_action") or ""),
+        }
+    except Exception:
+        next_hint = {}
+
+    return _emit(
+        {
+            "ok": True,
+            "task_id": res_task_id,
+            "owner": str(deliv_data.get("owner") or eff_owner),
+            "epoch": int(deliv_data.get("epoch", eff_epoch) or 0),
+            "delivery_type": str(deliv_data.get("delivery_type") or ""),
+            "verdict": str(deliv_data.get("verdict") or ""),
+            "unlocked": bool(deliv_data.get("unlocked", True)),
+            "commit_sha": commit_sha,
+            "pushed": pushed,
+            "summary": str(deliv_data.get("summary") or ""),
+            "next_decision": next_hint,
         },
         0,
     )
@@ -8967,6 +10252,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_rver = sub.add_parser("run-verify", help="Execute exact TASKS.yaml verify_cmd and record candidate-bound proof receipt")
     p_rver.add_argument("--task-id", required=True, help="Task ID whose TASKS.yaml verify_cmd will be executed")
+    p_rver.add_argument("--no-reuse", action="store_true", help="Force fresh verify_cmd execution without reusing identical same-candidate receipts")
     p_rver.add_argument("--json", action="store_true", dest="as_json", help="JSON output")
 
     p_unlock = sub.add_parser("unlock", help="Release lease while preserving fencing_token")
@@ -9188,6 +10474,45 @@ def main(argv: list[str] | None = None) -> int:
     p_deliv.add_argument("--no-unlock", action="store_true", help="Materialize state without calling unlock")
     p_deliv.add_argument("--write-commit-msg", default=None, help="Optional path to write unlock commit message")
     p_deliv.add_argument("--json", action="store_true", dest="as_json", help="JSON output")
+
+    p_db = sub.add_parser(
+        "driver-begin",
+        help="Deterministic low-friction Driver compound command: sync -> dispatch -> lock -> commit -> push",
+    )
+    p_db.add_argument("--owner", default="", help="Driver/worker owner identity")
+    p_db.add_argument("--harness", default="generic", help="Execution harness name (default: generic)")
+    p_db.add_argument("--adapter", default="", help="Optional execution adapter name")
+    p_db.add_argument("--capabilities", default="", help="Comma-separated worker capabilities")
+    p_db.add_argument("--result-file", default=".tmp/worker-result.json", help="Worker result JSON path")
+    p_db.add_argument("--no-sync", action="store_true", help="Skip git fetch/pull --ff-only")
+    p_db.add_argument("--no-push", action="store_true", help="Skip non-force push to origin")
+    p_db.add_argument("--allow-any-branch", action="store_true", help="Allow dispatching outside configured integration branch")
+    p_db.add_argument("--json", action="store_true", dest="as_json", help="Compact JSON output")
+
+    p_ds = sub.add_parser(
+        "driver-settle",
+        help="Deterministic low-friction Driver compound command: deliver-result -> verify-diff -> commit -> push",
+    )
+    p_ds.add_argument("--result-file", default=".tmp/worker-result.json", help="Worker result JSON path")
+    p_ds.add_argument("--owner", default="", help="Active lock owner (inferred from lock if omitted)")
+    p_ds.add_argument("--expected-epoch", type=int, default=None, help="Expected active epoch (inferred from lock if omitted)")
+    p_ds.add_argument("--base-sha", default="", help="Expected base SHA (inferred from lock/HEAD if omitted)")
+    p_ds.add_argument("--goal-id", default=None, help="Goal ID (required for --unit-mode)")
+    p_ds.add_argument("--task-id", default=None, help="Task ID (required for --unit-mode)")
+    p_ds.add_argument("--unit-mode", action="store_true", help="Settle a per-work-unit lease in coordination.json")
+    p_ds.add_argument("--no-verify", action="store_true", help="Skip verify_cmd and verify-proof checks")
+    p_ds.add_argument("--no-push", action="store_true", help="Skip non-force push to origin")
+    p_ds.add_argument("--json", action="store_true", dest="as_json", help="Compact JSON output")
+
+    p_cr = sub.add_parser(
+        "complete-release",
+        help="Mark a release-verified Goal completed (protected transition for lock.json or coordination.json)",
+    )
+    p_cr.add_argument("--goal-id", default=None, help="Goal ID (unified layout)")
+    p_cr.add_argument("--merge-sha", default="", help="Optional merge commit SHA on default_branch")
+    p_cr.add_argument("--no-fetch", action="store_true", help="Skip git fetch of authoritative default_branch before verifying delivery")
+    p_cr.add_argument("--write-commit-msg", default="", help="Write standard commit message to file")
+    p_cr.add_argument("--json", action="store_true", dest="as_json", help="JSON output")
 
     p_auth = sub.add_parser("inspect-authority", help="Inspect hosting-neutral Git authority metadata")
     p_auth.add_argument("--remote", default="origin", help="Git remote name (default: origin)")
@@ -9500,6 +10825,7 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_run_verify(
             repo_root,
             task_id=args.task_id,
+            allow_reuse=not args.no_reuse,
             as_json=args.as_json,
         )
 
@@ -9807,6 +11133,47 @@ def main(argv: list[str] | None = None) -> int:
             task_id=args.task_id,
             run_verify=not args.skip_verify,
             unlock=not args.no_unlock,
+            write_commit_msg=wcm,
+            as_json=args.as_json,
+        )
+
+
+    if args.cmd == "driver-begin":
+        return cmd_driver_begin(
+            repo_root,
+            owner=args.owner,
+            harness=args.harness,
+            adapter=args.adapter,
+            capabilities=_parse_capabilities(args.capabilities),
+            result_file=args.result_file,
+            no_sync=args.no_sync,
+            no_push=args.no_push,
+            allow_any_branch=args.allow_any_branch,
+            as_json=args.as_json,
+        )
+
+    if args.cmd == "driver-settle":
+        return cmd_driver_settle(
+            repo_root,
+            result_file=args.result_file,
+            owner=args.owner,
+            expected_epoch=args.expected_epoch,
+            base_sha=args.base_sha,
+            goal_id=args.goal_id,
+            task_id=args.task_id,
+            unit_mode=args.unit_mode,
+            no_verify=args.no_verify,
+            no_push=args.no_push,
+            as_json=args.as_json,
+        )
+
+    if args.cmd == "complete-release":
+        wcm = Path(args.write_commit_msg) if args.write_commit_msg else None
+        return cmd_complete_release(
+            repo_root,
+            goal_id=args.goal_id,
+            merge_sha=args.merge_sha,
+            fetch=not args.no_fetch,
             write_commit_msg=wcm,
             as_json=args.as_json,
         )
