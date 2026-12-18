@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers Static Assets configuration for recteon.com official portal.
+  // Used by Cloudflare Workers Builds (`npx wrangler deploy`) from repository root.
+  "name": "recteon-portal",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./deploy/cloudflare-pages/dist"
+  }
+}
