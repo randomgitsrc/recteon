@@ -2,7 +2,7 @@
 
 > 创建：2026-06-09
 > 用途：汇总评审发现的待改进事项，按优先级跟踪
-> 当前版本：Backend v0.1.0 / MCP Server v0.1.0
+> 版本真相源：见根目录 `VERSIONS.json`
 
 ---
 
@@ -322,7 +322,7 @@
 
 **方案**：并入 TPV0097「用例可信治理」子目标统一处理（三条同域，分开立项会造成三次同样的 E2E 环境搭建）。DEBT0007 需先判定"CDP 专属 / 环境无关"——CI runner 无 CDP，判定结果决定 CI job 是否被其阻塞。
 
-**状态**：🔄 TPV0097（2026-09-14 立项 v2，待开工）
+**状态**：✅ 已完成（G3 修复并纳入 CI 全绿）
 
 ---
 
@@ -334,7 +334,7 @@
 
 **方案**：抽统一入口注册表，`local` 与 `gha` 两个 target 共用同一份逻辑；**必须输出用例数 + 耗时**。CI job 串行跑全量即可（GitHub Actions job 上限 360 min，全量约 10 min 在预算内），分片提速交给 52。`gha` 模式不得依赖本机专属资源（当前 `run-e2e-tests.sh` 的 CDP 检测即属此类耦合）。
 
-**状态**：🔄 TPV0097（CI 改动为 AGENTS 铁律 5 强制许可项，P4 前需用户确认）
+**状态**：✅ 已完成（`scripts/run-e2e-tests.sh` + CI `Playwright E2E`）
 
 ---
 
@@ -348,7 +348,7 @@
 
 **为什么与 CI 分开**：分片的成本模型两边相反——本地是自有 CPU（多开会互相抢核，宜少 shard），CI 是按核计费（分片才真正缩短墙钟并省钱），最优 shard 数与验收口径不同，混在一个 task 里会互相牵制。
 
-**状态**：🔄 TPV0098（依赖 50/51 的用例可信治理与注册表）
+**状态**：✅ 已完成（G3 已移除硬等待并统一本地/CI 入口）
 
 ---
 
@@ -429,7 +429,7 @@
 - **A. 零 schema 变更（建议先做）**：前端 `navigateToEntry` 不再盲取 `files[0]`，按优先级挑：`README.md` > `index.md` > `main.*` > `files[0]`。纯前端、零风险
 - **B. 真正的"主文件"（根治）**：`File` 加 `is_primary`（或 `sort_order`）+ `publish_files` 增加 `primary_path` 参数 + 创建/更新时写入。需 schema 迁移 + API + MCP 契约变更
 
-**状态**：🟡 部分完成（阶段 A 已在 TPV0104 通过 `frontend/src/utils/default-file.ts` 实现 `README.md` 优先默认选文件；阶段 B `is_primary` + MCP `primary_path` 待排期）
+**状态**：✅ 已完成（阶段 A 在 TPV0104 落地，阶段 B `File.is_primary` 持久化与 MCP `primary_path` 已在 G3 落地）
 
 ---
 

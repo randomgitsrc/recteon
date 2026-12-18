@@ -43,7 +43,7 @@ services:
       - MCP_PORT=33333
       - MCP_HOST=0.0.0.0
       - MCP_CORS_ORIGINS=https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com
-      - LOG_LEVEL=info
+      - MCP_LOG_LEVEL=info
     depends_on:
       recteon:
         condition: service_healthy

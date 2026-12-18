@@ -1,6 +1,6 @@
 # Recteon — 项目总导航
 
-> Backend/Frontend v0.1.0 · MCP Server v0.1.0（Forge 版本与配置见 `.agents/forge-install.json` 与 `.agents/config.json`）
+> 版本真相源见 [`VERSIONS.json`](VERSIONS.json)（Forge 版本与配置见 [`.agents/forge-install.json`](.agents/forge-install.json) 与 [`.agents/config.json`](.agents/config.json)）
 
 Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP 发布内容，人在浏览器网站中查看格式化结果，其他 Agent 可通过 API 或 MCP 读回结构化内容。
 
@@ -8,18 +8,18 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 
 | 目标 | 推荐入口 |
 |------|----------|
-| 快速了解产品与四端能力（网站 / CLI / API / MCP） | [README.md](README.md) · [README.zh-CN.md](README.zh-CN.md) · [llms.txt](llms.txt) |
-| 安装与部署（pipx / Docker / systemd / Cloud + Caddy + R2） | [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) |
+| 快速了解产品、安装方式选型与四端能力 | [README.md](README.md) · [README.zh-CN.md](README.zh-CN.md) · [llms.txt](llms.txt) |
+| 安装与部署（pipx / npm / 源码构建 / Docker / systemd / Cloud + Caddy + R2） | [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) |
 | OAuth 2.1 授权与远程多用户 MCP（Gemini / ChatGPT） | [docs/guides/oauth-deployment.md](docs/guides/oauth-deployment.md) |
 | 后端 REST API 与 CLI 命令参考 | [backend/README.md](backend/README.md) |
 | 网站前端（Web UI）功能与构建说明 | [frontend/README.md](frontend/README.md) |
 | 官网门户（`recteon.com` Portal）说明与静态部署 | [portal/README.md](portal/README.md) |
-| MCP Server 安装、双模式配置与 7 个工具参考 | [packages/mcp-server/README.md](packages/mcp-server/README.md) · [packages/recteon-mcp/README.md](packages/recteon-mcp/README.md) |
+| MCP Server 安装、双模式配置与工具参考 | [packages/mcp-server/README.md](packages/mcp-server/README.md) · [packages/recteon-mcp/README.md](packages/recteon-mcp/README.md) |
 | 版本升级与破坏性变更注意事项 | [docs/process/upgrading.md](docs/process/upgrading.md) · [CHANGELOG.md](CHANGELOG.md) |
 
 ## 2. 新开发者与新 Agent 接手路径
 
-建议按以下顺序阅读，5 分钟内建立完整心智模型：
+建议按以下顺序阅读，快速建立完整心智模型：
 
 1. **工程总规范**：[AGENTS.md](AGENTS.md)（架构、环境隔离铁律、常用命令、CI 门禁）；Claude Code 用户同时参考 [CLAUDE.md](CLAUDE.md)。
 2. **自动化研发协议（Agateon Forge）**：
@@ -66,6 +66,6 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 
 ## 4. 历史归档
 
-- 已完成的自动化研发里程碑归档在 `.agents/archive/`（如 `G1/`、`G2/`）。
+- 已完成的自动化研发里程碑归档在 `.agents/archive/`。
 - 已过时的过程文档、已清偿债项复盘与早期需求稿统一归档在 `docs/archive/`（仅供历史追溯，不代表当前行为）。
 - 一次性验证/调试脚本统一归档在 `scripts/archived/` 与 `frontend/scripts/archived/`。

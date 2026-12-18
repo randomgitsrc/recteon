@@ -50,19 +50,9 @@ SOURCE_SLOTS: list[Slot] = [
     ("packages/recteon-mcp/package.json", rf'"@recteon/mcp-server": "{SEMVER}"', "mcp_server", 1),
 ]
 
-DOC_SLOTS: list[Slot] = [
-    # README.md / README.zh-CN.md
-    ("README.md", rf"version-{SEMVER}-blue", "recteon", 0),
-    ("README.zh-CN.md", rf"version-{SEMVER}-blue", "recteon", 0),
-    # INDEX.md
-    ("INDEX.md", rf"Backend/Frontend v{SEMVER}", "recteon", 0),
-    ("INDEX.md", rf"MCP Server v{SEMVER}", "mcp_server", 0),
-    # improvement-backlog.md
-    ("docs/roadmap/improvement-backlog.md", rf"Backend v{SEMVER}", "recteon", 0),
-    ("docs/roadmap/improvement-backlog.md", rf"MCP Server v{SEMVER}", "mcp_server", 0),
-    # backend/README.md health check version
-    ("backend/README.md", rf'"version": "{SEMVER}"', "recteon", 0),
-]
+# 文档遵循「代码即事实」纪律：不在 Markdown 正文硬编码版本号，而是引用 VERSIONS.json 或 GitHub Releases。
+# 因此此处仅保留源码清单（SOURCE_SLOTS）与 CHANGELOG.md 的严格版本节校验。
+DOC_SLOTS: list[Slot] = []
 
 
 def _replace_ver(match: re.Match, new_ver: str) -> str:
@@ -114,8 +104,8 @@ def ensure_changelog(versions: dict, check_only: bool, verbose: bool) -> bool:
     content = changelog.read_text()
     all_ok = True
     entries = [
-        ("recteon", versions["recteon"], f"[{versions['recteon']}]"),
-        ("mcp_server", versions["mcp_server"], f"[mcp-v{versions['mcp_server']}]"),
+        ("recteon", versions["recteon"], f"## [{versions['recteon']}]"),
+        ("mcp_server", versions["mcp_server"], f"## [mcp-v{versions['mcp_server']}]"),
     ]
 
     for ver_key, version, marker in entries:
@@ -131,7 +121,7 @@ def ensure_changelog(versions: dict, check_only: bool, verbose: bool) -> bool:
 
         today = date.today().isoformat()
         # 在 [Unreleased] 下方插入新版本节标题（保留空 Unreleased 在上，新版本节在下继承原内容）
-        new_section = f"\n## {marker} - {today}\n"
+        new_section = f"\n{marker} - {today}\n"
         if "## [Unreleased]" in content:
             content = content.replace("## [Unreleased]\n", f"## [Unreleased]\n{new_section}", 1)
             changelog.write_text(content)
