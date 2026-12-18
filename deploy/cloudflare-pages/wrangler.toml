@@ -6,6 +6,7 @@
 # Deploy:
 #   mkdir -p deploy/cloudflare-pages/dist
 #   cp -R portal/. deploy/cloudflare-pages/dist/
+#   cp llms.txt deploy/cloudflare-pages/dist/llms.txt
 #   rm -f deploy/cloudflare-pages/dist/README.md
 #   npx wrangler pages deploy deploy/cloudflare-pages/dist --project-name=recteon-portal
 
