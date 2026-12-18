@@ -226,7 +226,8 @@ class TestG3C8ReleaseGovernanceAndDependabot:
 
         changelog_text = CHANGELOG.read_text(encoding="utf-8")
         assert "## [Unreleased]" in changelog_text
-        unreleased_section = changelog_text.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
-        assert "Playwright E2E" in unreleased_section
-        assert "dependabot.yml" in unreleased_section
-        assert "make publish" in unreleased_section
+        # G3 entries live in [Unreleased] before release and under [0.1.0] once archived.
+        recent_section = changelog_text.split("## [mcp-v0.1.0]", 1)[0]
+        assert "Playwright E2E" in recent_section
+        assert "dependabot.yml" in recent_section
+        assert "make publish" in recent_section

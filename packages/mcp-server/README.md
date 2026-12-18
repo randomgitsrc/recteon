@@ -15,7 +15,7 @@ The toolset depends on deployment topology:
 
 `get_entry` works in both modes and accepts **any Recteon link** (see below).
 
-**local-mode path rules (v0.7.1+):**
+**local-mode path rules:**
 
 - `cwd` and the system temp dir (e.g. Linux `/tmp`) are allowed by default
 - `$HOME` is not allowed by default; configure `server.allowed_paths` to publish from there
@@ -23,7 +23,7 @@ The toolset depends on deployment topology:
 
 ## Tools
 
-### `get_entry` — read any Recteon link (v0.11.0+)
+### `get_entry` — read any Recteon link
 
 The star of the show. Pass any Recteon link and get clean structured JSON back — no more "I can't read this link" friction:
 
@@ -34,7 +34,7 @@ The star of the show. Pass any Recteon link and get clean structured JSON back �
 - **Return policy**: single file full content (>200 KB gets a soft warning); multi-file entries return all files when total ≤32 KB, otherwise a manifest + snippets with a `file=` hint; optional `file` param fetches one file in full
 - `publish_files` also returns a `Raw URL: {public_url}/api/v1/entries/{slug}/raw` you can hand straight back to `get_entry`
 
-### Resources — `recteon://entry/{slug}` (T015)
+### Resources — `recteon://entry/{slug}`
 
 Besides tools, the server exposes every visible entry as an MCP **resource**, which is the right primitive for "read this document" rather than "call this action":
 
@@ -55,6 +55,8 @@ Besides tools, the server exposes every visible entry as an MCP **resource**, wh
 | `delete_entry` | Delete an entry (requires `delete` scope under OAuth) |
 
 ## Quick Start
+
+> **Install choice**: Use **npm** (`@recteon/mcp-server` / `npx -y recteon-mcp`) on your workstation when running `local` mode (`publish_files` reads host files directly). Use **Docker Compose** (`docker-compose.yml` or `deploy/docker-compose.cloud.yml`) on servers running `remote` mode / OAuth 2.1.
 
 ### 1. Configure
 

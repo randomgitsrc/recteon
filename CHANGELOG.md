@@ -1,11 +1,13 @@
 # Changelog
 
-所有对 PeekView 项目的显著更改都将记录在此文件中。
+所有对 Recteon 项目的显著更改都将记录在此文件中。
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-18
 
 ### Goal G3 — Product Experience, Self-Hosting & E2E/Release Baseline
 - **Protocol-Aware Self-Hosted Cookie Policy (G3-C1)**: Unified protocol/mode-aware cookie attributes so plain HTTP and LAN IP self-hosted deployments work out of the box (login, logout, private entries, private share sub-resources) while strictly preserving `__Host-` prefix and `Secure=True` on HTTPS and `RECTEON_MODE=cloud`.

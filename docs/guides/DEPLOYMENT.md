@@ -1,162 +1,154 @@
 # Recteon 部署与使用指南
 
-> 完整的环境部署、使用教程和卸载说明
+> 完整的环境选型、安装部署、配置参考、使用教程与排障说明。
 >
-> 如需启用可选的 **OAuth 2.1 授权服务与远程多用户 MCP（Google Gemini / OpenAI ChatGPT 接入）**，请参阅 [OAuth 部署与运维指南](./oauth-deployment.md)。
+> - 版本真相源：[`VERSIONS.json`](../../VERSIONS.json) · [GitHub Releases](https://github.com/randomgitsrc/recteon/releases)
+> - 可选 **OAuth 2.1 授权服务与远程多用户 MCP（Google Gemini / OpenAI ChatGPT 接入）**：请参阅 [OAuth 部署与运维指南](./oauth-deployment.md)
 
-## 📋 目录
+## 目录
 
-1. [环境要求](#环境要求)
-2. [安装部署](#安装部署)
-3. [配置说明](#配置说明)
-4. [使用教程](#使用教程)
-5. [卸载清理](#卸载清理)
-6. [故障排除](#故障排除)
+1. [场景选型：主程序与 MCP Server 分别怎么装](#场景选型主程序与-mcp-server-分别怎么装)
+2. [环境要求](#环境要求)
+3. [安装与启动](#安装与启动)
+4. [配置说明](#配置说明)
+5. [MCP Server 部署](#mcp-server-部署)
+6. [使用教程](#使用教程)
+7. [卸载清理](#卸载清理)
+8. [故障排除](#故障排除)
+9. [Cloud 生产就绪部署方案与外部资源治理](#cloud-生产就绪部署方案与外部资源治理)
+
+---
+
+## 场景选型：主程序与 MCP Server 分别怎么装
+
+Recteon 由两个独立发版的组件构成：**Recteon 主程序（含 Web UI、REST API 与 CLI）** 与 **MCP Server**。请按你的拓扑选择，不必把所有方式都装一遍：
+
+| 使用场景 | Recteon 主程序 | MCP Server | 说明 |
+| :--- | :--- | :--- | :--- |
+| **只用官方 Hub**（`https://hub.recteon.com`） | 无需安装（仅需终端 CLI 时再装 `pipx install recteon`） | 远程 OAuth MCP 无需安装；仅需本机 `local` 模式直传本地大文件时用 **npm** 安装 | 零服务器运维，官方 Hub 已内置远程 OAuth 2.1 MCP |
+| **个人电脑自托管 + 本机 Agent**（Claude Code / Cursor / OpenCode） | **PyPI**（`pipx install recteon`） | **npm**（`npm install -g @recteon/mcp-server` 或 `npx -y recteon-mcp`） | PyPI wheel 已内置构建好的前端静态资源与 CLI；MCP 用 npm 原生跑在本机可直接通过 `local` 模式读取宿主机文件，无需容器卷挂载映射 |
+| **服务器 / 团队 / 云端生产部署**（如 `hub.recteon.com`） | **Docker Compose**（GHCR 镜像） | **Docker Compose**（GHCR 镜像，同栈编排） | 多服务编排、Caddy 自动 HTTPS、健康检查、日志轮转与可选 Litestream R2 备份一条命令到位 |
 
 ---
 
 ## 环境要求
 
-| 项目 | 最低版本 | 推荐版本 |
-|------|---------|---------|
-| Python | 3.12 | 3.12+ |
-| 操作系统 | Linux/macOS/Windows | Linux |
-| 内存 | 512MB | 1GB+ |
-| 磁盘空间 | 100MB | 500MB+ |
+运行时最低版本以源码清单为准（代码即事实，不在此硬编码具体小版本）：
+
+- **Recteon 主程序（Python）**：见 [`backend/pyproject.toml`](../../backend/pyproject.toml) 的 `requires-python`
+- **MCP Server（Node.js）**：见 [`packages/mcp-server/package.json`](../../packages/mcp-server/package.json) 的 `engines.node`
+- **从源码构建前端（Node.js）**：见 [`frontend/package.json`](../../frontend/package.json) 的 `engines.node`
+- **服务器 / 容器部署**：Docker Engine + Docker Compose v2
 
 ---
 
-## 安装部署
+## 安装与启动
 
-### 方式一：pipx 安装（推荐）
+### 方式一：PyPI / pipx 安装（个人本机与 CLI 推荐）
 
-[pipx](https://pypa.github.io/pipx/) 是安装 Python CLI 应用的最佳方式，它会自动创建隔离的虚拟环境，避免依赖冲突。
+[pipx](https://pypa.github.io/pipx/) 会自动创建隔离虚拟环境并注册 `recteon` 命令，PyPI wheel 已包含编译好的前端 Web UI 静态资源：
 
 ```bash
-# 安装 pipx（如果尚未安装）
+# 安装 pipx（若尚未安装）
 # macOS: brew install pipx && pipx ensurepath
 # Ubuntu/Debian: sudo apt install pipx && pipx ensurepath
 
-# 安装 recteon
 pipx install recteon
-
-# 验证安装
 recteon --version
+
+# 启动服务（默认监听 http://127.0.0.1:8080）
+recteon serve
+
+# 允许局域网/外部访问
+recteon serve --host 0.0.0.0 --port 8080
 ```
 
-**pipx 优势：**
-- 自动隔离依赖，不会与系统 Python 包冲突
-- 自动添加到 PATH
-- 支持一键升级：`pipx upgrade recteon`
-- 支持卸载：`pipx uninstall recteon`
+若不使用 `pipx`，可在独立虚拟环境中用 `pip install recteon` 安装。
 
-### 方式二：pip 安装
+### 方式二：Docker Compose / GHCR 镜像（服务器与生产推荐）
 
-如果无法使用 pipx，也可以用 pip 安装（建议使用虚拟环境）：
+`.github/workflows/docker-publish.yml` 在 `v*` tag 推送时构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR：
 
-```bash
-# 创建虚拟环境（避免与系统 Python 冲突）
-python3 -m venv ~/.venvs/recteon
-source ~/.venvs/recteon/bin/activate
+- 主程序镜像：`ghcr.io/randomgitsrc/recteon:<version>`
+- MCP Server 镜像：`ghcr.io/randomgitsrc/recteon-mcp:<version>`
 
-# 安装
-pip install recteon
+> 请从 [GitHub Releases](https://github.com/randomgitsrc/recteon/releases) 或 [`VERSIONS.json`](../../VERSIONS.json) 查看最新 `<version>` 并显式指定版本号拉取（tag 发布不会产生 `latest` 标签）。
 
-# 创建符号链接到 PATH（可选）
-ln -s ~/.venvs/recteon/bin/recteon ~/.local/bin/recteon
-```
-
-### 方式三：从源码安装（当前可用）
+**Docker Compose 一键启动（主程序 + MCP Server）：**
 
 ```bash
-# 1. 克隆仓库
 git clone https://github.com/randomgitsrc/recteon.git
-cd recteon/backend
+cd recteon
 
-# 2. 创建虚拟环境（推荐）
-python3 -m venv venv
+# 本地 / 局域网自托管栈（Recteon :8080 + MCP Server :33333）
+docker compose up -d
 
-# 3. 激活虚拟环境
-# Linux/macOS:
-source venv/bin/activate
-# Windows:
-# venv\Scripts\activate
-
-# 4. 安装
-pip install -e .
-
-# 5. 验证安装
-recteon --version
+# 生产云栈（Caddy 自动 HTTPS + Recteon + MCP + 可选 Litestream R2 备份）
+bash scripts/init-cloud-env.sh
+docker compose -f deploy/docker-compose.cloud.yml --env-file deploy/.env.cloud up -d
 ```
 
-### 方式四：Docker 部署（可选）
-
-**预构建镜像（推荐）**：`.github/workflows/docker-publish.yml` 在 `v*` tag 推送、release 发布或手动触发时，构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR。镜像 tag 由 `docker/metadata-action` 生成：`{{version}}`（如 `0.1.0`）与 `{{major}}.{{minor}}`（如 `0.1`）。
-
-> `latest` 仅在**默认分支**（`main`）构建时附加；由于该 workflow 只由 tag/release 触发，实际发布**不会**产生 `latest`。请显式指定版本号拉取。
+**单容器快速运行或本地构建：**
 
 ```bash
-docker run -d -p 8080:8080 -v recteon-data:/data ghcr.io/randomgitsrc/recteon:0.1.0
-# MCP Server 镜像：ghcr.io/randomgitsrc/recteon-mcp:0.1.0
-```
+# 直接运行预构建镜像（将 <version> 替换为 Releases 中的具体版本）
+docker run -d -p 8080:8080 -v recteon-data:/data ghcr.io/randomgitsrc/recteon:<version>
 
-**本地构建**：
-
-```bash
-# 构建镜像（多阶段：前端 Vue 3 构建 + Python 3.12 运行时）
+# 或在仓库根目录基于统一多阶段 Dockerfile 本地构建
 docker build -t recteon .
-
-# 运行容器
 docker run -d -p 8080:8080 -v recteon-data:/data recteon
 ```
 
 > 根目录 `Dockerfile` 为唯一构建入口，根目录 `docker-compose.yml` 与 `deploy/docker-compose.cloud.yml` 均已对齐该多阶段构建入口、`/health` 探活与日志轮转策略。
 
-### 方式五：系统服务部署（推荐生产环境）
+### 方式三：从源码安装（二次开发或离线构建）
 
-Recteon 0.1.6+ 内置了服务管理命令，支持一键安装为系统服务：
-
-#### Linux (systemd)
+源码安装需要**先构建前端并复制到后端静态目录**，否则打开 Web 页面会缺少前端资源：
 
 ```bash
-# 安装为系统服务（需要 sudo）
+# 1. 克隆仓库
+git clone https://github.com/randomgitsrc/recteon.git
+cd recteon
+
+# 2. 构建前端并写入 backend/recteon/static/
+cd frontend
+npm ci
+npm run build
+cd ..
+mkdir -p backend/recteon/static
+cp -r frontend/dist/* backend/recteon/static/
+
+# 3. 创建隔离虚拟环境并安装后端
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -c backend/requirements.lock -e ./backend
+
+# 4. 验证并启动
+recteon --version
+recteon serve
+```
+
+### 方式四：裸机系统服务（systemd / launchd + 反向代理）
+
+如果不使用 Docker，可通过 `recteon service` 将主程序注册为系统服务（支持 Linux `systemd` 与 macOS `launchd`）：
+
+```bash
+# Linux 系统级服务（需要 sudo）
 sudo recteon service install --base-url https://yourdomain.com
 
-# 或使用用户级服务（无需 sudo，仅当前用户可用）
+# 或用户级服务（Linux / macOS，无需 sudo）
 recteon service install --user --base-url https://yourdomain.com
 
-# 管理命令
-recteon service status    # 查看服务状态
-recteon service start     # 启动服务
-recteon service stop      # 停止服务
-recteon service uninstall # 卸载服务
-```
-
-服务特性：
-- 开机自启动
-- 自动重启（崩溃后 5 秒重启）
-- 日志管理（通过 `journalctl -u recteon` 查看）
-
-#### macOS (launchd)
-
-```bash
-# 安装为用户服务
-recteon service install --user
-
-# 管理命令与 Linux 相同
+# 常用管理命令
 recteon service status
+recteon service start
+recteon service stop
+recteon service uninstall
 ```
 
-#### 使用反向代理（Nginx + HTTPS）
+> `--base-url` 用于告知 Recteon 外部访问域名，确保生成的分享链接与回调地址指向 `https://yourdomain.com` 而非 `http://127.0.0.1:8080`。
 
-结合 `--base-url` 选项使用反向代理：
-
-```bash
-# 1. 安装服务并指定外部域名
-sudo recteon service install --base-url https://hub.recteon.com
-
-# 2. 配置 Nginx
-```
+**Nginx 反向代理参考配置：**
 
 ```nginx
 server {
@@ -186,153 +178,46 @@ server {
 }
 ```
 
-**为什么需要 `--base-url`**：
-- 当使用反向代理时，Recteon 内部生成的 URL（如创建条目时返回的链接）需要知道外部域名
-- 例如：`recteon create` 会返回 `https://hub.recteon.com/xxxxx` 而不是 `http://127.0.0.1:8080/xxxxx`
-
----
-
-## 启动服务
-
-### 本地开发模式
-
-```bash
-# 默认启动（localhost:8080）
-recteon serve
-
-# 指定端口
-recteon serve --port 3000
-
-# 允许外部访问（局域网/服务器）
-recteon serve --host 0.0.0.0 --port 8080
-
-# 后台运行（Linux）
-nohup recteon serve --host 0.0.0.0 --port 8080 > recteon.log 2>&1 &
-```
-
-### 生产环境部署
-
-#### Linux 服务器 + systemd
-
-创建服务文件 `/etc/systemd/system/recteon.service`：
-
-```ini
-[Unit]
-Description=Recteon Service
-After=network.target
-
-[Service]
-Type=simple
-User=www-data
-WorkingDirectory=/opt/recteon
-Environment=RECTEON_STORAGE__DATA_DIR=/var/recteon/data
-Environment=RECTEON_STORAGE__DB_PATH=/var/recteon/recteon.db
-Environment=RECTEON_SERVER__HOST=0.0.0.0
-Environment=RECTEON_SERVER__PORT=8080
-ExecStart=/opt/recteon/venv/bin/recteon serve
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-启动服务：
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable recteon
-sudo systemctl start recteon
-sudo systemctl status recteon
-```
-
-#### Nginx 反向代理（推荐）
-
-```nginx
-server {
-    listen 80;
-    server_name hub.recteon.com;
-    return 301 https://$server_name$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name hub.recteon.com;
-
-    ssl_certificate /path/to/cert.pem;
-    ssl_certificate_key /path/to/key.pem;
-
-    location / {
-        proxy_pass http://localhost:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
-    }
-}
-```
-
 ---
 
 ## 配置说明
 
 ### 环境变量
 
-| 变量 | 默认值 | 说明 | 示例 |
-|------|--------|------|------|
-| `RECTEON_SERVER__HOST` | `0.0.0.0` | 服务绑定地址（仅本机访问设为 `127.0.0.1`） | `127.0.0.1` |
-| `RECTEON_SERVER__PORT` | `8080` | 服务端口 | `80` |
-| `RECTEON_SERVER__BASE_URL` | - | 外部访问 URL（用于反向代理） | `https://example.com` |
-| `RECTEON_SERVER__API_KEY` | - | 全局 API 认证密钥（创建 ownerless 条目） | `your-secret-key` |
-| `RECTEON_SERVER__CORS_ORIGINS` | `http://localhost:5173` | CORS 允许来源 | `https://yourdomain.com` |
-| `RECTEON_STORAGE__DATA_DIR` | `~/.recteon/data` | 文件存储目录 | `/var/recteon/data` |
-| `RECTEON_STORAGE__DB_PATH` | `~/.recteon/recteon.db` | SQLite 数据库路径 | `/var/recteon/recteon.db` |
-| `RECTEON_STORAGE__ALLOWED_PATHS` | `[]` | 允许读取的本地路径 | `/home/user/docs,/data` |
-| `RECTEON_AUTH__SECRET_KEY` | - | JWT 签名密钥（空=自动生成） | `your-jwt-secret` |
-| `RECTEON_AUTH__TOKEN_EXPIRE_DAYS` | `7` | JWT Token 有效期（天） | `30` |
-| `RECTEON_AUTH__ALLOW_REGISTRATION` | `true` | 是否允许新用户注册 | `false` |
-| `RECTEON_AUTH__ALLOW_ANONYMOUS_CREATE` | `true` | 是否允许匿名创建条目 | `false` |
-| `RECTEON_LIMITS__MAX_FILE_SIZE` | `10485760` | 单文件最大大小（10MB） | `20971520` |
-| `RECTEON_LIMITS__MAX_ENTRY_FILES` | `50` | 单条目最大文件数 | `100` |
-| `RECTEON_LIMITS__MAX_PER_PAGE` | `50` | 每页最大条目数 | `100` |
-| `RECTEON_CLEANUP__CHECK_ON_START` | `true` | 启动时检查过期条目 | `false` |
-| `RECTEON_CLEANUP__INTERVAL_SECONDS` | `3600` | 清理间隔（0=禁用） | `7200` |
-| `RECTEON_LOGGING__LEVEL` | `INFO` | 日志级别 | `DEBUG` |
-| `RECTEON_REMOTE__URL` | - | 远程服务端地址（远程 CLI 模式）| `https://hub.recteon.com` |
-| `RECTEON_REMOTE__API_KEY` | - | 远程 API 认证密钥 | `rc_live_your-key` |
-| `RECTEON_REMOTE__TOKEN` | - | 远程 JWT 用户 token | - |
-| `RECTEON_REMOTE__TIMEOUT` | `30` | 远程请求超时（秒）| `60` |
-| `RECTEON_REMOTE__VERIFY_SSL` | `true` | 远程 SSL 证书校验 | `false` |
+完整字段定义与默认值以 [`backend/recteon/config.py`](../../backend/recteon/config.py) 为权威真相源（云端模板见 [`deploy/.env.cloud.example`](../../deploy/.env.cloud.example)）。嵌套配置使用双下划线 `__` 分隔（如 `storage.data_dir` → `RECTEON_STORAGE__DATA_DIR`）。常用项如下：
 
-**注意**：`__` 分隔符用于访问嵌套配置（如 `storage.data_dir` → `RECTEON_STORAGE__DATA_DIR`）
+| 变量 | 说明 | 示例 |
+|------|------|------|
+| `RECTEON_MODE` | 运行模式（`self-hosted` / `cloud`；`cloud` 强制关闭匿名写入） | `cloud` |
+| `RECTEON_SERVER__HOST` | 服务绑定地址（默认仅本机 `127.0.0.1`，对外暴露设为 `0.0.0.0`） | `0.0.0.0` |
+| `RECTEON_SERVER__PORT` | 服务监听端口 | `8080` |
+| `RECTEON_SERVER__BASE_URL` | 外部访问 URL（反向代理或自定义端口时必填） | `https://hub.recteon.com` |
+| `RECTEON_SERVER__API_KEY` | 全局主 API 密钥（可选） | `your-secret-key` |
+| `RECTEON_SERVER__CORS_ORIGINS` | CORS 允许来源列表 | `["https://hub.recteon.com","https://recteon.com"]` |
+| `RECTEON_STORAGE__DATA_DIR` | 文件存储目录 | `/var/recteon/data` |
+| `RECTEON_STORAGE__DB_PATH` | SQLite 数据库路径 | `/var/recteon/recteon.db` |
+| `RECTEON_STORAGE__ALLOWED_PATHS` | 允许后端读取的本地路径白名单 | `["/data/docs"]` |
+| `RECTEON_AUTH__SECRET_KEY` | JWT 签名密钥（空则自动生成并持久化） | `your-32byte-hex` |
+| `RECTEON_AUTH__ALLOW_REGISTRATION` | 是否允许新用户注册 | `false` |
+| `RECTEON_AUTH__ALLOW_ANONYMOUS_CREATE` | 是否允许匿名创建条目 | `false` |
+| `RECTEON_LIMITS__MAX_FILE_SIZE` | 单文件大小上限（字节，默认值见 `config.py`） | `20971520` |
+| `RECTEON_CLEANUP__INTERVAL_SECONDS` | 过期清理周期（秒，`0` 表示禁用） | `3600` |
+| `RECTEON_REMOTE__URL` | Remote CLI 目标服务端地址 | `https://hub.recteon.com` |
+| `RECTEON_REMOTE__API_KEY` | Remote CLI 使用的 `rc_live_` API Key | `rc_live_your-key` |
 
-### 配置文件（推荐生产环境）
-
-创建 `~/.recteon/config.yaml`：
+### 配置文件（`~/.recteon/config.yaml`）
 
 ```yaml
 server:
-  host: 0.0.0.0
+  host: 127.0.0.1
   port: 8080
   base_url: https://hub.recteon.com
 storage:
   data_dir: /var/recteon/data
   db_path: /var/recteon/recteon.db
-  allowed_paths:
-    - /home/user/documents
 auth:
-  secret_key: ""  # 空=自动生成
-  token_expire_days: 7
   allow_registration: true
   allow_anonymous_create: true
-limits:
-  max_file_size: 10485760
-  max_entry_files: 50
-  max_per_page: 50
 remote:
   url: https://hub.recteon.com
   api_key: rc_live_your-api-key
@@ -340,84 +225,51 @@ remote:
   verify_ssl: true
 ```
 
-**Remote CLI 配置说明**（v0.1.25+）：
-- `remote.url`: 远程服务端地址，设置后 CLI 自动使用远程模式
-- `remote.api_key`: 用户级 API Key（`rc_live_` 前缀）或全局 API Key
-- `remote.token`: JWT 用户认证 token（通过 `recteon login` 获取）
-- `remote.timeout`: HTTP 请求超时时间（秒）
-- `remote.verify_ssl`: 是否验证 SSL 证书（自签名证书可设为 `false`）
+- `remote.url` 设置后，CLI 自动切换为远程模式；支持 `remote.api_key`（`rc_live_` 前缀）或 `recteon login` 获取的 `remote.token`。
 
-### .env 文件（适合 Docker/临时配置）
+### `.env` 文件（适合 Docker / 临时启动）
 
-```bash
-# 数据和数据库
-RECTEON_STORAGE__DATA_DIR=/var/recteon/data
-RECTEON_STORAGE__DB_PATH=/var/recteon/recteon.db
-
-# 网络配置
-RECTEON_SERVER__HOST=0.0.0.0
-RECTEON_SERVER__PORT=8080
-
-# 安全（建议生产环境启用）
-RECTEON_SERVER__API_KEY=your-random-secret-key-here
-
-# CORS（多域名用逗号分隔）
-RECTEON_SERVER__CORS_ORIGINS=https://yourdomain.com,https://app.yourdomain.com
-```
-
-加载配置：
-
-```bash
-# 方式1：导出环境变量
-export $(cat .env | xargs)
-recteon serve
-
-# 方式2：使用 direnv（自动加载）
-# 安装 direnv，创建 .envrc 文件包含上述内容
-```
+云端可直接运行 `bash scripts/init-cloud-env.sh` 基于 `deploy/.env.cloud.example` 生成强随机密钥配置；本地临时启动也可将变量写入 `.env` 后通过 `set -a && source .env && set +a && recteon serve` 加载。
 
 ---
 
 ## MCP Server 部署
 
-MCP Server 允许 AI Agent（Claude Code、Cursor 等）通过 MCP 协议直接操作 Recteon。
+MCP Server 让 AI Agent（Claude Code、Cursor、OpenCode、Gemini、ChatGPT 等）通过 Streamable HTTP 协议发布并读回 Recteon 内容。
 
-### 方式一：Docker Compose（推荐）
-
-```bash
-# 使用项目自带的 docker-compose.yml
-docker compose up -d
-
-# 包含两个服务：
-# - recteon (端口 8080)：主服务
-# - mcp-server (端口 33333)：MCP Server
-```
-
-### 方式二：npm 全局安装
+### 方式一：npm 原生运行（个人本机 `local` 模式推荐）
 
 ```bash
-# 安装
-npm install -g @recteon/mcp-server
+npm install -g @recteon/mcp-server     # 或按需执行：npx -y recteon-mcp
 
-# 启动（需要先运行 Recteon 后端）
-RECTEON_URL=http://127.0.0.1:8080 \
-RECTEON_PUBLIC_URL=http://127.0.0.1:8080 \
-recteon-mcp serve
+# 1. 在 Recteon 端生成个人 API Key（或通过 Web UI Settings -> API Keys 创建）
+recteon apikey create "My Agent"
+
+# 2. 配置并启动 MCP Server
+recteon-mcp config set recteon.url http://127.0.0.1:8080
+recteon-mcp config set recteon.public_url http://127.0.0.1:8080
+recteon-mcp config set server.mode local
+recteon-mcp serve                      # http://127.0.0.1:33333/mcp
 ```
 
-### 配置 AI Agent
+### 方式二：Docker Compose（服务器 / 团队 `remote` 模式推荐）
+
+```bash
+git clone https://github.com/randomgitsrc/recteon.git
+cd recteon
+docker compose up -d                   # 同时拉起 recteon (:8080) 与 mcp-server (:33333)
+```
+
+### 配置 AI Agent 客户端
 
 **Claude Code：**
 
 ```bash
-# 添加 MCP Server（使用你的 rc_live_ API Key）
-claude mcp add recteon -t http http://localhost:33333/mcp \
+claude mcp add recteon --transport http http://localhost:33333/mcp \
   --header "Authorization: Bearer rc_live_your_api_key_here"
 ```
 
-**Cursor / 其他 MCP 客户端：**
-
-在 MCP 配置文件中添加：
+**Cursor / 其他支持 Streamable HTTP 的客户端：**
 
 ```json
 {
@@ -430,18 +282,19 @@ claude mcp add recteon -t http http://localhost:33333/mcp \
 }
 ```
 
-### MCP Server 环境变量
+### MCP Server 常用环境变量
 
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `RECTEON_URL` | 必填 | Recteon 后端 URL（内部访问） |
-| `RECTEON_PUBLIC_URL` | 必填 | Recteon 公开 URL（用于生成链接） |
-| `MCP_PORT` | `33333` | MCP Server 端口 |
-| `MCP_HOST` | `0.0.0.0` | 绑定地址 |
-| `MCP_CORS_ORIGINS` | `*` | CORS 允许来源 |
-| `LOG_LEVEL` | `info` | 日志级别 |
+完整配置项与优先级规则见 [`packages/mcp-server/README.md`](../../packages/mcp-server/README.md)：
 
-> **注意：** MCP Server v0.2.0 不再需要 `MCP_TOKEN` 或 `RECTEON_API_KEY` 环境变量。用户通过 `rc_live_` API Key 认证，每个用户使用自己的 Key。
+| 变量 | 说明 |
+|------|------|
+| `RECTEON_URL` | **必填**，MCP Server 访问 Recteon 后端的内部地址 |
+| `RECTEON_PUBLIC_URL` | **必填**，返回给人类浏览器的公开地址 |
+| `MCP_PORT` / `MCP_HOST` | MCP Server 监听端口与绑定地址 |
+| `MCP_MODE` | `remote`（默认）或 `local` |
+| `MCP_CORS_ORIGINS` | CORS 允许来源（逗号分隔） |
+| `MCP_LOG_LEVEL` | 日志级别（`debug` / `info` / `warn` / `error`） |
+| `MCP_OAUTH_ENABLED` | 启用远程多用户 OAuth 2.1 模式（需配合 `RECTEON_API_KEY` 服务内省密钥，详见 [oauth-deployment.md](./oauth-deployment.md)） |
 
 ---
 
