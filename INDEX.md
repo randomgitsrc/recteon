@@ -13,6 +13,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 | OAuth 2.1 授权与远程多用户 MCP（Gemini / ChatGPT） | [docs/guides/oauth-deployment.md](docs/guides/oauth-deployment.md) |
 | 后端 REST API 与 CLI 命令参考 | [backend/README.md](backend/README.md) |
 | 网站前端（Web UI）功能与构建说明 | [frontend/README.md](frontend/README.md) |
+| 官网门户（`recteon.com` Portal）说明与静态部署 | [portal/README.md](portal/README.md) |
 | MCP Server 安装、双模式配置与 7 个工具参考 | [packages/mcp-server/README.md](packages/mcp-server/README.md) · [packages/recteon-mcp/README.md](packages/recteon-mcp/README.md) |
 | 版本升级与破坏性变更注意事项 | [docs/process/upgrading.md](docs/process/upgrading.md) · [CHANGELOG.md](CHANGELOG.md) |
 
@@ -57,7 +58,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 |-------------|------|
 | `docs/architecture/` | 架构边界与安全模型：[authz-model.md](docs/architecture/authz-model.md)、[html-preview-security-modes.md](docs/architecture/html-preview-security-modes.md)、[sqlite-concurrency.md](docs/architecture/sqlite-concurrency.md) |
 | `docs/decisions/` | 架构决策记录 ADR：[health-check-200-vs-503.md](docs/decisions/health-check-200-vs-503.md)、[mcp-no-update-entry.md](docs/decisions/mcp-no-update-entry.md)、[mcp-vs-cli-positioning.md](docs/decisions/mcp-vs-cli-positioning.md) |
-| `docs/design-notes/` | 功能设计说明：[team-visibility.md](docs/design-notes/team-visibility.md) |
+| `docs/design-notes/` | 功能与品牌视觉设计说明：[team-visibility.md](docs/design-notes/team-visibility.md)、[identity-redesign.md](docs/design-notes/identity-redesign.md)、[brand-v1/ecosystem-review.md](docs/design-notes/brand-v1/ecosystem-review.md)、[brand-v1/portal-design.md](docs/design-notes/brand-v1/portal-design.md)、[brand-v1/visual-review.md](docs/design-notes/brand-v1/visual-review.md) |
 | `docs/specs/` | 生效中的契约规格：[authz-spec.yaml](docs/specs/authz-spec.yaml) |
 | `docs/notes/` | 持续沉淀的工程经验：[debug-lessons.md](docs/notes/debug-lessons.md)、[lessons.md](docs/notes/lessons.md)、[svg-mermaid-patterns.md](docs/notes/svg-mermaid-patterns.md) |
 | `docs/strategy/` & `docs/roadmap/` | 产品定位：[product-positioning.md](docs/strategy/product-positioning.md)；待办路线：[improvement-backlog.md](docs/roadmap/improvement-backlog.md) |
