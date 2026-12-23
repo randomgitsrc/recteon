@@ -271,7 +271,10 @@ def validate_and_normalize_governance(
                 exclude_auth_type=exclude_auth_type,
                 exclude_id=exclude_id,
             ):
-                raise ConflictError(f"agent_key '{cleaned}' is already in use for this user")
+                raise ConflictError(
+                    f"agent_key '{cleaned}' is already used by another active connection. "
+                    "Choose a different key or revoke the existing active connection in Settings."
+                )
             updates["agent_key"] = cleaned
 
     if check("client_type") and (fields_set is not None or client_type is not None):
@@ -287,10 +290,17 @@ def validate_and_normalize_governance(
             updates["notes"] = str(notes).strip()[:500]
 
     if check("default_team_id") and (fields_set is not None or default_team_id is not None):
-        if default_team_id is None:
+        if default_team_id is None or (isinstance(default_team_id, str) and not default_team_id.strip()):
             updates["default_team_id"] = None
         else:
-            team = session.get(Team, int(default_team_id))
+            raw_team = default_team_id
+            team = None
+            if isinstance(raw_team, int) or (isinstance(raw_team, str) and raw_team.strip().isdigit()):
+                team = session.get(Team, int(str(raw_team).strip()))
+            elif isinstance(raw_team, str):
+                team = session.exec(
+                    __import__("sqlmodel").select(Team).where(Team.slug == raw_team.strip())
+                ).first()
             if team is None:
                 raise ParameterValidationError(f"default_team_id not found: {default_team_id}")
             if team.owner_id != user_id:
@@ -302,7 +312,7 @@ def validate_and_normalize_governance(
                 ).first()
                 if membership is None:
                     raise ParameterValidationError("User is not a member of default_team_id")
-            updates["default_team_id"] = int(default_team_id)
+            updates["default_team_id"] = int(team.id)
 
     if check("default_visibility") and (fields_set is not None or default_visibility is not None):
         if default_visibility is None or not str(default_visibility).strip():

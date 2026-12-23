@@ -14,7 +14,7 @@ export interface GrantItem {
   agent_key?: string | null
   client_type?: string | null
   notes?: string | null
-  default_team_id?: number | null
+  default_team_id?: number | string | null
   default_visibility?: 'private' | 'team' | 'public' | null
   delete_policy?: 'any' | 'own_only' | 'disabled' | null
   last_used_at?: string | null
@@ -60,7 +60,7 @@ export interface ConsentSubmission {
   agent_key?: string | null
   client_type?: string | null
   notes?: string | null
-  default_team_id?: number | null
+  default_team_id?: number | string | null
   default_visibility?: 'private' | 'team' | 'public' | null
   delete_policy?: 'any' | 'own_only' | 'disabled' | null
 }

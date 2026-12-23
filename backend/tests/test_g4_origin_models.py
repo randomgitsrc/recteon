@@ -354,18 +354,32 @@ def test_agent_key_uniqueness_and_cross_table_helper(tmp_path: Path) -> None:
                 session.commit()
             session.rollback()
 
-            # Revoked grant keeps its historical agent_key permanently reserved for alice
+            # Revoked grant releases agent_key for reuse by a new active grant (v0.1.3 policy)
             g1.revoked_at = datetime.now(timezone.utc).replace(tzinfo=None)
             session.add(g1)
             session.commit()
 
+            assert is_agent_key_available(session, alice.id, "gemini-a") is True
+
+            g2 = OAuthGrant(
+                user_id=alice.id,
+                client_id="client-c",
+                scopes="read write",
+                agent_key="gemini-a",
+                display_label="Gemini A (new)",
+            )
+            session.add(g2)
+            session.commit()
+            session.refresh(g2)
+            assert g2.id != g1.id
+
+            # A second concurrent active grant with the same agent_key is still rejected
             session.add(
                 OAuthGrant(
                     user_id=alice.id,
-                    client_id="client-c",
+                    client_id="client-d",
                     scopes="read write",
                     agent_key="gemini-a",
-                    display_label="Gemini A (new)",
                 )
             )
             with pytest.raises(IntegrityError):
@@ -373,7 +387,6 @@ def test_agent_key_uniqueness_and_cross_table_helper(tmp_path: Path) -> None:
             session.rollback()
 
             assert is_agent_key_available(session, alice.id, "gemini-a") is False
-            session.refresh(g1)
 
             # Cross-table validation helper
             assert not is_agent_key_available(session, alice.id, "opencode")
@@ -390,7 +403,7 @@ def test_agent_key_uniqueness_and_cross_table_helper(tmp_path: Path) -> None:
                 alice.id,
                 "gemini-a",
                 exclude_auth_type="oauth",
-                exclude_id=g1.id,
+                exclude_id=g2.id,
             )
             assert is_agent_key_available(session, alice.id, "gemini-b")
             assert is_agent_key_available(session, bob.id, "gemini-a")

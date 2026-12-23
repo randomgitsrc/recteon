@@ -110,18 +110,17 @@ def verify_same_origin(request: Request) -> str:
     return origin
 
 
-def verify_consent_csrf(
+def peek_consent_csrf(
     request: Request,
     *,
     user: User,
     client_id: str | None = None,
     state: str | None = None,
 ) -> OAuthConsentPending:
-    """Verify origin + ``X-CSRF-Token`` and atomically consume the pending row.
+    """Verify origin + ``X-CSRF-Token`` without consuming the pending row.
 
-    Raises ``ForbiddenError`` (403) on missing/tampered/expired/replayed tokens or
-    cross-origin submissions.  The pending row is consumed only after every check
-    passed, so a failed attempt never invalidates a legitimate token.
+    Allows downstream parameter validation (e.g. governance conflict checks) to
+    reject cleanly without burning a legitimate single-use CSRF token.
     """
     verify_same_origin(request)
 
@@ -136,14 +135,31 @@ def verify_consent_csrf(
         client_id=client_id,
     )
     if pending is None:
-        raise _forbidden("CSRF_INVALID", "Invalid or already consumed CSRF token")
+        raise _forbidden("CSRF_INVALID", "Authorization session expired or already used")
 
     if state is not None and pending.state is not None and state != pending.state:
         raise _forbidden("CSRF_INVALID", "CSRF token does not match the pending request")
 
+    return pending
+
+
+def consume_consent_csrf(request: Request, pending: OAuthConsentPending) -> None:
+    """Atomically consume a previously verified pending consent row."""
+    store = get_oauth_store(request)
     if pending.id is None or not store.consume_pending_consent(
         int(pending.id), status=PENDING_STATUS_CONSUMED
     ):
-        raise _forbidden("CSRF_INVALID", "Invalid or already consumed CSRF token")
+        raise _forbidden("CSRF_INVALID", "Authorization session expired or already used")
 
+
+def verify_consent_csrf(
+    request: Request,
+    *,
+    user: User,
+    client_id: str | None = None,
+    state: str | None = None,
+) -> OAuthConsentPending:
+    """Verify origin + ``X-CSRF-Token`` and atomically consume the pending row."""
+    pending = peek_consent_csrf(request, user=user, client_id=client_id, state=state)
+    consume_consent_csrf(request, pending)
     return pending

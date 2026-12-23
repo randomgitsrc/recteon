@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-23
+
+### Changed
+- **`agent_key` 改为仅在活跃连接间唯一**：OAuth Grant 撤销后（`revoked_at IS NOT NULL`）自动释放其 `agent_key` 供重新授权沿用（如断开重连继续使用 `google-x`），同时保留 `entries.id`、`api_keys.id`、`oauth_grants.id` 主键单调不复用，确保历史来源快照、`own_only` 判断与审计隔离不受影响。启动时自动检测并将旧版 v0.1.2 的 `ux_oauth_grants_user_agent_key` 唯一索引迁移为 `WHERE agent_key IS NOT NULL AND revoked_at IS NULL`。
+
+### Fixed
+- **OAuth 授权同意两阶段 CSRF 校验**：`POST /api/v1/oauth/authorize/consent` 先执行只读 `peek_consent_csrf()` 校验会话，完成 `validate_and_normalize_governance()` 后再消费 CSRF token 并创建/复用 Grant，避免 `409`/`422` 治理参数冲突提前烧毁一次性 token 或留下 `agent_key = NULL` 的孤儿授权记录。
+- **团队默认值支持 ID 或 Slug**：`validate_and_normalize_governance()` 的 `default_team_id` 同时接受数字 ID 与团队 `slug`，兼容授权页团队下拉框提交。
+
+### Improved
+- **OAuth 授权页交互与错误提示优化**：`Default Visibility` 与 `Default Team` 下拉框联动（仅选择 `team` 时展示所属团队选择，不再要求手填数字 ID）；为 `Connection Label`、`Agent Key`、`Default Visibility`、`Delete Policy` 补充通俗说明与推荐默认值；遇到 `CSRF_INVALID` 自动刷新授权上下文并给出清晰提示，遇到 `agent_key` 冲突返回可读指引。
+
 ## [0.1.2] - 2026-12-23
 
 ### Added
