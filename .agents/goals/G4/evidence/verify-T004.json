@@ -5,14 +5,14 @@
   "task_id": "T004",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_stamping.py tests/test_oauth_mcp_compat.py -q",
   "exit_code": 0,
-  "head_sha": "28c9b7302defe334816b285f0322e10b7c22ee5a",
+  "head_sha": "14ddd68497262449bf18238723237fc82503d0d4",
   "product_tree_digest": "7d02395dcd2a7be3c77e395098f536b4b71fa7fa830136f48f14280ebd3737b6",
-  "executed_at": "2026-12-23T07:54:48Z",
-  "owner": "worker-g4-impl",
-  "fencing_token": 140,
+  "executed_at": "2026-12-23T07:56:53Z",
+  "owner": "worker-g4-t004-reviewer",
+  "fencing_token": 141,
   "output_sha256": "b36abc8d8b07c0f5782e40ed154be8359bb809a117b6c3d7a2b9e3b1af9ae49d",
   "output_truncated": false,
   "stdout_tail": "......................                                                   [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "cdfbf3971c20c780fcba28ab3e4e70a51fb45b9cb648ac7cf722a06e10bbf6ea"
+  "receipt_sha256": "cac02be8b62cf79b45ff114b119099d7c076fec0539ac21dfd8f2c8db7f107fa"
 }
