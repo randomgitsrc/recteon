@@ -3,7 +3,7 @@
   "goal_id": "G4",
   "candidate": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
   "acceptance_ref": ".agents/goals/G4/ACCEPTANCE.json",
-  "verified_at": "2026-12-23T11:21:32Z",
+  "verified_at": "2026-12-23T11:39:51Z",
   "verified_by": "worker-g4-final-closure-v012",
   "results": {
     "G4-C1": {
