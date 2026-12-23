@@ -61,7 +61,7 @@ tasks:
   - id: T003
     milestone: G4-M1
     title: "Add idempotent DB migrations and models for credential metadata, entry origin snapshots, and entry_audit_events"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G4-C2
     context_files:

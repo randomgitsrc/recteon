@@ -305,8 +305,130 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
             conn.commit()
             logger.info("Migration: added is_primary column to files")
 
+        # G4: credential governance metadata, entry provenance snapshots, and audit events
+        _ensure_g4_origin_schema(conn)
+
         if oauth_enabled:
             _ensure_oauth_tables(conn)
+
+
+def _ensure_oauth_grant_governance_columns(conn) -> None:
+    """Idempotently add G4 credential governance columns to oauth_grants."""
+    grant_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(oauth_grants)"))}
+    for col, ddl in (
+        ("display_label", "VARCHAR(128) DEFAULT NULL"),
+        ("agent_key", "VARCHAR(64) DEFAULT NULL"),
+        ("client_type", "VARCHAR(64) DEFAULT NULL"),
+        ("notes", "TEXT DEFAULT NULL"),
+        ("default_team_id", "INTEGER DEFAULT NULL"),
+        ("default_visibility", "VARCHAR(16) DEFAULT NULL"),
+        ("delete_policy", "VARCHAR(16) NOT NULL DEFAULT 'any'"),
+        ("last_used_at", "DATETIME DEFAULT NULL"),
+        ("last_tool_name", "VARCHAR(128) DEFAULT NULL"),
+    ):
+        if col not in grant_columns:
+            conn.execute(text(f"ALTER TABLE oauth_grants ADD COLUMN {col} {ddl}"))
+            logger.info("Migration: added %s column to oauth_grants", col)
+    conn.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_oauth_grants_user_agent_key "
+            "ON oauth_grants(user_id, agent_key) "
+            "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
+        )
+    )
+
+
+def _ensure_g4_origin_schema(conn) -> None:
+    """Idempotently ensure G4 credential governance, entry provenance, and audit tables."""
+    # 1. Credential governance columns on api_keys
+    apikey_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(api_keys)"))}
+    for col, ddl in (
+        ("display_label", "VARCHAR(128) DEFAULT NULL"),
+        ("agent_key", "VARCHAR(64) DEFAULT NULL"),
+        ("client_type", "VARCHAR(64) DEFAULT NULL"),
+        ("notes", "TEXT DEFAULT NULL"),
+        ("default_team_id", "INTEGER DEFAULT NULL"),
+        ("default_visibility", "VARCHAR(16) DEFAULT NULL"),
+        ("delete_policy", "VARCHAR(16) NOT NULL DEFAULT 'any'"),
+        ("last_used_at", "DATETIME DEFAULT NULL"),
+        ("last_tool_name", "VARCHAR(128) DEFAULT NULL"),
+    ):
+        if col not in apikey_columns:
+            conn.execute(text(f"ALTER TABLE api_keys ADD COLUMN {col} {ddl}"))
+            logger.info("Migration: added %s column to api_keys", col)
+
+    # 2. Unforgeable provenance & isolated declared context columns on entries
+    entry_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+    for col, ddl in (
+        ("created_by_auth_type", "VARCHAR(32) DEFAULT NULL"),
+        ("created_by_credential_id", "INTEGER DEFAULT NULL"),
+        ("created_by_snapshot", "JSON DEFAULT NULL"),
+        ("updated_by_auth_type", "VARCHAR(32) DEFAULT NULL"),
+        ("updated_by_credential_id", "INTEGER DEFAULT NULL"),
+        ("updated_by_snapshot", "JSON DEFAULT NULL"),
+        ("declared_context", "JSON DEFAULT NULL"),
+    ):
+        if col not in entry_columns:
+            conn.execute(text(f"ALTER TABLE entries ADD COLUMN {col} {ddl}"))
+            logger.info("Migration: added %s column to entries", col)
+
+    # 3. Independent audit event table (no SQL FKs so history survives deletion/revocation)
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS entry_audit_events (
+            id INTEGER PRIMARY KEY,
+            entry_id INTEGER,
+            entry_slug VARCHAR(128),
+            team_id INTEGER,
+            owner_user_id INTEGER,
+            action VARCHAR(32) NOT NULL,
+            actor_user_id INTEGER,
+            actor_auth_type VARCHAR(32),
+            actor_credential_id INTEGER,
+            actor_snapshot JSON DEFAULT NULL,
+            mcp_tool_name VARCHAR(128),
+            request_id VARCHAR(128),
+            declared_session_ref VARCHAR(256),
+            diff_summary JSON DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_entry_id
+        ON entry_audit_events(entry_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_entry_slug
+        ON entry_audit_events(entry_slug)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_owner_user_id
+        ON entry_audit_events(owner_user_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_actor_user_id
+        ON entry_audit_events(actor_user_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_actor_credential
+        ON entry_audit_events(actor_auth_type, actor_credential_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS idx_entry_audit_events_created_at
+        ON entry_audit_events(created_at)
+    """))
+
+    # 4. Upgrade oauth_grants if table already exists (even when oauth_enabled=False)
+    has_oauth_grants = (
+        conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='oauth_grants'")
+        ).scalar()
+        is not None
+    )
+    if has_oauth_grants:
+        _ensure_oauth_grant_governance_columns(conn)
+
+    conn.commit()
+    logger.info("Migration: ensured G4 origin provenance and credential governance schema")
 
 
 def _ensure_oauth_tables(conn) -> None:
@@ -343,6 +465,15 @@ def _ensure_oauth_tables(conn) -> None:
             user_id INTEGER,
             client_id VARCHAR(128) NOT NULL,
             scopes TEXT,
+            display_label VARCHAR(128) DEFAULT NULL,
+            agent_key VARCHAR(64) DEFAULT NULL,
+            client_type VARCHAR(64) DEFAULT NULL,
+            notes TEXT DEFAULT NULL,
+            default_team_id INTEGER DEFAULT NULL,
+            default_visibility VARCHAR(16) DEFAULT NULL,
+            delete_policy VARCHAR(16) NOT NULL DEFAULT 'any',
+            last_used_at DATETIME DEFAULT NULL,
+            last_tool_name VARCHAR(128) DEFAULT NULL,
             expires_at DATETIME,
             revoked_at DATETIME,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -359,6 +490,7 @@ def _ensure_oauth_tables(conn) -> None:
         CREATE INDEX IF NOT EXISTS idx_oauth_grants_user_client
         ON oauth_grants(user_id, client_id)
     """))
+    _ensure_oauth_grant_governance_columns(conn)
     conn.execute(text("""
         CREATE TABLE IF NOT EXISTS oauth_tokens (
             id INTEGER PRIMARY KEY,
@@ -598,6 +730,75 @@ def _setup_indexes(engine: Engine) -> None:
             )
             conn.commit()
             logger.info("Setup: added partial unique index ux_live_star on entry_stars")
+
+        # G4: per-user uniqueness of non-null agent_key on api_keys
+        if "ux_api_keys_user_agent_key" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX ux_api_keys_user_agent_key "
+                    "ON api_keys(user_id, agent_key) "
+                    "WHERE agent_key IS NOT NULL"
+                )
+            )
+            conn.commit()
+            logger.info("Setup: added partial unique index ux_api_keys_user_agent_key on api_keys")
+
+        # G4: per-user uniqueness of non-null agent_key on active oauth_grants
+        has_oauth_grants = (
+            conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table' AND name='oauth_grants'")
+            ).scalar()
+            is not None
+        )
+        if has_oauth_grants and "ux_oauth_grants_user_agent_key" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX ux_oauth_grants_user_agent_key "
+                    "ON oauth_grants(user_id, agent_key) "
+                    "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
+                )
+            )
+            conn.commit()
+            logger.info(
+                "Setup: added partial unique index ux_oauth_grants_user_agent_key on oauth_grants"
+            )
+
+
+def is_agent_key_available(
+    session: Session,
+    user_id: int,
+    agent_key: str,
+    *,
+    exclude_auth_type: str | None = None,
+    exclude_id: int | None = None,
+) -> bool:
+    """Return True if agent_key is unused for user_id across api_keys and active oauth_grants."""
+    from recteon.models import ApiKey, OAuthGrant
+
+    key_stmt = select(ApiKey.id).where(ApiKey.user_id == user_id, ApiKey.agent_key == agent_key)
+    if exclude_auth_type == "api_key" and exclude_id is not None:
+        key_stmt = key_stmt.where(ApiKey.id != exclude_id)
+    if session.exec(key_stmt).first() is not None:
+        return False
+
+    has_oauth_grants = (
+        session.exec(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='oauth_grants'")
+        ).first()
+        is not None
+    )
+    if has_oauth_grants:
+        grant_stmt = select(OAuthGrant.id).where(
+            OAuthGrant.user_id == user_id,
+            OAuthGrant.agent_key == agent_key,
+            OAuthGrant.revoked_at.is_(None),
+        )
+        if exclude_auth_type == "oauth" and exclude_id is not None:
+            grant_stmt = grant_stmt.where(OAuthGrant.id != exclude_id)
+        if session.exec(grant_stmt).first() is not None:
+            return False
+
+    return True
 
 
 def _fts5_supports_contentless_delete(conn) -> bool:
