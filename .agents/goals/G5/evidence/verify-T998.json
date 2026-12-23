@@ -5,14 +5,14 @@
   "task_id": "T998",
   "verify_cmd": "python3 .agents/scripts/hygiene_check.py --strict-contracts",
   "exit_code": 0,
-  "head_sha": "d3dbab79b69cb184b1934702e6e68cad7d62a079",
-  "product_tree_digest": "7480297d338c63007aaf28ded5b4c8a0ab9915c02aa8198c05a13d1113d7503a",
-  "executed_at": "2026-12-23T15:12:22Z",
+  "head_sha": "01ae0adcab17c3459dc323a6a73f5d579ffbe5f5",
+  "product_tree_digest": "bc239975bb6f5e5c0b06007941add51e98fe7d58590f70d2f001a89ea629e106",
+  "executed_at": "2026-12-23T15:49:58Z",
   "owner": "",
   "fencing_token": 151,
   "output_sha256": "1ff5c252565861ef878e80961cb5c33b0cb3d2480dc65880cf9539529ef948a1",
   "output_truncated": false,
   "stdout_tail": "[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] OK (102 Markdown files checked, 0 broken links, 0 stale claims).\n",
   "stderr_tail": "",
-  "receipt_sha256": "209309a82aa2aa7eb0326b1eb157adb7f5f484d7b9a8abb403dc23c915dcf2ae"
+  "receipt_sha256": "62a053a598d2b6ab93e21ef5d16786aa91efc38061ac8ef3d594b78e83b4dd67"
 }
