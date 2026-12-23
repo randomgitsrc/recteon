@@ -85,6 +85,63 @@
             </li>
           </ul>
 
+          <details class="oauth-consent-governance" data-testid="oauth-consent-governance">
+            <summary class="oauth-consent-governance-summary">
+              {{ t.governanceTitle }}
+            </summary>
+            <div class="oauth-consent-governance-fields">
+              <label class="oauth-consent-field">
+                <span>{{ t.displayLabel }}</span>
+                <input
+                  v-model="displayLabel"
+                  data-testid="consent-display-label"
+                  type="text"
+                  maxlength="120"
+                  :placeholder="clientName || 'My Connected App'"
+                />
+              </label>
+              <label class="oauth-consent-field">
+                <span>{{ t.agentKey }}</span>
+                <input
+                  v-model="agentKey"
+                  data-testid="consent-agent-key"
+                  type="text"
+                  maxlength="64"
+                  :placeholder="suggestedAgentKey || 'e.g. gemini-main'"
+                />
+              </label>
+              <div class="oauth-consent-field-row">
+                <label class="oauth-consent-field">
+                  <span>{{ t.defaultVisibility }}</span>
+                  <select v-model="defaultVisibility" data-testid="consent-default-visibility">
+                    <option value="">{{ t.useGlobalDefault }}</option>
+                    <option value="private">Private</option>
+                    <option value="team">Team</option>
+                    <option value="public">Public</option>
+                  </select>
+                </label>
+                <label class="oauth-consent-field">
+                  <span>{{ t.deletePolicy }}</span>
+                  <select v-model="deletePolicy" data-testid="consent-delete-policy">
+                    <option value="any">Any (default)</option>
+                    <option value="own_only">Own entries only</option>
+                    <option value="disabled">Disabled</option>
+                  </select>
+                </label>
+              </div>
+              <label class="oauth-consent-field">
+                <span>{{ t.defaultTeamId }}</span>
+                <input
+                  v-model="defaultTeamId"
+                  data-testid="consent-default-team-id"
+                  type="number"
+                  min="1"
+                  placeholder="Optional team ID"
+                />
+              </label>
+            </div>
+          </details>
+
           <p v-if="submitError" class="oauth-consent-error" data-testid="oauth-consent-submit-error" role="alert">
             {{ submitError }}
           </p>
@@ -124,6 +181,7 @@ import { ref, computed, watch, onMounted, isRef } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getConsentContext, submitConsent } from '@/api/oauth'
+import { suggestAgentKey } from '@/utils/origin'
 import BaseButton from '@/components/BaseButton.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
 import type { ConsentContextResponse } from '@/api/oauth'
@@ -183,6 +241,13 @@ const t = {
   deniedHint: 'Authorization denied. Returning to the application…',
   existingNotice: 'You have already authorized this application. Approving again reuses the existing grant.',
   unknownScope: 'Access this account',
+  governanceTitle: 'Optional: Name & set default policies',
+  displayLabel: 'Connection Label',
+  agentKey: 'Agent Key',
+  defaultVisibility: 'Default Visibility',
+  useGlobalDefault: 'Use account default',
+  deletePolicy: 'Delete Policy',
+  defaultTeamId: 'Default Team ID (optional)',
 }
 
 const route = useRoute()
@@ -196,12 +261,19 @@ const forbiddenScopes = ref<string[]>([])
 const submitError = ref('')
 const showLogin = ref(false)
 
+const displayLabel = ref('')
+const agentKey = ref('')
+const defaultVisibility = ref<'' | 'private' | 'team' | 'public'>('')
+const deletePolicy = ref<'any' | 'own_only' | 'disabled'>('any')
+const defaultTeamId = ref<string | number>('')
+
 const authState = computed<'loading' | 'authenticated' | 'anonymous'>(() => {
   const raw = (authStore as unknown as { authState?: unknown }).authState
   return (isRef(raw) ? raw.value : raw) as 'loading' | 'authenticated' | 'anonymous'
 })
 
 const clientName = computed(() => context.value?.client_name || context.value?.client_id || '')
+const suggestedAgentKey = computed(() => suggestAgentKey(clientName.value))
 const scopes = computed(() => context.value?.scopes ?? [])
 
 function describeScope(scope: string): string {
@@ -311,15 +383,25 @@ async function decide(decision: 'approve' | 'deny'): Promise<void> {
   submitError.value = ''
   state.value = 'submitting'
   try {
-    const result = await submitConsent(
-      {
-        decision,
-        client_id: context.value.client_id,
-        state: context.value.state,
-        csrf_token: csrfToken,
-      },
-      csrfToken,
-    )
+    const payload: Parameters<typeof submitConsent>[0] = {
+      decision,
+      client_id: context.value.client_id,
+      state: context.value.state,
+      csrf_token: csrfToken,
+    }
+    if (decision === 'approve') {
+      const trimmedLabel = displayLabel.value.trim()
+      const trimmedAgentKey = agentKey.value.trim()
+      if (trimmedLabel) payload.display_label = trimmedLabel
+      if (trimmedAgentKey) payload.agent_key = trimmedAgentKey
+      if (defaultVisibility.value) payload.default_visibility = defaultVisibility.value
+      if (deletePolicy.value && deletePolicy.value !== 'any') payload.delete_policy = deletePolicy.value
+      const parsedTeamId = defaultTeamId.value === '' ? null : Number(defaultTeamId.value)
+      if (parsedTeamId !== null && Number.isInteger(parsedTeamId) && parsedTeamId > 0) {
+        payload.default_team_id = parsedTeamId
+      }
+    }
+    const result = await submitConsent(payload, csrfToken)
     state.value = decision === 'approve' ? 'approved' : 'denied'
     redirectTo(result?.redirect_to)
   } catch (err) {
@@ -530,5 +612,62 @@ watch(authState, (next) => {
     min-height: 44px;
   }
 }
+.oauth-consent-governance {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+}
+
+.oauth-consent-governance-summary {
+  cursor: pointer;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  list-style: disclosure-closed inside;
+}
+
+.oauth-consent-governance[open] .oauth-consent-governance-summary {
+  list-style: disclosure-open inside;
+  margin-bottom: var(--space-3);
+}
+
+.oauth-consent-governance-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.oauth-consent-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.oauth-consent-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+
+.oauth-consent-field input,
+.oauth-consent-field select {
+  padding: 6px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+@media (max-width: 480px) {
+  .oauth-consent-field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .oauth-consent-brand { display:inline-flex; align-items:center; gap:8px; }
 </style>

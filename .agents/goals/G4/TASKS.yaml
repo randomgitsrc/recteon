@@ -167,7 +167,7 @@ tasks:
   - id: T007
     milestone: G4-M3
     title: "Build frontend governance UI (OAuth consent naming/policy, Settings Connected Apps & API Keys, Entries origin badges/filters/audit timeline)"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G4-C6
     context_files:

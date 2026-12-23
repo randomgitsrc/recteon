@@ -32,6 +32,68 @@ export interface TeamListResponse {
   joined: Team[]
 }
 
+export interface CredentialActivityStats {
+  created_7d: number
+  created_30d: number
+  updated_30d: number
+  deleted_30d: number
+  total_30d: number
+}
+
+export interface OriginActor {
+  auth_type?: string | null
+  credential_id?: number | null
+  agent_key?: string | null
+  display_label?: string | null
+  client_type?: string | null
+  user_id?: number | null
+  username?: string | null
+}
+
+export interface OriginSummary {
+  auth_type?: string | null
+  credential_id?: number | null
+  agent_key?: string | null
+  display_label?: string | null
+  client_type?: string | null
+  updated_by_agent_key?: string | null
+  updated_by_display_label?: string | null
+}
+
+export interface EntryOrigin {
+  created_by?: OriginActor | null
+  updated_by?: OriginActor | null
+  declared_context?: Record<string, unknown> | null
+}
+
+export interface EntryAuditEvent {
+  id: number
+  entry_id?: number | null
+  entry_slug?: string | null
+  team_id?: string | null
+  owner_user_id?: number | null
+  action: string
+  actor_user_id?: number | null
+  actor_auth_type?: string | null
+  actor_credential_id?: number | null
+  actor_snapshot?: OriginActor | null
+  mcp_tool_name?: string | null
+  request_id?: string | null
+  declared_session_ref?: string | null
+  diff_summary?: Record<string, unknown> | null
+  created_at?: string | null
+}
+
+export interface CredentialGovernancePatch {
+  display_label?: string | null
+  agent_key?: string | null
+  client_type?: string | null
+  notes?: string | null
+  default_team_id?: number | null
+  default_visibility?: 'private' | 'team' | 'public' | null
+  delete_policy?: 'any' | 'own_only' | 'disabled' | null
+}
+
 export interface Entry {
   id: number
   slug: string
@@ -58,6 +120,8 @@ export interface Entry {
   starCount?: number
   isStarred?: boolean
   countdown?: CountdownInfo | null
+  origin?: OriginSummary | EntryOrigin | null
+  auditEvents?: EntryAuditEvent[]
 }
 
 export interface CountdownInfo {
@@ -94,6 +158,10 @@ export interface ListEntriesParams {
   owner?: string
   starred?: boolean
   team?: string
+  createdByAgent?: string
+  clientType?: string
+  authType?: string
+  createdByCredentialId?: number
   page?: number
   perPage?: number
 }
@@ -220,7 +288,17 @@ export interface ApiKey {
   keyPrefix: string
   expiresAt: string | null
   lastUsedAt: string | null
+  lastToolName?: string | null
   createdAt: string
+  displayLabel?: string | null
+  agentKey?: string | null
+  clientType?: string | null
+  notes?: string | null
+  defaultTeamId?: number | null
+  defaultVisibility?: 'private' | 'team' | 'public' | null
+  deletePolicy?: 'any' | 'own_only' | 'disabled' | null
+  scopes?: string[] | null
+  stats?: CredentialActivityStats
 }
 
 export interface ApiKeyCreateResult {

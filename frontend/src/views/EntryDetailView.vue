@@ -86,6 +86,13 @@
       @select-visibility="handleVisibilitySelect"
     />
 
+    <EntryOriginAuditPanel
+      v-if="currentEntry && currentEntry.origin !== undefined"
+      :slug="slug"
+      :origin="currentEntry.origin"
+      :initial-audit-events="currentEntry.auditEvents"
+    />
+
     <EntryDetailMobileBar
       :is-multi-file="entryDetailStore.isMultiFile"
       :is-markdown="isMarkdown"
@@ -149,6 +156,7 @@ import EntryDetailBanners from '@/components/EntryDetailBanners.vue'
 import EntryDetailContent from '@/components/EntryDetailContent.vue'
 import EntryDetailMobileBar from '@/components/EntryDetailMobileBar.vue'
 import EntryDetailDialogs from '@/components/EntryDetailDialogs.vue'
+import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
 import type { ShareInfo } from '@/types'
 
 const props = defineProps<{ slug: string }>()

@@ -31,7 +31,7 @@
             >{{ tab.label }}</button>
           </div>
 
-          <div v-if="showChip || currentTags.length || (currentTeam && currentTeamInfo)" class="filter-chip-bar">
+          <div v-if="showChip || currentTags.length || (currentTeam && currentTeamInfo) || hasOriginFilter" class="filter-chip-bar">
             <FilterChip v-if="showChip" :label="`@${currentOwner}`" @dismiss="clearOwnerFilter" />
             <FilterChip
               v-if="currentTeam && currentTeamInfo"
@@ -46,6 +46,71 @@
               :label="tag"
               @dismiss="removeTag(tag)"
             />
+            <FilterChip
+              v-if="currentCreatedByAgent"
+              :label="`agent:${currentCreatedByAgent}`"
+              data-testid="origin-chip-agent"
+              @dismiss="clearOriginFilter('created_by_agent')"
+            />
+            <FilterChip
+              v-if="currentClientType"
+              :label="`client:${currentClientType}`"
+              data-testid="origin-chip-client"
+              @dismiss="clearOriginFilter('client_type')"
+            />
+            <FilterChip
+              v-if="currentAuthType"
+              :label="`auth:${currentAuthType}`"
+              data-testid="origin-chip-auth"
+              @dismiss="clearOriginFilter('auth_type')"
+            />
+            <FilterChip
+              v-if="currentCredentialId"
+              :label="`cred:${currentCredentialId}`"
+              data-testid="origin-chip-credential"
+              @dismiss="clearOriginFilter('created_by_credential_id')"
+            />
+          </div>
+
+          <div v-if="authState === 'authenticated' && !isBannerMode" class="origin-filter-bar" data-testid="origin-filter-bar">
+            <input
+              v-model="originAgentInput"
+              class="origin-filter-input"
+              data-testid="origin-filter-agent"
+              type="text"
+              placeholder="Agent key..."
+              aria-label="Filter by agent key"
+              @keydown.enter="applyOriginFilters"
+              @blur="applyOriginFilters"
+            />
+            <select
+              v-model="currentClientType"
+              class="origin-filter-select"
+              data-testid="origin-filter-client"
+              aria-label="Filter by client type"
+              @change="applyOriginFilters"
+            >
+              <option value="">All clients</option>
+              <option value="gemini">Gemini</option>
+              <option value="claude">Claude</option>
+              <option value="chatgpt">ChatGPT</option>
+              <option value="cli">CLI</option>
+              <option value="web">Web</option>
+              <option value="mcp">MCP</option>
+              <option value="other">Other</option>
+            </select>
+            <select
+              v-model="currentAuthType"
+              class="origin-filter-select"
+              data-testid="origin-filter-auth"
+              aria-label="Filter by auth type"
+              @change="applyOriginFilters"
+            >
+              <option value="">All auth</option>
+              <option value="oauth">OAuth</option>
+              <option value="api_key">API Key</option>
+              <option value="session">Session</option>
+            </select>
           </div>
 
           <div v-if="teamsChipRowVisible" class="teams-chip-row">
@@ -402,9 +467,29 @@ const currentStatus = ref<string | null>(null)
 const currentStarred = ref(false)
 const currentTags = ref<string[]>([])
 const currentTeam = ref<string | null>(null)
+const currentCreatedByAgent = ref<string | null>(null)
+const originAgentInput = ref('')
+const currentClientType = ref('')
+const currentAuthType = ref('')
+const currentCredentialId = ref<string | null>(null)
 const activeView = ref<ActiveView>('all')
 const unavailableTeam = ref<string | null>(null)
 const authChangeAnnouncement = ref('')
+
+const hasOriginFilter = computed(() =>
+  !!(currentCreatedByAgent.value || currentClientType.value || currentAuthType.value || currentCredentialId.value)
+)
+
+function buildOriginParams() {
+  if (authState.value !== 'authenticated') return {}
+  const parsedCredId = currentCredentialId.value ? Number(currentCredentialId.value) : NaN
+  return {
+    createdByAgent: currentCreatedByAgent.value || undefined,
+    clientType: currentClientType.value || undefined,
+    authType: currentAuthType.value || undefined,
+    createdByCredentialId: Number.isInteger(parsedCredId) && parsedCredId > 0 ? parsedCredId : undefined,
+  }
+}
 
 const isBannerMode = computed(() =>
   !!(props.owner) && props.owner !== 'me' && ownerFound.value !== false
@@ -542,14 +627,14 @@ function flushSearch() {
   const q = searchQuery.value.trim()
   updateURL({ q: q || undefined, page: undefined })
   currentPage.value = 1
-  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: q || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: q || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
 }
 
 function clearSearch() {
   searchQuery.value = ''
   updateURL({ q: undefined })
   currentPage.value = 1
-  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
 }
 
 const debouncedSearch = useDebounce(flushSearch, 300)
@@ -568,7 +653,35 @@ watch(() => searchQuery.value, () => {
 
 function loadNow() {
   currentPage.value = 1
-  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
+}
+
+function applyOriginFilters() {
+  const trimmedAgent = originAgentInput.value.trim()
+  currentCreatedByAgent.value = trimmedAgent || null
+  updateURL({
+    created_by_agent: currentCreatedByAgent.value || undefined,
+    client_type: currentClientType.value || undefined,
+    auth_type: currentAuthType.value || undefined,
+    created_by_credential_id: currentCredentialId.value || undefined,
+    page: undefined,
+  })
+  loadNow()
+}
+
+function clearOriginFilter(key: 'created_by_agent' | 'client_type' | 'auth_type' | 'created_by_credential_id') {
+  if (key === 'created_by_agent') {
+    currentCreatedByAgent.value = null
+    originAgentInput.value = ''
+  } else if (key === 'client_type') {
+    currentClientType.value = ''
+  } else if (key === 'auth_type') {
+    currentAuthType.value = ''
+  } else if (key === 'created_by_credential_id') {
+    currentCredentialId.value = null
+  }
+  updateURL({ [key]: undefined, page: undefined })
+  loadNow()
 }
 
 function selectTab(key: TabKey) {
@@ -778,6 +891,20 @@ function applyUrlToState() {
   const tagsParam = urlParams.get('tags')
   currentTags.value = tagsParam ? tagsParam.split(',').filter(Boolean) : []
 
+  if (authenticated) {
+    currentCreatedByAgent.value = urlParams.get('created_by_agent') || null
+    originAgentInput.value = currentCreatedByAgent.value ?? ''
+    currentClientType.value = urlParams.get('client_type') ?? ''
+    currentAuthType.value = urlParams.get('auth_type') ?? ''
+    currentCredentialId.value = urlParams.get('created_by_credential_id') || null
+  } else {
+    currentCreatedByAgent.value = null
+    originAgentInput.value = ''
+    currentClientType.value = ''
+    currentAuthType.value = ''
+    currentCredentialId.value = null
+  }
+
   if (props.owner) {
     currentOwner.value = null
     currentStatus.value = null
@@ -862,14 +989,19 @@ watch(authState, (newState, oldState) => {
     ensureMyTeamsLoaded()
     if (!teamUnavailable.value) {
       currentPage.value = 1
-      loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+      loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
     }
   } else if (newState === 'anonymous' && oldState === 'authenticated') {
     authChangeAnnouncement.value = 'Signed out. List refreshed.'
-    const wasFiltered = currentStarred.value || currentStatus.value === 'archived' || currentTeam.value
+    const wasFiltered = currentStarred.value || currentStatus.value === 'archived' || currentTeam.value || hasOriginFilter.value
     currentStarred.value = false
     currentStatus.value = null
     currentTeam.value = null
+    currentCreatedByAgent.value = null
+    originAgentInput.value = ''
+    currentClientType.value = ''
+    currentAuthType.value = ''
+    currentCredentialId.value = null
     activeView.value = 'all'
     unavailableTeam.value = null
     if (wasFiltered) {
@@ -897,7 +1029,7 @@ onMounted(() => {
     currentOwner.value = null
   }
   if (!teamUnavailable.value) {
-    loadEntries({ page: currentPage.value, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+    loadEntries({ page: currentPage.value, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
   }
   if (!loading.value && pendingScrollRestore !== null) {
     nextTick().then(() => restoreScrollPosition())
@@ -919,7 +1051,7 @@ onBeforeRouteUpdate((to) => {
   window.history.replaceState({}, '', to.fullPath)
   applyUrlToState()
   if (!teamUnavailable.value) {
-    loadEntries({ page: currentPage.value, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+    loadEntries({ page: currentPage.value, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
   }
 })
 </script>
@@ -1068,6 +1200,32 @@ onBeforeRouteUpdate((to) => {
 }
 
 .filter-chip-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.origin-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.origin-filter-input,
+.origin-filter-select {
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: var(--font-xs);
+}
+
+.origin-filter-input {
+  width: 120px;
 }
 
 .teams-chip-row {

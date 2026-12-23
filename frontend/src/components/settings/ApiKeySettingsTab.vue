@@ -19,27 +19,98 @@
       @cta="showCreate = true"
     />
     <div v-else class="key-list">
-      <div v-for="key in keys" :key="key.id" class="key-card">
-        <div class="key-info">
-          <div class="key-name">{{ key.name }}</div>
-          <div class="key-meta">
-            <span class="key-prefix">{{ key.keyPrefix }}...</span>
-            <span v-if="key.expiresAt" class="key-expiry" :class="{ 'expired': isExpired(key.expiresAt) }">
-              <template v-if="isExpired(key.expiresAt)">
-                <BaseBadge status="private" />
-              </template>
-              <template v-else>Expires {{ formatDate(key.expiresAt) }}</template>
-            </span>
-            <span v-else class="key-expiry">No expiry</span>
-            <span class="key-last-used">
-              {{ key.lastUsedAt ? `Last used ${formatRelativeTime(key.lastUsedAt)}` : 'Never used' }}
-            </span>
+      <div v-for="key in keys" :key="key.id" class="key-card" :data-testid="`api-key-${key.id}`">
+        <div class="key-top">
+          <div class="key-info">
+            <div class="key-name">{{ key.displayLabel || key.name }}</div>
+            <div class="key-badges">
+              <span class="meta-pill meta-pill--mono">{{ key.keyPrefix }}...</span>
+              <span v-if="key.agentKey" class="meta-pill meta-pill--mono">{{ key.agentKey }}</span>
+              <span v-if="key.clientType" class="meta-pill">{{ key.clientType }}</span>
+              <span class="meta-pill">delete: {{ key.deletePolicy || 'any' }}</span>
+              <span v-if="key.defaultVisibility" class="meta-pill">vis: {{ key.defaultVisibility }}</span>
+              <span v-if="key.defaultTeamId != null" class="meta-pill">team #{{ key.defaultTeamId }}</span>
+            </div>
+            <div class="key-meta">
+              <span v-if="key.expiresAt" class="key-expiry" :class="{ 'expired': isExpired(key.expiresAt) }">
+                <template v-if="isExpired(key.expiresAt)">
+                  <BaseBadge status="private" />
+                </template>
+                <template v-else>Expires {{ formatDate(key.expiresAt) }}</template>
+              </span>
+              <span v-else class="key-expiry">No expiry</span>
+              <span class="key-last-used">
+                {{ key.lastUsedAt ? `Last used ${formatRelativeTime(key.lastUsedAt)}` : 'Never used' }}
+              </span>
+              <span v-if="key.lastToolName">· Tool: <code>{{ key.lastToolName }}</code></span>
+              <span v-if="key.stats">
+                · 7d: {{ key.stats.created_7d }} created · 30d: {{ key.stats.created_30d }}c / {{ key.stats.updated_30d }}u / {{ key.stats.deleted_30d }}d
+              </span>
+            </div>
+            <div class="key-created">Created {{ formatDate(key.createdAt) }}</div>
           </div>
-          <div class="key-created">Created {{ formatDate(key.createdAt) }}</div>
+          <div class="key-actions">
+            <BaseButton size="small" variant="secondary" @click="viewEntries(key)">Entries</BaseButton>
+            <BaseButton size="small" variant="secondary" @click="toggleEdit(key)">
+              {{ editingId === key.id ? 'Cancel' : 'Edit' }}
+            </BaseButton>
+            <BaseButton size="small" variant="danger" @click="confirmRevoke(key)">Revoke</BaseButton>
+          </div>
         </div>
-        <div class="key-actions">
-          <BaseButton size="small" variant="danger" @click="confirmRevoke(key)">Revoke</BaseButton>
-        </div>
+
+        <form
+          v-if="editingId === key.id"
+          class="key-edit-form"
+          :data-testid="`edit-key-form-${key.id}`"
+          @submit.prevent="saveEdit(key)"
+        >
+          <div class="edit-grid">
+            <label class="edit-field">
+              <span>Display Label</span>
+              <input v-model="editForm.display_label" type="text" maxlength="120" />
+            </label>
+            <label class="edit-field">
+              <span>Agent Key</span>
+              <input v-model="editForm.agent_key" type="text" maxlength="64" placeholder="lowercase-slug" />
+            </label>
+            <label class="edit-field">
+              <span>Client Type</span>
+              <input v-model="editForm.client_type" type="text" maxlength="64" placeholder="e.g. opencode, ci" />
+            </label>
+            <label class="edit-field">
+              <span>Default Visibility</span>
+              <select v-model="editForm.default_visibility">
+                <option value="">Global default</option>
+                <option value="private">Private</option>
+                <option value="team">Team</option>
+                <option value="public">Public</option>
+              </select>
+            </label>
+            <label class="edit-field">
+              <span>Default Team ID</span>
+              <input v-model="editForm.default_team_id" type="number" min="1" placeholder="Optional" />
+            </label>
+            <label class="edit-field">
+              <span>Delete Policy</span>
+              <select v-model="editForm.delete_policy">
+                <option value="any">Any</option>
+                <option value="own_only">Own entries only</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </label>
+          </div>
+          <label class="edit-field">
+            <span>Notes</span>
+            <input v-model="editForm.notes" type="text" maxlength="500" placeholder="Optional governance notes" />
+          </label>
+          <div v-if="editError" class="form-error" role="alert">{{ editError }}</div>
+          <div class="edit-actions">
+            <BaseButton type="button" variant="secondary" size="small" @click="editingId = null">Cancel</BaseButton>
+            <BaseButton type="submit" variant="primary" size="small" :disabled="savingId === key.id">
+              {{ savingId === key.id ? 'Saving...' : 'Save' }}
+            </BaseButton>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -82,7 +153,41 @@
                   <option value="90d">90 days</option>
                 </select>
               </div>
-              <div v-if="createError" class="error-state">{{ createError }}</div>
+              <details class="create-governance">
+                <summary>Origin &amp; Policy Defaults (Optional)</summary>
+                <div class="create-governance-grid">
+                  <div class="form-field">
+                    <label for="key-display-label">Display Label</label>
+                    <input id="key-display-label" v-model="newKeyGov.display_label" type="text" maxlength="120" :disabled="creating" />
+                  </div>
+                  <div class="form-field">
+                    <label for="key-agent-key">Agent Key</label>
+                    <input id="key-agent-key" v-model="newKeyGov.agent_key" type="text" maxlength="64" placeholder="lowercase-slug" :disabled="creating" />
+                  </div>
+                  <div class="form-field">
+                    <label for="key-client-type">Client Type</label>
+                    <input id="key-client-type" v-model="newKeyGov.client_type" type="text" maxlength="64" placeholder="opencode, ci" :disabled="creating" />
+                  </div>
+                  <div class="form-field">
+                    <label for="key-default-visibility">Default Visibility</label>
+                    <select id="key-default-visibility" v-model="newKeyGov.default_visibility" :disabled="creating">
+                      <option value="">Global default</option>
+                      <option value="private">Private</option>
+                      <option value="team">Team</option>
+                      <option value="public">Public</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="key-delete-policy">Delete Policy</label>
+                    <select id="key-delete-policy" v-model="newKeyGov.delete_policy" :disabled="creating">
+                      <option value="any">Any</option>
+                      <option value="own_only">Own entries only</option>
+                      <option value="disabled">Disabled</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+              <div v-if="createError" class="form-error">{{ createError }}</div>
               <div class="dialog-actions">
                 <BaseButton variant="secondary" :disabled="creating" @click="showCreate = false">Cancel</BaseButton>
                 <BaseButton variant="primary" :disabled="creating || !newKeyName.trim()" @click="handleCreate">
@@ -125,8 +230,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import { api } from '@/api/client'
+import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { api, extractApiErrorMessage } from '@/api/client'
+import { formatRelativeTime } from '@/utils/origin'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import BaseButton from '@/components/BaseButton.vue'
@@ -135,6 +242,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import type { ApiKey, ApiKeyCreateResult } from '@/types'
 
+const router = useRouter()
 const authStore = useAuthStore()
 const toast = useToast()
 
@@ -145,17 +253,37 @@ const error = ref<string | null>(null)
 const showCreate = ref(false)
 const newKeyName = ref('')
 const newKeyExpiry = ref('')
+const newKeyGov = reactive({
+  display_label: '',
+  agent_key: '',
+  client_type: '',
+  default_visibility: '' as '' | 'private' | 'team' | 'public',
+  delete_policy: 'any' as 'any' | 'own_only' | 'disabled',
+})
 const creating = ref(false)
 const createError = ref<string | null>(null)
 const createdKey = ref<ApiKeyCreateResult | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
 const copied = ref(false)
 
+const editingId = ref<number | null>(null)
+const savingId = ref<number | null>(null)
+const editError = ref<string | null>(null)
+const editForm = reactive({
+  display_label: '',
+  agent_key: '',
+  client_type: '',
+  notes: '',
+  default_team_id: '',
+  default_visibility: '' as '' | 'private' | 'team' | 'public',
+  delete_policy: 'any' as 'any' | 'own_only' | 'disabled',
+})
+
 const showRevokeConfirm = ref(false)
 const revokeTarget = ref<ApiKey | null>(null)
 const revokeMessage = computed(() =>
   revokeTarget.value
-    ? `Are you sure you want to revoke "${revokeTarget.value.name}"? Any scripts using this key will stop working.`
+    ? `Are you sure you want to revoke "${revokeTarget.value.displayLabel || revokeTarget.value.name}"? Any scripts using this key will stop working.`
     : ''
 )
 
@@ -163,6 +291,11 @@ watch(showCreate, async (v) => {
   if (v && !createdKey.value) {
     newKeyName.value = ''
     newKeyExpiry.value = ''
+    newKeyGov.display_label = ''
+    newKeyGov.agent_key = ''
+    newKeyGov.client_type = ''
+    newKeyGov.default_visibility = ''
+    newKeyGov.delete_policy = 'any'
     createError.value = null
     await nextTick()
     nameInput.value?.focus()
@@ -198,14 +331,72 @@ async function handleCreate() {
   creating.value = true
   createError.value = null
   try {
-    const result = await api.createApiKey(newKeyName.value.trim(), newKeyExpiry.value || undefined)
+    const result = await api.createApiKey(
+      newKeyName.value.trim(),
+      newKeyExpiry.value || undefined,
+      {
+        display_label: newKeyGov.display_label.trim() || undefined,
+        agent_key: newKeyGov.agent_key.trim() || undefined,
+        client_type: newKeyGov.client_type.trim() || undefined,
+        default_visibility: newKeyGov.default_visibility || undefined,
+        delete_policy: newKeyGov.delete_policy,
+      },
+    )
     createdKey.value = result
     await loadKeys()
-  } catch (err: any) {
-    createError.value = err?.response?.data?.error?.message || 'Failed to create API key'
+  } catch (err: unknown) {
+    createError.value = extractApiErrorMessage(err)
   } finally {
     creating.value = false
   }
+}
+
+function toggleEdit(key: ApiKey) {
+  if (editingId.value === key.id) {
+    editingId.value = null
+    editError.value = null
+    return
+  }
+  editingId.value = key.id
+  editError.value = null
+  editForm.display_label = key.displayLabel ?? ''
+  editForm.agent_key = key.agentKey ?? ''
+  editForm.client_type = key.clientType ?? ''
+  editForm.notes = key.notes ?? ''
+  editForm.default_team_id = key.defaultTeamId != null ? String(key.defaultTeamId) : ''
+  editForm.default_visibility = key.defaultVisibility ?? ''
+  editForm.delete_policy = key.deletePolicy ?? 'any'
+}
+
+async function saveEdit(key: ApiKey) {
+  savingId.value = key.id
+  editError.value = null
+  try {
+    const teamIdNum = editForm.default_team_id.trim() ? Number(editForm.default_team_id.trim()) : null
+    const updated = await api.updateApiKey(key.id, {
+      display_label: editForm.display_label.trim() || null,
+      agent_key: editForm.agent_key.trim() || null,
+      client_type: editForm.client_type.trim() || null,
+      notes: editForm.notes.trim() || null,
+      default_team_id: teamIdNum && Number.isFinite(teamIdNum) ? teamIdNum : null,
+      default_visibility: editForm.default_visibility || null,
+      delete_policy: editForm.delete_policy,
+    })
+    keys.value = keys.value.map(k => (k.id === key.id ? updated : k))
+    editingId.value = null
+    toast.show('Saved API key settings', 'success')
+  } catch (err: unknown) {
+    editError.value = extractApiErrorMessage(err)
+  } finally {
+    savingId.value = null
+  }
+}
+
+function viewEntries(key: ApiKey) {
+  const query: Record<string, string> = key.agentKey
+    ? { created_by_agent: key.agentKey }
+    : { auth_type: 'api_key', created_by_credential_id: String(key.id) }
+  void router.push({ path: '/', query })
 }
 
 async function copyKey() {
@@ -269,21 +460,6 @@ function isExpired(dateStr: string | null): boolean {
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString()
 }
-
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffSec = Math.floor(diffMs / 1000)
-  const diffMin = Math.floor(diffSec / 60)
-  const diffHour = Math.floor(diffMin / 60)
-  const diffDay = Math.floor(diffHour / 24)
-
-  if (diffSec < 60) return 'just now'
-  if (diffMin < 60) return `${diffMin}m ago`
-  if (diffHour < 24) return `${diffHour}h ago`
-  return `${diffDay}d ago`
-}
 </script>
 
 <style scoped>
@@ -316,12 +492,17 @@ function formatRelativeTime(dateStr: string): string {
   color: var(--c-error);
 }
 
+.form-error {
+  color: var(--c-error);
+  font-size: var(--font-sm);
+  margin-top: 8px;
+}
+
 .key-list { display: flex; flex-direction: column; gap: var(--space-3); }
 
 .key-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   padding: var(--space-3) var(--space-4);
   background: var(--c-surface);
   border: 1px solid var(--c-border-strong);
@@ -329,7 +510,35 @@ function formatRelativeTime(dateStr: string): string {
   gap: var(--space-3);
 }
 
+.key-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.key-info { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .key-name { font-weight: 600; font-size: var(--font-md); color: var(--c-text); }
+
+.key-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  background: var(--c-surface-lower);
+  border: 1px solid var(--c-border);
+  color: var(--c-text-secondary);
+}
+
+.meta-pill--mono { font-family: var(--font-mono); }
 
 .key-meta {
   display: flex;
@@ -337,15 +546,68 @@ function formatRelativeTime(dateStr: string): string {
   gap: var(--space-2);
   font-size: var(--font-xs);
   color: var(--c-text-secondary);
-  margin-top: 2px;
 }
 
-.key-prefix { font-family: var(--font-mono); color: var(--c-text-tertiary); }
-.key-expiry { }
 .key-expiry.expired { color: var(--c-error); font-weight: 500; }
-.key-created { font-size: var(--font-xs); color: var(--c-text-tertiary); margin-top: 2px; }
+.key-created { font-size: var(--font-xs); color: var(--c-text-tertiary); }
+.key-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+.key-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--c-border);
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--c-text-secondary);
+}
+
+.edit-field input,
+.edit-field select {
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+  font-size: 13px;
+}
+
+.edit-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
 .cleanup-btn { margin-top: var(--space-4); }
+
+.create-governance {
+  margin-top: 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+
+.create-governance summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--c-text-secondary);
+  font-weight: 500;
+}
+
+.create-governance-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 
 .dialog-overlay {
   position: fixed;
@@ -362,14 +624,14 @@ function formatRelativeTime(dateStr: string): string {
   border: 1px solid var(--c-border-strong);
   border-radius: 14px;
   padding: 24px;
-  max-width: 480px;
+  max-width: 520px;
   width: 90%;
   position: relative;
 }
 
 .dialog h2 { margin: 0 0 20px; font-size: 20px; color: var(--c-text); }
 
-.form-field { margin-bottom: 16px; }
+.form-field { margin-bottom: 12px; }
 .form-field label { display: block; font-size: 13px; color: var(--c-text-secondary); margin-bottom: 4px; }
 
 .form-field input,
