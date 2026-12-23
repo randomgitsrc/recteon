@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G5",
+  "task_id": "T003",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
+  "exit_code": 0,
+  "head_sha": "d3dbab79b69cb184b1934702e6e68cad7d62a079",
+  "product_tree_digest": "7480297d338c63007aaf28ded5b4c8a0ab9915c02aa8198c05a13d1113d7503a",
+  "executed_at": "2026-12-23T15:10:49Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "8a3a455c44a37ecf9a563efbf2afac74d6784d2d33746a6ddd017b690432ee93",
+  "output_truncated": false,
+  "stdout_tail": "..............                                                           [100%]\n",
+  "stderr_tail": "",
+  "receipt_sha256": "078096d406842cbb27e6f51e3195302817e3abfffa2f623fe092cc520b77f11e"
+}
