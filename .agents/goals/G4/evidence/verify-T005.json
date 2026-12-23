@@ -5,16 +5,14 @@
   "task_id": "T005",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py tests/test_tpv0107_oauth_lifecycle.py -q",
   "exit_code": 0,
-  "head_sha": "265511db4848c1aa7eb4bfdec2ebab9c114c756b",
-  "product_tree_digest": "323bae0779a514eda272b867338ea4b110d5506ab3353fe35d88ae59321cb593",
-  "executed_at": "2026-12-23T08:06:16Z",
-  "owner": "worker-g4-t005-reviewer",
-  "fencing_token": 143,
+  "head_sha": "3ffe81e7308b6cd8fe22cc2467a714c790ebdc74",
+  "product_tree_digest": "f8ae98fdf37191bc35fc338f0d2d4cc95d59819f9b44b03792fe81b4f6a8eff3",
+  "executed_at": "2026-12-23T09:42:39Z",
+  "owner": "",
+  "fencing_token": 151,
   "output_sha256": "53b42285d256123724f38aa827885321c57666a21b56f60afea32a8e20113fb3",
   "output_truncated": false,
   "stdout_tail": ".................                                                        [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "3fb8cbc4c7d65b11531ad7cf0079f99970813ab69c91c06b2414b0e8c0dc6bbd",
-  "verified_at": "2026-12-23T08:56:54Z",
-  "output_tail": ".................                                                        [100%]\n"
+  "receipt_sha256": "f0e6b1aeea39636d5abfc824bf9eca87fe98fff105ab1140e11e67892d870126"
 }

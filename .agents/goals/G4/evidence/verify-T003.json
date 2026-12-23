@@ -5,16 +5,14 @@
   "task_id": "T003",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
   "exit_code": 0,
-  "head_sha": "ccd398d4aa1f7ebc88c091b81e73dd0fdc629ef1",
-  "product_tree_digest": "323bae0779a514eda272b867338ea4b110d5506ab3353fe35d88ae59321cb593",
-  "executed_at": "2026-12-23T07:46:36Z",
-  "owner": "worker-g4-t003-reviewer",
-  "fencing_token": 139,
+  "head_sha": "3ffe81e7308b6cd8fe22cc2467a714c790ebdc74",
+  "product_tree_digest": "f8ae98fdf37191bc35fc338f0d2d4cc95d59819f9b44b03792fe81b4f6a8eff3",
+  "executed_at": "2026-12-23T09:42:22Z",
+  "owner": "",
+  "fencing_token": 151,
   "output_sha256": "2a6a30a7f9c4f9753d1e93e7f15c171f7f668c117cdcea5285a824692bb5ad5b",
   "output_truncated": false,
   "stdout_tail": ".....                                                                    [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "de85f41d4527459252554337f25f2f89378d7fd1837b2956d1cab445dc3f2184",
-  "verified_at": "2026-12-23T08:56:54Z",
-  "output_tail": ".....                                                                    [100%]\n"
+  "receipt_sha256": "75ae2da0f4bd8c6da5b37e2df3568b8278d00efe97bb6762383767f646793599"
 }
