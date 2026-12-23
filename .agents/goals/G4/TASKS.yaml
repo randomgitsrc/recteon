@@ -142,7 +142,7 @@ tasks:
   - id: T006
     milestone: G4-M2
     title: "Enhance MCP Server tools for credential introspection, origin filtering, audit events, and X-Recteon-MCP-Tool forwarding"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G4-C5
     context_files:
