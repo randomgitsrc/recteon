@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-23
+
+### Fixed
+- **统一凭证默认发布策略解析语义**：新增单一真源 `resolve_effective_credential_defaults`，在 `EntryService` 实际发布、`GET /api/v1/auth/me` 身份内省、`GET /api/v1/oauth/consent-context`、OAuth Grants 与 API Keys 列表及更新接口中采用完全一致的有效 `default_visibility` 与 `default_team_id` 解析逻辑。
+- **既有冲突配置不扩大可见性**：历史库中若存在 `default_visibility="private"` 与残留 `default_team_id` 的冲突配置，统一解析为私有发布，杜绝界面显示私有却被隐式路由至团队的风险；若存在 `default_visibility="public"` 与 `default_team_id` 的冲突配置，统一收口为团队可见而不扩大为全局公开。
+- **部分字段更新校验与显式发布意图优先级**：`validate_and_normalize_governance` 补齐单字段部分更新（仅更新 `default_team_id` 或仅更新 `default_visibility`）的最终一致性校验，防止绕过约束或误复活被隐藏的旧团队；当调用方未指定 `team_id` 但显式指定 `is_public` 时，优先尊重调用方显式发布意图。
+
 ## [0.1.4] - 2026-12-23
 
 ### Security

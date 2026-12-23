@@ -276,23 +276,23 @@ async def get_consent_context(
         from sqlmodel import Session
 
         from recteon.models import Team
+        from recteon.services.origin_service import resolve_effective_credential_defaults
 
+        effective_vis, effective_team_id = resolve_effective_credential_defaults(
+            existing_grant.default_visibility, existing_grant.default_team_id
+        )
         existing_team_slug: str | None = None
-        if existing_grant.default_team_id is not None:
+        if effective_team_id is not None:
             with Session(store.engine) as session:
-                team_row = session.get(Team, existing_grant.default_team_id)
+                team_row = session.get(Team, effective_team_id)
                 if team_row is not None:
                     existing_team_slug = team_row.slug
-        vis_norm = (existing_grant.default_visibility or "").strip().lower()
-        effective_team_id = (
-            None if vis_norm in ("private", "public") else existing_grant.default_team_id
-        )
         existing_governance = {
             "display_label": existing_grant.display_label,
             "agent_key": existing_grant.agent_key,
-            "default_visibility": existing_grant.default_visibility,
+            "default_visibility": effective_vis,
             "default_team_id": effective_team_id,
-            "default_team_slug": existing_team_slug if effective_team_id is not None else None,
+            "default_team_slug": existing_team_slug,
             "delete_policy": existing_grant.delete_policy or "any",
         }
 
@@ -382,6 +382,9 @@ async def submit_consent(
                 exclude_grant_id=exclude_grant_id,
                 existing_default_team_id=(
                     existing_grant.default_team_id if existing_grant is not None else None
+                ),
+                existing_default_visibility=(
+                    existing_grant.default_visibility if existing_grant is not None else None
                 ),
                 fields_set=gov_present,
             )
@@ -561,11 +564,16 @@ async def list_oauth_grants(
     client_names = {client.client_id: client.client_name for client in store.list_clients()}
     items: list[dict[str, Any]] = []
     from recteon.models import Team
+    from recteon.services.origin_service import resolve_effective_credential_defaults
 
     with Session(store.engine) as session:
-        team_ids = {g.default_team_id for g in grants if g.default_team_id is not None}
+        resolved_grants = [
+            (grant, *resolve_effective_credential_defaults(grant.default_visibility, grant.default_team_id))
+            for grant in grants
+        ]
+        team_ids = {eff_tid for _, _, eff_tid in resolved_grants if eff_tid is not None}
         team_slugs = {t.id: t.slug for t in [session.get(Team, tid) for tid in team_ids] if t is not None}
-        for grant in grants:
+        for grant, eff_vis, eff_tid in resolved_grants:
             items.append(
                 {
                     "grant_id": grant.id,
@@ -577,9 +585,9 @@ async def list_oauth_grants(
                     "agent_key": grant.agent_key,
                     "client_type": grant.client_type,
                     "notes": grant.notes,
-                    "default_team_id": grant.default_team_id,
-                    "default_team_slug": (team_slugs.get(grant.default_team_id) if grant.default_team_id is not None else None),
-                    "default_visibility": grant.default_visibility,
+                    "default_team_id": eff_tid,
+                    "default_team_slug": (team_slugs.get(eff_tid) if eff_tid is not None else None),
+                    "default_visibility": eff_vis,
                     "delete_policy": grant.delete_policy or "any",
                     "last_used_at": utc_iso_z(grant.last_used_at) if grant.last_used_at else None,
                     "last_tool_name": grant.last_tool_name,
@@ -602,6 +610,7 @@ async def update_oauth_grant(
     from recteon.models import OAuthGrant, Team
     from recteon.services.origin_service import (
         compute_credential_activity_stats,
+        resolve_effective_credential_defaults,
         validate_and_normalize_governance,
     )
 
@@ -643,6 +652,7 @@ async def update_oauth_grant(
             delete_policy=payload.get("delete_policy"),
             exclude_grant_id=grant.id,
             existing_default_team_id=grant.default_team_id,
+            existing_default_visibility=grant.default_visibility,
             fields_set=fields_set,
         )
         for attr, val in updates.items():
@@ -650,6 +660,10 @@ async def update_oauth_grant(
         session.add(grant)
         session.commit()
         session.refresh(grant)
+        eff_vis, eff_tid = resolve_effective_credential_defaults(
+            grant.default_visibility, grant.default_team_id
+        )
+        eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
         return {
             "grant_id": grant.id,
             "client_id": grant.client_id,
@@ -660,9 +674,9 @@ async def update_oauth_grant(
             "agent_key": grant.agent_key,
             "client_type": grant.client_type,
             "notes": grant.notes,
-            "default_team_id": grant.default_team_id,
-            "default_team_slug": (session.get(Team, grant.default_team_id).slug if grant.default_team_id is not None and session.get(Team, grant.default_team_id) is not None else None),
-            "default_visibility": grant.default_visibility,
+            "default_team_id": eff_tid,
+            "default_team_slug": eff_team.slug if eff_team is not None else None,
+            "default_visibility": eff_vis,
             "delete_policy": grant.delete_policy or "any",
             "last_used_at": utc_iso_z(grant.last_used_at) if grant.last_used_at else None,
             "last_tool_name": grant.last_tool_name,

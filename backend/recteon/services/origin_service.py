@@ -20,6 +20,32 @@ def _now_naive_utc() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def resolve_effective_credential_defaults(
+    default_visibility: str | None,
+    default_team_id: int | None,
+) -> tuple[str | None, int | None]:
+    """Resolve effective (default_visibility, default_team_id) without expanding visibility.
+
+    Unifies read/introspection/UI/publish semantics across legacy or conflicting rows:
+    - private + stale team -> ("private", None) (never expand private to team)
+    - public + legacy team -> ("team", team_id) (never expand legacy team to world-public)
+    - team + None -> (None, None) (dangling team visibility falls back safely to private)
+    - public/team/None with consistent team -> preserved as-is
+    """
+    vis_norm = (default_visibility or "").strip().lower() or None
+    if vis_norm == "private":
+        return ("private", None)
+    if vis_norm == "public":
+        if default_team_id is not None:
+            return ("team", default_team_id)
+        return ("public", None)
+    if vis_norm == "team":
+        if default_team_id is not None:
+            return ("team", default_team_id)
+        return (None, None)
+    return (None, default_team_id)
+
+
 def hydrate_credential(
     session: Session,
     credential: Credential | None,
@@ -37,8 +63,11 @@ def hydrate_credential(
                 credential.agent_key = key.agent_key
                 credential.display_label = key.display_label
                 credential.client_type = key.client_type
-                credential.default_team_id = key.default_team_id
-                credential.default_visibility = key.default_visibility
+                eff_vis, eff_team_id = resolve_effective_credential_defaults(
+                    key.default_visibility, key.default_team_id
+                )
+                credential.default_team_id = eff_team_id
+                credential.default_visibility = eff_vis
                 credential.delete_policy = key.delete_policy or "any"
     elif credential.kind is CredentialKind.OAUTH_ACCESS_TOKEN and credential.grant_id is not None:
         with contextlib.suppress(Exception):
@@ -49,8 +78,11 @@ def hydrate_credential(
                 credential.agent_key = grant.agent_key
                 credential.display_label = grant.display_label
                 credential.client_type = grant.client_type
-                credential.default_team_id = grant.default_team_id
-                credential.default_visibility = grant.default_visibility
+                eff_vis, eff_team_id = resolve_effective_credential_defaults(
+                    grant.default_visibility, grant.default_team_id
+                )
+                credential.default_team_id = eff_team_id
+                credential.default_visibility = eff_vis
                 credential.delete_policy = grant.delete_policy or "any"
                 client = session.exec(
                     __import__("sqlmodel").select(OAuthClient).where(
@@ -231,6 +263,7 @@ def validate_and_normalize_governance(
     exclude_api_key_id: int | None = None,
     exclude_grant_id: int | None = None,
     existing_default_team_id: int | None = None,
+    existing_default_visibility: str | None = None,
     fields_set: set[str] | None = None,
 ) -> dict[str, Any]:
     """Validate optional credential governance metadata and return normalized updates."""
@@ -337,8 +370,12 @@ def validate_and_normalize_governance(
                 )
             updates["delete_policy"] = pol
 
-    # Enforce consistency between default_visibility and default_team_id so a hidden
-    # stale default_team_id can never silently keep routing entries to a team.
+    # Enforce consistency between default_visibility and default_team_id across both
+    # full updates and partial single-field updates so a stale or conflicting
+    # default_team_id can never bypass validation or silently route entries to a team.
+    eff_existing_vis, eff_existing_team_id = resolve_effective_credential_defaults(
+        existing_default_visibility, existing_default_team_id
+    )
     if "default_visibility" in updates:
         vis_val = updates["default_visibility"]
         if vis_val in ("private", "public"):
@@ -351,11 +388,24 @@ def validate_and_normalize_governance(
             if "default_team_id" not in updates:
                 updates["default_team_id"] = None
         elif vis_val == "team":
-            effective_team_id = updates.get("default_team_id", existing_default_team_id)
+            effective_team_id = (
+                updates.get("default_team_id", eff_existing_team_id)
+            )
             if effective_team_id is None:
                 raise ParameterValidationError(
                     "default_team_id is required when default_visibility is 'team'"
                 )
+    elif "default_team_id" in updates:
+        new_team_id = updates["default_team_id"]
+        if new_team_id is not None and eff_existing_vis in ("private", "public"):
+            raise ParameterValidationError(
+                "default_team_id cannot be set while default_visibility is 'private' or 'public'; "
+                "update default_visibility to 'team' or clear it first"
+            )
+        if new_team_id is None and eff_existing_vis == "team":
+            raise ParameterValidationError(
+                "default_team_id is required when default_visibility is 'team'"
+            )
 
     return updates
 
@@ -427,15 +477,14 @@ def build_credential_introspection(
     if credential.kind not in (CredentialKind.OAUTH_ACCESS_TOKEN, CredentialKind.API_KEY):
         return None
     hydrate_credential(session, credential)
-    vis_norm = (credential.default_visibility or "").strip().lower()
-    effective_team_id = (
-        None if vis_norm in ("private", "public") else credential.default_team_id
+    effective_vis, effective_team_id = resolve_effective_credential_defaults(
+        credential.default_visibility, credential.default_team_id
     )
-    default_team_slug = (
-        resolve_default_team_slug(session, credential)
-        if effective_team_id is not None
-        else None
-    )
+    default_team_slug = None
+    if effective_team_id is not None:
+        team_row = session.get(Team, effective_team_id)
+        if team_row is not None:
+            default_team_slug = team_row.slug
     return {
         "id": credential.effective_credential_id,
         "auth_type": credential.effective_auth_type,
@@ -444,7 +493,7 @@ def build_credential_introspection(
         "client_type": credential.client_type,
         "default_team_id": effective_team_id,
         "default_team_slug": default_team_slug,
-        "default_visibility": credential.default_visibility,
+        "default_visibility": effective_vis,
         "delete_policy": credential.delete_policy or "any",
         "scopes": sorted(credential.scopes) if credential.scopes else [],
     }

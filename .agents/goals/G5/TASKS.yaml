@@ -86,7 +86,7 @@ tasks:
     depends_on: [T003]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g5_policy_consistency.py tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q
   - id: T005
     milestone: G5-M3
     title: "Prepare Recteon v0.1.4 release artifacts, CHANGELOG, and automated GitHub Release workflow"

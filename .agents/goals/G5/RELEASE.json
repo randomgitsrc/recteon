@@ -1,81 +1,81 @@
 {
   "schema_version": 1,
   "goal_id": "G5",
-  "candidate": "d3dbab79b69cb184b1934702e6e68cad7d62a079",
+  "candidate": "01ae0adcab17c3459dc323a6a73f5d579ffbe5f5",
   "acceptance_ref": ".agents/goals/G5/ACCEPTANCE.json",
-  "verified_at": "2026-12-23T15:13:33Z",
-  "verified_by": "worker-g5-release-v014",
+  "verified_at": "2026-12-23T15:49:58Z",
+  "verified_by": "worker-g5-final-closure-v015",
   "results": {
     "G5-C1": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_auth_me.py tests/test_admin_user_api.py tests/test_oauth_mcp_compat.py -q",
-      "observation": "Verified on candidate d3dbab79b69cb184b1934702e6e68cad7d62a079: require_trusted_management_auth blocks OAuth tokens and API keys (including full-scope) with HTTP 403 on /api/v1/oauth/consent-context, /api/v1/oauth/authorize/consent, PATCH/DELETE /api/v1/auth/me, and POST /api/v1/auth/change-password, while interactive sessions succeed and /api/v1/auth/oauth/introspect and /api/v1/auth/oauth/exchange preserve trusted service-to-service auth.",
+      "observation": "Verified on v0.1.5 candidate 01ae0adcab17c3459dc323a6a73f5d579ffbe5f5: no regressions on require_trusted_management_auth boundaries (/api/v1/oauth/consent-context, /api/v1/oauth/authorize/consent, PATCH/DELETE /api/v1/auth/me, POST /api/v1/auth/change-password) or trusted service-to-service introspect/exchange.",
       "producer": "g5-impl-worker",
-      "verifier": "worker-g5-t999-release",
+      "verifier": "worker-g5-t999-release-v015",
       "artifact": ".agents/goals/G5/evidence/verify-T002.json",
-      "sha256": "4b1ca4915129c5d95b233c8ffd2d2524f3cb562aabb3582bc64c515417bcfd4e"
+      "sha256": "da7d03a3ed3d68f88093a7a054250901be2080b0fbdef1d4aaf7caec5cedc52a"
     },
     "G5-C2": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
-      "observation": "Verified on candidate d3dbab79b69cb184b1934702e6e68cad7d62a079: non-admin /api/v1/entries/audit-events hides permission_denied events on non-owned entries, and create_entry L4 team denial records team_id=None with generic reason to eliminate entry and team existence oracles while preserving owner-side and self-owned credential audit visibility and G4 invariants.",
+      "observation": "Verified on v0.1.5 candidate 01ae0adcab17c3459dc323a6a73f5d579ffbe5f5: no regressions on permission_denied audit privacy filtering, L4 non-member team oracle elimination, owner-side audit visibility, or G4 invariants.",
       "producer": "g5-impl-worker",
-      "verifier": "worker-g5-t999-release",
+      "verifier": "worker-g5-t999-release-v015",
       "artifact": ".agents/goals/G5/evidence/verify-T003.json",
-      "sha256": "52d490b1ce9dec4d249e3922da9a6fb8374273ab2f16768abeedcd59e6390021"
+      "sha256": "ed495a03a135c29284814b6cbcb2cafadc837ea9ec47441d4528093f0739ffab"
     },
     "G5-C3": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
-      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
-      "observation": "Verified on candidate d3dbab79b69cb184b1934702e6e68cad7d62a079: GET /api/v1/oauth/consent-context returns existing_governance when already_granted=true; OAuthConsentView pre-populates and supports keep/modify/clear; backend and UI enforce default_visibility/default_team_id consistency; Settings and Consent use team dropdowns with Recommended vs Current default labels and default_team_slug in get_profile and listings; revoked agent_key remains reusable cleanly. Frontend vue-tsc, vite build, and 142/142 vitest tests also passed.",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_policy_consistency.py tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
+      "observation": "Verified on v0.1.5 candidate 01ae0adcab17c3459dc323a6a73f5d579ffbe5f5: unified resolve_effective_credential_defaults across EntryService, get_profile, OAuth consent-context, OAuth grants, and API keys; isolated-DB tests confirm legacy private+team publishes private (never routed to team), legacy public+team stays team (no visibility expansion), single-field partial updates cannot bypass consistency or resurrect stale teams, and explicit caller is_public/team_id overrides work cleanly.",
       "producer": "g5-impl-worker",
-      "verifier": "worker-g5-t999-release",
+      "verifier": "worker-g5-t999-release-v015",
       "artifact": ".agents/goals/G5/evidence/verify-T004.json",
-      "sha256": "7c6a93863b37cff6f2f1e509e9e7dbfd8bbac53d55eba5623bc44d065ff25a50"
+      "sha256": "63b61f3a229e0d1913df0268b65057a165a748f00d14fbb50670b7db5b1dd970"
     },
     "G5-C4": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "python3 scripts/sync_versions.py --check && make pre-push",
-      "observation": "Verified on candidate d3dbab79b69cb184b1934702e6e68cad7d62a079: Recteon bumped to 0.1.4 (mcp_server stays 0.1.2) passing sync_versions.py --check and make pre-push; CHANGELOG.md updated for v0.1.4; .github/workflows/publish.yml includes automated github-release job verified by YAML contract test test_g5_release_and_ci.py.",
+      "observation": "Verified on v0.1.5 candidate 01ae0adcab17c3459dc323a6a73f5d579ffbe5f5: Recteon bumped to 0.1.5 (mcp_server stays 0.1.2) passing sync_versions.py --check, make pre-push, CHANGELOG.md v0.1.5 notes, and automated GitHub Release workflow contract tests.",
       "producer": "g5-impl-worker",
-      "verifier": "worker-g5-t999-release",
+      "verifier": "worker-g5-t999-release-v015",
       "artifact": ".agents/goals/G5/evidence/verify-T005.json",
-      "sha256": "2369a54f07bc27ac4a389264b3a09823bb0a79c099a7a84a017c804fe3655d31"
+      "sha256": "b2df6fdfb8a013dc07f56eb74a19d8f475833065395aa557818722c56c426310"
     }
   },
   "evidences": [
     {
       "path": ".agents/goals/G5/evidence/verify-T002.json",
-      "sha256": "4b1ca4915129c5d95b233c8ffd2d2524f3cb562aabb3582bc64c515417bcfd4e",
-      "description": "Verified product receipt for G5-C1 (verify-T002.json)"
+      "sha256": "da7d03a3ed3d68f88093a7a054250901be2080b0fbdef1d4aaf7caec5cedc52a",
+      "description": "Verified product receipt for G5-C1 on v0.1.5"
     },
     {
       "path": ".agents/goals/G5/evidence/verify-T003.json",
-      "sha256": "52d490b1ce9dec4d249e3922da9a6fb8374273ab2f16768abeedcd59e6390021",
-      "description": "Verified product receipt for G5-C2 (verify-T003.json)"
+      "sha256": "ed495a03a135c29284814b6cbcb2cafadc837ea9ec47441d4528093f0739ffab",
+      "description": "Verified product receipt for G5-C2 on v0.1.5"
     },
     {
       "path": ".agents/goals/G5/evidence/verify-T004.json",
-      "sha256": "7c6a93863b37cff6f2f1e509e9e7dbfd8bbac53d55eba5623bc44d065ff25a50",
-      "description": "Verified product receipt for G5-C3 (verify-T004.json)"
+      "sha256": "63b61f3a229e0d1913df0268b65057a165a748f00d14fbb50670b7db5b1dd970",
+      "description": "Verified product receipt for G5-C3 on v0.1.5 (including policy consistency regression)"
     },
     {
       "path": ".agents/goals/G5/evidence/verify-T005.json",
-      "sha256": "2369a54f07bc27ac4a389264b3a09823bb0a79c099a7a84a017c804fe3655d31",
-      "description": "Verified product receipt for G5-C4 (verify-T005.json)"
+      "sha256": "b2df6fdfb8a013dc07f56eb74a19d8f475833065395aa557818722c56c426310",
+      "description": "Verified product receipt for G5-C4 on v0.1.5"
     },
     {
       "path": ".agents/goals/G5/evidence/verify-T998.json",
-      "sha256": "ca83a612f93927c4fe93451fd7ba046a74b90517430ecf09b35d502677472e08",
-      "description": "Goal convergence audit and strict contract hygiene receipt (verify-T998.json)"
+      "sha256": "65e72f54099fc9b2a2f3a9914e9a2f21dc5bd43c84180dd031b08dede981c367",
+      "description": "Goal convergence audit and strict contract hygiene receipt on v0.1.5"
     }
   ]
 }

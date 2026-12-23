@@ -3,16 +3,16 @@
   "execution_source": "proto.run-verify",
   "goal_id": "G5",
   "task_id": "T004",
-  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_policy_consistency.py tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q",
   "exit_code": 0,
-  "head_sha": "d3dbab79b69cb184b1934702e6e68cad7d62a079",
-  "product_tree_digest": "7480297d338c63007aaf28ded5b4c8a0ab9915c02aa8198c05a13d1113d7503a",
-  "executed_at": "2026-12-23T15:13:00Z",
+  "head_sha": "01ae0adcab17c3459dc323a6a73f5d579ffbe5f5",
+  "product_tree_digest": "bc239975bb6f5e5c0b06007941add51e98fe7d58590f70d2f001a89ea629e106",
+  "executed_at": "2026-12-23T15:49:35Z",
   "owner": "",
   "fencing_token": 151,
-  "output_sha256": "8a3a455c44a37ecf9a563efbf2afac74d6784d2d33746a6ddd017b690432ee93",
+  "output_sha256": "f14079439df8b014b5b8b70bf661705964f7679416717dea49b2ef097d25bf95",
   "output_truncated": false,
-  "stdout_tail": "..............                                                           [100%]\n",
+  "stdout_tail": "................                                                         [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "0bb609deb1fe434311fbb18d39934d8a396f9cbbac4bb4fef87b666fd234b139"
+  "receipt_sha256": "bdd6e6ef6caedcd1c925207a8c563ec173b75e95325eca7993e6c1180dbe1a7b"
 }

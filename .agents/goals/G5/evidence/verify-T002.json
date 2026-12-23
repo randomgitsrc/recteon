@@ -5,14 +5,14 @@
   "task_id": "T002",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_auth_me.py tests/test_admin_user_api.py tests/test_oauth_mcp_compat.py -q",
   "exit_code": 0,
-  "head_sha": "d3dbab79b69cb184b1934702e6e68cad7d62a079",
-  "product_tree_digest": "7480297d338c63007aaf28ded5b4c8a0ab9915c02aa8198c05a13d1113d7503a",
-  "executed_at": "2026-12-23T15:10:35Z",
+  "head_sha": "01ae0adcab17c3459dc323a6a73f5d579ffbe5f5",
+  "product_tree_digest": "bc239975bb6f5e5c0b06007941add51e98fe7d58590f70d2f001a89ea629e106",
+  "executed_at": "2026-12-23T15:49:22Z",
   "owner": "",
   "fencing_token": 151,
   "output_sha256": "3c8f39f6b126cdf9379564ecfb87dd88b55de347aea0289d441010b39c9bf854",
   "output_truncated": false,
   "stdout_tail": "..............................................                           [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "1410d72968778784158c9167568755c03b79dd2b80941446dcb827a981a5e69d"
+  "receipt_sha256": "e31addecddcfc7345f2623b95488d369dd1319d8d0c6070395d1cebcca6992b4"
 }
