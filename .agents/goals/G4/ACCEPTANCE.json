@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "goal_id": "G4",
+  "obligations": {
+    "G4-C1": {
+      "criterion": "MCP create_entry formats a valid non-undefined Title/summary (falling back cleanly to the requested summary or omitting Title if absent, never emitting 'Title: undefined'), covered by unit tests in packages/mcp-server/tests/tools.test.ts for both included and omitted backend summary fields; and docs/guides/oauth-deployment.md records the 0.1.1 public Gemini Connected Apps OAuth read/write/delete live verification status without overstating unverified external platforms. Verified via packages/mcp-server npm run build && npm run test:unit and doc inspection.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G4-C2": {
+      "criterion": "Idempotent DB migrations extend oauth_grants and api_keys with credential governance columns (display_label, agent_key with per-user uniqueness, client_type, notes, default_team_id, default_visibility, delete_policy defaulting safely to 'any' for existing rows, last_used_at, last_tool_name), extend entries with nullable unforgeable provenance columns (created_by_auth_type, created_by_credential_id, created_by_snapshot, updated_by_auth_type, updated_by_credential_id, updated_by_snapshot, declared_context), and create entry_audit_events (supporting create, update, delete, archive, restore, visibility_change, permission_denied) while preserving User / Credential / Client separation (no User multiplication) and full backward compatibility for legacy entries (null origin fields remain null without backfilled forgery; credential revocation/deletion never cascade-deletes entries). Verified via backend pytest tests/test_g4_origin_models.py covering fresh creation, idempotent re-run on legacy DB, nullable origin handling, and per-user agent_key uniqueness.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G4-C3": {
+      "criterion": "OAuth token exchange (POST /api/v1/auth/oauth/exchange) propagates cid/ctype in short-lived downstream tokens and API key auth resolves credential_id without logging or persisting raw tokens, client secrets, or API keys. Entry create/update/delete enforce server-derived created_by_snapshot/updated_by_snapshot and insert entry_audit_events, update credential last_used_at/last_tool_name (trusting X-Recteon-MCP-Tool only on protected internal/service-key calls), keep client-supplied declared_context strictly isolated as unverified without forging or overriding server-derived origin snapshots, preserve first-write origin on idempotency_key retries, and apply create_entry default policy precedence (explicit param > credential default_team_id/default_visibility > global default). Verified via backend pytest tests/test_g4_origin_stamping.py and tests/test_oauth_mcp_compat.py.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G4-C4": {
+      "criterion": "Credential governance APIs expose OAuth grant and API key listing, metadata/policy updates, and 7d/30d activity counts (never returning raw secrets/keys). access_decision.py enforces delete_policy (any | own_only | disabled): own_only allows deleting entries created by the same credential and returns HTTP 403 with exact reason 'Credential may only delete entries it created' when entry.created_by_credential_id does not match; disabled blocks deletion; revoked grants immediately return HTTP 401 while historical entry snapshots remain intact. Public is_public=true reads hide credential_id, agent_key, display_label, and entry_audit_events from anonymous public visitors by default. OpenAPI route count guard in test_tpv0107_oauth_lifecycle.py remains green. Verified via backend pytest tests/test_g4_governance_and_privacy.py, tests/test_tpv0107_access_decision.py, and tests/test_tpv0107_oauth_lifecycle.py.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G4-C5": {
+      "criterion": "MCP Server enhances get_profile with current credential introspection metadata (id, auth_type, agent_key, display_label, client_type, default_team_id, default_visibility, delete_policy, scopes), enhances list_entries with created_by_agent/client_type/auth_type filters and origin summary, enhances get_entry with origin snapshot and optional include_audit, enhances create_entry with optional client_ref (mapped to declared_context) and explicit echo of effective Created By, Visibility, and Team, adds list_audit_events (read scope), forwards X-Recteon-MCP-Tool on backend requests, and preserves backward compatibility for existing MCP callers omitting new parameters. Verified via packages/mcp-server npm run build && npm run test:unit.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G4-C6": {
+      "criterion": "Frontend adds lightweight optional connection naming (display_label, agent_key suggestion) and default policy controls (default_visibility, default_team_id, delete_policy) in OAuthConsentView.vue without blocking quick approval; adds unified Connected Apps & API Keys governance in Settings with inline metadata edit, policy controls, 7d/30d activity stats, jump-to-entries origin filter, and revoke; and adds origin badges (rendering null legacy origins cleanly as 'Legacy / Unknown' and indicating edited-by when creator and updater differ), multi-dimensional origin filters (credential, client_type, auth_type), and an Origin & Audit timeline drawer/panel in Entries list/detail views without exposing private origin/audit data on anonymous public views. Verified via frontend npx vue-tsc --noEmit && npm run build (and relevant Vitest/UI specs when added).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    }
+  }
+}

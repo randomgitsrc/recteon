@@ -17,7 +17,7 @@ tasks:
   - id: T001
     milestone: G4
     title: Holistic Goal kickoff quality review and acceptance baseline
-    status: TODO
+    status: IN_REVIEW
     context_files:
       - .agents/goals/G4/GOAL.md
       - .agents/goals/G4/TASKS.yaml
