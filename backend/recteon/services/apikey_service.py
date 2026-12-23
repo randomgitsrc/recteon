@@ -167,6 +167,7 @@ class ApiKeyService:
         from recteon.exceptions import ForbiddenError
         from recteon.services.origin_service import (
             compute_credential_activity_stats,
+            resolve_effective_credential_defaults,
             validate_and_normalize_governance,
         )
 
@@ -189,6 +190,7 @@ class ApiKeyService:
                 delete_policy=delete_policy,
                 exclude_api_key_id=api_key.id,
                 existing_default_team_id=api_key.default_team_id,
+                existing_default_visibility=api_key.default_visibility,
                 fields_set=fields_set,
             )
             for attr, val in updates.items():
@@ -196,6 +198,10 @@ class ApiKeyService:
             session.add(api_key)
             session.commit()
             session.refresh(api_key)
+            eff_vis, eff_tid = resolve_effective_credential_defaults(
+                api_key.default_visibility, api_key.default_team_id
+            )
+            eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
 
             item = ApiKeyResponse(
                 id=api_key.id,
@@ -211,9 +217,9 @@ class ApiKeyService:
                     "agent_key": api_key.agent_key,
                     "client_type": api_key.client_type,
                     "notes": api_key.notes,
-                    "default_team_id": api_key.default_team_id,
-                    "default_team_slug": (session.get(Team, api_key.default_team_id).slug if api_key.default_team_id is not None and session.get(Team, api_key.default_team_id) is not None else None),
-                    "default_visibility": api_key.default_visibility,
+                    "default_team_id": eff_tid,
+                    "default_team_slug": eff_team.slug if eff_team is not None else None,
+                    "default_visibility": eff_vis,
                     "delete_policy": api_key.delete_policy or "any",
                     "last_tool_name": api_key.last_tool_name,
                     "scopes": [s for s in (api_key.scopes or "").split(",") if s]
@@ -228,7 +234,10 @@ class ApiKeyService:
 
     def list_api_keys(self, user_id: int) -> list[dict[str, Any]]:
         """List all API keys for a user (no secret, no hash), including governance & activity stats."""
-        from recteon.services.origin_service import compute_credential_activity_stats
+        from recteon.services.origin_service import (
+            compute_credential_activity_stats,
+            resolve_effective_credential_defaults,
+        )
 
         with Session(self.engine) as session:
             keys = session.exec(
@@ -236,6 +245,10 @@ class ApiKeyService:
             ).all()
             items: list[dict[str, Any]] = []
             for k in keys:
+                eff_vis, eff_tid = resolve_effective_credential_defaults(
+                    k.default_visibility, k.default_team_id
+                )
+                eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
                 item = ApiKeyResponse(
                     id=k.id,
                     name=k.name,
@@ -250,9 +263,9 @@ class ApiKeyService:
                         "agent_key": k.agent_key,
                         "client_type": k.client_type,
                         "notes": k.notes,
-                        "default_team_id": k.default_team_id,
-                        "default_team_slug": (session.get(Team, k.default_team_id).slug if k.default_team_id is not None and session.get(Team, k.default_team_id) is not None else None),
-                        "default_visibility": k.default_visibility,
+                        "default_team_id": eff_tid,
+                        "default_team_slug": eff_team.slug if eff_team is not None else None,
+                        "default_visibility": eff_vis,
                         "delete_policy": k.delete_policy or "any",
                         "last_tool_name": k.last_tool_name,
                         "scopes": [s for s in (k.scopes or "").split(",") if s]
