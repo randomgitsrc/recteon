@@ -792,6 +792,8 @@ class OAuthStore:
         expires_in: int | None = None,
         issuer: str | None = None,
         audience: str = DEFAULT_ACCESS_AUDIENCE,
+        credential_id: int | None = None,
+        client_type: str | None = None,
     ) -> str:
         """Mint a signed `at_` JWT access token with unique jti and strict claims."""
         user_id = _extract_user_id(user)
@@ -815,6 +817,10 @@ class OAuthStore:
             "scope": normalize_scopes_str(scope),
             "client_id": client.get_client_id() if hasattr(client, "get_client_id") else str(client),
         }
+        if credential_id is not None:
+            payload["cid"] = credential_id
+        if client_type:
+            payload["ctype"] = client_type
         encoded = jwt.encode(payload, secret, algorithm=JWT_ALGORITHM)
         return f"{OAUTH_TOKEN_PREFIX}{encoded}"
 
@@ -1112,6 +1118,14 @@ def resolve_access_token(
             if grant_row.user_id is None or grant_row.user_id != user_id:
                 return None
 
+            cid_claim = payload.get("cid")
+            if cid_claim is not None:
+                try:
+                    if int(cid_claim) != grant_row.id:
+                        return None
+                except (TypeError, ValueError):
+                    return None
+
             client_row = session.exec(
                 select(OAuthClient).where(OAuthClient.client_id == grant_row.client_id)
             ).first()
@@ -1137,6 +1151,11 @@ def resolve_access_token(
                     intersected = intersected & parse_scopes(token_row.scope)
                 effective_scopes = intersected
 
+            ctype_claim = payload.get("ctype")
+            resolved_client_type = grant_row.client_type or (
+                ctype_claim if isinstance(ctype_claim, str) and ctype_claim.strip() else None
+            )
+
             session.expunge(user_row)
             return Credential(
                 kind=CredentialKind.OAUTH_ACCESS_TOKEN,
@@ -1145,6 +1164,15 @@ def resolve_access_token(
                 user=user_row,
                 grant_id=grant_row.id,
                 scopes=effective_scopes,
+                credential_id=grant_row.id,
+                auth_type="oauth",
+                agent_key=grant_row.agent_key,
+                display_label=grant_row.display_label,
+                client_type=resolved_client_type,
+                client_name=client_row.client_name,
+                default_team_id=grant_row.default_team_id,
+                default_visibility=grant_row.default_visibility,
+                delete_policy=grant_row.delete_policy or "any",
             )
     except OperationalError:
         return None

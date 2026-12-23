@@ -389,10 +389,12 @@ async def exchange_oauth_token(
     from recteon.oauth.csrf import get_oauth_store
     from recteon.oauth.store import (
         DEFAULT_ACCESS_AUDIENCE,
+        OAuthGrantAdapter,
         derive_issuer,
         parse_scopes,
         resolve_access_token,
     )
+    from recteon.security.grant_model import GrantLifecycle, GrantState
 
     credential = resolve_access_token(
         request,
@@ -416,7 +418,11 @@ async def exchange_oauth_token(
         grant = session.get(OAuthGrant, credential.grant_id)
         if grant is None:
             raise AuthenticationError("Associated grant not found")
+        if GrantLifecycle.check(OAuthGrantAdapter(grant)) is not GrantState.ACTIVE:
+            raise AuthenticationError("Associated grant is inactive or revoked")
         client_id = grant.client_id
+        grant_id = grant.id
+        grant_client_type = grant.client_type
 
     scope_str = " ".join(effective_scopes)
     ttl = min(300, store.access_token_ttl)
@@ -428,6 +434,8 @@ async def exchange_oauth_token(
         expires_in=ttl,
         issuer=issuer,
         audience=DEFAULT_ACCESS_AUDIENCE,
+        credential_id=grant_id,
+        client_type=grant_client_type,
     )
 
     save_req = SimpleNamespace(

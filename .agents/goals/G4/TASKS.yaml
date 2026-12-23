@@ -86,7 +86,7 @@ tasks:
   - id: T004
     milestone: G4-M1
     title: "Propagate credential identity through OAuth exchange/API key auth, stamp origin/audit events, and enforce default policies"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G4-C3
     context_files:

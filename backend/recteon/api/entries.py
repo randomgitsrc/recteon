@@ -37,10 +37,16 @@ from recteon.models import (
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
+from recteon.security.credential import (
+    SHARE_COOKIE_PREFIX,
+    Credential,
+    CredentialKind,
+    sanitize_mcp_tool_name,
+)
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry_service import EntryService
+from recteon.services.origin_service import sanitize_declared_context
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import team_membership_exists, team_owner_exists
 
@@ -258,6 +264,12 @@ async def _parse_create_entry_request(
             ),
             "files": parsed_files,
         }
+        request.state._create_is_public_explicit = "is_public" in form
+        request.state._create_declared_context = (
+            {"client_ref": form.get("client_ref")}
+            if isinstance(form.get("client_ref"), str) and form.get("client_ref").strip()
+            else None
+        )
         try:
             return CreateEntryRequest.model_validate(payload)
         except PydanticValidationError as exc:
@@ -275,6 +287,13 @@ async def _parse_create_entry_request(
         )
     if query_primary_path is not None and "primary_path" not in raw_body:
         raw_body = {**raw_body, "primary_path": query_primary_path}
+    request.state._create_is_public_explicit = "is_public" in raw_body
+    from recteon.services.origin_service import sanitize_declared_context
+
+    request.state._create_declared_context = sanitize_declared_context(
+        raw_body.get("declared_context"),
+        client_ref=raw_body.get("client_ref") if isinstance(raw_body.get("client_ref"), str) else None,
+    )
     try:
         return CreateEntryRequest.model_validate(raw_body)
     except PydanticValidationError as exc:
@@ -299,6 +318,14 @@ async def create_entry(
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
     cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    if cred is not None and mcp_tool_name is not None:
+        cred.mcp_tool_name = mcp_tool_name
+    request_id = request.headers.get("X-Request-Id")
 
     # Convert files and dirs to dicts
     files_data = []
@@ -343,6 +370,10 @@ async def create_entry(
         credential=cred,
         is_api_key_auth=global_key_auth,
         primary_path=data.primary_path,
+        declared_context=getattr(request.state, "_create_declared_context", None),
+        is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
     )
     if is_idempotent:
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
@@ -688,6 +719,26 @@ async def update_entry(
     team_id = data.team_id
     team_id_set = "team_id" in (data.model_fields_set or set())
     cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    request_id = request.headers.get("X-Request-Id")
+    declared_context = None
+    try:
+        raw_body = await request.body()
+        if raw_body:
+            parsed = json.loads(raw_body)
+            if isinstance(parsed, dict):
+                declared_context = sanitize_declared_context(
+                    parsed.get("declared_context"),
+                    client_ref=parsed.get("client_ref")
+                    if isinstance(parsed.get("client_ref"), str)
+                    else None,
+                )
+    except (ValueError, TypeError):
+        declared_context = None
 
     return service.update_entry(
         slug=slug,
@@ -705,6 +756,9 @@ async def update_entry(
         team_id=team_id,
         team_id_set=team_id_set,
         credential=cred,
+        declared_context=declared_context,
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
     )
 
 
@@ -729,6 +783,12 @@ async def delete_entry(
         current_user_id = current_user.id if current_user else None
         is_admin = current_user.is_admin if current_user else False
         cred = _user_or_master_credential(request, current_user)
+        mcp_tool_name = (
+            sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+            if cred is not None
+            else None
+        )
+        request_id = request.headers.get("X-Request-Id")
 
         service.delete_entry(
             slug,
@@ -736,6 +796,8 @@ async def delete_entry(
             allow_local=allow_local,
             is_admin=is_admin,
             credential=cred,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
         )
     return {"ok": True}
 

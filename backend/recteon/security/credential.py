@@ -12,12 +12,14 @@ import importlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
 from fastapi import Request, Response
 
 from recteon.models import API_KEY_PREFIX
+from recteon.timefmt import utc_iso_z
 
 OAUTH_TOKEN_PREFIX = "at_"
 CREDENTIAL_PREFIXES: dict[str, str] = {
@@ -45,6 +47,17 @@ _SHARE_COOKIE_PREFIX = SHARE_COOKIE_PREFIX
 _SESSION_COOKIE_NAME = SESSION_COOKIE_NAME
 _JWT_SHAPE_RE = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
 _SHARE_PREFIX_RE = re.compile(r"^[A-Za-z0-9_-]{8}$")
+_MCP_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+
+def sanitize_mcp_tool_name(raw: str | None) -> str | None:
+    """Validate and normalize an X-Recteon-MCP-Tool header value."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned or not _MCP_TOOL_NAME_RE.match(cleaned):
+        return None
+    return cleaned
 
 
 class CredentialKind(str, Enum):
@@ -72,6 +85,58 @@ class Credential:
     scopes: frozenset[str] | str | None = None
     resource_keys: frozenset[Any] = field(default_factory=frozenset)
     share_slug: str | None = None
+    # G4 credential identity, provenance, and governance metadata
+    credential_id: int | None = None
+    auth_type: str | None = None
+    agent_key: str | None = None
+    display_label: str | None = None
+    client_type: str | None = None
+    client_name: str | None = None
+    default_team_id: int | None = None
+    default_visibility: str | None = None
+    delete_policy: str = "any"
+    mcp_tool_name: str | None = None
+
+    @property
+    def effective_auth_type(self) -> str | None:
+        if self.auth_type:
+            return self.auth_type
+        if self.kind is CredentialKind.OAUTH_ACCESS_TOKEN:
+            return "oauth"
+        if self.kind is CredentialKind.API_KEY:
+            return "api_key"
+        if self.kind is CredentialKind.SESSION_JWT:
+            return "session"
+        if self.kind is CredentialKind.MASTER_KEY:
+            return "master_key"
+        return None
+
+    @property
+    def effective_credential_id(self) -> int | None:
+        if self.credential_id is not None:
+            return self.credential_id
+        if self.kind is CredentialKind.OAUTH_ACCESS_TOKEN:
+            return self.grant_id
+        if self.kind is CredentialKind.API_KEY:
+            return self.api_key_id
+        return None
+
+    def build_origin_snapshot(
+        self,
+        *,
+        captured_at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Build an immutable server-side origin snapshot for entry/audit persistence."""
+        ts = captured_at or datetime.now(timezone.utc)
+        return {
+            "auth_type": self.effective_auth_type,
+            "credential_id": self.effective_credential_id,
+            "agent_key": self.agent_key,
+            "display_label": self.display_label,
+            "client_type": self.client_type,
+            "client_name": self.client_name,
+            "captured_at": utc_iso_z(ts),
+        }
 
 
 _TOKEN_RESOLVERS: dict[CredentialKind, Callable[[Request, Credential], Any]] = {}
