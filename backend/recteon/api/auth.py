@@ -104,16 +104,18 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     # Hash password
     password_hash = hash_password(data.password)
 
-    # Create user (first user is automatically admin)
-    user = User(
-        username=data.username,
-        password_hash=password_hash,
-        display_name=data.display_name,
-        is_admin=is_first_user,
-    )
+    # Create user (first user is automatically admin) with strictly monotonic non-reusable ID
+    from recteon.database import allocate_monotonic_id
 
     try:
         with Session(engine) as session:
+            user = User(
+                id=allocate_monotonic_id(session, "users"),
+                username=data.username,
+                password_hash=password_hash,
+                display_name=data.display_name,
+                is_admin=is_first_user,
+            )
             session.add(user)
             session.commit()
             session.refresh(user)
@@ -630,7 +632,10 @@ def _provision_or_get_social_user(
             suffix = secrets.token_hex(2) if attempt > 0 else provider_user_id[-4:]
             candidate = f"{base_username[:24]}_{suffix}"[:32]
 
+        from recteon.database import allocate_monotonic_id
+
         user = User(
+            id=allocate_monotonic_id(session, "users"),
             username=candidate,
             password_hash=synthetic_marker,
             display_name=(display_name or candidate)[:64],

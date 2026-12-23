@@ -20,30 +20,79 @@ def _now_naive_utc() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _is_default_team_accessible(
+    session: Session,
+    team_id: int,
+    user_id: int | None,
+) -> bool:
+    """Return True iff team_id exists and (when user_id is given) user_id is owner or member."""
+    from sqlmodel import select
+
+    from recteon.models import TeamMember
+
+    team = session.get(Team, team_id)
+    if team is None:
+        return False
+    if user_id is None:
+        return True
+    if team.owner_id == user_id:
+        return True
+    membership = session.exec(
+        select(TeamMember).where(
+            TeamMember.team_id == team.id,
+            TeamMember.user_id == user_id,
+        )
+    ).first()
+    return membership is not None
+
+
 def resolve_effective_credential_defaults(
     default_visibility: str | None,
     default_team_id: int | None,
+    *,
+    session: Session | None = None,
+    user_id: int | None = None,
 ) -> tuple[str | None, int | None]:
-    """Resolve effective (default_visibility, default_team_id) without expanding visibility.
+    """Resolve effective (default_visibility, default_team_id) fail-closed without expanding visibility.
 
-    Unifies read/introspection/UI/publish semantics across legacy or conflicting rows:
-    - private + stale team -> ("private", None) (never expand private to team)
-    - public + legacy team -> ("team", team_id) (never expand legacy team to world-public)
-    - team + None -> (None, None) (dangling team visibility falls back safely to private)
-    - public/team/None with consistent team -> preserved as-is
+    Authoritative truth table across publishing, get_profile, OAuth consent, and Settings:
+    - (None, None)                      -> (None, None)        [preserve global caller default]
+    - (None, T)     [T valid]           -> (None, T)           [publish to team T]
+    - (None, T)     [T deleted/inacc.]  -> ("private", None)   [fail-closed, never public]
+    - ("private", * )                   -> ("private", None)   [always private, stale team ignored]
+    - ("public", None)                  -> ("public", None)    [publish public]
+    - ("public", T) [T valid]           -> ("team", T)         [legacy conflict: keep stricter team]
+    - ("public", T) [T deleted/inacc.]  -> ("private", None)   [fail-closed, never expand to public]
+    - ("team", None)                    -> ("private", None)   [dangling team -> fail-closed private]
+    - ("team", T)   [T valid]           -> ("team", T)         [publish to team T]
+    - ("team", T)   [T deleted/inacc.]  -> ("private", None)   [fail-closed, never public/other team]
     """
     vis_norm = (default_visibility or "").strip().lower() or None
     if vis_norm == "private":
         return ("private", None)
+
+    team_valid = default_team_id is not None
+    if team_valid and session is not None:
+        team_valid = _is_default_team_accessible(session, int(default_team_id), user_id)
+
+    if vis_norm == "team":
+        if team_valid:
+            return ("team", default_team_id)
+        return ("private", None)
+
     if vis_norm == "public":
         if default_team_id is not None:
-            return ("team", default_team_id)
+            if team_valid:
+                return ("team", default_team_id)
+            return ("private", None)
         return ("public", None)
-    if vis_norm == "team":
-        if default_team_id is not None:
-            return ("team", default_team_id)
-        return (None, None)
-    return (None, default_team_id)
+
+    # vis_norm is None (unset)
+    if default_team_id is not None:
+        if team_valid:
+            return (None, default_team_id)
+        return ("private", None)
+    return (None, None)
 
 
 def hydrate_credential(
@@ -64,7 +113,10 @@ def hydrate_credential(
                 credential.display_label = key.display_label
                 credential.client_type = key.client_type
                 eff_vis, eff_team_id = resolve_effective_credential_defaults(
-                    key.default_visibility, key.default_team_id
+                    key.default_visibility,
+                    key.default_team_id,
+                    session=session,
+                    user_id=key.user_id,
                 )
                 credential.default_team_id = eff_team_id
                 credential.default_visibility = eff_vis
@@ -79,7 +131,10 @@ def hydrate_credential(
                 credential.display_label = grant.display_label
                 credential.client_type = grant.client_type
                 eff_vis, eff_team_id = resolve_effective_credential_defaults(
-                    grant.default_visibility, grant.default_team_id
+                    grant.default_visibility,
+                    grant.default_team_id,
+                    session=session,
+                    user_id=grant.user_id,
                 )
                 credential.default_team_id = eff_team_id
                 credential.default_visibility = eff_vis
@@ -374,7 +429,10 @@ def validate_and_normalize_governance(
     # full updates and partial single-field updates so a stale or conflicting
     # default_team_id can never bypass validation or silently route entries to a team.
     eff_existing_vis, eff_existing_team_id = resolve_effective_credential_defaults(
-        existing_default_visibility, existing_default_team_id
+        existing_default_visibility,
+        existing_default_team_id,
+        session=session,
+        user_id=user_id,
     )
     if "default_visibility" in updates:
         vis_val = updates["default_visibility"]
@@ -478,7 +536,10 @@ def build_credential_introspection(
         return None
     hydrate_credential(session, credential)
     effective_vis, effective_team_id = resolve_effective_credential_defaults(
-        credential.default_visibility, credential.default_team_id
+        credential.default_visibility,
+        credential.default_team_id,
+        session=session,
+        user_id=credential.user_id,
     )
     default_team_slug = None
     if effective_team_id is not None:

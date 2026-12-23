@@ -551,7 +551,44 @@ class AdminService:
         for slug in entry_slugs:
             with contextlib.suppress(NotFoundError):
                 entry_service.delete_entry(slug, is_api_key_auth=True)
+        from recteon.database import _table_exists, bump_monotonic_watermark
+        from recteon.models import OAuthConsentPending, OAuthGrant, OAuthToken, Team
+
         with Session(self.engine) as session:
+            conn = session.connection()
+            bump_monotonic_watermark(session, "users", user_id)
+
+            # Clear default_team_id on ANY credential pointing to teams owned by this user
+            # (deleting the user CASCADE-deletes those teams).
+            owned_team_ids = [
+                t.id
+                for t in session.exec(select(Team).where(Team.owner_id == user_id)).all()
+                if t.id is not None
+            ]
+            for tid in owned_team_ids:
+                bump_monotonic_watermark(session, "teams", tid)
+            if owned_team_ids:
+                session.exec(
+                    sa_update(ApiKey)
+                    .where(ApiKey.default_team_id.in_(owned_team_ids))
+                    .values(default_team_id=None, default_visibility="private")
+                )
+                if _table_exists(conn, "oauth_grants"):
+                    session.exec(
+                        sa_update(OAuthGrant)
+                        .where(OAuthGrant.default_team_id.in_(owned_team_ids))
+                        .values(default_team_id=None, default_visibility="private")
+                    )
+
+            # Immediately invalidate & remove entire OAuth chain + API keys for deleted user
+            if _table_exists(conn, "oauth_tokens"):
+                session.exec(sa_delete(OAuthToken).where(OAuthToken.user_id == user_id))
+            if _table_exists(conn, "oauth_consent_pending"):
+                session.exec(
+                    sa_delete(OAuthConsentPending).where(OAuthConsentPending.user_id == user_id)
+                )
+            if _table_exists(conn, "oauth_grants"):
+                session.exec(sa_delete(OAuthGrant).where(OAuthGrant.user_id == user_id))
             session.exec(sa_delete(ApiKey).where(ApiKey.user_id == user_id))
             session.exec(
                 sa_update(User).where(User.disabled_by == user_id).values(disabled_by=None)

@@ -199,7 +199,10 @@ class ApiKeyService:
             session.commit()
             session.refresh(api_key)
             eff_vis, eff_tid = resolve_effective_credential_defaults(
-                api_key.default_visibility, api_key.default_team_id
+                api_key.default_visibility,
+                api_key.default_team_id,
+                session=session,
+                user_id=api_key.user_id,
             )
             eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
 
@@ -246,7 +249,10 @@ class ApiKeyService:
             items: list[dict[str, Any]] = []
             for k in keys:
                 eff_vis, eff_tid = resolve_effective_credential_defaults(
-                    k.default_visibility, k.default_team_id
+                    k.default_visibility,
+                    k.default_team_id,
+                    session=session,
+                    user_id=k.user_id,
                 )
                 eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
                 item = ApiKeyResponse(

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G6",
+  "task_id": "T004",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py",
+  "exit_code": 0,
+  "head_sha": "7c6415a1904a6ba606c435801d88bcbea2cf83b4",
+  "product_tree_digest": "e09c6b525d23e207b052083ce107c4f8c18feddeb395396ef11dd9b7d0e4baa2",
+  "executed_at": "2026-12-23T16:35:47Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "0f85b41be96efe6ac400e1e05f561da73008c46a7097bf6b1bf7604fa4e061e2",
+  "output_truncated": false,
+  "stdout_tail": "....                                                                     [100%]\n4 passed in 2.26s\n",
+  "stderr_tail": "",
+  "receipt_sha256": "f4c839fd06ac37247c70790c967c8a7e29c2b86494097adf9f06c3cadee64862"
+}

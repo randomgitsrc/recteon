@@ -362,6 +362,8 @@ class EntryService:
                 eff_vis, eff_team_id = resolve_effective_credential_defaults(
                     resolved_cred.default_visibility,
                     resolved_cred.default_team_id,
+                    session=session,
+                    user_id=effective_user_id,
                 )
                 resolved_cred.default_visibility = eff_vis
                 resolved_cred.default_team_id = eff_team_id

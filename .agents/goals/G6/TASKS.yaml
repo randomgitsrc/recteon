@@ -1,0 +1,165 @@
+goal_id: G6
+tasks:
+- id: T000
+  milestone: G6
+  title: Verify baseline environment and test suite
+  status: DONE
+  context_files:
+  - .agents/PLAYBOOK.md
+  bdd_criteria:
+  - Baseline protocol and project checks pass
+  depends_on: []
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: python3 .agents/scripts/proto.py check
+- id: T002
+  milestone: G6-M1
+  title: Harden User identity lifecycle, monotonic IDs, and OAuth/session invalidation
+    on account deletion
+  status: DONE
+  clauses:
+  - G6-C1
+  context_files:
+  - backend/recteon/database.py
+  - backend/recteon/models.py
+  - backend/recteon/auth.py
+  - backend/recteon/oauth/store.py
+  - backend/recteon/services/admin_service.py
+  - backend/recteon/api/auth.py
+  write_scope:
+  - backend/recteon/database.py
+  - backend/recteon/models.py
+  - backend/recteon/auth.py
+  - backend/recteon/oauth/store.py
+  - backend/recteon/services/admin_service.py
+  - backend/recteon/api/auth.py
+  - backend/recteon/cli.py
+  - backend/tests/**
+  bdd_criteria:
+  - Deleting a user and registering a new user never reuses the deleted user_id on
+    fresh or legacy upgraded DBs
+  - Account deletion revokes/removes all OAuth grants, tokens, pending consent rows,
+    and API keys; old session JWTs and OAuth tokens are rejected and historical audit
+    events never attach to new users
+  depends_on:
+  - T000
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py
+    tests/test_auth_me.py tests/test_admin_user_api.py tests/test_oauth_mcp_compat.py
+    -q
+- id: T003
+  milestone: G6-M1
+  title: Enforce fail-closed visibility truth table, monotonic Team IDs, and team
+    lifecycle cleanup
+  status: DONE
+  clauses:
+  - G6-C2
+  context_files:
+  - backend/recteon/services/origin_service.py
+  - backend/recteon/services/entry_service.py
+  - backend/recteon/services/team_service.py
+  - backend/recteon/services/apikey_service.py
+  - backend/recteon/oauth/server.py
+  write_scope:
+  - backend/recteon/services/origin_service.py
+  - backend/recteon/services/entry_service.py
+  - backend/recteon/services/team_service.py
+  - backend/recteon/services/apikey_service.py
+  - backend/recteon/oauth/server.py
+  - backend/recteon/database.py
+  - backend/recteon/models.py
+  - backend/tests/**
+  bdd_criteria:
+  - default_visibility='team' with None or deleted/inaccessible default_team_id resolves
+    to private across publishing, get_profile, OAuth consent, and Settings
+  - Team IDs are never reused after deletion, and deleting a team or removing membership
+    clears stale default_team_id references safely
+  depends_on:
+  - T002
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py
+    tests/test_g5_policy_consistency.py tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_origin_stamping.py
+    -q
+- id: T004
+  milestone: G6-M2
+  title: Close entry existence-leak on restricted-credential delete/access probes
+  status: DONE
+  clauses:
+  - G6-C3
+  context_files:
+  - backend/recteon/security/access_decision.py
+  - backend/recteon/services/entry_service.py
+  write_scope:
+  - backend/recteon/security/access_decision.py
+  - backend/recteon/services/entry_service.py
+  - backend/tests/**
+  bdd_criteria:
+  - Unauthorized caller probing another user's private entry with read-only, delete-disabled,
+    or own_only credentials receives 404 identical to unknown slugs
+  - Entry owner using restricted credentials still receives exact 403 reason and owner-visible
+    audit event
+  depends_on:
+  - T003
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py
+    tests/test_g5_auth_and_audit_privacy.py tests/test_g4_governance_and_privacy.py
+    tests/test_tpv0107_access_decision.py -q
+- id: T005
+  milestone: G6-M3
+  title: Prepare Recteon v0.1.6 release artifacts and CHANGELOG
+  status: DONE
+  clauses:
+  - G6-C4
+  context_files:
+  - CHANGELOG.md
+  - VERSIONS.json
+  - scripts/sync_versions.py
+  write_scope:
+  - CHANGELOG.md
+  - VERSIONS.json
+  - backend/pyproject.toml
+  - backend/recteon/__init__.py
+  - frontend/package.json
+  - backend/tests/**
+  bdd_criteria:
+  - sync_versions.py --check passes with recteon v0.1.6 and mcp_server v0.1.2
+  - CHANGELOG.md documents v0.1.6 security boundary closure
+  depends_on:
+  - T004
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: python3 scripts/sync_versions.py --check && make pre-push
+- id: T998
+  milestone: G6
+  title: Goal convergence audit, integration review, and repository hygiene
+  status: DONE
+  context_files:
+  - .agents/goals/G6/GOAL.md
+  bdd_criteria:
+  - Zero uncovered Goal gaps against specs and design
+  - hygiene_check.py --strict-contracts passes
+  depends_on:
+  - T005
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+- id: T999
+  milestone: G6
+  title: Validate the release candidate in the target environment
+  status: DONE
+  context_files:
+  - .agents/goals/G6/GOAL.md
+  - .agents/RELEASE-ACCEPTANCE.md
+  write_scope:
+  - .agents/goals/G6/RELEASE.json
+  bdd_criteria:
+  - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS
+    evidence in RELEASE.json
+  depends_on:
+  - T998
+  fail_count: 0
+  review_rounds: 0
+  verify_cmd: python3 .agents/scripts/proto.py check --require-release

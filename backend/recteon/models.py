@@ -171,6 +171,7 @@ class User(UserBase, table=True):
     """
 
     __tablename__ = "users"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: int | None = Field(default=None, primary_key=True)
     created_at: datetime = Field(
@@ -210,6 +211,7 @@ class Team(SQLModel, table=True):
         Index("idx_teams_slug", "slug", unique=True),
         Index("idx_teams_owner_id", "owner_id"),
         Index("ux_teams_owner_name", "owner_id", "name", unique=True),
+        {"sqlite_autoincrement": True},
     )
 
     id: int | None = Field(default=None, primary_key=True)

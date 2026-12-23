@@ -786,7 +786,7 @@ def _setup_indexes(engine: Engine) -> None:
             )
 
 
-_MONOTONIC_TABLES = frozenset({"entries", "api_keys"})
+_MONOTONIC_TABLES = frozenset({"entries", "api_keys", "users", "teams"})
 
 
 def _table_exists(conn, table_name: str) -> bool:
@@ -853,6 +853,43 @@ def _compute_table_high_water(conn, table_name: str) -> int:
                 "SELECT COALESCE(MAX(actor_credential_id), 0) FROM entry_audit_events "
                 "WHERE actor_auth_type = 'api_key'"
             )
+    elif table_name == "users":
+        if _table_exists(conn, "users"):
+            _collect("SELECT COALESCE(MAX(id), 0) FROM users")
+        if _table_exists(conn, "entries"):
+            _collect("SELECT COALESCE(MAX(owner_id), 0) FROM entries")
+        if _table_exists(conn, "entry_audit_events"):
+            _collect("SELECT COALESCE(MAX(owner_user_id), 0) FROM entry_audit_events")
+            _collect("SELECT COALESCE(MAX(actor_user_id), 0) FROM entry_audit_events")
+        if _table_exists(conn, "api_keys"):
+            _collect("SELECT COALESCE(MAX(user_id), 0) FROM api_keys")
+        if _table_exists(conn, "oauth_grants"):
+            _collect("SELECT COALESCE(MAX(user_id), 0) FROM oauth_grants")
+        if _table_exists(conn, "oauth_tokens"):
+            _collect("SELECT COALESCE(MAX(user_id), 0) FROM oauth_tokens")
+        if _table_exists(conn, "oauth_consent_pending"):
+            _collect("SELECT COALESCE(MAX(user_id), 0) FROM oauth_consent_pending")
+        if _table_exists(conn, "teams"):
+            _collect("SELECT COALESCE(MAX(owner_id), 0) FROM teams")
+        if _table_exists(conn, "team_members"):
+            _collect("SELECT COALESCE(MAX(user_id), 0) FROM team_members")
+    elif table_name == "teams":
+        if _table_exists(conn, "teams"):
+            _collect("SELECT COALESCE(MAX(id), 0) FROM teams")
+        if _table_exists(conn, "entries"):
+            _collect("SELECT COALESCE(MAX(team_id), 0) FROM entries")
+        if _table_exists(conn, "entry_audit_events"):
+            _collect("SELECT COALESCE(MAX(team_id), 0) FROM entry_audit_events")
+        if _table_exists(conn, "team_members"):
+            _collect("SELECT COALESCE(MAX(team_id), 0) FROM team_members")
+        if _table_exists(conn, "api_keys"):
+            cols = {row[1] for row in conn.execute(text("PRAGMA table_info(api_keys)"))}
+            if "default_team_id" in cols:
+                _collect("SELECT COALESCE(MAX(default_team_id), 0) FROM api_keys")
+        if _table_exists(conn, "oauth_grants"):
+            cols = {row[1] for row in conn.execute(text("PRAGMA table_info(oauth_grants)"))}
+            if "default_team_id" in cols:
+                _collect("SELECT COALESCE(MAX(default_team_id), 0) FROM oauth_grants")
 
     return max(candidates)
 
@@ -915,6 +952,26 @@ def allocate_monotonic_id(session: Session, table_name: str) -> int:
         {"table_name": table_name},
     ).scalar()
     return int(allocated)
+
+
+def bump_monotonic_watermark(session: Session, table_name: str, min_id: int | None) -> None:
+    """Record at least min_id in id_sequences before deleting a row so its ID can never be reused."""
+    if min_id is None or table_name not in _MONOTONIC_TABLES:
+        return
+    conn = session.connection()
+    if not _table_exists(conn, "id_sequences"):
+        _ensure_id_sequences_table(conn)
+    conn.execute(
+        text(
+            """
+            INSERT INTO id_sequences (table_name, last_id)
+            VALUES (:table_name, :min_id)
+            ON CONFLICT(table_name) DO UPDATE SET
+                last_id = MAX(id_sequences.last_id, excluded.last_id)
+            """
+        ),
+        {"table_name": table_name, "min_id": int(min_id)},
+    )
 
 
 def is_agent_key_available(
