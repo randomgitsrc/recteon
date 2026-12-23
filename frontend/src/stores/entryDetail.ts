@@ -45,8 +45,6 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     error.value = null
 
     try {
-      // When opening via a private share link, getEntry establishes the share cookie first;
-      // avoid firing a parallel unauthenticated file prefetch that would race and return 404.
       const [entry, prefetched] = await Promise.all([
         api.getEntry(slug, shareToken),
         shareToken ? Promise.resolve(null) : api.getFileContent(slug, fileId ?? 0).catch(() => null),
