@@ -68,7 +68,7 @@ class TestG3C7PlaywrightE2eCiGate:
         assert any(str(s.get("with", {}).get("node-version", "")) == "22" for s in node_steps), (
             "ci.yml e2e job must use Node 22"
         )
-        assert "npm run build" in run_blob, "ci.yml e2e job must build the frontend"
+        assert ("npm run build" in run_blob or "npx vite build" in run_blob), "ci.yml e2e job must build the frontend"
         assert "playwright install --with-deps chromium" in run_blob, (
             "ci.yml e2e job must install Playwright Chromium with system dependencies"
         )

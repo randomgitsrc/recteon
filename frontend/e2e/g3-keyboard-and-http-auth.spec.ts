@@ -209,11 +209,14 @@ test.describe('G3-C7 Keyboard Scrolling & Plain-HTTP Auth/Share', () => {
 
         // Opening the share link must return 200 and render the private content
         const [entryApiResp] = await Promise.all([
-          guestPage.waitForResponse(
-            (resp) =>
-              resp.url().includes(`/api/v1/entries/${privateSlug}`) &&
-              resp.request().method() === 'GET',
-          ),
+          guestPage.waitForResponse((resp) => {
+            if (resp.request().method() !== 'GET') return false
+            try {
+              return new URL(resp.url()).pathname === `/api/v1/entries/${privateSlug}`
+            } catch {
+              return false
+            }
+          }),
           guestPage.goto(shareUrl),
         ])
         expect(entryApiResp.status()).toBe(200)
