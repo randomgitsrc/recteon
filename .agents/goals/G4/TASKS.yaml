@@ -35,7 +35,7 @@ tasks:
   - id: T002
     milestone: G4-M0
     title: "Fix MCP create_entry Title: undefined and record 0.1.1 Gemini live verification"
-    status: IN_REVIEW
+    status: DONE
     clauses:
       - G4-C1
     context_files:
