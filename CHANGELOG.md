@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-23
+
+### Changed
+- **Cloud OAuth 默认开放 `delete` scope**：`deploy/docker-compose.cloud.yml`、`deploy/.env.cloud.example` 与 `docs/guides/oauth-deployment.md` 将两端默认对齐为 `RECTEON_OAUTH__ALLOWED_SCOPES=["read","write","delete"]` 与 `MCP_OAUTH_SCOPES=read,write,delete`，适配远程 MCP（Gemini / ChatGPT）执行条目删除。
+
+### Fixed
+- **保留 L2/L3 权限拒绝真实原因**：`backend/recteon/security/access_decision.py` 的 `raise_for_decision()` 仅在 L4 资源层拒绝时使用防枚举伪装文案，L2/L3 拒绝统一保留 `decision.reason`（如 `Credential scope insufficient` / `User permission denied`），不再把 403/401 误报为 `Entry not found`。
+
+## [mcp-v0.1.1] - 2026-12-23
+
+### Fixed
+- **`delete_entry` 工具按 OAuth scope 自动门控**：将 `MCP_OAUTH_SCOPES` / `oauth.scopes` 纳入 `MergedConfig`；在 `remote` + OAuth 模式下，若允许的 scope 不含 `delete`，`createTools()` 自动隐藏 `delete_entry`，避免向客户端暴露必败工具。
+
 ## [0.1.0] - 2026-12-18
 
 ### Goal G3 — Product Experience, Self-Hosting & E2E/Release Baseline
