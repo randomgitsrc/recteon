@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-23
+
+### Security
+- **收口执行凭证与用户管理授权边界**：`/api/v1/oauth/consent-context`、`/api/v1/oauth/authorize/consent`、`PATCH/DELETE /api/v1/auth/me` 与 `POST /api/v1/auth/change-password` 统一切换为 `require_trusted_management_auth`，禁止 API Key（含全 scope 密钥）与 OAuth Access Token 重新发起 OAuth 授权或执行高影响账户管理/注销操作（返回 HTTP 403），同时保留 `/api/v1/auth/oauth/introspect` 与 `/api/v1/auth/oauth/exchange` 的可信服务间认证路径。
+- **收口拒绝访问事件的审计隐私**：`GET /api/v1/entries/audit-events` 不再向非所有者返回跨用户 `permission_denied` 审计记录，且 `create_entry` 命中非成员团队 L4 拒绝时不再在审计事件中暴露内部 `team_id`，杜绝未授权用户借审计接口探测私有成果或非成员团队的存在性与内部元数据，同时完整保留所有者侧与自有受限凭证的安全审计视图。
+
+### Improved
+- **OAuth 重授权回显与清空语义**：`GET /api/v1/oauth/consent-context` 在 `already_granted=true` 时返回 `existing_governance`（含 `display_label`、`agent_key`、`default_visibility`、`default_team_id`、`default_team_slug`、`delete_policy`），`OAuthConsentView` 自动回显并在重新授权时明确支持保留、修改与清空旧策略，同时展示实时生效策略摘要。
+- **默认可见性与默认团队一致性**：`validate_and_normalize_governance` 与 `entry_service` 联动校验 `default_visibility` 与 `default_team_id`——切换为 `private` / `public` / 账户默认时自动清空残留 `default_team_id`，选择 `team` 时强制要求有效团队；设置页（Authorized Apps 与 API Keys）统一改用团队下拉框并清晰区分「当前默认」与「推荐选项」；`/api/v1/auth/me` 同步返回 `default_team_slug`。
+
+### Fixed
+- **私有分享页并发 404 竞态**：修复 `entryDetail` store 在带 `shareToken` 访问私有分享页时并发预取未鉴权文件内容引发的 404 竞态，并同步加固对应 Playwright E2E 断言。
+- **自动发布 GitHub Releases**：`publish.yml` 在 PyPI 发布成功后自动基于 `CHANGELOG.md` 为 `v*` 标签创建 GitHub Release。
+
 ## [0.1.3] - 2026-12-23
 
 ### Changed

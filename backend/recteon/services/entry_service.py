@@ -406,17 +406,23 @@ class EntryService:
                     allow_anonymous_create=self.config.auth.allow_anonymous_create,
                 )
                 if not decision.allow:
+                    safe_team_id = None if decision.failed_layer == "L4" else entry_team_id
+                    safe_reason = (
+                        "Team not found or not accessible"
+                        if decision.failed_layer == "L4"
+                        else decision.reason
+                    )
                     record_audit_event(
                         session,
                         entry_id=None,
                         entry_slug=slug,
-                        team_id=entry_team_id,
+                        team_id=safe_team_id,
                         owner_user_id=effective_user_id,
                         action="permission_denied",
                         credential=cred,
                         mcp_tool_name=mcp_tool_name,
                         request_id=request_id,
-                        diff_summary={"attempted_action": "create", "reason": decision.reason},
+                        diff_summary={"attempted_action": "create", "reason": safe_reason},
                     )
                     session.commit()
                     msg = (

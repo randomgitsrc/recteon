@@ -17,6 +17,7 @@ from recteon.models import (
     ApiKey,
     ApiKeyCreateResponse,
     ApiKeyResponse,
+    Team,
     User,
     hash_api_key,
 )
@@ -59,7 +60,7 @@ class ApiKeyService:
         agent_key: str | None = None,
         client_type: str | None = None,
         notes: str | None = None,
-        default_team_id: int | None = None,
+        default_team_id: int | str | None = None,
         default_visibility: str | None = None,
         delete_policy: str | None = None,
     ) -> ApiKeyCreateResponse:
@@ -158,7 +159,7 @@ class ApiKeyService:
         agent_key: str | None = None,
         client_type: str | None = None,
         notes: str | None = None,
-        default_team_id: int | None = None,
+        default_team_id: int | str | None = None,
         default_visibility: str | None = None,
         delete_policy: str | None = None,
     ) -> dict[str, Any]:
@@ -187,6 +188,7 @@ class ApiKeyService:
                 default_visibility=default_visibility,
                 delete_policy=delete_policy,
                 exclude_api_key_id=api_key.id,
+                existing_default_team_id=api_key.default_team_id,
                 fields_set=fields_set,
             )
             for attr, val in updates.items():
@@ -210,6 +212,7 @@ class ApiKeyService:
                     "client_type": api_key.client_type,
                     "notes": api_key.notes,
                     "default_team_id": api_key.default_team_id,
+                    "default_team_slug": (session.get(Team, api_key.default_team_id).slug if api_key.default_team_id is not None and session.get(Team, api_key.default_team_id) is not None else None),
                     "default_visibility": api_key.default_visibility,
                     "delete_policy": api_key.delete_policy or "any",
                     "last_tool_name": api_key.last_tool_name,
@@ -248,6 +251,7 @@ class ApiKeyService:
                         "client_type": k.client_type,
                         "notes": k.notes,
                         "default_team_id": k.default_team_id,
+                        "default_team_slug": (session.get(Team, k.default_team_id).slug if k.default_team_id is not None and session.get(Team, k.default_team_id) is not None else None),
                         "default_visibility": k.default_visibility,
                         "delete_policy": k.delete_policy or "any",
                         "last_tool_name": k.last_tool_name,

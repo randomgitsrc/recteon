@@ -574,7 +574,10 @@ async def list_audit_events(
         if not current_user.is_admin:
             stmt = stmt.where(
                 (EntryAuditEvent.owner_user_id == current_user.id)
-                | (EntryAuditEvent.actor_user_id == current_user.id)
+                | (
+                    (EntryAuditEvent.actor_user_id == current_user.id)
+                    & (EntryAuditEvent.action != "permission_denied")
+                )
             )
         if entry_slug:
             stmt = stmt.where(EntryAuditEvent.entry_slug == entry_slug)

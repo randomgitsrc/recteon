@@ -1,0 +1,147 @@
+goal_id: G5
+tasks:
+  - id: T000
+    milestone: G5
+    title: Verify baseline environment and test suite
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T002
+    milestone: G5-M1
+    title: Harden OAuth consent and account management auth boundaries
+    status: DONE
+    clauses:
+      - G5-C1
+    context_files:
+      - backend/recteon/oauth/server.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/security/credential_limit.py
+    write_scope:
+      - backend/recteon/oauth/server.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/security/credential_limit.py
+      - backend/tests/**
+    bdd_criteria:
+      - OAuth consent-context and submit_consent reject API keys (including full-scope) and OAuth tokens with HTTP 403 while interactive sessions succeed
+      - PATCH/DELETE /api/v1/auth/me and POST /api/v1/auth/change-password reject API keys and OAuth tokens with HTTP 403 while interactive sessions succeed
+      - POST /api/v1/auth/oauth/introspect and POST /api/v1/auth/oauth/exchange preserve trusted first-party / service-to-service auth
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_auth_me.py tests/test_admin_user_api.py tests/test_oauth_mcp_compat.py -q
+  - id: T003
+    milestone: G5-M1
+    title: Close permission_denied audit privacy leaks across private entries and teams
+    status: DONE
+    clauses:
+      - G5-C2
+    context_files:
+      - backend/recteon/api/entries.py
+      - backend/recteon/services/entry_service.py
+      - backend/recteon/services/origin_service.py
+    write_scope:
+      - backend/recteon/api/entries.py
+      - backend/recteon/services/entry_service.py
+      - backend/recteon/services/origin_service.py
+      - backend/tests/**
+    bdd_criteria:
+      - "Unauthorized user probing another user's private entry gets 404 and sees zero permission_denied audit rows for that entry via /api/v1/entries/audit-events"
+      - Unauthorized user probing a non-member team on create_entry does not receive leaked internal team_id in audit events
+      - "Entry owner still sees permission_denied audit events against their own entries, and restricted credentials still see own-entry permission_denied events"
+    depends_on: [T002]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g5_auth_and_audit_privacy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q
+  - id: T004
+    milestone: G5-M2
+    title: "Polish OAuth re-authorization echo/clear, default_visibility/team consistency, and Settings/profile UX"
+    status: DONE
+    clauses:
+      - G5-C3
+    context_files:
+      - backend/recteon/oauth/server.py
+      - backend/recteon/services/origin_service.py
+      - backend/recteon/services/entry_service.py
+      - frontend/src/views/OAuthConsentView.vue
+      - frontend/src/components/settings/AuthorizedAppsTab.vue
+      - frontend/src/components/settings/ApiKeySettingsTab.vue
+    write_scope:
+      - backend/recteon/oauth/server.py
+      - backend/recteon/services/origin_service.py
+      - backend/recteon/services/entry_service.py
+      - backend/tests/**
+      - frontend/src/**
+    bdd_criteria:
+      - "GET /api/v1/oauth/consent-context returns existing_governance when already_granted is true, and OAuthConsentView pre-populates and supports explicit keep/modify/clear on re-authorization"
+      - "Switching default_visibility to private/public/account-default clears stale default_team_id, setting default_visibility='team' requires a valid default_team_id, and entry_service ignores stale default_team_id when default_visibility is private/public"
+      - "OAuthConsentView and Settings tabs use team dropdowns, clearly separate Recommended vs Current default without changing global defaults, and show concise effective policy and connection identity (including default_team_slug in get_profile)"
+      - Revoking and reconnecting with the same agent_key issues a new grant_id while preserving historical created_by_snapshot and own_only isolation
+    depends_on: [T003]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_governance_and_privacy.py tests/test_g4_remediation_v012.py -q
+  - id: T005
+    milestone: G5-M3
+    title: "Prepare Recteon v0.1.4 release artifacts, CHANGELOG, and automated GitHub Release workflow"
+    status: DONE
+    clauses:
+      - G5-C4
+    context_files:
+      - CHANGELOG.md
+      - .github/workflows/publish.yml
+      - scripts/sync_versions.py
+    write_scope:
+      - CHANGELOG.md
+      - .github/workflows/publish.yml
+      - backend/pyproject.toml
+      - backend/recteon/__init__.py
+      - frontend/package.json
+      - frontend/package-lock.json
+      - README.md
+      - README.zh-CN.md
+      - docs/**
+      - backend/tests/**
+    bdd_criteria:
+      - sync_versions.py --check passes with recteon v0.1.4 and mcp_server v0.1.2
+      - "CHANGELOG.md documents v0.1.4 including the private-share race fix, auth boundary hardening, audit privacy fix, and OAuth re-auth/policy UX improvements"
+      - publish.yml includes an automated GitHub Release job on v* tags after PyPI publish
+    depends_on: [T004]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 scripts/sync_versions.py --check && make pre-push
+  - id: T998
+    milestone: G5
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/goals/G5/GOAL.md
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T005]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G5
+    title: Validate the release candidate in the target environment
+    status: DONE
+    context_files:
+      - .agents/goals/G5/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/goals/G5/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

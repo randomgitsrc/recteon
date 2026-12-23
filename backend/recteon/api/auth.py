@@ -54,7 +54,10 @@ from recteon.security.credential import (
 from recteon.security.credential import (
     OAUTH_STATE_COOKIE_NAME as OAUTH_STATE_COOKIE_NAME,
 )
-from recteon.security.credential_limit import require_non_oauth_auth
+from recteon.security.credential_limit import (
+    require_non_oauth_auth,
+    require_trusted_management_auth,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -240,7 +243,7 @@ async def get_me(request: Request, user: User = Depends(require_auth)) -> dict[s
 async def update_profile(
     data: UpdateProfileRequest,
     request: Request,
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> UserResponse:
     engine = request.app.state.engine
     with Session(engine) as session:
@@ -275,7 +278,7 @@ async def get_my_quota(
 @router.delete("/me", status_code=204)
 async def delete_self(
     request: Request,
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> None:
     engine = request.app.state.engine
     admin_service = request.app.state.admin_service
@@ -299,7 +302,7 @@ async def delete_self(
 async def change_password(
     data: ChangePasswordRequest,
     request: Request,
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> None:
     engine = request.app.state.engine
 

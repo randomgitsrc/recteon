@@ -15,6 +15,7 @@ export interface GrantItem {
   client_type?: string | null
   notes?: string | null
   default_team_id?: number | string | null
+  default_team_slug?: string | null
   default_visibility?: 'private' | 'team' | 'public' | null
   delete_policy?: 'any' | 'own_only' | 'disabled' | null
   last_used_at?: string | null
@@ -38,6 +39,15 @@ export interface ConsentContextParams {
   resource?: string
 }
 
+export interface ExistingGovernance {
+  display_label?: string | null
+  agent_key?: string | null
+  default_visibility?: 'private' | 'team' | 'public' | null
+  default_team_id?: number | null
+  default_team_slug?: string | null
+  delete_policy?: 'any' | 'own_only' | 'disabled' | null
+}
+
 export interface ConsentContextResponse {
   client_id: string
   client_name: string
@@ -48,6 +58,7 @@ export interface ConsentContextResponse {
   request_id?: number | string
   expires_at?: string
   already_granted?: boolean
+  existing_governance?: ExistingGovernance | null
   resource?: string | null
 }
 
