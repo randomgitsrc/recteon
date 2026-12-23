@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "goal_id": "G6",
-  "candidate": "82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8",
+  "candidate": "7c6415a1904a6ba606c435801d88bcbea2cf83b4",
   "acceptance_ref": ".agents/goals/G6/ACCEPTANCE.json",
-  "verified_at": "2026-12-23T16:27:22Z",
+  "verified_at": "2026-12-23T16:35:49Z",
   "verified_by": "worker-g6-t999-release-v016",
   "results": {
     "G6-C1": {
@@ -11,70 +11,70 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py tests/test_auth_me.py tests/test_admin_user_api.py tests/test_oauth_mcp_compat.py -q",
-      "observation": "Verified on v0.1.6 candidate 82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8: User.id is strictly monotonic on fresh and legacy upgraded DBs; self-delete and admin-delete purge OAuth tokens, pending consents, grants, and API keys; old session JWTs, OAuth tokens, and pre-creation legacy tokens are rejected; historical audit rows never attach to new users.",
+      "observation": "Verified on v0.1.6 candidate 7c6415a1904a6ba606c435801d88bcbea2cf83b4: User.id is strictly monotonic on fresh and legacy upgraded DBs; self-delete and admin-delete purge OAuth tokens, pending consents, grants, and API keys; old session JWTs, OAuth tokens, and pre-creation legacy tokens are rejected; historical audit rows never attach to new users.",
       "producer": "worker-g6-impl",
       "verifier": "worker-g6-t999-release-v016",
       "artifact": ".agents/goals/G6/evidence/verify-T002.json",
-      "sha256": "b9a09d8b532276555c3711a90ded5008b4de33df905d2f2d71e9cb9642205ddd"
+      "sha256": "e5771377e3db39da122bccc72cad4484de4857bc69dfd98cc5f7739e6e405817"
     },
     "G6-C2": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py tests/test_g5_policy_consistency.py tests/test_g5_oauth_reauth_and_policy.py tests/test_g4_origin_stamping.py -q",
-      "observation": "Verified on v0.1.6 candidate 82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8: resolve_effective_credential_defaults enforces the fail-closed visibility truth table across EntryService, get_profile, OAuth consent-context, OAuth grants, and API keys; Team.id is strictly monotonic; direct team delete, user-delete cascade, and member removal/leave invalidate stale default_team_id references.",
+      "observation": "Verified on v0.1.6 candidate 7c6415a1904a6ba606c435801d88bcbea2cf83b4: resolve_effective_credential_defaults enforces the fail-closed visibility truth table across EntryService, get_profile, OAuth consent-context, OAuth grants, and API keys; Team.id is strictly monotonic; direct team delete, user-delete cascade, and member removal/leave invalidate stale default_team_id references.",
       "producer": "worker-g6-impl",
       "verifier": "worker-g6-t999-release-v016",
       "artifact": ".agents/goals/G6/evidence/verify-T003.json",
-      "sha256": "04e6fe28be08fc98a94b3800a557f271d7068661005fce263edda3cd1f4b0ce2"
+      "sha256": "f57181ad300388bce200525ce5cf81cef24360b270e5b095673bfeec36c6bdb6"
     },
     "G6-C3": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g6_security_boundaries.py tests/test_g5_auth_and_audit_privacy.py tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py -q",
-      "observation": "Verified on v0.1.6 candidate 82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8: AccessDecisionEngine evaluates entry resource access (L4 -> 404) before credential scope/delete_policy (L2 -> 403), returning 404 for unauthorized restricted-credential probes while preserving exact 403 reasons and audit visibility for legitimate owners.",
+      "observation": "Verified on v0.1.6 candidate 7c6415a1904a6ba606c435801d88bcbea2cf83b4: AccessDecisionEngine evaluates entry resource access (L4 -> 404) before credential scope/delete_policy (L2 -> 403), returning 404 for unauthorized restricted-credential probes while preserving exact 403 reasons and audit visibility for legitimate owners.",
       "producer": "worker-g6-impl",
       "verifier": "worker-g6-t999-release-v016",
       "artifact": ".agents/goals/G6/evidence/verify-T004.json",
-      "sha256": "323d9378163a5c0d6819569a102121ec9564cab7f692a22218707486a1a9f937"
+      "sha256": "7afddebbe198e57eca2c08819f5d82a3fb619e2588fbd163541352b3b552a8af"
     },
     "G6-C4": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "python3 scripts/sync_versions.py --check && make pre-push",
-      "observation": "Verified on v0.1.6 candidate 82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8: Recteon bumped to 0.1.6 (mcp_server stays 0.1.2), CHANGELOG.md updated for v0.1.6, sync_versions.py --check and make pre-push pass.",
+      "observation": "Verified on v0.1.6 candidate 7c6415a1904a6ba606c435801d88bcbea2cf83b4: Recteon bumped to 0.1.6 (mcp_server stays 0.1.2), CHANGELOG.md updated for v0.1.6, sync_versions.py --check and make pre-push pass.",
       "producer": "worker-g6-impl",
       "verifier": "worker-g6-t999-release-v016",
       "artifact": ".agents/goals/G6/evidence/verify-T005.json",
-      "sha256": "6508b7ffd0b84cc6c1d2b843e88e110c08f4e4920c2e169e9bd653ebe052b685"
+      "sha256": "ad3886dc1356a53500a3a927d7c4fbb1d3f426e47751d38152c626f0f18027bb"
     }
   },
   "evidences": [
     {
       "path": ".agents/goals/G6/evidence/verify-T002.json",
-      "sha256": "b9a09d8b532276555c3711a90ded5008b4de33df905d2f2d71e9cb9642205ddd",
+      "sha256": "e5771377e3db39da122bccc72cad4484de4857bc69dfd98cc5f7739e6e405817",
       "description": "Verified product receipt for G6-C1 on v0.1.6"
     },
     {
       "path": ".agents/goals/G6/evidence/verify-T003.json",
-      "sha256": "04e6fe28be08fc98a94b3800a557f271d7068661005fce263edda3cd1f4b0ce2",
+      "sha256": "f57181ad300388bce200525ce5cf81cef24360b270e5b095673bfeec36c6bdb6",
       "description": "Verified product receipt for G6-C2 on v0.1.6"
     },
     {
       "path": ".agents/goals/G6/evidence/verify-T004.json",
-      "sha256": "323d9378163a5c0d6819569a102121ec9564cab7f692a22218707486a1a9f937",
+      "sha256": "7afddebbe198e57eca2c08819f5d82a3fb619e2588fbd163541352b3b552a8af",
       "description": "Verified product receipt for G6-C3 on v0.1.6"
     },
     {
       "path": ".agents/goals/G6/evidence/verify-T005.json",
-      "sha256": "6508b7ffd0b84cc6c1d2b843e88e110c08f4e4920c2e169e9bd653ebe052b685",
+      "sha256": "ad3886dc1356a53500a3a927d7c4fbb1d3f426e47751d38152c626f0f18027bb",
       "description": "Verified product receipt for G6-C4 on v0.1.6"
     },
     {
       "path": ".agents/goals/G6/evidence/verify-T998.json",
-      "sha256": "b0d4bf6431472f13c94a3f1319371d5c40da9ecbce441366251f8bf83a50a39e",
+      "sha256": "d15d0bbbcb8c34dfae61fe947f0aa18cb19a1b9d99e14458206ad497be86128e",
       "description": "Goal convergence audit and strict contract hygiene receipt on v0.1.6"
     }
   ]

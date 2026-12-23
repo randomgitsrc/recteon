@@ -5,14 +5,14 @@
   "task_id": "T998",
   "verify_cmd": "python3 .agents/scripts/hygiene_check.py --strict-contracts",
   "exit_code": 0,
-  "head_sha": "82715ad1e6ad32f5aa4288ddb993a88df9fcfcc8",
-  "product_tree_digest": "c3be27e3c54519a4f13e29ca1327050f67f68d6acd8ed4b15e5d58abce806a30",
-  "executed_at": "2026-12-23T16:27:22Z",
+  "head_sha": "7c6415a1904a6ba606c435801d88bcbea2cf83b4",
+  "product_tree_digest": "e09c6b525d23e207b052083ce107c4f8c18feddeb395396ef11dd9b7d0e4baa2",
+  "executed_at": "2026-12-23T16:35:49Z",
   "owner": "",
   "fencing_token": 151,
-  "output_sha256": "2ebdb930221786c108e66a46f66e222414b8ec88a80684e06b4bd6a9ee2349f6",
+  "output_sha256": "1046fa13263890bc5ed6c189c20a24a77eaacb6fd528c681f5650c61b622de83",
   "output_truncated": false,
-  "stdout_tail": "[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] INFO: Unreferenced/orphan Markdown files (review in T998: link from a tracked doc, add valid standalone entrypoints to hygiene.standard_entrypoints, exclude fixtures via hygiene.ignore_globs in .agents/config.json, or remove obsolete scratch):\n  - docs/plans/multi-agent-origin-and-credential-governance.md\n[hygiene] OK (104 Markdown files checked, 0 broken links, 0 stale claims).\n",
+  "stdout_tail": "[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] OK (105 Markdown files checked, 0 broken links, 0 stale claims).\n",
   "stderr_tail": "",
-  "receipt_sha256": "bdc164e08cd3d477c4b167cabbdb7a5bd67254b50429c5a2d803683e75839372"
+  "receipt_sha256": "5846ab305a99932cc8ff89ffe887c130f1cfadc45639dacebc4339094579ca11"
 }
