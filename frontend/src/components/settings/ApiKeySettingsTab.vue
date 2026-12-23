@@ -396,7 +396,7 @@ function viewEntries(key: ApiKey) {
   const query: Record<string, string> = key.agentKey
     ? { created_by_agent: key.agentKey }
     : { auth_type: 'api_key', created_by_credential_id: String(key.id) }
-  void router.push({ path: '/', query })
+  void router.push({ path: '/explore', query })
 }
 
 async function copyKey() {

@@ -22,6 +22,44 @@ export function formatOriginLabel(
   return 'Legacy / Unknown'
 }
 
+export function formatEditedByLabel(
+  origin: OriginActor | OriginSummary | EntryOrigin | null | undefined,
+): string | null {
+  if (!origin) return null
+  if ('updated_by' in origin) {
+    const updated = origin.updated_by
+    if (!updated) return null
+    const created = origin.created_by
+    if (
+      created &&
+      created.credential_id != null &&
+      updated.credential_id != null &&
+      created.credential_id === updated.credential_id &&
+      created.auth_type === updated.auth_type
+    ) {
+      return null
+    }
+    const createdLabel = formatOriginLabel(created)
+    const updatedLabel = formatOriginLabel(updated)
+    if (!updatedLabel || updatedLabel === 'Legacy / Unknown' || updatedLabel === createdLabel) {
+      return null
+    }
+    return updatedLabel
+  }
+  const summary = origin as OriginSummary
+  const updatedLabel = summary.updated_by_display_label?.trim() || summary.updated_by_agent_key?.trim()
+  if (!updatedLabel) return null
+  const creatorLabel = summary.display_label?.trim() || summary.agent_key?.trim()
+  const sameAgentKey =
+    summary.updated_by_agent_key &&
+    summary.agent_key &&
+    summary.updated_by_agent_key.trim() === summary.agent_key.trim()
+  if (sameAgentKey || (creatorLabel && updatedLabel === creatorLabel)) {
+    return null
+  }
+  return updatedLabel
+}
+
 export function suggestAgentKey(clientName: string | undefined | null): string {
   if (!clientName) return ''
   const slug = clientName

@@ -276,7 +276,7 @@ function viewEntries(grant: GrantItem) {
   const query: Record<string, string> = grant.agent_key
     ? { created_by_agent: grant.agent_key }
     : { auth_type: 'oauth', created_by_credential_id: String(grant.grant_id) }
-  void router.push({ path: '/', query })
+  void router.push({ path: '/explore', query })
 }
 
 function askRevoke(grant: GrantItem) {

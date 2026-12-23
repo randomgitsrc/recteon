@@ -745,7 +745,7 @@ function clearTeamFilter() {
   activeView.value = 'teams'
   unavailableTeam.value = null
   currentPage.value = 1
-  loadEntries({ page: 1, perPage: perPage.value, team: 'me', owner: undefined, status: undefined, starred: undefined, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, team: 'me', owner: undefined, status: undefined, starred: undefined, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
   updateURL({ team: undefined, view: 'teams', owner: undefined, status: undefined, starred: undefined, page: undefined })
 }
 
@@ -784,7 +784,7 @@ function clearOwnerFilter() {
   currentTeam.value = null
   activeView.value = 'all'
   currentPage.value = 1
-  loadEntries({ page: 1, perPage: perPage.value, starred: undefined, team: undefined, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, starred: undefined, team: undefined, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
   updateURL({ owner: undefined, status: undefined, starred: undefined, view: undefined, team: undefined, page: undefined })
 }
 
@@ -792,7 +792,7 @@ function removeTag(tag: string) {
   currentTags.value = currentTags.value.filter(t => t !== tag)
   currentPage.value = 1
   updateURL({ tags: currentTags.value.length ? currentTags.value.join(',') : undefined, page: undefined })
-  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: 1, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
 }
 
 const showLogin = ref(false)
@@ -866,7 +866,7 @@ watch(viewMode, (mode) => {
 
 watch(currentPage, (newPage) => {
   updateURL({ page: newPage > 1 ? String(newPage) : undefined, starred: effectiveStarred.value ? '1' : undefined, team: currentTeam.value || undefined, view: activeView.value === 'teams' ? 'teams' : undefined })
-  loadEntries({ page: newPage, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined })
+  loadEntries({ page: newPage, perPage: perPage.value, owner: effectiveOwner.value, status: effectiveStatus.value, starred: effectiveStarred.value, team: effectiveTeam.value, q: searchQuery.value || undefined, tags: currentTags.value.length ? currentTags.value : undefined, ...buildOriginParams() })
 })
 
 watch(() => props.owner, (newOwner) => {

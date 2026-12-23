@@ -23,7 +23,11 @@
           </template>
           <template v-if="showOriginBadge">
             <span class="meta-dot"></span>
-            <span class="origin-badge" data-testid="entry-origin-badge">{{ originLabel }}</span>
+            <span
+              class="origin-badge"
+              data-testid="entry-origin-badge"
+              :title="editedByLabel ? `Edited by ${editedByLabel}` : undefined"
+            >{{ originLabel }}<span v-if="editedByLabel" class="origin-edited-by" data-testid="entry-edited-by"> · Edited by {{ editedByLabel }}</span></span>
           </template>
         </span>
       </div>
@@ -128,7 +132,7 @@ import TimeDisplay from '@/components/TimeDisplay.vue'
 import VisibilityMenu from '@/components/VisibilityMenu.vue'
 import type { VisibilityTarget } from '@/utils/visibility-options'
 import { isExpired } from '@/utils/expires'
-import { formatOriginLabel } from '@/utils/origin'
+import { formatOriginLabel, formatEditedByLabel } from '@/utils/origin'
 
 const props = withDefaults(defineProps<{
   entry: Entry
@@ -178,6 +182,7 @@ const isExpiredButActive = computed(() => isExpired(props.entry))
 
 const showOriginBadge = computed(() => props.entry.origin !== undefined || props.isOwner)
 const originLabel = computed(() => formatOriginLabel(props.entry.origin))
+const editedByLabel = computed(() => formatEditedByLabel(props.entry.origin))
 
 const showExemptHelp = ref(false)
 const showForceConfirm = ref(false)
