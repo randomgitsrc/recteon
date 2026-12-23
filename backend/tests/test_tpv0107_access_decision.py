@@ -924,3 +924,37 @@ async def test_c4_c5_create_entry_reserved_slug_guard_derived_from_frontend_rout
             headers=hdr,
         )
         assert r_rand.status_code == 201
+
+
+def test_raise_for_decision_preserves_l2_and_l3_reason_over_l4_disguise_message() -> None:
+    """L2/L3 denials must keep canonical decision.reason instead of being masked as Entry not found."""
+    from recteon.exceptions import ForbiddenError, NotFoundError
+    from recteon.security.access_decision import Decision, raise_for_decision
+    from recteon.security.resource_policy import ResourceKind
+
+    l2_denied = Decision(
+        allow=False,
+        failed_layer="L2",
+        reason="Credential scope insufficient",
+    )
+    with pytest.raises(ForbiddenError) as l2_exc:
+        raise_for_decision(l2_denied, ResourceKind.ENTRY, message="Entry not found: demo")
+    assert l2_exc.value.message == "Credential scope insufficient"
+
+    l3_denied = Decision(
+        allow=False,
+        failed_layer="L3",
+        reason="User permission denied",
+    )
+    with pytest.raises(ForbiddenError) as l3_exc:
+        raise_for_decision(l3_denied, ResourceKind.ENTRY, message="Entry not found: demo")
+    assert l3_exc.value.message == "User permission denied"
+
+    l4_denied = Decision(
+        allow=False,
+        failed_layer="L4",
+        reason="Resource policy denied",
+    )
+    with pytest.raises(NotFoundError) as l4_exc:
+        raise_for_decision(l4_denied, ResourceKind.ENTRY, message="Entry not found: demo")
+    assert l4_exc.value.message == "Entry not found: demo"

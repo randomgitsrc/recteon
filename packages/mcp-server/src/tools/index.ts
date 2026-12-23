@@ -14,11 +14,27 @@ import { getProfileTool } from './getProfile.js';
  * - local 模式：publish_files + 通用工具（不暴露 create_entry）
  * - remote 模式（默认）：create_entry + 通用工具（不暴露 publish_files）
  */
+function resolveEffectiveOAuthScopes(config: ServerConfig): string[] {
+  if (config.oauthScopes && config.oauthScopes.length > 0) {
+    return config.oauthScopes;
+  }
+  if (process.env.MCP_OAUTH_SCOPES) {
+    return process.env.MCP_OAUTH_SCOPES.split(/[\s,]+/).filter(Boolean);
+  }
+  return ['read', 'write', 'delete'];
+}
+
 export function createTools(client: RecteonClient, config: ServerConfig): ToolDefinition[] {
-  const common = [
+  const allowDelete = !(
+    config.mode === 'remote' &&
+    config.oauthEnabled === true &&
+    !resolveEffectiveOAuthScopes(config).includes('delete')
+  );
+
+  const common: ToolDefinition[] = [
     getEntryTool(client),
     listEntriesTool(client),
-    deleteEntryTool(client),
+    ...(allowDelete ? [deleteEntryTool(client)] : []),
     listTeamsTool(client),
     getProfileTool(),
   ];

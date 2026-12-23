@@ -45,6 +45,7 @@ export interface ConfigFileData {
     client_secret?: string;
     refresh_token?: string;
     issuer_url?: string;
+    scopes?: string | string[];
   };
   [key: string]: Record<string, unknown> | undefined;
 }

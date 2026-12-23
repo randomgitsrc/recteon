@@ -215,6 +215,9 @@ class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
         }
         assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION" in recteon_env
         assert "persistent" in recteon_env["RECTEON_OAUTH__REFRESH_TOKEN_ROTATION"]
+        assert "RECTEON_OAUTH__ALLOWED_SCOPES" in recteon_env
+        for scope in ("read", "write", "delete"):
+            assert scope in recteon_env["RECTEON_OAUTH__ALLOWED_SCOPES"]
 
         mcp_env = {
             item.split("=", 1)[0]: item.split("=", 1)[1]
@@ -222,8 +225,7 @@ class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
             if isinstance(item, str) and "=" in item
         }
         assert "MCP_OAUTH_SCOPES" in mcp_env
-        assert "read,write" in mcp_env["MCP_OAUTH_SCOPES"]
-        assert "delete" not in mcp_env["MCP_OAUTH_SCOPES"]
+        assert "read,write,delete" in mcp_env["MCP_OAUTH_SCOPES"]
 
         cors_origins = mcp_env.get("MCP_CORS_ORIGINS", "")
         for origin in (
@@ -236,14 +238,15 @@ class TestG3C5CloudOAuthMcpAlignmentAndBootstrap:
 
         env_template = ENV_CLOUD_EXAMPLE.read_text(encoding="utf-8")
         assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent" in env_template
-        assert "MCP_OAUTH_SCOPES=read,write" in env_template
+        assert 'RECTEON_OAUTH__ALLOWED_SCOPES=["read","write","delete"]' in env_template
+        assert "MCP_OAUTH_SCOPES=read,write,delete" in env_template
         assert "https://gemini.google.com" in env_template
         assert "scripts/bootstrap-mcp-service.py" in env_template
 
         oauth_doc = OAUTH_DEPLOYMENT_DOC.read_text(encoding="utf-8")
         assert "scripts/bootstrap-mcp-service.py" in oauth_doc
         assert "RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent" in oauth_doc
-        assert "MCP_OAUTH_SCOPES=read,write" in oauth_doc
+        assert "MCP_OAUTH_SCOPES=read,write,delete" in oauth_doc
         assert "https://gemini.google.com" in oauth_doc
         assert "scripts/verify-cloud-stack.sh" in oauth_doc
 

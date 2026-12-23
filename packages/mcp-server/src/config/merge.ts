@@ -35,6 +35,7 @@ export interface MergedConfig {
   oauthClientSecret?: string;
   oauthRefreshToken?: string;
   oauthIssuerUrl?: string;
+  oauthScopes?: string[];
 }
 
 export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.ProcessEnv, configFilePath?: string): MergedConfig {
@@ -116,6 +117,12 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
   const oauthClientSecret = env.MCP_OAUTH_CLIENT_SECRET ?? fileConfig?.oauth?.client_secret;
   const oauthRefreshToken = env.MCP_OAUTH_REFRESH_TOKEN ?? fileConfig?.oauth?.refresh_token;
   const oauthIssuerUrl = env.MCP_OAUTH_ISSUER_URL ?? fileConfig?.oauth?.issuer_url;
+  const rawOAuthScopes = env.MCP_OAUTH_SCOPES ?? fileConfig?.oauth?.scopes;
+  const oauthScopes = Array.isArray(rawOAuthScopes)
+    ? rawOAuthScopes.map((s) => String(s).trim()).filter(Boolean)
+    : typeof rawOAuthScopes === 'string' && rawOAuthScopes.trim().length > 0
+      ? rawOAuthScopes.split(/[\s,]+/).filter(Boolean)
+      : ['read', 'write', 'delete'];
   const mcpPublicUrl = env.MCP_PUBLIC_URL ?? fileConfig?.server?.public_url;
 
   // local 模式 warning
@@ -166,6 +173,7 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
     ...(oauthClientSecret ? { oauthClientSecret } : {}),
     ...(oauthRefreshToken ? { oauthRefreshToken } : {}),
     ...(oauthIssuerUrl ? { oauthIssuerUrl: oauthIssuerUrl.replace(/\/$/, '') } : {}),
+    oauthScopes,
     ...(mcpPublicUrl ? { mcpPublicUrl: mcpPublicUrl.replace(/\/$/, '') } : {}),
     ...(apiKey ? { apiKey } : {}),
   };

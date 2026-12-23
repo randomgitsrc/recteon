@@ -35,7 +35,7 @@ MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用
 | `RECTEON_OAUTH__CIMD_ENABLED` | `true` | 是否启用基于 URL `client_id` 的客户端元数据发现（SEP-3149 / CIMD，**ChatGPT 首选识别方式**） |
 | `RECTEON_OAUTH__CIMD_ALLOWED_HOSTS` | `[]` | 可选 CIMD 允许主机白名单（如 `["chatgpt.com"]`）；留空表示允许通过 SSRF 防护校验的公网 HTTPS 主机 |
 | `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION` | `rotate` | `rotate`（默认，每次刷新轮换新 RT 并吊销旧 RT）或 `persistent`（刷新时返回同一 RT 并延长有效期，适配 **Gemini Persistent Linking**；Cloud 生产栈默认设为 `persistent`） |
-| `RECTEON_OAUTH__ALLOWED_SCOPES` | `["read", "write"]` | 允许客户端申请的 scope 上限，必须是 `{read, write, share, delete}` 的子集。默认不含 `delete`（保守安全默认值）；若需允许 MCP 删除条目，须显式加入 `"delete"` |
+| `RECTEON_OAUTH__ALLOWED_SCOPES` | `["read", "write"]` | 允许客户端申请的 scope 上限，必须是 `{read, write, share, delete}` 的子集。通用默认不含 `delete`（保守安全默认值）；Cloud 生产栈默认设为 `["read","write","delete"]` 以支持远程 MCP 删除条目 |
 | `RECTEON_OAUTH__ACCESS_TOKEN_TTL_SECONDS` | `3600` | 访问令牌有效期（秒） |
 | `RECTEON_OAUTH__REFRESH_TOKEN_TTL_SECONDS` | `2592000` | 刷新令牌有效期（默认 30 天） |
 | `RECTEON_OAUTH__SIGNING_SECRET` | 空 | OAuth 令牌签名密钥；留空回落使用会话 JWT 密钥（`~/.recteon/.secret_key`）。生产建议独立配置 ≥32 字节随机值以隔离风险 |
@@ -43,7 +43,7 @@ MCP Server **绝不透传**客户端入站 `at_` 令牌到业务 API；每个用
 ### 1.2 关键约束（必须成对理解）
 
 - **同源校验基准必填**：授权确认接口 `POST /api/v1/oauth/authorize/consent` 的同源校验**只信任部署配置**（`RECTEON_OAUTH__ISSUER_URL` 或 `RECTEON_SERVER__BASE_URL`），绝不信任请求 `Host` 头。两者皆空时将返回 `403 CSRF_ORIGIN_UNCONFIGURED`。
-- **`allowed_scopes` 与 MCP PRM 对齐**：`RECTEON_OAUTH__ALLOWED_SCOPES` 默认是 `["read", "write"]`，而 MCP Server 的 `MCP_OAUTH_SCOPES` 默认公布 `read,write,delete`。若后端保持默认不开放 `delete`，请同步在 MCP 侧设置 `MCP_OAUTH_SCOPES=read,write`（Cloud 生产配置已默认对齐为 `read,write`）；若需开放删除能力，请在后端显式设置 `RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'`。
+- **`allowed_scopes` 与 MCP PRM 对齐**：`RECTEON_OAUTH__ALLOWED_SCOPES` 通用默认是 `["read", "write"]`，而 Cloud 生产配置已默认将两端对齐为 `["read","write","delete"]` / `read,write,delete`。若自部署希望保持只读+写入、不开放删除，只需同步设置 `MCP_OAUTH_SCOPES=read,write`；在 `remote` + OAuth 模式下，当 `MCP_OAUTH_SCOPES` 不含 `delete` 时，MCP Server 会自动隐藏 `delete_entry` 工具，避免向客户端暴露必败工具。
 - **权限不变式**：实际权限始终等于 `用户自身权限 ∩ OAuth Grant Scope ∩ 资源可见性规则`。Token Exchange 签发的下游令牌严格保留入站令牌的 Scope 子集，绝不扩权。
 
 ## 2. 数据库迁移与升级
@@ -82,7 +82,7 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 | `MCP_OAUTH_ISSUER_URL` | 推荐 | 回退 `RECTEON_URL` | Recteon AS 的 `issuer`，须与 `RECTEON_OAUTH__ISSUER_URL` 完全一致 |
 | `RECTEON_API_KEY` | OAuth 必填 | — | MCP Server 调用 `/api/v1/auth/oauth/introspect` 与 `/exchange` 的第一方服务端凭证（详见 §3.2） |
 | `MCP_CORS_ORIGINS` | 推荐 | 回环地址 | 精确 Origin 白名单（逗号分隔，Cloud 默认含 `https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com`），防止跨站与 DNS rebinding |
-| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 对齐（Cloud 默认 `read,write`） |
+| `MCP_OAUTH_SCOPES` | 可选 | `read,write,delete` | PRM `scopes_supported` 列表（逗号/空格分隔），应与后端 `RECTEON_OAUTH__ALLOWED_SCOPES` 对齐（Cloud 默认 `read,write,delete`；不含 `delete` 时 remote OAuth 模式自动隐藏 `delete_entry`） |
 
 > **多用户远程模式无需也不应设置 `MCP_OAUTH_REFRESH_TOKEN`**。未设置该变量时，MCP Server 自动启用多用户 Token Exchange 主路径，支持任意数量的授权用户并发使用同一 MCP 实例且彼此严格隔离。
 
@@ -119,7 +119,7 @@ MCP Server 是独立的 Node.js 进程（`@recteon/mcp-server`），通过环境
 
 ## 4. 完整部署示例（ChatGPT & Gemini 远程多用户 MCP）
 
-> **Cloud Compose 官方模板默认对齐**：`deploy/docker-compose.cloud.yml` 与 `deploy/.env.cloud.example` 已默认配置 `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent`、`MCP_OAUTH_SCOPES=read,write`（与后端默认 `allowed_scopes` 一致），并在 `MCP_CORS_ORIGINS` 中包含 `https://gemini.google.com`、`https://claude.ai`、`https://cursor.sh` 与 `https://chatgpt.com`。
+> **Cloud Compose 官方模板默认对齐**：`deploy/docker-compose.cloud.yml` 与 `deploy/.env.cloud.example` 已默认配置 `RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent`、`RECTEON_OAUTH__ALLOWED_SCOPES=["read","write","delete"]` 与 `MCP_OAUTH_SCOPES=read,write,delete`，并在 `MCP_CORS_ORIGINS` 中包含 `https://gemini.google.com`、`https://claude.ai`、`https://cursor.sh` 与 `https://chatgpt.com`。
 
 ### 4.1 Recteon 后端启动配置
 
@@ -133,8 +133,8 @@ export RECTEON_OAUTH__CLIENT_REGISTRATION=dynamic
 export RECTEON_OAUTH__CIMD_ENABLED=true
 # 适配 Gemini Persistent Linking（刷新时返回同一 RT 并续期）；若仅需轮换保持默认 rotate
 export RECTEON_OAUTH__REFRESH_TOKEN_ROTATION=persistent
-# 保守默认可仅开放 ["read","write"]；如需允许 MCP 删除条目则包含 "delete"
-export RECTEON_OAUTH__ALLOWED_SCOPES='["read","write"]'
+# 如需允许远程 MCP 删除条目（Cloud 默认）包含 "delete"；保守只读写可设为 '["read","write"]'
+export RECTEON_OAUTH__ALLOWED_SCOPES='["read","write","delete"]'
 # 生产建议配置独立的 OAuth 签名密钥（>=32 字节随机值）
 export RECTEON_OAUTH__SIGNING_SECRET="$(openssl rand -hex 32)"
 ```
@@ -149,8 +149,8 @@ export RECTEON_URL=http://127.0.0.1:8080
 export RECTEON_PUBLIC_URL=https://hub.recteon.com
 export MCP_PUBLIC_URL=https://mcp.example.com
 export MCP_OAUTH_ISSUER_URL=https://hub.recteon.com
-# 与后端 RECTEON_OAUTH__ALLOWED_SCOPES 对齐
-export MCP_OAUTH_SCOPES=read,write
+# 与后端 RECTEON_OAUTH__ALLOWED_SCOPES 对齐（省略 delete 时自动隐藏 delete_entry 工具）
+export MCP_OAUTH_SCOPES=read,write,delete
 # 使用 §3.2 中 scripts/bootstrap-mcp-service.py 创建的专用非管理员服务账号 rc_live_ Key
 export RECTEON_API_KEY=rc_live_dedicated_non_admin_service_key
 # 精确 Origin 白名单

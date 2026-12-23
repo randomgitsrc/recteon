@@ -79,7 +79,7 @@ def raise_for_decision(
         return
 
     status = layer_status(decision, resource_kind)
-    msg = message or decision.reason
+    msg = (message or decision.reason) if decision.failed_layer == "L4" else decision.reason
     if status == 401:
         raise AuthenticationError(msg)
     if status == 403:
