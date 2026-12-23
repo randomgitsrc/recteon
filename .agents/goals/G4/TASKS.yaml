@@ -1,0 +1,237 @@
+goal_id: G4
+tasks:
+  - id: T000
+    milestone: G4
+    title: Verify baseline environment and test suite
+    status: TODO
+    context_files:
+      - .agents/PLAYBOOK.md
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - docs/guides/oauth-deployment.md
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G4
+    title: Holistic Goal kickoff quality review and acceptance baseline
+    status: TODO
+    context_files:
+      - .agents/goals/G4/GOAL.md
+      - .agents/goals/G4/TASKS.yaml
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - docs/guides/oauth-deployment.md
+    write_scope:
+      - .agents/goals/G4/GOAL.md
+      - .agents/goals/G4/ACCEPTANCE.json
+    bdd_criteria:
+      - "Independent reviewer verifies semantic completeness of user intent, specs, design, plan, and ACCEPTANCE.json"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T002
+    milestone: G4-M0
+    title: "Fix MCP create_entry Title: undefined and record 0.1.1 Gemini live verification"
+    status: TODO
+    clauses:
+      - G4-C1
+    context_files:
+      - packages/mcp-server/src/tools/createEntry.ts
+      - packages/mcp-server/src/client.ts
+      - packages/mcp-server/tests/tools.test.ts
+      - backend/recteon/api/entries.py
+      - docs/guides/oauth-deployment.md
+    write_scope:
+      - packages/mcp-server/src/tools/createEntry.ts
+      - packages/mcp-server/src/client.ts
+      - packages/mcp-server/src/types.ts
+      - packages/mcp-server/tests/tools.test.ts
+      - docs/guides/oauth-deployment.md
+    bdd_criteria:
+      - create_entry returns a non-undefined Title matching entry summary (falling back cleanly to requested summary or omitting Title if absent)
+      - Unit tests cover create_entry response formatting when backend omits or includes summary
+      - docs/guides/oauth-deployment.md records 0.1.1 public Gemini Connected Apps OAuth read/write/delete live verification
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "cd packages/mcp-server && npm run build && npm run test:unit"
+  - id: T003
+    milestone: G4-M1
+    title: "Add idempotent DB migrations and models for credential metadata, entry origin snapshots, and entry_audit_events"
+    status: TODO
+    clauses:
+      - G4-C2
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/oauth/models.py
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/oauth/**
+      - backend/recteon/services/admin_service.py
+      - backend/tests/**
+    bdd_criteria:
+      - "Idempotent migration adds credential governance columns to oauth_grants and api_keys, provenance columns to entries, and creates entry_audit_events table"
+      - "Legacy DB upgrades cleanly with nullable origin fields and safe default delete_policy='any' for existing rows"
+      - "Unit tests verify fresh creation, idempotent re-run on legacy DB, and agent_key uniqueness per user"
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q
+  - id: T004
+    milestone: G4-M1
+    title: "Propagate credential identity through OAuth exchange/API key auth, stamp origin/audit events, and enforce default policies"
+    status: TODO
+    clauses:
+      - G4-C3
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - backend/recteon/api/auth.py
+      - backend/recteon/security/credential.py
+      - backend/recteon/services/entry_service.py
+      - backend/recteon/api/entries.py
+    write_scope:
+      - backend/recteon/api/auth.py
+      - backend/recteon/api/entries.py
+      - backend/recteon/oauth/**
+      - backend/recteon/security/**
+      - backend/recteon/services/**
+      - backend/recteon/schemas/**
+      - backend/tests/**
+    bdd_criteria:
+      - POST /api/v1/auth/oauth/exchange carries cid/ctype in downstream tokens and API key auth resolves credential_id
+      - "Entry create/update/delete stamp server-derived created_by_snapshot/updated_by_snapshot, insert entry_audit_events, and update credential last_used_at/last_tool_name"
+      - create_entry applies explicit > credential default_team_id/default_visibility > global default and preserves first-write origin on idempotency_key retry
+    depends_on: [T003]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_stamping.py tests/test_oauth_mcp_compat.py -q
+  - id: T005
+    milestone: G4-M2
+    title: "Implement credential governance APIs, delete_policy own_only enforcement, activity stats, and public privacy boundary"
+    status: TODO
+    clauses:
+      - G4-C4
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - backend/recteon/security/access_decision.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/api/entries.py
+      - backend/tests/test_tpv0107_oauth_lifecycle.py
+    write_scope:
+      - backend/recteon/security/**
+      - backend/recteon/api/**
+      - backend/recteon/services/**
+      - backend/recteon/schemas/**
+      - backend/recteon/oauth/**
+      - backend/tests/**
+    bdd_criteria:
+      - Users can list and update OAuth grant and API key governance metadata/policies and view 7d/30d activity counts
+      - "delete_policy='own_only' blocks deleting entries created by another credential with HTTP 403 and exact reason 'Credential may only delete entries it created', while allowing own entries"
+      - "Anonymous/public access to is_public=true entries never leaks credential_id, agent_key, display_label, or entry_audit_events"
+      - OpenAPI route count guard in test_tpv0107_oauth_lifecycle.py remains green
+    depends_on: [T004]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py tests/test_tpv0107_oauth_lifecycle.py -q
+  - id: T006
+    milestone: G4-M2
+    title: "Enhance MCP Server tools for credential introspection, origin filtering, audit events, and X-Recteon-MCP-Tool forwarding"
+    status: TODO
+    clauses:
+      - G4-C5
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - packages/mcp-server/src/client.ts
+      - packages/mcp-server/src/tools/index.ts
+      - packages/mcp-server/src/tools/getProfile.ts
+      - packages/mcp-server/src/tools/listEntries.ts
+      - packages/mcp-server/src/tools/getEntry.ts
+      - packages/mcp-server/src/tools/createEntry.ts
+    write_scope:
+      - packages/mcp-server/src/**
+      - packages/mcp-server/tests/**
+    bdd_criteria:
+      - "get_profile returns current credential introspection metadata (id, auth_type, agent_key, display_label, client_type, default_team_id, default_visibility, delete_policy, scopes)"
+      - list_entries supports created_by_agent/client_type/auth_type filters and displays origin summary; get_entry returns origin and optional include_audit
+      - "create_entry supports optional client_ref and echoes effective Created By, Visibility, and Team; new list_audit_events tool (read scope) works; client forwards X-Recteon-MCP-Tool"
+    depends_on: [T002, T005]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "cd packages/mcp-server && npm run build && npm run test:unit"
+  - id: T007
+    milestone: G4-M3
+    title: "Build frontend governance UI (OAuth consent naming/policy, Settings Connected Apps & API Keys, Entries origin badges/filters/audit timeline)"
+    status: TODO
+    clauses:
+      - G4-C6
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - frontend/src/views/OAuthConsentView.vue
+      - frontend/src/views/SettingsView.vue
+      - frontend/src/views/EntryListView.vue
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/api/
+    write_scope:
+      - frontend/src/**
+      - frontend/tests/**
+    bdd_criteria:
+      - "OAuthConsentView.vue provides lightweight optional connection label, agent_key suggestion, default visibility, default team, and delete policy inputs without blocking quick approval"
+      - "Settings view provides unified Connected Apps & API Keys management with inline editing, activity stats, jump-to-entries filter, and revoke"
+      - "Entries list/detail views display origin badges (with Legacy/Unknown fallback), multi-dimensional origin filters, and an Origin & Audit timeline drawer/panel"
+    depends_on: [T005]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
+  - id: T998
+    milestone: G4-Convergence
+    title: "Holistic cross-slice convergence, full test suite, and hygiene verification for G4"
+    status: TODO
+    clauses:
+      - G4-C1
+      - G4-C2
+      - G4-C3
+      - G4-C4
+      - G4-C5
+      - G4-C6
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - docs/guides/oauth-deployment.md
+    write_scope:
+      - backend/**
+      - packages/mcp-server/**
+      - frontend/**
+      - docs/**
+    bdd_criteria:
+      - "All backend pytest, MCP server vitest, frontend typecheck/build, and hygiene checks pass cleanly with zero unresolved G4 gaps"
+    depends_on: [T002, T003, T004, T005, T006, T007]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py && cd backend && ../.venv/bin/python -m pytest tests/ -n auto -q --tb=short
+  - id: T999
+    milestone: G4-Release
+    title: Release acceptance verification for Goal G4 (v0.1.2)
+    status: TODO
+    clauses:
+      - G4-C1
+      - G4-C2
+      - G4-C3
+      - G4-C4
+      - G4-C5
+      - G4-C6
+    context_files:
+      - docs/plans/multi-agent-origin-and-credential-governance.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/goals/G4/RELEASE.json
+    bdd_criteria:
+      - All G4-C1..G4-C6 acceptance obligations are independently verified with real candidate evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release --allow-pending-release-task
