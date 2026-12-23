@@ -6,7 +6,7 @@
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
   "exit_code": 0,
   "head_sha": "ccd398d4aa1f7ebc88c091b81e73dd0fdc629ef1",
-  "product_tree_digest": "f7ad0c90947aaae9d9aea7fd1ecffd1f393177c4a6d58eed5f2baaca997788b7",
+  "product_tree_digest": "323bae0779a514eda272b867338ea4b110d5506ab3353fe35d88ae59321cb593",
   "executed_at": "2026-12-23T07:46:36Z",
   "owner": "worker-g4-t003-reviewer",
   "fencing_token": 139,
@@ -14,5 +14,7 @@
   "output_truncated": false,
   "stdout_tail": ".....                                                                    [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "8038f9e41a5e51995f8813c3f5802a0de186b1c2666247cc2f2648a9f97ab189"
+  "receipt_sha256": "de85f41d4527459252554337f25f2f89378d7fd1837b2956d1cab445dc3f2184",
+  "verified_at": "2026-12-23T08:56:54Z",
+  "output_tail": ".....                                                                    [100%]\n"
 }

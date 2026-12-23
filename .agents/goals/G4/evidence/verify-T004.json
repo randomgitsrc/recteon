@@ -6,7 +6,7 @@
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_stamping.py tests/test_oauth_mcp_compat.py -q",
   "exit_code": 0,
   "head_sha": "14ddd68497262449bf18238723237fc82503d0d4",
-  "product_tree_digest": "7d02395dcd2a7be3c77e395098f536b4b71fa7fa830136f48f14280ebd3737b6",
+  "product_tree_digest": "323bae0779a514eda272b867338ea4b110d5506ab3353fe35d88ae59321cb593",
   "executed_at": "2026-12-23T07:56:53Z",
   "owner": "worker-g4-t004-reviewer",
   "fencing_token": 141,
@@ -14,5 +14,7 @@
   "output_truncated": false,
   "stdout_tail": "......................                                                   [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "cac02be8b62cf79b45ff114b119099d7c076fec0539ac21dfd8f2c8db7f107fa"
+  "receipt_sha256": "c24617efd6337106e2715b45189a61f86efccbb50a491ef20267a741394cef03",
+  "verified_at": "2026-12-23T08:56:54Z",
+  "output_tail": "......................                                                   [100%]\n"
 }

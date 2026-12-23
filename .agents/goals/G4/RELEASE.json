@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "goal_id": "G4",
+  "candidate": "e36c3b347454e98f7c66344486e382482442ad24",
+  "acceptance_ref": ".agents/goals/G4/ACCEPTANCE.json",
+  "verified_at": "2026-12-23T08:50:25Z",
+  "verified_by": "worker-g4-t999-release",
+  "results": {
+    "G4-C1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd packages/mcp-server && npm run build && npm run test:unit; doc inspection of docs/guides/oauth-deployment.md",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0: packages/mcp-server tsc build succeeded and vitest unit tests passed (29 passed | 1 skipped / 30 files; 369 passed | 6 skipped / 375 tests, including tests/tools.test.ts). docs/guides/oauth-deployment.md (line 244) records the 0.1.1 public Google Gemini Connected Apps OAuth 2.1 + DCR + stateless Streamable HTTP live verification covering read (get_profile, list_teams, list_entries) and write (create_entry) and delete.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T002.json",
+      "sha256": "11ea14d03af7aba16292a97db21bd07bf96d44ab99a548018c5d48079138304f"
+    },
+    "G4-C2": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0 via combined backend G4 pytest run (44 passed, exit 0), confirming idempotent DB migrations for credential governance columns on oauth_grants and api_keys, nullable unforgeable provenance columns on entries, entry_audit_events table, and per-user agent_key uniqueness.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T003.json",
+      "sha256": "5b3e61642d225dd0d7372aa501963bbaa2fb7dadf727b556b1a5832a16a621da"
+    },
+    "G4-C3": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_stamping.py tests/test_oauth_mcp_compat.py -q",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0 via combined backend G4 pytest run (44 passed, exit 0), confirming OAuth exchange cid/ctype propagation, server-derived origin snapshots, entry_audit_events inserts, credential activity tracking, declared_context isolation, idempotency_key first-write preservation, and create_entry default policy precedence.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T004.json",
+      "sha256": "d3082b2b83ddbece3df388cec5743b8f5e5ecbbc611860259835b6b4912305e6"
+    },
+    "G4-C4": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py tests/test_tpv0107_oauth_lifecycle.py -q",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0 via combined backend G4 pytest run (44 passed, exit 0), confirming credential governance APIs, 7d/30d activity counts, delete_policy (any | own_only | disabled) enforcement with HTTP 403 exact reason on own_only mismatch, public privacy boundary hiding credential/audit fields, and OpenAPI route count guard green.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T005.json",
+      "sha256": "e90e5c123a25266dbb406b99620129e91cbe090aaf11dcf7a5428482a56ab2a7"
+    },
+    "G4-C5": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd packages/mcp-server && npm run build && npm run test:unit",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0: packages/mcp-server tsc build succeeded and vitest unit tests passed (29 passed | 1 skipped / 30 files; 369 passed | 6 skipped / 375 tests, including tests/g4_origin_tools.test.ts), covering get_profile credential introspection, list_entries origin filters, get_entry origin/include_audit, create_entry client_ref and effective policy echo, list_audit_events, and X-Recteon-MCP-Tool forwarding.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T006.json",
+      "sha256": "e7ee0e15c36a743f0385059b164dd85b52463a1e5eee81c45485615adb6a5f9b"
+    },
+    "G4-C6": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd frontend && npx vue-tsc --noEmit && npm run build",
+      "observation": "Independently verified on candidate 53f9cbbdc61e3dcd9513ca615086d0b5eb8741b0: frontend vue-tsc --noEmit and vite build passed cleanly (4176 modules transformed, exit 0), building OAuthConsentView, SettingsView, and EntryListView chunks with connection naming/default policy controls, unified Connected Apps & API Keys governance, origin badges/filters, and Origin & Audit timeline UI.",
+      "producer": "g4-impl-workers",
+      "verifier": "worker-g4-t999-release",
+      "artifact": ".agents/goals/G4/evidence/verify-T007.json",
+      "sha256": "0112979ccf48e048eb4016bf3621b79f9ee2445d70269af979e4bbf848032775"
+    }
+  },
+  "evidences": [
+    {
+      "path": ".agents/goals/G4/evidence/verify-T002.json",
+      "sha256": "11ea14d03af7aba16292a97db21bd07bf96d44ab99a548018c5d48079138304f",
+      "description": "Verified product receipt for G4-C1 (verify-T002.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T003.json",
+      "sha256": "5b3e61642d225dd0d7372aa501963bbaa2fb7dadf727b556b1a5832a16a621da",
+      "description": "Verified product receipt for G4-C2 (verify-T003.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T004.json",
+      "sha256": "d3082b2b83ddbece3df388cec5743b8f5e5ecbbc611860259835b6b4912305e6",
+      "description": "Verified product receipt for G4-C3 (verify-T004.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T005.json",
+      "sha256": "e90e5c123a25266dbb406b99620129e91cbe090aaf11dcf7a5428482a56ab2a7",
+      "description": "Verified product receipt for G4-C4 (verify-T005.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T006.json",
+      "sha256": "e7ee0e15c36a743f0385059b164dd85b52463a1e5eee81c45485615adb6a5f9b",
+      "description": "Verified product receipt for G4-C5 (verify-T006.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T007.json",
+      "sha256": "0112979ccf48e048eb4016bf3621b79f9ee2445d70269af979e4bbf848032775",
+      "description": "Verified product receipt for G4-C6 (verify-T007.json) on final product tree"
+    },
+    {
+      "path": ".agents/goals/G4/evidence/verify-T998.json",
+      "sha256": "96c0459a1bfa4dea0313f055f0a191c204a9074536c5f5a67fe78aacc3d268c2",
+      "description": "Convergence hygiene and full backend pytest receipt (T998)"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "active_goals": {
     "G4": {
       "goal_dir": ".agents/goals/G4",
-      "status": "ACTIVE",
+      "status": "ACCEPTED",
       "umbrella_ref": null
     }
   },
@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G4/T999": {
-      "acquired_at": "2026-12-23T08:48:23Z",
-      "base_sha": "1936097713d99ab7a2700c1da1005f50963fa88f",
-      "expires_at": "2026-12-23T09:33:23Z",
-      "goal_id": "G4",
-      "heartbeat_at": "2026-12-23T08:48:23Z",
-      "lease_epoch": 151,
-      "owner": "worker-g4-t999-release",
-      "plan_revision": 1,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T999"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 1,
   "plan_revisions": [],

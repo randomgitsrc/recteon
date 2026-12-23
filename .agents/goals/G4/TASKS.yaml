@@ -216,7 +216,7 @@ tasks:
   - id: T999
     milestone: G4-Release
     title: Release acceptance verification for Goal G4 (v0.1.2)
-    status: TODO
+    status: DONE
     clauses:
       - G4-C1
       - G4-C2
