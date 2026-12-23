@@ -335,13 +335,13 @@ def _ensure_oauth_grant_governance_columns(conn) -> None:
             "WHERE type='index' AND name='ux_oauth_grants_user_agent_key'"
         )
     ).scalar()
-    if existing_sql and "revoked_at" in existing_sql.lower():
+    if existing_sql and "revoked_at" not in existing_sql.lower():
         conn.execute(text("DROP INDEX IF EXISTS ux_oauth_grants_user_agent_key"))
     conn.execute(
         text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_oauth_grants_user_agent_key "
             "ON oauth_grants(user_id, agent_key) "
-            "WHERE agent_key IS NOT NULL"
+            "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
         )
     )
 
@@ -769,7 +769,7 @@ def _setup_indexes(engine: Engine) -> None:
                     "WHERE type='index' AND name='ux_oauth_grants_user_agent_key'"
                 )
             ).scalar()
-            if existing_sql and "revoked_at" in existing_sql.lower():
+            if existing_sql and "revoked_at" not in existing_sql.lower():
                 conn.execute(text("DROP INDEX IF EXISTS ux_oauth_grants_user_agent_key"))
                 indexes.discard("ux_oauth_grants_user_agent_key")
         if has_oauth_grants and "ux_oauth_grants_user_agent_key" not in indexes:
@@ -777,7 +777,7 @@ def _setup_indexes(engine: Engine) -> None:
                 text(
                     "CREATE UNIQUE INDEX ux_oauth_grants_user_agent_key "
                     "ON oauth_grants(user_id, agent_key) "
-                    "WHERE agent_key IS NOT NULL"
+                    "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
                 )
             )
             conn.commit()
@@ -944,6 +944,7 @@ def is_agent_key_available(
         grant_stmt = select(OAuthGrant.id).where(
             OAuthGrant.user_id == user_id,
             OAuthGrant.agent_key == agent_key,
+            OAuthGrant.revoked_at.is_(None),
         )
         if exclude_auth_type == "oauth" and exclude_id is not None:
             grant_stmt = grant_stmt.where(OAuthGrant.id != exclude_id)

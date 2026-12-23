@@ -127,8 +127,8 @@ async def _issue_oauth_with_governance(
     return tok.json()["access_token"], grant_id
 
 
-def test_legacy_partial_index_upgraded_to_permanent_uniqueness(tmp_path: Path):
-    """Legacy ux_oauth_grants_user_agent_key with revoked_at IS NULL is upgraded on init."""
+def test_v012_permanent_index_upgraded_to_active_only_uniqueness(tmp_path: Path):
+    """v0.1.2 ux_oauth_grants_user_agent_key without revoked_at IS NULL is upgraded on init."""
     db_path = tmp_path / "legacy.db"
     conn = sqlite3.connect(db_path)
     conn.executescript(
@@ -146,7 +146,7 @@ def test_legacy_partial_index_upgraded_to_permanent_uniqueness(tmp_path: Path):
         );
         CREATE UNIQUE INDEX ux_oauth_grants_user_agent_key
             ON oauth_grants(user_id, agent_key)
-            WHERE agent_key IS NOT NULL AND revoked_at IS NULL;
+            WHERE agent_key IS NOT NULL;
         """
     )
     conn.commit()
@@ -160,7 +160,7 @@ def test_legacy_partial_index_upgraded_to_permanent_uniqueness(tmp_path: Path):
     ).fetchone()[0]
     conn.close()
     assert idx_sql is not None
-    assert "revoked_at" not in idx_sql.lower()
+    assert "revoked_at is null" in idx_sql.lower()
 
 
 def test_cli_remote_client_omits_is_public_when_none(monkeypatch):
@@ -355,20 +355,23 @@ async def test_multi_oauth_isolation_revocation_and_non_reuse(tmp_path: Path):
         assert (await ac.get("/api/v1/auth/me", headers=hdr_a)).status_code == 401
         assert (await ac.get("/api/v1/auth/me", headers=hdr_b)).status_code == 200
 
-        # Historical agent_key 'gemini-prod' cannot be reused by another grant or API key
+        # After Grant A is revoked, agent_key 'gemini-prod' is released for active connections
+        # while Grant A's historical credential_id remains strictly isolated.
         reuse_grant = await ac.patch(
             f"/api/v1/auth/oauth/grants/{gid_b}",
             json={"agent_key": "gemini-prod"},
             headers=alice_sess,
         )
-        assert reuse_grant.status_code == 409
+        assert reuse_grant.status_code == 200, reuse_grant.text
 
-        reuse_key = await ac.post(
+        # While Grant B is ACTIVE with 'gemini-prod', an API key cannot also claim it (409)
+        conflict_key = await ac.post(
             "/api/v1/apikeys",
-            json={"name": "Try Reuse", "agent_key": "gemini-prod"},
+            json={"name": "Try Conflict", "agent_key": "gemini-prod"},
             headers=alice_sess,
         )
-        assert reuse_key.status_code == 409
+        assert conflict_key.status_code == 409
+        assert "active connection" in conflict_key.text.lower()
 
         # Historical entry created by revoked Grant A still preserves origin snapshot
         det_a = await ac.get(f"/api/v1/entries/{slug_a}?include_audit=true", headers=alice_sess)
@@ -792,3 +795,103 @@ async def test_audit_read_permissions_anonymous_non_owner_and_write_only_credent
         )
         assert read_ok.status_code == 200, read_ok.text
         assert read_ok.json()["total"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_consent_governance_conflict_preserves_csrf_and_leaves_no_orphan_grant(tmp_path: Path):
+    """If POST /api/v1/oauth/consent fails with 409 on active agent_key conflict:
+    1. No orphan OAuthGrant is created.
+    2. The single-use CSRF token is NOT consumed.
+    3. Retrying with a free agent_key using the SAME CSRF token succeeds.
+    """
+    issuer = "https://hub.recteon.com"
+    app = _create_app(tmp_path, issuer_url=issuer)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        jwt_a, _ = await _register(ac, "alice_csrf_order")
+        headers = {"Authorization": f"Bearer {jwt_a}", "Origin": issuer}
+
+        # Existing active API key holds 'google-x'
+        k1 = await ac.post(
+            "/api/v1/apikeys",
+            headers=headers,
+            json={"name": "existing-google-x", "agent_key": "google-x"},
+        )
+        assert k1.status_code in (200, 201), k1.text
+
+        # Register new OAuth client & fetch consent context
+        redirect_uri = "https://chatgpt.com/connector_platform_oauth_redirect"
+        reg = await ac.post(
+            "/oauth/register",
+            json={
+                "client_name": "Gemini App",
+                "redirect_uris": [redirect_uri],
+                "token_endpoint_auth_method": "none",
+            },
+        )
+        assert reg.status_code == 201, reg.text
+        client_id = reg.json()["client_id"]
+
+        verifier = "verifier-" + ("x" * 40)
+        challenge = _make_pkce_challenge(verifier)
+        ctx = await ac.get(
+            "/api/v1/oauth/consent-context",
+            headers=headers,
+            params={
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": "read write",
+                "state": "s-conflict",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            },
+        )
+        assert ctx.status_code == 200, ctx.text
+        csrf_token = ctx.json()["csrf_token"]
+
+        # Attempt 1: conflicting active agent_key 'google-x' -> 409
+        fail_resp = await ac.post(
+            "/api/v1/oauth/authorize/consent",
+            headers={**headers, "X-CSRF-Token": csrf_token},
+            json={
+                "decision": "approve",
+                "client_id": client_id,
+                "state": "s-conflict",
+                "agent_key": "google-x",
+                "display_label": "Gemini Conflict",
+            },
+        )
+        assert fail_resp.status_code == 409, fail_resp.text
+        assert "active connection" in fail_resp.text.lower()
+
+        # Verify NO orphan grant was created
+        grants_after_fail = await ac.get("/api/v1/auth/oauth/grants", headers=headers)
+        assert grants_after_fail.status_code == 200, grants_after_fail.text
+        assert grants_after_fail.json()["items"] == []
+
+        # Attempt 2: retry with free agent_key using the EXACT SAME CSRF token -> 200!
+        ok_resp = await ac.post(
+            "/api/v1/oauth/authorize/consent",
+            headers={**headers, "X-CSRF-Token": csrf_token},
+            json={
+                "decision": "approve",
+                "client_id": client_id,
+                "state": "s-conflict",
+                "agent_key": "google-x-2",
+                "display_label": "Gemini Ok",
+            },
+        )
+        assert ok_resp.status_code == 200, ok_resp.text
+
+        # Now the token really IS consumed — replaying it returns 403
+        replay_resp = await ac.post(
+            "/api/v1/oauth/authorize/consent",
+            headers={**headers, "X-CSRF-Token": csrf_token},
+            json={
+                "decision": "approve",
+                "client_id": client_id,
+                "state": "s-conflict",
+                "agent_key": "google-x-3",
+            },
+        )
+        assert replay_resp.status_code == 403, replay_resp.text
