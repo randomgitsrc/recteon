@@ -5,14 +5,14 @@
   "task_id": "T003",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
   "exit_code": 0,
-  "head_sha": "50412f472937e98266e8f4703216b3a661147011",
+  "head_sha": "ccd398d4aa1f7ebc88c091b81e73dd0fdc629ef1",
   "product_tree_digest": "f7ad0c90947aaae9d9aea7fd1ecffd1f393177c4a6d58eed5f2baaca997788b7",
-  "executed_at": "2026-12-23T07:44:40Z",
-  "owner": "worker-g4-impl",
-  "fencing_token": 138,
+  "executed_at": "2026-12-23T07:46:36Z",
+  "owner": "worker-g4-t003-reviewer",
+  "fencing_token": 139,
   "output_sha256": "2a6a30a7f9c4f9753d1e93e7f15c171f7f668c117cdcea5285a824692bb5ad5b",
   "output_truncated": false,
   "stdout_tail": ".....                                                                    [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "65d50377ff9eafb6a47e4ee51d462dddb6b9552f18361871c4dcf479b00e8c85"
+  "receipt_sha256": "8038f9e41a5e51995f8813c3f5802a0de186b1c2666247cc2f2648a9f97ab189"
 }
