@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "recteon"
-version = "0.1.1"
+version = "0.1.2"
 description = "Rendered for humans. Structured for agents. Turn code, docs, diagrams, and interactive HTML into clean shareable pages — with purified JSON and MCP built in."
 readme = "README.md"
 requires-python = ">=3.10"

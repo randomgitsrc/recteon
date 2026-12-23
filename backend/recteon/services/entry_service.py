@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from recteon.config import RecteonConfig
-from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE
+from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE, allocate_monotonic_id
 from recteon.exceptions import (
     ConflictError,
     InvalidSlugError,
@@ -537,6 +537,7 @@ class EntryService:
 
         try:
             with Session(self.engine) as session:
+                entry.id = allocate_monotonic_id(session, "entries")
                 session.add(entry)
                 session.flush()
                 session.refresh(entry)

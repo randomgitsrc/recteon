@@ -282,7 +282,10 @@ class ApiKey(SQLModel, table=True):
     """API Key model — bound to user, permissions equivalent to JWT."""
 
     __tablename__ = "api_keys"
-    __table_args__ = (Index("idx_api_keys_user_name", "user_id", "name", unique=True),)
+    __table_args__ = (
+        Index("idx_api_keys_user_name", "user_id", "name", unique=True),
+        {"sqlite_autoincrement": True},
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(..., foreign_key="users.id", index=True)
@@ -354,6 +357,7 @@ class Entry(EntryBase, table=True):
     """
 
     __tablename__ = "entries"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: int | None = Field(default=None, primary_key=True)
     slug: str = Field(..., index=True, unique=True)
@@ -761,7 +765,10 @@ class OAuthGrant(SQLModel, table=True):
     """OAuth 2.1 user consent grant (no SQL FK to users/clients, D1/BDD-28)."""
 
     __tablename__ = "oauth_grants"
-    __table_args__ = (Index("idx_oauth_grants_user_client", "user_id", "client_id"),)
+    __table_args__ = (
+        Index("idx_oauth_grants_user_client", "user_id", "client_id"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     user_id: int | None = Field(default=None, index=True)

@@ -565,6 +565,10 @@ async def list_audit_events(
     current_user: User = Depends(require_auth),
 ):
     """List audit events scoped to the authenticated user's entries/actions."""
+    cred = _user_or_master_credential(request, current_user) or _credential_for_user(current_user)
+    decision = decide(cred, "read", Resource(kind=ResourceKind.ENTRY, owner_id=current_user.id))
+    raise_for_decision(decision, ResourceKind.ENTRY)
+
     with Session(request.app.state.engine) as session:
         stmt = select(EntryAuditEvent).order_by(EntryAuditEvent.id.desc())
         if not current_user.is_admin:
@@ -819,10 +823,15 @@ async def get_entry(
         payload["origin"] = build_entry_origin_payload(entry)
         if include_audit:
             with Session(request.app.state.engine) as session:
+                audit_stmt = select(EntryAuditEvent).where(
+                    EntryAuditEvent.entry_id == entry.id
+                )
+                if entry.owner_id is not None:
+                    audit_stmt = audit_stmt.where(
+                        EntryAuditEvent.owner_user_id == entry.owner_id
+                    )
                 audit_rows = session.exec(
-                    select(EntryAuditEvent)
-                    .where(EntryAuditEvent.entry_id == entry.id)
-                    .order_by(EntryAuditEvent.id.desc())
+                    audit_stmt.order_by(EntryAuditEvent.id.desc())
                 ).all()
             payload["audit_events"] = [serialize_audit_event(ev) for ev in audit_rows]
         return payload

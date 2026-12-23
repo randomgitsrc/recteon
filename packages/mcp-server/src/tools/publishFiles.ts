@@ -348,13 +348,13 @@ PATH RULES:
 - Sensitive files such as .env, *.env, .npmrc, .pypirc, .git-credentials, ~/.ssh, ~/.aws, ~/.kube, *.pem/*.key are always blocked.
 
 VISIBILITY:
-- publish_files defaults to public (is_public=true). Set is_public=false to create a private entry.
+- If is_public and team_id are omitted, the server applies your connected credential's default_team_id / default_visibility policy (default: PUBLIC only if no credential policy is set). Set is_public=false to force a private entry.
 
 TEAM VISIBILITY:
 - To publish to a team (visible to team members only):
   1. Call list_teams to see your teams
   2. Pass team_id from the result, e.g. {"team_id": "proj-a"}
-- IMPORTANT: if you omit team_id, the entry follows is_public (default: PUBLIC!)
+- IMPORTANT: if you omit team_id and is_public, the server applies your connected credential's default_team_id/default_visibility policy (default: PUBLIC only if no credential policy is set).
 
 Examples:
 - Single file:   { "summary": "Fix", "paths": ["/project/fix.py"] }
@@ -377,8 +377,8 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
       },
       slug: { type: 'string', description: 'Custom URL slug (auto-generated if not provided)' },
       tags: { type: 'array', items: { type: 'string' } },
-      is_public: { type: 'boolean', description: 'Whether entry is public (default: true)' },
-      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow is_public (default: PUBLIC!). Call list_teams to see your teams first.' },
+      is_public: { type: 'boolean', description: 'Whether entry is public. Omit to follow your connected credential default_visibility policy (default: PUBLIC only if unset).' },
+      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       include_patterns: {
         type: 'array', items: { type: 'string' },
@@ -587,13 +587,13 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         };
       }
 
-      // 发布——默认 is_public=true
+      // 发布——省略 is_public 时交由服务端应用凭证默认发布策略
       const entry = await client.createEntry({
         summary: params.summary,
         files,
         slug: params.slug,
         tags: params.tags,
-        is_public: params.is_public ?? true,
+        is_public: params.is_public,
         expires_in: params.expires_in,
         team_id: params.team_id,
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),

@@ -435,6 +435,10 @@ def _ensure_g4_origin_schema(conn) -> None:
     if has_oauth_grants:
         _ensure_oauth_grant_governance_columns(conn)
 
+    # 5. Monotonic ID watermarks (prevents Entry/ApiKey ID reuse after deletion,
+    # including on legacy SQLite databases created before AUTOINCREMENT).
+    _ensure_id_sequences_table(conn)
+
     conn.commit()
     logger.info("Migration: ensured G4 origin provenance and credential governance schema")
 
@@ -469,7 +473,7 @@ def _ensure_oauth_tables(conn) -> None:
     """))
     conn.execute(text("""
         CREATE TABLE IF NOT EXISTS oauth_grants (
-            id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
             client_id VARCHAR(128) NOT NULL,
             scopes TEXT,
@@ -780,6 +784,137 @@ def _setup_indexes(engine: Engine) -> None:
             logger.info(
                 "Setup: added partial unique index ux_oauth_grants_user_agent_key on oauth_grants"
             )
+
+
+_MONOTONIC_TABLES = frozenset({"entries", "api_keys"})
+
+
+def _table_exists(conn, table_name: str) -> bool:
+    return (
+        conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name=:name"),
+            {"name": table_name},
+        ).scalar()
+        is not None
+    )
+
+
+def _compute_table_high_water(conn, table_name: str) -> int:
+    """Compute highest live or historically referenced ID for entries/api_keys."""
+    candidates: list[int] = [0]
+
+    def _collect(sql: str) -> None:
+        val = conn.execute(text(sql)).scalar()
+        if val is not None:
+            candidates.append(int(val))
+
+    if _table_exists(conn, "id_sequences"):
+        val = conn.execute(
+            text("SELECT last_id FROM id_sequences WHERE table_name = :t"),
+            {"t": table_name},
+        ).scalar()
+        if val is not None:
+            candidates.append(int(val))
+
+    if _table_exists(conn, "sqlite_sequence"):
+        val = conn.execute(
+            text("SELECT seq FROM sqlite_sequence WHERE name = :t"),
+            {"t": table_name},
+        ).scalar()
+        if val is not None:
+            candidates.append(int(val))
+
+    if table_name == "entries":
+        if _table_exists(conn, "entries"):
+            _collect("SELECT COALESCE(MAX(id), 0) FROM entries")
+        if _table_exists(conn, "entry_audit_events"):
+            _collect("SELECT COALESCE(MAX(entry_id), 0) FROM entry_audit_events")
+        if _table_exists(conn, "entry_tombstones"):
+            _collect("SELECT COALESCE(MAX(entry_id), 0) FROM entry_tombstones")
+        if _table_exists(conn, "entry_stars"):
+            _collect("SELECT COALESCE(MAX(entry_id), 0) FROM entry_stars")
+    elif table_name == "api_keys":
+        if _table_exists(conn, "api_keys"):
+            _collect("SELECT COALESCE(MAX(id), 0) FROM api_keys")
+        if _table_exists(conn, "entries"):
+            cols = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+            if "created_by_credential_id" in cols and "created_by_auth_type" in cols:
+                _collect(
+                    "SELECT COALESCE(MAX(created_by_credential_id), 0) FROM entries "
+                    "WHERE created_by_auth_type = 'api_key'"
+                )
+            if "updated_by_credential_id" in cols and "updated_by_auth_type" in cols:
+                _collect(
+                    "SELECT COALESCE(MAX(updated_by_credential_id), 0) FROM entries "
+                    "WHERE updated_by_auth_type = 'api_key'"
+                )
+        if _table_exists(conn, "entry_audit_events"):
+            _collect(
+                "SELECT COALESCE(MAX(actor_credential_id), 0) FROM entry_audit_events "
+                "WHERE actor_auth_type = 'api_key'"
+            )
+
+    return max(candidates)
+
+
+def _ensure_id_sequences_table(conn) -> None:
+    """Create and seed monotonic ID watermarks for entries and api_keys."""
+    conn.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS id_sequences (
+                table_name VARCHAR(64) PRIMARY KEY,
+                last_id INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+    )
+    for table_name in sorted(_MONOTONIC_TABLES):
+        high_water = _compute_table_high_water(conn, table_name)
+        conn.execute(
+            text(
+                """
+                INSERT INTO id_sequences (table_name, last_id)
+                VALUES (:table_name, :last_id)
+                ON CONFLICT(table_name) DO UPDATE SET
+                    last_id = MAX(id_sequences.last_id, excluded.last_id)
+                """
+            ),
+            {"table_name": table_name, "last_id": high_water},
+        )
+
+
+def allocate_monotonic_id(session: Session, table_name: str) -> int:
+    """Allocate a strictly increasing ID for table_name within the active transaction.
+
+    Guarantees deleted Entry / ApiKey IDs are never reused — on both fresh
+    AUTOINCREMENT tables and legacy upgraded SQLite databases without AUTOINCREMENT.
+    """
+    if table_name not in _MONOTONIC_TABLES:
+        raise ValueError(f"Unsupported monotonic sequence table: {table_name}")
+
+    conn = session.connection()
+    if not _table_exists(conn, "id_sequences"):
+        _ensure_id_sequences_table(conn)
+
+    high_water = _compute_table_high_water(conn, table_name)
+    next_id = high_water + 1
+    conn.execute(
+        text(
+            """
+            INSERT INTO id_sequences (table_name, last_id)
+            VALUES (:table_name, :next_id)
+            ON CONFLICT(table_name) DO UPDATE SET
+                last_id = MAX(id_sequences.last_id + 1, excluded.last_id)
+            """
+        ),
+        {"table_name": table_name, "next_id": next_id},
+    )
+    allocated = conn.execute(
+        text("SELECT last_id FROM id_sequences WHERE table_name = :table_name"),
+        {"table_name": table_name},
+    ).scalar()
+    return int(allocated)
 
 
 def is_agent_key_available(

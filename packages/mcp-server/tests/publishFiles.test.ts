@@ -435,20 +435,39 @@ describe('publish_files', () => {
     expect(result.content[0].text).toContain('发布被拒绝');
   });
 
-  it('is_public 未传 → 默认 true', async () => {
+  it('is_public 未传 → 省略该字段，由服务端应用凭证默认发布策略', async () => {
     const file = path.join(tmpDir, 'pub.md');
     await fs.writeFile(file, 'text');
-    let capturedBody: { is_public?: boolean } | null = null;
+    let capturedBody: Record<string, unknown> | null = null;
     mockServer.use(
       http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
-        capturedBody = (await request.json()) as typeof capturedBody;
+        capturedBody = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ id: 1, slug: 't', summary: 'T', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: false });
       })
     );
 
     const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
-    await tool.handler({ summary: 'T', paths: [file] }, ctx);
-    expect(capturedBody?.is_public).toBe(true);
+    const result = await tool.handler({ summary: 'T', paths: [file] }, ctx);
+    expect(result.isError).toBeFalsy();
+    expect(capturedBody).not.toBeNull();
+    expect('is_public' in (capturedBody ?? {})).toBe(false);
+    expect(capturedBody?.is_public).toBeUndefined();
+  });
+
+  it('is_public: false → 显式发送私有', async () => {
+    const file = path.join(tmpDir, 'priv.md');
+    await fs.writeFile(file, 'secret text');
+    let capturedBody: { is_public?: boolean } | null = null;
+    mockServer.use(
+      http.post('http://localhost:8080/api/v1/entries', async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody;
+        return HttpResponse.json({ id: 2, slug: 'priv', summary: 'P', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: false });
+      })
+    );
+
+    const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
+    await tool.handler({ summary: 'P', paths: [file], is_public: false }, ctx);
+    expect(capturedBody?.is_public).toBe(false);
   });
 
   it('is_public: true → 公开', async () => {

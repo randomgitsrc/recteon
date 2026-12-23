@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from recteon.database import get_engine
+from recteon.database import allocate_monotonic_id, get_engine
 from recteon.exceptions import NotFoundError, ValidationError
 from recteon.models import (
     API_KEY_PREFIX,
@@ -110,6 +110,7 @@ class ApiKeyService:
                 delete_policy=delete_policy,
             )
             api_key = ApiKey(
+                id=allocate_monotonic_id(session, "api_keys"),
                 user_id=user_id,
                 name=name,
                 key_prefix=key_prefix,

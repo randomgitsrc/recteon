@@ -432,3 +432,363 @@ async def test_origin_filter_scans_beyond_100_entries(tmp_path: Path):
         data = resp.json()
         assert data["total"] == 1
         assert [item["slug"] for item in data["items"]] == ["target-old-agent"]
+
+
+@pytest.mark.asyncio
+async def test_api_key_id_never_reused_after_delete_prevents_own_only_and_stats_misattribution(
+    tmp_path: Path,
+):
+    """Deleting the highest-ID API key and creating a new key must NEVER reuse its ID.
+
+    Verifies:
+    1. New key (same user and another user) receives strictly higher ID than deleted key.
+    2. New key with delete_policy='own_only' CANNOT delete entries created by the deleted key.
+    3. New key does NOT inherit deleted key's entry_count or audit_event_count activity stats.
+    """
+    app = _create_app(tmp_path)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        jwt_a, _ = await _register(ac, "alice_key_id")
+        jwt_b, _ = await _register(ac, "bob_key_id")
+        h_a = {"Authorization": f"Bearer {jwt_a}"}
+        h_b = {"Authorization": f"Bearer {jwt_b}"}
+
+        # Alice creates key1 (highest api_keys.id) and publishes an entry with it
+        k1 = await ac.post(
+            "/api/v1/apikeys",
+            headers=h_a,
+            json={
+                "name": "agent-k1",
+                "agent_key": "alice-agent-1",
+                "display_label": "Alice Agent 1",
+                "delete_policy": "own_only",
+            },
+        )
+        assert k1.status_code in (200, 201), k1.text
+        k1_id = k1.json()["id"]
+        k1_raw = k1.json()["key"]
+
+        e1 = await ac.post(
+            "/api/v1/entries",
+            headers={"Authorization": f"Bearer {k1_raw}"},
+            json={
+                "summary": "Created by deleted key 1",
+                "files": [{"filename": "a.md", "content": "# A"}],
+                "is_public": False,
+            },
+        )
+        assert e1.status_code in (200, 201), e1.text
+        e1_slug = e1.json()["slug"]
+
+        # Alice revokes (hard-deletes) key1
+        rev = await ac.delete(f"/api/v1/apikeys/{k1_id}", headers=h_a)
+        assert rev.status_code == 200, rev.text
+
+        # Alice creates key2 — must NOT reuse k1_id
+        k2 = await ac.post(
+            "/api/v1/apikeys",
+            headers=h_a,
+            json={
+                "name": "agent-k2",
+                "agent_key": "alice-agent-2",
+                "display_label": "Alice Agent 2",
+                "delete_policy": "own_only",
+            },
+        )
+        assert k2.status_code in (200, 201), k2.text
+        k2_id = k2.json()["id"]
+        k2_raw = k2.json()["key"]
+        assert k2_id > k1_id, f"Expected strictly greater API key ID, got {k2_id} <= {k1_id}"
+
+        # key2 has delete_policy='own_only' and MUST be denied deleting key1's entry
+        del_attempt = await ac.delete(
+            f"/api/v1/entries/{e1_slug}",
+            headers={"Authorization": f"Bearer {k2_raw}"},
+        )
+        assert del_attempt.status_code == 403, del_attempt.text
+
+        # key2 activity stats must start at zero (not inherit key1's audit/entry counts)
+        keys_list = await ac.get("/api/v1/apikeys", headers=h_a)
+        assert keys_list.status_code == 200, keys_list.text
+        k2_row = next(item for item in keys_list.json()["items"] if item["id"] == k2_id)
+        assert k2_row["stats"]["created_7d"] == 0
+        assert k2_row["stats"]["created_30d"] == 0
+        assert k2_row["stats"]["updated_30d"] == 0
+
+        # Revoke key2, then Bob (different user) creates a key — still strictly increasing
+        assert (await ac.delete(f"/api/v1/apikeys/{k2_id}", headers=h_a)).status_code == 200
+        kb = await ac.post(
+            "/api/v1/apikeys",
+            headers=h_b,
+            json={"name": "bob-agent", "agent_key": "bob-agent-1"},
+        )
+        assert kb.status_code in (200, 201), kb.text
+        assert kb.json()["id"] > k2_id
+
+
+@pytest.mark.asyncio
+async def test_entry_id_never_reused_after_delete_and_cross_user_audit_isolation(tmp_path: Path):
+    """Deleting the highest-ID entry and recreating by another user must never reuse entry ID
+    or leak prior owner's audit events via include_audit=true or /api/v1/entries/audit-events.
+    """
+    app = _create_app(tmp_path)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        jwt_a, _ = await _register(ac, "alice_entry_id")
+        jwt_b, _ = await _register(ac, "bob_entry_id")
+        h_a = {"Authorization": f"Bearer {jwt_a}"}
+        h_b = {"Authorization": f"Bearer {jwt_b}"}
+
+        # Alice creates a private entry, updates it, then deletes it
+        e_a = await ac.post(
+            "/api/v1/entries",
+            headers=h_a,
+            json={
+                "summary": "Alice confidential draft",
+                "slug": "alice-secret-1",
+                "files": [{"filename": "secret.md", "content": "top secret"}],
+                "is_public": False,
+            },
+        )
+        assert e_a.status_code in (200, 201), e_a.text
+        e_a_id = e_a.json()["id"]
+
+        upd_a = await ac.patch(
+            "/api/v1/entries/alice-secret-1",
+            headers=h_a,
+            json={"summary": "Alice confidential draft v2"},
+        )
+        assert upd_a.status_code == 200, upd_a.text
+
+        del_a = await ac.delete("/api/v1/entries/alice-secret-1", headers=h_a)
+        assert del_a.status_code == 200, del_a.text
+
+        # Bob creates a new entry — must get strictly higher ID (never reuse e_a_id)
+        e_b = await ac.post(
+            "/api/v1/entries",
+            headers=h_b,
+            json={
+                "summary": "Bob brand new entry",
+                "slug": "bob-fresh-1",
+                "files": [{"filename": "bob.md", "content": "hello bob"}],
+                "is_public": False,
+            },
+        )
+        assert e_b.status_code in (200, 201), e_b.text
+        e_b_id = e_b.json()["id"]
+        assert e_b_id > e_a_id, f"Expected strictly greater Entry ID, got {e_b_id} <= {e_a_id}"
+
+        # Bob fetches his entry with include_audit=true — must ONLY see Bob's create event
+        detail_b = await ac.get("/api/v1/entries/bob-fresh-1?include_audit=true", headers=h_b)
+        assert detail_b.status_code == 200, detail_b.text
+        audit_b = detail_b.json()["audit_events"]
+        assert len(audit_b) == 1
+        assert audit_b[0]["entry_slug"] == "bob-fresh-1"
+        assert audit_b[0]["action"] == "create"
+        assert all(ev["entry_slug"] != "alice-secret-1" for ev in audit_b)
+
+        # Bob queries /api/v1/entries/audit-events — must never see Alice's events
+        list_b = await ac.get("/api/v1/entries/audit-events", headers=h_b)
+        assert list_b.status_code == 200, list_b.text
+        b_slugs = {ev["entry_slug"] for ev in list_b.json()["items"]}
+        assert b_slugs == {"bob-fresh-1"}
+
+        # Even if Bob filters by Alice's slug, he sees 0 events
+        list_b_filtered = await ac.get(
+            "/api/v1/entries/audit-events?entry_slug=alice-secret-1", headers=h_b
+        )
+        assert list_b_filtered.status_code == 200
+        assert list_b_filtered.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_legacy_non_autoincrement_sqlite_db_still_prevents_entry_and_apikey_id_reuse(
+    tmp_path: Path,
+):
+    """Upgrading a pre-v0.1.2 SQLite DB (created WITHOUT AUTOINCREMENT on entries/api_keys)
+    must still guarantee monotonic Entry & ApiKey IDs via id_sequences watermarks.
+    """
+    data_dir = tmp_path / "legacy_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    db_path = tmp_path / "legacy.db"
+
+    # Build a legacy SQLite DB where entries and api_keys lack AUTOINCREMENT
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY,
+            username VARCHAR(64) NOT NULL UNIQUE,
+            password_hash VARCHAR(256) NOT NULL,
+            display_name VARCHAR(64),
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            is_admin BOOLEAN NOT NULL DEFAULT 0,
+            disabled_at DATETIME,
+            disabled_by INTEGER,
+            disabled_reason VARCHAR(500),
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE api_keys (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            name VARCHAR(64) NOT NULL,
+            key_prefix VARCHAR(16) NOT NULL,
+            key_hash VARCHAR(64) NOT NULL UNIQUE,
+            scopes TEXT,
+            expires_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE entries (
+            id INTEGER PRIMARY KEY,
+            slug VARCHAR(128) NOT NULL UNIQUE,
+            summary VARCHAR(500) NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT 'active',
+            tags JSON,
+            user_id VARCHAR(64) NOT NULL DEFAULT 'default',
+            is_public BOOLEAN NOT NULL DEFAULT 1,
+            owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+            expires_at DATETIME,
+            archived_at DATETIME,
+            archive_delete_at DATETIME,
+            idempotency_key VARCHAR(128),
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE files (
+            id INTEGER PRIMARY KEY,
+            entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+            path VARCHAR(512),
+            filename VARCHAR(256) NOT NULL,
+            language VARCHAR(64),
+            is_binary BOOLEAN NOT NULL DEFAULT 0,
+            size INTEGER NOT NULL DEFAULT 0,
+            sha256 VARCHAR(64),
+            line_count INTEGER,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    # Boot app against this legacy DB — migrations must initialize id_sequences
+    config = RecteonConfig(
+        storage=RecteonStorage(data_dir=data_dir, db_path=db_path),
+        server=RecteonServer(api_key="", rate_limit_enabled=False, base_url="https://hub.recteon.com"),
+        auth=RecteonAuth(captcha_enabled=False),
+    )
+    app = create_app(data_dir=data_dir, db_path=db_path, config=config)
+
+    # Confirm the legacy tables really have NO AUTOINCREMENT in sqlite_master
+    check_conn = sqlite3.connect(db_path)
+    entries_ddl = check_conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'"
+    ).fetchone()[0]
+    keys_ddl = check_conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='api_keys'"
+    ).fetchone()[0]
+    check_conn.close()
+    assert "AUTOINCREMENT" not in entries_ddl.upper()
+    assert "AUTOINCREMENT" not in keys_ddl.upper()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        jwt_u, _ = await _register(ac, "legacy_owner")
+        h_u = {"Authorization": f"Bearer {jwt_u}"}
+
+        # Create & delete API key #1 -> key #2 must be > 1 even without AUTOINCREMENT
+        k1 = await ac.post("/api/v1/apikeys", headers=h_u, json={"name": "legacy-k1"})
+        assert k1.status_code in (200, 201), k1.text
+        k1_id = k1.json()["id"]
+        assert (await ac.delete(f"/api/v1/apikeys/{k1_id}", headers=h_u)).status_code == 200
+
+        k2 = await ac.post("/api/v1/apikeys", headers=h_u, json={"name": "legacy-k2"})
+        assert k2.status_code in (200, 201), k2.text
+        assert k2.json()["id"] > k1_id
+
+        # Create & delete Entry #1 -> Entry #2 must be > 1 even without AUTOINCREMENT
+        e1 = await ac.post(
+            "/api/v1/entries",
+            headers=h_u,
+            json={"summary": "legacy e1", "files": [{"filename": "a.md", "content": "1"}]},
+        )
+        assert e1.status_code in (200, 201), e1.text
+        e1_id = e1.json()["id"]
+        e1_slug = e1.json()["slug"]
+        assert (await ac.delete(f"/api/v1/entries/{e1_slug}", headers=h_u)).status_code == 200
+
+        e2 = await ac.post(
+            "/api/v1/entries",
+            headers=h_u,
+            json={"summary": "legacy e2", "files": [{"filename": "b.md", "content": "2"}]},
+        )
+        assert e2.status_code in (200, 201), e2.text
+        assert e2.json()["id"] > e1_id
+
+
+@pytest.mark.asyncio
+async def test_audit_read_permissions_anonymous_non_owner_and_write_only_credentials(tmp_path: Path):
+    """Audit endpoints and entry include_audit must enforce authentication, ownership, and read scope."""
+    app = _create_app(tmp_path)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        jwt_a, _ = await _register(ac, "audit_owner")
+        jwt_b, _ = await _register(ac, "audit_other")
+        h_a = {"Authorization": f"Bearer {jwt_a}"}
+        h_b = {"Authorization": f"Bearer {jwt_b}"}
+
+        # Owner creates a public entry
+        e_pub = await ac.post(
+            "/api/v1/entries",
+            headers=h_a,
+            json={
+                "summary": "Public entry with audit",
+                "slug": "pub-audit-check",
+                "files": [{"filename": "readme.md", "content": "public"}],
+                "is_public": True,
+            },
+        )
+        assert e_pub.status_code in (200, 201), e_pub.text
+
+        # 1. Anonymous cannot call /api/v1/entries/audit-events
+        anon_audit = await ac.get("/api/v1/entries/audit-events")
+        assert anon_audit.status_code == 401
+
+        # 2. Anonymous and non-owner reading public entry with include_audit=true do NOT get origin/audit_events
+        anon_detail = await ac.get("/api/v1/entries/pub-audit-check?include_audit=true")
+        assert anon_detail.status_code == 200
+        assert "audit_events" not in anon_detail.json()
+        assert "origin" not in anon_detail.json()
+
+        other_detail = await ac.get(
+            "/api/v1/entries/pub-audit-check?include_audit=true", headers=h_b
+        )
+        assert other_detail.status_code == 200
+        assert "audit_events" not in other_detail.json()
+        assert "origin" not in other_detail.json()
+
+        # 3. Write-only API key cannot read /api/v1/entries/audit-events (403)
+        k_write = await ac.post(
+            "/api/v1/apikeys",
+            headers=h_a,
+            json={"name": "write-only-key", "scopes": ["write"]},
+        )
+        assert k_write.status_code in (200, 201), k_write.text
+        write_only_resp = await ac.get(
+            "/api/v1/entries/audit-events",
+            headers={"Authorization": f"Bearer {k_write.json()['key']}"},
+        )
+        assert write_only_resp.status_code == 403, write_only_resp.text
+
+        # 4. Read-scoped API key CAN read owner's audit events (200)
+        k_read = await ac.post(
+            "/api/v1/apikeys",
+            headers=h_a,
+            json={"name": "read-only-key", "scopes": ["read"]},
+        )
+        assert k_read.status_code in (200, 201), k_read.text
+        read_ok = await ac.get(
+            "/api/v1/entries/audit-events",
+            headers={"Authorization": f"Bearer {k_read.json()['key']}"},
+        )
+        assert read_ok.status_code == 200, read_ok.text
+        assert read_ok.json()["total"] >= 1
