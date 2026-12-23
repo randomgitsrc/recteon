@@ -1,3 +1,5 @@
+# @contract: G5-C1
+# @contract: G5-C2
 """G5-C1 & G5-C2 tests: Auth boundary hardening and denied-access audit privacy."""
 
 from __future__ import annotations

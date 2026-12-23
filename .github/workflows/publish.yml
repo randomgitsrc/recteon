@@ -111,8 +111,7 @@ jobs:
                   break
               if capturing:
                   out.append(line)
-          text = "
-".join(out).strip()
+          text = "\n".join(out).strip()
           print(text if text else f"Release v{ver}")
           PY
 

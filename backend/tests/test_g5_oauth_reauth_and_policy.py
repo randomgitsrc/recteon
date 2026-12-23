@@ -1,3 +1,4 @@
+# @contract: G5-C3
 """G5-C3 tests: OAuth re-authorization echo/clear, default_visibility/team consistency, and revoked agent_key reuse isolation."""
 
 from __future__ import annotations
