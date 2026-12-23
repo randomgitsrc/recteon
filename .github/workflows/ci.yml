@@ -15,8 +15,6 @@ on:
     paths-ignore:
       - ".agents/lock.json"
       - ".agents/archive/**"
-  pull_request:
-    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
