@@ -46,7 +46,7 @@ from recteon.oauth.cimd import (
     is_valid_redirect_uri,
     resolve_or_sync_cimd_client,
 )
-from recteon.oauth.csrf import get_oauth_store, verify_consent_csrf
+from recteon.oauth.csrf import consume_consent_csrf, get_oauth_store, peek_consent_csrf
 from recteon.oauth.grants import register_grants
 from recteon.oauth.starlette_adapter import StarletteAuthorizationServer
 from recteon.oauth.store import (
@@ -307,12 +307,13 @@ async def submit_consent(
     if not client_id:
         raise _validation_error("invalid_request", "Missing 'client_id'")
 
-    pending = verify_consent_csrf(request, user=user, client_id=client_id, state=state)
+    pending = peek_consent_csrf(request, user=user, client_id=client_id, state=state)
     client = _resolve_client(store, pending.client_id)
 
     issuer = derive_issuer(getattr(request.app.state, "config", None), request)
 
     if decision == "deny":
+        consume_consent_csrf(request, pending)
         params = [("error", DENIED_ERROR)]
         if pending.state:
             params.append(("state", pending.state))
@@ -324,10 +325,6 @@ async def submit_consent(
         }
 
     user_id = int(user.id or 0)
-    grant = store.create_or_reuse_grant(user_id, pending.client_id, pending.scope or "")
-    if grant.id is None:
-        raise _validation_error("server_error", "Failed to persist authorization grant")
-
     gov_keys = (
         "display_label",
         "agent_key",
@@ -338,29 +335,46 @@ async def submit_consent(
         "delete_policy",
     )
     gov_present = {k for k in gov_keys if k in payload}
+    gov_updates: dict[str, Any] = {}
+
     if gov_present:
         from sqlmodel import Session
 
-        from recteon.models import OAuthGrant
         from recteon.services.origin_service import validate_and_normalize_governance
+
+        existing_grant = store.get_active_grant(user_id, pending.client_id)
+        exclude_grant_id = existing_grant.id if existing_grant is not None else None
+        with Session(store.engine) as session:
+            gov_updates = validate_and_normalize_governance(
+                session,
+                user_id=user_id,
+                display_label=payload.get("display_label"),
+                agent_key=payload.get("agent_key"),
+                client_type=payload.get("client_type"),
+                notes=payload.get("notes"),
+                default_team_id=payload.get("default_team_id"),
+                default_visibility=payload.get("default_visibility"),
+                delete_policy=payload.get("delete_policy"),
+                exclude_grant_id=exclude_grant_id,
+                fields_set=gov_present,
+            )
+
+    # All validation passed — now atomically consume CSRF and persist the grant.
+    consume_consent_csrf(request, pending)
+
+    grant = store.create_or_reuse_grant(user_id, pending.client_id, pending.scope or "")
+    if grant.id is None:
+        raise _validation_error("server_error", "Failed to persist authorization grant")
+
+    if gov_updates:
+        from sqlmodel import Session
+
+        from recteon.models import OAuthGrant
 
         with Session(store.engine) as session:
             db_grant = session.get(OAuthGrant, grant.id)
             if db_grant is not None:
-                updates = validate_and_normalize_governance(
-                    session,
-                    user_id=user_id,
-                    display_label=payload.get("display_label"),
-                    agent_key=payload.get("agent_key"),
-                    client_type=payload.get("client_type"),
-                    notes=payload.get("notes"),
-                    default_team_id=payload.get("default_team_id"),
-                    default_visibility=payload.get("default_visibility"),
-                    delete_policy=payload.get("delete_policy"),
-                    exclude_grant_id=grant.id,
-                    fields_set=gov_present,
-                )
-                for attr, val in updates.items():
+                for attr, val in gov_updates.items():
                     setattr(db_grant, attr, val)
                 session.add(db_grant)
                 session.commit()

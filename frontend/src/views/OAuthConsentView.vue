@@ -99,6 +99,7 @@
                   maxlength="120"
                   :placeholder="clientName || 'My Connected App'"
                 />
+                <small class="oauth-consent-field-hint">{{ t.displayLabelHint }}</small>
               </label>
               <label class="oauth-consent-field">
                 <span>{{ t.agentKey }}</span>
@@ -109,35 +110,38 @@
                   maxlength="64"
                   :placeholder="suggestedAgentKey || 'e.g. gemini-main'"
                 />
+                <small class="oauth-consent-field-hint">{{ t.agentKeyHint }}</small>
               </label>
               <div class="oauth-consent-field-row">
                 <label class="oauth-consent-field">
                   <span>{{ t.defaultVisibility }}</span>
                   <select v-model="defaultVisibility" data-testid="consent-default-visibility">
                     <option value="">{{ t.useGlobalDefault }}</option>
-                    <option value="private">Private</option>
-                    <option value="team">Team</option>
+                    <option value="private">Private (Recommended)</option>
+                    <option value="team" :disabled="availableTeams.length === 0">
+                      {{ availableTeams.length === 0 ? 'Team (No teams yet)' : 'Team' }}
+                    </option>
                     <option value="public">Public</option>
                   </select>
                 </label>
                 <label class="oauth-consent-field">
                   <span>{{ t.deletePolicy }}</span>
                   <select v-model="deletePolicy" data-testid="consent-delete-policy">
-                    <option value="any">Any (default)</option>
-                    <option value="own_only">Own entries only</option>
-                    <option value="disabled">Disabled</option>
+                    <option value="any">Any entry</option>
+                    <option value="own_only">Own entries only (Recommended)</option>
+                    <option value="disabled">Disabled (read/write only)</option>
                   </select>
                 </label>
               </div>
-              <label class="oauth-consent-field">
-                <span>{{ t.defaultTeamId }}</span>
-                <input
-                  v-model="defaultTeamId"
-                  data-testid="consent-default-team-id"
-                  type="number"
-                  min="1"
-                  placeholder="Optional team ID"
-                />
+              <label v-if="defaultVisibility === 'team'" class="oauth-consent-field">
+                <span>{{ t.defaultTeam }}</span>
+                <select v-model="defaultTeamId" data-testid="consent-default-team-id">
+                  <option value="">{{ t.selectTeam }}</option>
+                  <option v-for="team in availableTeams" :key="team.slug" :value="team.slug">
+                    {{ team.name }}
+                  </option>
+                </select>
+                <small class="oauth-consent-field-hint">{{ t.defaultTeamHint }}</small>
               </label>
             </div>
           </details>
@@ -184,7 +188,9 @@ import { getConsentContext, submitConsent } from '@/api/oauth'
 import { suggestAgentKey } from '@/utils/origin'
 import BaseButton from '@/components/BaseButton.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
+import { api } from '@/api/client'
 import type { ConsentContextResponse } from '@/api/oauth'
+import type { Team } from '@/types'
 
 type ConsentState =
   | 'loading'
@@ -243,11 +249,17 @@ const t = {
   unknownScope: 'Access this account',
   governanceTitle: 'Optional: Name & set default policies',
   displayLabel: 'Connection Label',
+  displayLabelHint: 'Friendly name shown in Settings and entry origin badges.',
   agentKey: 'Agent Key',
+  agentKeyHint: 'Short unique ID for filtering entries by agent (reusable after revocation).',
   defaultVisibility: 'Default Visibility',
   useGlobalDefault: 'Use account default',
   deletePolicy: 'Delete Policy',
-  defaultTeamId: 'Default Team ID (optional)',
+  defaultTeam: 'Default Team',
+  selectTeam: 'Select a team…',
+  defaultTeamHint: 'Entries created without an explicit team or visibility go here (team-only).',
+  csrfRefreshed: 'Your authorization session expired and was refreshed. Please click Approve again.',
+  agentKeyConflict: 'This Agent Key is already used by another active connection. Pick another key or revoke the active one in Settings.',
 }
 
 const route = useRoute()
@@ -266,6 +278,7 @@ const agentKey = ref('')
 const defaultVisibility = ref<'' | 'private' | 'team' | 'public'>('')
 const deletePolicy = ref<'any' | 'own_only' | 'disabled'>('any')
 const defaultTeamId = ref<string | number>('')
+const availableTeams = ref<Team[]>([])
 
 const authState = computed<'loading' | 'authenticated' | 'anonymous'>(() => {
   const raw = (authStore as unknown as { authState?: unknown }).authState
@@ -352,6 +365,12 @@ async function loadContext(): Promise<void> {
     const data = await getConsentContext(consentParams())
     context.value = data
     state.value = data.already_granted ? 'already-granted' : 'ready'
+    try {
+      const teamList = await api.listTeams()
+      availableTeams.value = [...(teamList?.owned ?? []), ...(teamList?.joined ?? [])]
+    } catch {
+      availableTeams.value = []
+    }
   } catch (err) {
     const info = extractErrorInfo(err)
     errorMessage.value = info.message
@@ -396,15 +415,35 @@ async function decide(decision: 'approve' | 'deny'): Promise<void> {
       if (trimmedAgentKey) payload.agent_key = trimmedAgentKey
       if (defaultVisibility.value) payload.default_visibility = defaultVisibility.value
       if (deletePolicy.value && deletePolicy.value !== 'any') payload.delete_policy = deletePolicy.value
-      const parsedTeamId = defaultTeamId.value === '' ? null : Number(defaultTeamId.value)
-      if (parsedTeamId !== null && Number.isInteger(parsedTeamId) && parsedTeamId > 0) {
-        payload.default_team_id = parsedTeamId
+      if (defaultVisibility.value === 'team' && defaultTeamId.value) {
+        payload.default_team_id = String(defaultTeamId.value)
       }
     }
     const result = await submitConsent(payload, csrfToken)
     state.value = decision === 'approve' ? 'approved' : 'denied'
     redirectTo(result?.redirect_to)
   } catch (err) {
+    const resp = asErrorResponse(err)
+    const errObj = (resp?.data?.error ?? {}) as Record<string, unknown>
+    const errCode = typeof errObj.code === 'string' ? errObj.code : ''
+    if (errCode === 'CSRF_INVALID') {
+      try {
+        const refreshed = await getConsentContext(consentParams())
+        context.value = refreshed
+        submitError.value = t.csrfRefreshed
+      } catch {
+        submitError.value = extractErrorInfo(err).message
+      }
+      state.value = previous
+      return
+    }
+    if (resp?.status === 409) {
+      submitError.value = typeof errObj.message === 'string' && errObj.message
+        ? errObj.message
+        : t.agentKeyConflict
+      state.value = previous
+      return
+    }
     submitError.value = extractErrorInfo(err).message
     state.value = previous
   }
@@ -417,6 +456,12 @@ onMounted(() => {
     state.value = 'unauthenticated'
   } else {
     state.value = 'loading'
+  }
+})
+
+watch(defaultVisibility, (next) => {
+  if (next !== 'team') {
+    defaultTeamId.value = ''
   }
 })
 
@@ -670,4 +715,11 @@ watch(authState, (next) => {
 }
 
 .oauth-consent-brand { display:inline-flex; align-items:center; gap:8px; }
+.oauth-consent-field-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.7;
+}
 </style>
