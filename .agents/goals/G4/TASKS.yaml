@@ -167,7 +167,7 @@ tasks:
   - id: T007
     milestone: G4-M3
     title: "Build frontend governance UI (OAuth consent naming/policy, Settings Connected Apps & API Keys, Entries origin badges/filters/audit timeline)"
-    status: IN_REVIEW
+    status: TODO
     clauses:
       - G4-C6
     context_files:
@@ -186,7 +186,7 @@ tasks:
       - "Entries list/detail views display origin badges (with Legacy/Unknown fallback), multi-dimensional origin filters, and an Origin & Audit timeline drawer/panel"
     depends_on: [T005]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: cd frontend && npx vue-tsc --noEmit && npm run build
   - id: T998
     milestone: G4-Convergence
