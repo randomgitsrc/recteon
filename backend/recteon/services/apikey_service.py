@@ -62,7 +62,7 @@ class ApiKeyService:
         default_team_id: int | None = None,
         default_visibility: str | None = None,
         delete_policy: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> ApiKeyCreateResponse:
         """Create a new API key for a user.
 
         Returns the plaintext key only once. The stored hash cannot be reversed.
@@ -127,29 +127,24 @@ class ApiKeyService:
             session.add(api_key)
             session.commit()
             session.refresh(api_key)
-            result = ApiKeyCreateResponse(
+            return ApiKeyCreateResponse(
                 id=api_key.id,
                 name=name,
                 key=raw_key,
                 key_prefix=key_prefix,
                 expires_at=expires_at,
                 created_at=api_key.created_at,
-            ).model_dump(mode="json")
-            result.update(
-                {
-                    "display_label": api_key.display_label,
-                    "agent_key": api_key.agent_key,
-                    "client_type": api_key.client_type,
-                    "notes": api_key.notes,
-                    "default_team_id": api_key.default_team_id,
-                    "default_visibility": api_key.default_visibility,
-                    "delete_policy": api_key.delete_policy or "any",
-                    "scopes": [s for s in (api_key.scopes or "").split(",") if s]
-                    if api_key.scopes is not None
-                    else None,
-                }
+                display_label=api_key.display_label,
+                agent_key=api_key.agent_key,
+                client_type=api_key.client_type,
+                notes=api_key.notes,
+                default_team_id=api_key.default_team_id,
+                default_visibility=api_key.default_visibility,
+                delete_policy=api_key.delete_policy or "any",
+                scopes=[s for s in (api_key.scopes or "").split(",") if s]
+                if api_key.scopes is not None
+                else None,
             )
-            return result
 
     def update_api_key(
         self,

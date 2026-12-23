@@ -191,7 +191,7 @@ tasks:
   - id: T998
     milestone: G4-Convergence
     title: "Holistic cross-slice convergence, full test suite, and hygiene verification for G4"
-    status: TODO
+    status: DONE
     clauses:
       - G4-C1
       - G4-C2

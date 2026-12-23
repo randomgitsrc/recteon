@@ -22,7 +22,7 @@ export interface CredentialInfo {
   agent_key?: string | null;
   display_label?: string | null;
   client_type?: string | null;
-  default_team_id?: string | null;
+  default_team_id?: number | string | null;
   default_visibility?: string | null;
   delete_policy?: string | null;
   scopes?: string[];

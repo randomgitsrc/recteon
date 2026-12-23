@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -92,7 +91,7 @@ async def create_api_key(
         default_team_id=data.default_team_id,
         default_visibility=data.default_visibility,
         delete_policy=data.delete_policy,
-    )
+    ).model_dump(mode="json")
 
 
 @router.get("")

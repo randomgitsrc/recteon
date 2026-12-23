@@ -478,15 +478,17 @@ async def list_entries(
                 or (current_user_id is not None and row.owner_id == current_user_id)
                 or (row.team_id is not None and row.team_id in member_team_ids)
             )
-            if has_origin_filter:
-                if not authorized_origin or not entry_matches_origin_filters(
+            if has_origin_filter and (
+                not authorized_origin
+                or not entry_matches_origin_filters(
                     row,
                     created_by_agent=created_by_agent,
                     client_type=client_type,
                     auth_type=effective_auth_filter,
                     created_by_credential_id=created_by_credential_id,
-                ):
-                    continue
+                )
+            ):
+                continue
             if authorized_origin:
                 item["origin"] = build_entry_origin_summary(row)
             filtered_items.append(item)

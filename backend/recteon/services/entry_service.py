@@ -43,19 +43,19 @@ from recteon.models import (
 )
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import SESSION_FULL_SCOPES, Credential, CredentialKind
-from recteon.services.origin_service import (
-    hydrate_credential,
-    record_audit_event,
-    resolve_effective_is_public,
-    sanitize_declared_context,
-    touch_credential_usage,
-)
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.file_service import (
     decode_base64_content,
     parse_expires_in,
     scan_directory,
     validate_local_path,
+)
+from recteon.services.origin_service import (
+    hydrate_credential,
+    record_audit_event,
+    resolve_effective_is_public,
+    sanitize_declared_context,
+    touch_credential_usage,
 )
 from recteon.services.star_service import build_countdown, count_live_stars, find_live_star
 from recteon.services.team_membership import team_membership_exists, team_owner_exists
@@ -357,12 +357,16 @@ class EntryService:
                 resolved_cred = _fallback_credential(session, effective_user_id)
                 hydrate_credential(session, resolved_cred)
 
-            if not has_team_arg and not is_api_key_auth and resolved_cred is not None:
-                if resolved_cred.default_team_id is not None:
-                    default_team_row = session.get(Team, resolved_cred.default_team_id)
-                    if default_team_row is not None:
-                        team_id = default_team_row.slug
-                        has_team_arg = True
+            if (
+                not has_team_arg
+                and not is_api_key_auth
+                and resolved_cred is not None
+                and resolved_cred.default_team_id is not None
+            ):
+                default_team_row = session.get(Team, resolved_cred.default_team_id)
+                if default_team_row is not None:
+                    team_id = default_team_row.slug
+                    has_team_arg = True
 
             if has_team_arg:
                 team_row = session.exec(select(Team).where(Team.slug == team_id)).first()

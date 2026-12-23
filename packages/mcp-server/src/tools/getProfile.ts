@@ -39,7 +39,7 @@ export function getProfileTool(client?: RecteonClient): ToolDefinition {
             agent_key: { type: ['string', 'null'] },
             display_label: { type: ['string', 'null'] },
             client_type: { type: ['string', 'null'] },
-            default_team_id: { type: ['string', 'null'] },
+            default_team_id: { type: ['integer', 'string', 'null'] },
             default_visibility: { type: ['string', 'null'] },
             delete_policy: { type: ['string', 'null'] },
             scopes: { type: 'array', items: { type: 'string' } },

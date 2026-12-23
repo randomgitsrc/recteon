@@ -489,18 +489,13 @@ def entry_matches_origin_filters(
 ) -> bool:
     """Return True if an Entry row matches all requested origin filters."""
     snap = entry.created_by_snapshot if isinstance(entry.created_by_snapshot, dict) else {}
-    if created_by_agent:
-        if (snap.get("agent_key") or "").lower() != created_by_agent.strip().lower():
-            return False
-    if client_type:
-        if (snap.get("client_type") or "").lower() != client_type.strip().lower():
-            return False
+    if created_by_agent and (snap.get("agent_key") or "").lower() != created_by_agent.strip().lower():
+        return False
+    if client_type and (snap.get("client_type") or "").lower() != client_type.strip().lower():
+        return False
     if auth_type:
         effective_auth = entry.created_by_auth_type or snap.get("auth_type") or ""
         if effective_auth.lower() != auth_type.strip().lower():
             return False
-    if created_by_credential_id is not None:
-        if entry.created_by_credential_id != created_by_credential_id:
-            return False
-    return True
+    return created_by_credential_id is None or entry.created_by_credential_id == created_by_credential_id
 

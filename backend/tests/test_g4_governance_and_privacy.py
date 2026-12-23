@@ -293,7 +293,7 @@ async def test_delete_policy_own_only_disabled_and_public_privacy_boundary(tmp_p
             },
         )
         assert kb.status_code == 201
-        kb_id, kb_raw = kb.json()["id"], kb.json()["key"]
+        _kb_id, kb_raw = kb.json()["id"], kb.json()["key"]
 
         # Create public entry with Key A and another with Key B
         ea = await ac.post(
@@ -307,7 +307,7 @@ async def test_delete_policy_own_only_disabled_and_public_privacy_boundary(tmp_p
             },
         )
         assert ea.status_code == 201
-        slug_a, id_a = ea.json()["slug"], ea.json()["id"]
+        slug_a, _id_a = ea.json()["slug"], ea.json()["id"]
 
         eb = await ac.post(
             "/api/v1/entries",

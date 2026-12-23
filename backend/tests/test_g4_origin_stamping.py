@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 
 from recteon.config import RecteonAuth, RecteonConfig, RecteonOAuth, RecteonServer, RecteonStorage
 from recteon.main import create_app
-from recteon.models import ApiKey, Entry, EntryAuditEvent, OAuthGrant, Team, TeamMember, User
+from recteon.models import ApiKey, Entry, EntryAuditEvent, OAuthGrant, Team, TeamMember
 from recteon.security.credential import sanitize_mcp_tool_name
 
 

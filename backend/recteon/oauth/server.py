@@ -557,8 +557,8 @@ async def update_oauth_grant(
 
     try:
         payload = await request.json()
-    except Exception:
-        raise _validation_error("invalid_request", "Request body must be valid JSON")
+    except Exception as exc:
+        raise _validation_error("invalid_request", "Request body must be valid JSON") from exc
     if not isinstance(payload, dict):
         raise _validation_error("invalid_request", "Request body must be a JSON object")
 
