@@ -278,12 +278,15 @@ async def get_consent_context(
         from recteon.models import Team
         from recteon.services.origin_service import resolve_effective_credential_defaults
 
-        effective_vis, effective_team_id = resolve_effective_credential_defaults(
-            existing_grant.default_visibility, existing_grant.default_team_id
-        )
         existing_team_slug: str | None = None
-        if effective_team_id is not None:
-            with Session(store.engine) as session:
+        with Session(store.engine) as session:
+            effective_vis, effective_team_id = resolve_effective_credential_defaults(
+                existing_grant.default_visibility,
+                existing_grant.default_team_id,
+                session=session,
+                user_id=user_id,
+            )
+            if effective_team_id is not None:
                 team_row = session.get(Team, effective_team_id)
                 if team_row is not None:
                     existing_team_slug = team_row.slug
@@ -568,7 +571,7 @@ async def list_oauth_grants(
 
     with Session(store.engine) as session:
         resolved_grants = [
-            (grant, *resolve_effective_credential_defaults(grant.default_visibility, grant.default_team_id))
+            (grant, *resolve_effective_credential_defaults(grant.default_visibility, grant.default_team_id, session=session, user_id=grant.user_id))
             for grant in grants
         ]
         team_ids = {eff_tid for _, _, eff_tid in resolved_grants if eff_tid is not None}
@@ -661,7 +664,10 @@ async def update_oauth_grant(
         session.commit()
         session.refresh(grant)
         eff_vis, eff_tid = resolve_effective_credential_defaults(
-            grant.default_visibility, grant.default_team_id
+            grant.default_visibility,
+            grant.default_team_id,
+            session=session,
+            user_id=grant.user_id,
         )
         eff_team = session.get(Team, eff_tid) if eff_tid is not None else None
         return {

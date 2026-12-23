@@ -1885,7 +1885,8 @@ def user_create(username: str, password: str | None, admin: bool) -> None:
         is_first = session.exec(select(User)).first() is None
     is_admin = admin or is_first
 
-    user = User(username=username, password_hash=password_hash, is_admin=is_admin)
+    from recteon.database import allocate_monotonic_id
+    user = User(id=allocate_monotonic_id(session, "users"), username=username, password_hash=password_hash, is_admin=is_admin)
 
     try:
         with Session(engine) as session:

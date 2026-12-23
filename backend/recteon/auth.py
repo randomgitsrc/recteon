@@ -205,6 +205,20 @@ def resolve_principal(request: Request) -> Credential | None:
                 with Session(engine) as session:
                     user = session.exec(select(User).where(User.id == user_id)).first()
                     if user is not None and user.is_active:
+                        iat_claim = payload.get("iat")
+                        if iat_claim is not None and user.created_at is not None:
+                            created_utc = (
+                                user.created_at.replace(tzinfo=timezone.utc)
+                                if user.created_at.tzinfo is None
+                                else user.created_at.astimezone(timezone.utc)
+                            )
+                            try:
+                                if float(iat_claim) < created_utc.timestamp() - 5.0:
+                                    request.state.auth_invalid = True
+                                    return None
+                            except (TypeError, ValueError):
+                                request.state.auth_invalid = True
+                                return None
                         credential.user_id = user.id
                         credential.user = user
                         credential.scopes = SESSION_FULL_SCOPES

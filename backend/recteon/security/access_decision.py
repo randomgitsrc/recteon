@@ -113,6 +113,31 @@ def decide(
             reason="User permission denied",
         )
 
+    effective_tier = tier if tier is not None else action
+    if (
+        resource is not None
+        and tier is None
+        and action == "forbidden"
+        and (
+            resource.kind == ResourceKind.API_KEY
+            or resource.kind == ResourceKind.API_KEY.value
+        )
+    ):
+        effective_tier = "delete"
+
+    # For concrete ENTRY resources, verify resource access (L4 -> 404) BEFORE
+    # credential scope/delete_policy (L2 -> 403) so unauthorized callers cannot
+    # distinguish another user's private entry (403) from a nonexistent slug (404).
+    is_entry_resource = resource is not None and (
+        resource.kind == ResourceKind.ENTRY or resource.kind == ResourceKind.ENTRY.value
+    )
+    if is_entry_resource and not resource_policy(resource, authority, effective_tier, credential):
+        return Decision(
+            allow=False,
+            failed_layer="L4",
+            reason="Resource policy denied",
+        )
+
     if not credential_limit(
         credential,
         action,
@@ -127,14 +152,7 @@ def decide(
     if resource is None:
         return Decision(allow=True, failed_layer=None, reason="ok")
 
-    if (
-        action == "delete"
-        and credential is not None
-        and (
-            resource.kind == ResourceKind.ENTRY
-            or resource.kind == ResourceKind.ENTRY.value
-        )
-    ):
+    if action == "delete" and credential is not None and is_entry_resource:
         policy = (getattr(credential, "delete_policy", None) or "any").strip().lower()
         if policy == "disabled":
             return Decision(
@@ -157,18 +175,7 @@ def decide(
                     reason="Credential may only delete entries it created",
                 )
 
-    effective_tier = tier if tier is not None else action
-    if (
-        tier is None
-        and action == "forbidden"
-        and (
-            resource.kind == ResourceKind.API_KEY
-            or resource.kind == ResourceKind.API_KEY.value
-        )
-    ):
-        effective_tier = "delete"
-
-    if not resource_policy(resource, authority, effective_tier, credential):
+    if not is_entry_resource and not resource_policy(resource, authority, effective_tier, credential):
         return Decision(
             allow=False,
             failed_layer="L4",

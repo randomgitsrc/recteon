@@ -108,7 +108,13 @@ class TeamService:
             n = 1
             while True:
                 try:
-                    team = Team(name=name, slug=slug, owner_id=owner_id)
+                    from recteon.database import allocate_monotonic_id
+                    team = Team(
+                        id=allocate_monotonic_id(session, "teams"),
+                        name=name,
+                        slug=slug,
+                        owner_id=owner_id,
+                    )
                     session.add(team)
                     session.commit()
                     session.refresh(team)
@@ -217,6 +223,24 @@ class TeamService:
             cred = credential or _fallback_credential(session, current_user_id)
             decision = decide(cred, "delete", Resource.for_team(team))
             raise_for_decision(decision, ResourceKind.TEAM, message=f"Team not found: {slug}")
+            from sqlalchemy import update as sa_update
+
+            from recteon.database import _table_exists, bump_monotonic_watermark
+            from recteon.models import ApiKey, OAuthGrant
+
+            bump_monotonic_watermark(session, "teams", team.id)
+            if team.id is not None:
+                session.exec(
+                    sa_update(ApiKey)
+                    .where(ApiKey.default_team_id == team.id)
+                    .values(default_team_id=None, default_visibility="private")
+                )
+                if _table_exists(session.connection(), "oauth_grants"):
+                    session.exec(
+                        sa_update(OAuthGrant)
+                        .where(OAuthGrant.default_team_id == team.id)
+                        .values(default_team_id=None, default_visibility="private")
+                    )
             session.delete(team)
             session.commit()
 
@@ -272,6 +296,27 @@ class TeamService:
             ).first()
             if not membership:
                 raise NotFoundError(f"Member not found: {member_user_id}")
+            from sqlalchemy import update as sa_update
+
+            from recteon.models import ApiKey, OAuthGrant
+
+            if team.id is not None:
+                session.exec(
+                    sa_update(ApiKey)
+                    .where(ApiKey.user_id == member_user_id, ApiKey.default_team_id == team.id)
+                    .values(default_team_id=None, default_visibility="private")
+                )
+                from recteon.database import _table_exists
+
+                if _table_exists(session.connection(), "oauth_grants"):
+                    session.exec(
+                        sa_update(OAuthGrant)
+                        .where(
+                            OAuthGrant.user_id == member_user_id,
+                            OAuthGrant.default_team_id == team.id,
+                        )
+                        .values(default_team_id=None, default_visibility="private")
+                    )
             session.delete(membership)
             session.commit()
             session.refresh(team)
@@ -303,6 +348,27 @@ class TeamService:
                 raise ValidationError("The team owner cannot leave; delete the team instead")
             if not membership:
                 raise NotFoundError(f"Team not found: {slug}")
+            from sqlalchemy import update as sa_update
+
+            from recteon.models import ApiKey, OAuthGrant
+
+            if team.id is not None:
+                session.exec(
+                    sa_update(ApiKey)
+                    .where(ApiKey.user_id == current_user_id, ApiKey.default_team_id == team.id)
+                    .values(default_team_id=None, default_visibility="private")
+                )
+                from recteon.database import _table_exists
+
+                if _table_exists(session.connection(), "oauth_grants"):
+                    session.exec(
+                        sa_update(OAuthGrant)
+                        .where(
+                            OAuthGrant.user_id == current_user_id,
+                            OAuthGrant.default_team_id == team.id,
+                        )
+                        .values(default_team_id=None, default_visibility="private")
+                    )
             session.delete(membership)
             session.commit()
 

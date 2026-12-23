@@ -1135,6 +1135,13 @@ def resolve_access_token(
             user_row = session.exec(select(User).where(User.id == user_id)).first()
             if user_row is None or not user_row.is_active:
                 return None
+            if (
+                token_row.created_at is not None
+                and user_row.created_at is not None
+                and _to_utc_aware(token_row.created_at)
+                < _to_utc_aware(user_row.created_at) - timedelta(seconds=5)
+            ):
+                return None
 
             jwt_scope_claim = payload.get("scope")
             if grant_row.scopes is None or jwt_scope_claim is None:

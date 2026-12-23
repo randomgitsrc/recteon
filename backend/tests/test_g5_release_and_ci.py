@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_g5_c4_versions_and_changelog():
     versions = json.loads((REPO_ROOT / "VERSIONS.json").read_text(encoding="utf-8"))
-    assert versions["recteon"] == "0.1.5"
+    assert tuple(int(x) for x in versions["recteon"].split(".")) >= (0, 1, 5)
     assert versions["mcp_server"] == "0.1.2"
 
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

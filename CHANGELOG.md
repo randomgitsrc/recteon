@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-23
+
+### Security
+- **用户生命周期与凭证失效收口（P0）**：为 `users` 启用 SQLite `AUTOINCREMENT` 并接入 `id_sequences` 单调水位表（含旧库升级历史水位扫描），确保注销或管理员删除用户后新注册用户绝不复用历史 `user_id`；删除用户时同步推进水位并彻底吊销/清理其全部 `oauth_tokens`、`oauth_consent_pending`、`oauth_grants` 与 `api_keys`，并在会话 JWT 与 OAuth Access Token 校验中保守拒绝签发时间早于当前用户 `created_at` 的历史残留凭证，杜绝旧凭证或历史审计记录跨用户错挂。
+- **团队生命周期与凭证默认策略 Fail-Closed 真值表（P0）**：将 `resolve_effective_credential_defaults` 升级为完整 Fail-Closed 真值表并统一接入 `EntryService`、`/api/v1/auth/me`、`/api/v1/oauth/consent-context`、OAuth Grants 与 API Keys 全路径——任何悬空的 `default_visibility="team"`（`default_team_id=None`）或指向已删除/已退出/无权限团队的 `default_team_id` 均强制收口为私有（`private` / `None`），绝不降级为公开或误投递到其他团队；为 `teams` 启用单调不复用主键，在直接删除团队、用户注销级联删团队以及移出/退出团队成员时同步清理相关凭证的失效 `default_team_id` 引用。
+- **条目存在性探测泄漏收口（P1）**：在 `AccessDecisionEngine` 中对具体条目资源（`ResourceKind.ENTRY`）先执行资源访问权限校验（L4 → 404），再执行凭证 scope 与 `delete_policy` 校验（L2 → 403），确保未授权调用方使用 `read`-only、`delete_policy="disabled"` 或 `delete_policy="own_only"` 等受限凭证探测他人私有条目时统一返回与不存在条目一致的 HTTP 404，同时完整保留条目所有者侧的精确 403 原因与安全审计记录。
+
 ## [0.1.5] - 2026-12-23
 
 ### Fixed
