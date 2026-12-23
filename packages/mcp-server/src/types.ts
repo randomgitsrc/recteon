@@ -16,6 +16,86 @@ export interface EntryFile {
   path?: string;
 }
 
+export interface CredentialInfo {
+  id?: number | null;
+  auth_type?: string | null;
+  agent_key?: string | null;
+  display_label?: string | null;
+  client_type?: string | null;
+  default_team_id?: string | null;
+  default_visibility?: string | null;
+  delete_policy?: string | null;
+  scopes?: string[];
+}
+
+export interface OriginActor {
+  auth_type?: string | null;
+  credential_id?: number | null;
+  agent_key?: string | null;
+  display_label?: string | null;
+  client_type?: string | null;
+  user_id?: number | null;
+  username?: string | null;
+  [key: string]: unknown;
+}
+
+export interface OriginSummary {
+  auth_type?: string | null;
+  credential_id?: number | null;
+  agent_key?: string | null;
+  display_label?: string | null;
+  client_type?: string | null;
+  updated_by_agent_key?: string | null;
+  updated_by_display_label?: string | null;
+}
+
+export interface EntryOrigin {
+  created_by?: OriginActor | null;
+  updated_by?: OriginActor | null;
+  declared_context?: Record<string, unknown> | null;
+}
+
+export interface EntryAuditEvent {
+  id: number;
+  entry_id?: number | null;
+  entry_slug?: string | null;
+  team_id?: string | null;
+  owner_user_id?: number | null;
+  action: string;
+  actor_user_id?: number | null;
+  actor_auth_type?: string | null;
+  actor_credential_id?: number | null;
+  actor_snapshot?: OriginActor | null;
+  mcp_tool_name?: string | null;
+  request_id?: string | null;
+  declared_session_ref?: string | null;
+  diff_summary?: Record<string, unknown> | null;
+  created_at?: string | null;
+}
+
+export interface ListAuditEventsResponse {
+  items: EntryAuditEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ListEntriesOriginFilters {
+  created_by_agent?: string;
+  client_type?: string;
+  auth_type?: string;
+  created_by_auth_type?: string;
+  created_by_credential_id?: number;
+}
+
+export interface ListAuditEventsParams {
+  entry_slug?: string;
+  agent_key?: string;
+  action?: string;
+  limit?: number;
+  offset?: number;
+}
+
 export interface CreateEntryRequest {
   slug?: string;
   summary: string;
@@ -25,6 +105,7 @@ export interface CreateEntryRequest {
   is_public?: boolean;
   idempotency_key?: string;
   team_id?: string;
+  client_ref?: string;
 }
 
 export interface Team {
@@ -57,6 +138,8 @@ export interface CreateEntryResponse {
   created_at: string;
   expires_at: string | null;
   is_public: boolean;
+  team_id?: string | null;
+  origin?: EntryOrigin | null;
 }
 
 export interface EntryResponse {
@@ -68,6 +151,9 @@ export interface EntryResponse {
   created_at: string;
   expires_at: string | null;
   is_public: boolean;
+  team_id?: string | null;
+  origin?: OriginSummary | EntryOrigin | null;
+  audit_events?: EntryAuditEvent[];
 }
 
 export interface ListEntriesResponse {
@@ -103,6 +189,7 @@ export interface SessionContext {
   userToken: string;
   userId: number;
   username: string;
+  credential?: CredentialInfo | null;
   namespace?: string;
   pathNamespaces?: Record<string, Record<string, string>>;
 }

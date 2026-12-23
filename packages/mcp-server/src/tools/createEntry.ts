@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
 import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
-import { translateError } from './utils.js';
+import { formatOriginLabel, translateError } from './utils.js';
 import { shouldHaveExtension, suggestFileExtension, isSpecialFilename } from './fileNaming.js';
 
 const schema = z.object({
@@ -19,6 +19,7 @@ const schema = z.object({
   idempotency_key: z.string().optional(),
   team_id: z.string().optional(),
   primary_path: z.string().min(1).optional(),
+  client_ref: z.string().min(1).max(128).optional(),
 });
 
 export const createEntryTool = (client: RecteonClient, publicUrl: string): ToolDefinition => ({
@@ -84,6 +85,7 @@ TEAM VISIBILITY:
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       idempotency_key: { type: 'string', description: 'Idempotency key for safe retries. Same key returns existing entry.' },
       primary_path: { type: 'string', description: 'Optional relative path or filename of the primary file to display by default in multi-file entries' },
+      client_ref: { type: 'string', description: 'Optional unverified caller session/run reference stored in declared_context (never overrides server-derived origin).' },
     },
     required: ['summary', 'files'],
   },
@@ -113,6 +115,7 @@ TEAM VISIBILITY:
         idempotency_key: params.idempotency_key,
         team_id: params.team_id,
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
+        ...(params.client_ref !== undefined ? { client_ref: params.client_ref } : {}),
       }, ctx.userToken);
 
       // Build response with optional suggestions
@@ -122,12 +125,17 @@ TEAM VISIBILITY:
           : undefined) ??
         (params.summary.trim().length > 0 ? params.summary.trim() : undefined);
       const titleLine = resolvedTitle ? `Title: ${resolvedTitle}\n` : '';
+      const effectiveTeam = entry.team_id ?? params.team_id;
+      const teamLine = effectiveTeam ? `\nTeam: ${effectiveTeam}` : '';
+      const createdByLine = entry.origin?.created_by
+        ? `\nCreated By: ${formatOriginLabel(entry.origin.created_by)}`
+        : '';
       let responseText = `✓ Entry created successfully
 
 ${titleLine}URL: ${publicUrl}/${entry.slug}
 Slug: ${entry.slug}
 Files: ${entry.files.length}
-Visibility: ${entry.is_public ? 'public' : 'private'}
+Visibility: ${entry.is_public ? 'public' : 'private'}${teamLine}${createdByLine}
 Created: ${entry.created_at}`;
 
       if (entry.expires_at) {

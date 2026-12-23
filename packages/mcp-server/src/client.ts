@@ -1,6 +1,7 @@
 /**
  * Recteon API HTTP Client - OAuth downstream token exchange & API key auth
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { createHash } from 'crypto';
 import { CREDENTIAL_PREFIXES } from './credential.js';
 import { defaultOAuthStatePath, RecteonOAuthClientProvider } from './oauth-provider.js';
@@ -8,11 +9,18 @@ import { RecteonApiError } from './types.js';
 import type {
   CreateEntryRequest,
   CreateEntryResponse,
+  CredentialInfo,
   EntryRawResponse,
   EntryResponse,
+  ListAuditEventsParams,
+  ListAuditEventsResponse,
+  ListEntriesOriginFilters,
   ListEntriesResponse,
   TeamListResponse,
 } from './types.js';
+
+/** Tracks the active MCP tool name across async backend calls so X-Recteon-MCP-Tool is forwarded automatically. */
+export const mcpToolContext = new AsyncLocalStorage<string>();
 
 export interface ClientConfig {
   recteonUrl: string;
@@ -52,6 +60,7 @@ export interface OAuthIdentity {
   id: number;
   username: string;
   scopes?: string[];
+  credential?: CredentialInfo | null;
 }
 
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
@@ -291,8 +300,16 @@ export class RecteonClient {
       if (!res.ok) {
         return null;
       }
-      const user = await res.json();
-      return { id: user.id, username: user.username };
+      const user = await res.json() as {
+        id: number;
+        username: string;
+        credential?: CredentialInfo | null;
+      };
+      return {
+        id: user.id,
+        username: user.username,
+        ...(user.credential ? { credential: user.credential } : {}),
+      };
     } catch (e) {
       clearTimeout(timeout);
       if (e instanceof Error && e.name === 'AbortError') {
@@ -595,14 +612,17 @@ export class RecteonClient {
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
-    userToken: string
+    userToken: string,
+    mcpToolName?: string,
   ): Promise<T> {
     const outboundToken = await this.resolveOutboundToken(userToken);
     const url = `${this.baseUrl}${endpoint}`;
+    const effectiveToolName = mcpToolName ?? mcpToolContext.getStore();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${outboundToken}`,
       'X-Recteon-Source': 'mcp',
+      ...(effectiveToolName ? { 'X-Recteon-MCP-Tool': effectiveToolName } : {}),
     };
 
     const controller = new AbortController();
@@ -693,7 +713,7 @@ export class RecteonClient {
     return JSON.parse(await this.readTextWithLimit(response, controller, maxBytes, context));
   }
 
-  async validateToken(token: string): Promise<{ id: number; username: string } | null> {
+  async validateToken(token: string): Promise<{ id: number; username: string; credential?: CredentialInfo | null } | null> {
     if (token.startsWith(CREDENTIAL_PREFIXES.OAUTH_ACCESS_TOKEN)) {
       const auth = await this.authenticateOAuthToken(token);
       return auth ? { id: auth.id, username: auth.username } : null;
@@ -701,18 +721,39 @@ export class RecteonClient {
     return this.fetchUserMe(token);
   }
 
+  async getMe(
+    userToken: string,
+  ): Promise<{ id: number; username: string; credential?: CredentialInfo | null }> {
+    return this.request<{ id: number; username: string; credential?: CredentialInfo | null }>(
+      '/api/v1/auth/me',
+      undefined,
+      userToken,
+    );
+  }
+
   async createEntry(
     request: CreateEntryRequest & { primary_path?: string },
     userToken: string,
+    mcpToolName?: string,
   ): Promise<CreateEntryResponse> {
     return this.request<CreateEntryResponse>('/api/v1/entries', {
       method: 'POST',
       body: JSON.stringify(request),
-    }, userToken);
+    }, userToken, mcpToolName);
   }
 
-  async getEntry(slug: string, userToken: string): Promise<EntryResponse> {
-    return this.request<EntryResponse>(`/api/v1/entries/${slug}`, undefined, userToken);
+  async getEntry(
+    slug: string,
+    userToken: string,
+    opts?: { includeAudit?: boolean; mcpToolName?: string },
+  ): Promise<EntryResponse> {
+    const query = opts?.includeAudit ? '?include_audit=true' : '';
+    return this.request<EntryResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}${query}`,
+      undefined,
+      userToken,
+      opts?.mcpToolName,
+    );
   }
 
   async listEntries(
@@ -722,6 +763,7 @@ export class RecteonClient {
     query?: string,
     tags?: string[],
     status?: string,
+    originFilters?: ListEntriesOriginFilters,
   ): Promise<ListEntriesResponse> {
     const params = new URLSearchParams();
     params.append('page', page.toString());
@@ -731,17 +773,44 @@ export class RecteonClient {
       params.append('tags', tags.join(','));
     }
     if (status) params.append('status', status);
+    if (originFilters?.created_by_agent) params.append('created_by_agent', originFilters.created_by_agent);
+    if (originFilters?.client_type) params.append('client_type', originFilters.client_type);
+    const authType = originFilters?.auth_type ?? originFilters?.created_by_auth_type;
+    if (authType) params.append('auth_type', authType);
+    if (originFilters?.created_by_credential_id !== undefined) {
+      params.append('created_by_credential_id', String(originFilters.created_by_credential_id));
+    }
     return this.request<ListEntriesResponse>(`/api/v1/entries?${params}`, undefined, userToken);
   }
 
-  async deleteEntry(slug: string, userToken: string): Promise<void> {
-    await this.request<void>(`/api/v1/entries/${slug}`, {
-      method: 'DELETE',
-    }, userToken);
+  async listAuditEvents(
+    userToken: string,
+    filters?: ListAuditEventsParams,
+    mcpToolName?: string,
+  ): Promise<ListAuditEventsResponse> {
+    const params = new URLSearchParams();
+    if (filters?.entry_slug) params.append('entry_slug', filters.entry_slug);
+    if (filters?.agent_key) params.append('agent_key', filters.agent_key);
+    if (filters?.action) params.append('action', filters.action);
+    if (filters?.limit !== undefined) params.append('limit', String(filters.limit));
+    if (filters?.offset !== undefined) params.append('offset', String(filters.offset));
+    const qs = params.toString();
+    return this.request<ListAuditEventsResponse>(
+      `/api/v1/entries/audit-events${qs ? `?${qs}` : ''}`,
+      undefined,
+      userToken,
+      mcpToolName,
+    );
   }
 
-  async listTeams(userToken: string): Promise<TeamListResponse> {
-    return this.request<TeamListResponse>('/api/v1/teams', undefined, userToken);
+  async deleteEntry(slug: string, userToken: string, mcpToolName?: string): Promise<void> {
+    await this.request<void>(`/api/v1/entries/${slug}`, {
+      method: 'DELETE',
+    }, userToken, mcpToolName);
+  }
+
+  async listTeams(userToken: string, mcpToolName?: string): Promise<TeamListResponse> {
+    return this.request<TeamListResponse>('/api/v1/teams', undefined, userToken, mcpToolName);
   }
 
   async ping(): Promise<boolean> {

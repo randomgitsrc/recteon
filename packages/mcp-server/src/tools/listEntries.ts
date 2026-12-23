@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
-import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
-import { translateError } from './utils.js';
+import type { OriginSummary, SessionContext, ToolDefinition, ToolResult } from '../types.js';
+import { formatOriginLabel, translateError } from './utils.js';
 
 const schema = z.object({
   query: z.string().optional(),
@@ -10,6 +10,11 @@ const schema = z.object({
   per_page: z.number().int().positive().max(100).default(20),
   status: z.enum(['active', 'archived']).optional()
     .describe('Filter by entry status. Default: active only.'),
+  created_by_agent: z.string().min(1).optional(),
+  client_type: z.string().min(1).optional(),
+  auth_type: z.string().min(1).optional(),
+  created_by_auth_type: z.string().min(1).optional(),
+  created_by_credential_id: z.number().int().positive().optional(),
 });
 
 export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
@@ -27,19 +32,51 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
         enum: ['active', 'archived'],
         description: 'Filter by entry status. Default: active only.',
       },
+      created_by_agent: { type: 'string', description: 'Filter by creator agent_key' },
+      client_type: { type: 'string', description: 'Filter by creator client_type' },
+      auth_type: { type: 'string', description: 'Filter by creator auth_type (api_key, oauth, session)' },
+      created_by_auth_type: { type: 'string', description: 'Alias for auth_type filter' },
+      created_by_credential_id: { type: 'number', description: 'Filter by creator credential id' },
     },
   },
   handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
     try {
       const params = schema.parse(args);
-      const result = await client.listEntries(
-        ctx.userToken,
-        params.page ?? 1,
-        params.per_page ?? 20,
-        params.query,
-        params.tags,
-        params.status,
+      const hasOriginFilters = Boolean(
+        params.created_by_agent ||
+        params.client_type ||
+        params.auth_type ||
+        params.created_by_auth_type ||
+        params.created_by_credential_id !== undefined,
       );
+      const originFilters = hasOriginFilters
+        ? {
+            created_by_agent: params.created_by_agent,
+            client_type: params.client_type,
+            auth_type: params.auth_type,
+            created_by_auth_type: params.created_by_auth_type,
+            created_by_credential_id: params.created_by_credential_id,
+          }
+        : undefined;
+
+      const result = originFilters
+        ? await client.listEntries(
+            ctx.userToken,
+            params.page ?? 1,
+            params.per_page ?? 20,
+            params.query,
+            params.tags,
+            params.status,
+            originFilters,
+          )
+        : await client.listEntries(
+            ctx.userToken,
+            params.page ?? 1,
+            params.per_page ?? 20,
+            params.query,
+            params.tags,
+            params.status,
+          );
 
       if (result.items.length === 0) {
         return {
@@ -50,7 +87,11 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
       const entries = result.items
         .map((e, i) => {
           const fileCount = e.files?.length ?? 0;
-          return `${i + 1}. ${e.summary} (${e.slug})\n   Files: ${fileCount} | Tags: ${e.tags?.join(', ') || 'none'} | ${e.is_public ? 'public' : 'private'}`;
+          const originObj = e.origin && 'created_by' in e.origin
+            ? e.origin.created_by
+            : (e.origin as OriginSummary | null | undefined);
+          const originLabel = formatOriginLabel(originObj);
+          return `${i + 1}. ${e.summary} (${e.slug})\n   Files: ${fileCount} | Tags: ${e.tags?.join(', ') || 'none'} | ${e.is_public ? 'public' : 'private'} | Origin: ${originLabel}`;
         })
         .join('\n\n');
 
