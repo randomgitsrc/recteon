@@ -928,7 +928,7 @@ async def test_c4_c5_create_entry_reserved_slug_guard_derived_from_frontend_rout
 
 def test_raise_for_decision_preserves_l2_and_l3_reason_over_l4_disguise_message() -> None:
     """L2/L3 denials must keep canonical decision.reason instead of being masked as Entry not found."""
-    from recteon.exceptions import ForbiddenError, NotFoundError
+    from recteon.exceptions import AuthenticationError, ForbiddenError, NotFoundError
     from recteon.security.access_decision import Decision, raise_for_decision
     from recteon.security.resource_policy import ResourceKind
 
@@ -946,7 +946,7 @@ def test_raise_for_decision_preserves_l2_and_l3_reason_over_l4_disguise_message(
         failed_layer="L3",
         reason="User permission denied",
     )
-    with pytest.raises(ForbiddenError) as l3_exc:
+    with pytest.raises(AuthenticationError) as l3_exc:
         raise_for_decision(l3_denied, ResourceKind.ENTRY, message="Entry not found: demo")
     assert l3_exc.value.message == "User permission denied"
 

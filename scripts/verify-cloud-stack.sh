@@ -82,7 +82,7 @@ services:
       - MCP_PUBLIC_URL=${BASE_URL}
       - MCP_OAUTH_ENABLED=true
       - MCP_OAUTH_ISSUER_URL=${BASE_URL}
-      - MCP_OAUTH_SCOPES=read,write
+      - MCP_OAUTH_SCOPES=read,write,delete
       - MCP_CORS_ORIGINS=${BASE_URL}
       - MCP_LOG_LEVEL=info
     healthcheck:
@@ -171,7 +171,7 @@ as_meta = json.loads(body)
 assert as_meta.get("issuer") == base, f"OAuth issuer mismatch: {as_meta}"
 assert as_meta.get("registration_endpoint") == f"{base}/oauth/register", f"Missing DCR endpoint: {as_meta}"
 assert as_meta.get("authorization_response_iss_parameter_supported") is True, f"Missing RFC 9207 flag: {as_meta}"
-assert as_meta.get("scopes_supported") == ["read", "write"], f"Unexpected AS scopes_supported: {as_meta}"
+assert as_meta.get("scopes_supported") == ["read", "write", "delete"], f"Unexpected AS scopes_supported: {as_meta}"
 
 # /.well-known/oauth-protected-resource -> mcp-server PRM with public issuer & read/write scopes
 for prm_path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"):
@@ -182,7 +182,7 @@ for prm_path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-pr
     auth_servers = prm.get("authorization_servers", [])
     assert base in auth_servers, f"{prm_path} authorization_servers missing {base}: {prm}"
     assert not any("recteon:8080" in s for s in auth_servers), f"Internal URL leaked in PRM: {prm}"
-    assert prm.get("scopes_supported") == ["read", "write"], f"{prm_path} scopes_supported mismatch: {prm}"
+    assert prm.get("scopes_supported") == ["read", "write", "delete"], f"{prm_path} scopes_supported mismatch: {prm}"
 
 # Unauthenticated POST /mcp -> 401 with WWW-Authenticate resource_metadata
 st, hdrs, body = fetch("/mcp", method="POST", headers={"Content-Type": "application/json"}, data=b"{}")
