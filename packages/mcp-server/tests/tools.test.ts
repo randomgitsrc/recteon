@@ -6,6 +6,8 @@ import { createEntryTool } from '../src/tools/createEntry.js';
 import { getEntryTool } from '../src/tools/getEntry.js';
 import { listEntriesTool } from '../src/tools/listEntries.js';
 import { deleteEntryTool } from '../src/tools/deleteEntry.js';
+import { createTools } from '../src/tools/index.js';
+import { mergeConfig } from '../src/config/merge.js';
 import type { SessionContext } from '../src/types.js';
 
 const mockServer = setupServer();
@@ -217,6 +219,49 @@ describe('Tools', () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain('权限不足');
+    });
+  });
+
+  describe('createTools delete_entry scope gating', () => {
+    const baseEnv = {
+      RECTEON_URL: 'http://localhost:8080',
+      RECTEON_PUBLIC_URL: 'https://hub.recteon.com',
+    };
+
+    it('hides delete_entry in remote OAuth mode when delete scope is not enabled', () => {
+      const cfg = mergeConfig(null, {
+        ...baseEnv,
+        MCP_MODE: 'remote',
+        MCP_OAUTH_ENABLED: 'true',
+        MCP_OAUTH_SCOPES: 'read,write',
+      });
+      const names = createTools(client, cfg).map((t) => t.name);
+      expect(cfg.oauthScopes).toEqual(['read', 'write']);
+      expect(names).not.toContain('delete_entry');
+      expect(names).toContain('create_entry');
+    });
+
+    it('exposes delete_entry in remote OAuth mode when delete scope is enabled', () => {
+      const cfg = mergeConfig(null, {
+        ...baseEnv,
+        MCP_MODE: 'remote',
+        MCP_OAUTH_ENABLED: 'true',
+        MCP_OAUTH_SCOPES: 'read,write,delete',
+      });
+      const names = createTools(client, cfg).map((t) => t.name);
+      expect(cfg.oauthScopes).toEqual(['read', 'write', 'delete']);
+      expect(names).toContain('delete_entry');
+    });
+
+    it('exposes delete_entry when OAuth is disabled (API key mode)', () => {
+      const cfg = mergeConfig(null, {
+        ...baseEnv,
+        MCP_MODE: 'remote',
+        MCP_OAUTH_ENABLED: 'false',
+        MCP_OAUTH_SCOPES: 'read,write',
+      });
+      const names = createTools(client, cfg).map((t) => t.name);
+      expect(names).toContain('delete_entry');
     });
   });
 });

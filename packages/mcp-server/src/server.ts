@@ -270,9 +270,11 @@ export function createExpressApp(
         resource: `${resourceBase}/mcp`,
         authorization_servers: [authServer],
         bearer_methods_supported: ['header'],
-        scopes_supported: process.env.MCP_OAUTH_SCOPES
-          ? process.env.MCP_OAUTH_SCOPES.split(/[\s,]+/).filter(Boolean)
-          : ['read', 'write', 'delete'],
+        scopes_supported: config.oauthScopes && config.oauthScopes.length > 0
+          ? config.oauthScopes
+          : (process.env.MCP_OAUTH_SCOPES
+            ? process.env.MCP_OAUTH_SCOPES.split(/[\s,]+/).filter(Boolean)
+            : ['read', 'write', 'delete']),
       };
     };
     app.get('/.well-known/oauth-protected-resource', (_req, res) => {
