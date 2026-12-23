@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "goal_id": "G4",
-  "candidate": "3638ee6417c1e23558b0e9e5d60e560c1437044b",
+  "candidate": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
   "acceptance_ref": ".agents/goals/G4/ACCEPTANCE.json",
-  "verified_at": "2026-12-23T09:41:19Z",
-  "verified_by": "worker-g4-remediation-v012",
+  "verified_at": "2026-12-23T11:21:32Z",
+  "verified_by": "worker-g4-final-closure-v012",
   "results": {
     "G4-C1": {
       "execution": "OBSERVED",
@@ -15,18 +15,18 @@
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T002.json",
-      "sha256": "7bea7e763cf123aa01cc22e888dbb54d71428c08ee76e23f50849e386e8e65aa"
+      "sha256": "103bf592b97e7f203c5d43bd474ca6230599b1610ad7df2f86558c4198e1bbda"
     },
     "G4-C2": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
-      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74 via combined backend G4 pytest run (44 passed, exit 0), confirming idempotent DB migrations for credential governance columns on oauth_grants and api_keys, nullable unforgeable provenance columns on entries, entry_audit_events table, and per-user agent_key uniqueness. Re-verified on remediation candidate: revoked OAuth grant agent_key remains permanently reserved.",
+      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74 via combined backend G4 pytest run (44 passed, exit 0), confirming idempotent DB migrations for credential governance columns on oauth_grants and api_keys, nullable unforgeable provenance columns on entries, entry_audit_events table, and per-user agent_key uniqueness. Re-verified on remediation candidate: revoked OAuth grant agent_key remains permanently reserved. Final v0.1.2 closure verified on 5a58efbe: SQLite AUTOINCREMENT enabled on entries/api_keys/oauth_grants plus id_sequences monotonic watermarks guarantee Entry ID and API Key ID non-reuse after deletion on both fresh and legacy upgraded DBs.",
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T003.json",
-      "sha256": "8f9da4391100dffbbab2b5b84a6e8da1c1eb8dd370f9408dfb922548e5bacd5e"
+      "sha256": "6cbed401ebbc754dae610d127f68dd7dd0dc15134a7d3114d990a8d9e8929216"
     },
     "G4-C3": {
       "execution": "OBSERVED",
@@ -37,29 +37,29 @@
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T004.json",
-      "sha256": "2019a0a1d311d92edc08a24f23b0a36a9751f8ab44195da19f4834429e02cd68"
+      "sha256": "e711b49325ab24cf354d6d3f36a7f001894a875f4746b6b0820447c03bc70da7"
     },
     "G4-C4": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py tests/test_tpv0107_oauth_lifecycle.py -q",
-      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74 via combined backend G4 pytest run (44 passed, exit 0), confirming credential governance APIs, 7d/30d activity counts, delete_policy (any | own_only | disabled) enforcement with HTTP 403 exact reason on own_only mismatch, public privacy boundary hiding credential/audit fields, and OpenAPI route count guard green. Re-verified on remediation candidate: restricted API_KEY and OAUTH_ACCESS_TOKEN rejected with HTTP 403 on governance endpoints; origin filter pagination beyond 100 entries fixed.",
+      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74 via combined backend G4 pytest run (44 passed, exit 0), confirming credential governance APIs, 7d/30d activity counts, delete_policy (any | own_only | disabled) enforcement with HTTP 403 exact reason on own_only mismatch, public privacy boundary hiding credential/audit fields, and OpenAPI route count guard green. Re-verified on remediation candidate: restricted API_KEY and OAUTH_ACCESS_TOKEN rejected with HTTP 403 on governance endpoints; origin filter pagination beyond 100 entries fixed. Final v0.1.2 closure verified on 5a58efbe: Entry/API Key deletion+recreation tests confirm no own_only misattribution, no activity stats leakage, owner-scoped include_audit isolation, and read-scope enforcement on /api/v1/entries/audit-events. OAuth multi-connection boundary: independent grants per (user_id, client_id); re-authorizing same (user_id, client_id) reuses active grant.",
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T005.json",
-      "sha256": "76d720a0ca4991165d2ad95827b11fd40991f6fecb3f620d8ff376be29e961b1"
+      "sha256": "d82fe42f422825f4fc0ee883414d5b6ed79381887a9eadd61c8d35f5c2e65c75"
     },
     "G4-C5": {
       "execution": "OBSERVED",
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "cd packages/mcp-server && npm run build && npm run test:unit",
-      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74: packages/mcp-server tsc build succeeded and vitest unit tests passed (29 passed | 1 skipped / 30 files; 369 passed | 6 skipped / 375 tests, including tests/g4_origin_tools.test.ts), covering get_profile credential introspection, list_entries origin filters, get_entry origin/include_audit, create_entry client_ref and effective policy echo, list_audit_events, and X-Recteon-MCP-Tool forwarding. Re-verified on remediation candidate: MCP create_entry schema reflects default_visibility precedence (29/30 files, 369/375 tests passed).",
+      "observation": "Independently verified on candidate 3ffe81e7308b6cd8fe22cc2467a714c790ebdc74: packages/mcp-server tsc build succeeded and vitest unit tests passed (29 passed | 1 skipped / 30 files; 369 passed | 6 skipped / 375 tests, including tests/g4_origin_tools.test.ts), covering get_profile credential introspection, list_entries origin filters, get_entry origin/include_audit, create_entry client_ref and effective policy echo, list_audit_events, and X-Recteon-MCP-Tool forwarding. Re-verified on remediation candidate: MCP create_entry schema reflects default_visibility precedence (29/30 files, 369/375 tests passed). Final v0.1.2 closure verified on 5a58efbe: MCP publish_files no longer forces is_public=true when omitted, allowing server credential default_visibility/default_team_id policy to apply (29/30 files, 370/376 tests passed).",
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T006.json",
-      "sha256": "6f29734f7ae09d34e4807fa1bf01421e650d5dac1b3165c81850cf8467fa7039"
+      "sha256": "74e6b29f62c69c472133a5f56d301813924e0ad3562649856dd681f7d73fe932"
     },
     "G4-C6": {
       "execution": "OBSERVED",
@@ -70,43 +70,43 @@
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T007.json",
-      "sha256": "f1987b282b224a519f59a0912449d1f2c5860a3895f9d879d1bde983138bb0bb"
+      "sha256": "2d948371bfa42104e76ed508cf1fe28c592db6e92acc2d198c1373fc7fcc6ee8"
     }
   },
   "evidences": [
     {
       "path": ".agents/goals/G4/evidence/verify-T002.json",
-      "sha256": "7bea7e763cf123aa01cc22e888dbb54d71428c08ee76e23f50849e386e8e65aa",
+      "sha256": "103bf592b97e7f203c5d43bd474ca6230599b1610ad7df2f86558c4198e1bbda",
       "description": "Verified product receipt for G4-C1 (verify-T002.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T003.json",
-      "sha256": "8f9da4391100dffbbab2b5b84a6e8da1c1eb8dd370f9408dfb922548e5bacd5e",
+      "sha256": "6cbed401ebbc754dae610d127f68dd7dd0dc15134a7d3114d990a8d9e8929216",
       "description": "Verified product receipt for G4-C2 (verify-T003.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T004.json",
-      "sha256": "2019a0a1d311d92edc08a24f23b0a36a9751f8ab44195da19f4834429e02cd68",
+      "sha256": "e711b49325ab24cf354d6d3f36a7f001894a875f4746b6b0820447c03bc70da7",
       "description": "Verified product receipt for G4-C3 (verify-T004.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T005.json",
-      "sha256": "76d720a0ca4991165d2ad95827b11fd40991f6fecb3f620d8ff376be29e961b1",
+      "sha256": "d82fe42f422825f4fc0ee883414d5b6ed79381887a9eadd61c8d35f5c2e65c75",
       "description": "Verified product receipt for G4-C4 (verify-T005.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T006.json",
-      "sha256": "6f29734f7ae09d34e4807fa1bf01421e650d5dac1b3165c81850cf8467fa7039",
+      "sha256": "74e6b29f62c69c472133a5f56d301813924e0ad3562649856dd681f7d73fe932",
       "description": "Verified product receipt for G4-C5 (verify-T006.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T007.json",
-      "sha256": "f1987b282b224a519f59a0912449d1f2c5860a3895f9d879d1bde983138bb0bb",
+      "sha256": "2d948371bfa42104e76ed508cf1fe28c592db6e92acc2d198c1373fc7fcc6ee8",
       "description": "Verified product receipt for G4-C6 (verify-T007.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T998.json",
-      "sha256": "5e34fab33583badec29b5025763aaf9eb51c900db4ca2c74ddc82a02e598ec7c",
+      "sha256": "c06e0b41ea99e313bc755cf7ac2b7a4f15f9da0dd4073d0169f117fd010ccb02",
       "description": "Convergence hygiene and full backend pytest receipt (T998)"
     }
   ]

@@ -5,14 +5,14 @@
   "task_id": "T005",
   "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_governance_and_privacy.py tests/test_tpv0107_access_decision.py tests/test_tpv0107_oauth_lifecycle.py -q",
   "exit_code": 0,
-  "head_sha": "3ffe81e7308b6cd8fe22cc2467a714c790ebdc74",
-  "product_tree_digest": "f8ae98fdf37191bc35fc338f0d2d4cc95d59819f9b44b03792fe81b4f6a8eff3",
-  "executed_at": "2026-12-23T09:42:39Z",
+  "head_sha": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
+  "product_tree_digest": "9edab06077c171bbb638f849877a8c0217c42eb3a47ec35743ee2d7e8634fba2",
+  "executed_at": "2026-12-23T11:18:34Z",
   "owner": "",
   "fencing_token": 151,
   "output_sha256": "53b42285d256123724f38aa827885321c57666a21b56f60afea32a8e20113fb3",
   "output_truncated": false,
   "stdout_tail": ".................                                                        [100%]\n",
   "stderr_tail": "",
-  "receipt_sha256": "f0e6b1aeea39636d5abfc824bf9eca87fe98fff105ab1140e11e67892d870126"
+  "receipt_sha256": "67fbbbcab50599bd533e21543b93bf805a721ec8245ef2aac60fa4a66b8bd634"
 }
