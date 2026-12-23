@@ -291,7 +291,8 @@ class TestBdd16ExplicitNaiveColumns:
         # so a future table addition fails here loudly instead of silently widening
         # the scan (the assertion's purpose is "no implicit-timezone column slipped
         # in", and the count guard is what makes a new table visible at all).
-        expected_total = 25 + 14
+        # G4 added EntryAuditEvent.created_at and OAuthGrant.last_used_at (+2 explicit-naive columns).
+        expected_total = 25 + 14 + 2
         assert len(columns) == expected_total, (
             f"expected {expected_total} table datetime columns, found {len(columns)}: {columns}"
         )

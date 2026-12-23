@@ -35,12 +35,7 @@
       @fullscreen="handleFullscreen"
     />
 
-    <EntryDetailBanners
-      :is-expired-but-active="isExpiredButActive"
-      :is-archived="currentEntry?.status === 'archived'"
-      :is-owner="authStore.isOwner(currentEntry?.ownerId ?? null)"
-      @show-expires-in-dialog="actions.showExpiresInDialog.value = true"
-    />
+    <EntryDetailBanners :is-expired-but-active="isExpiredButActive" :is-archived="currentEntry?.status === 'archived'" :is-owner="authStore.isOwner(currentEntry?.ownerId ?? null)" @show-expires-in-dialog="actions.showExpiresInDialog.value = true" />
 
     <EntryDetailContent
       :is-file-tree-open="isFileTreeOpen"
@@ -85,6 +80,8 @@
       @close-toc-drawer="showTocDrawer = false"
       @select-visibility="handleVisibilitySelect"
     />
+
+    <EntryOriginAuditPanel v-if="currentEntry && currentEntry.origin !== undefined" :slug="slug" :origin="currentEntry.origin" :initial-audit-events="currentEntry.auditEvents" />
 
     <EntryDetailMobileBar
       :is-multi-file="entryDetailStore.isMultiFile"
@@ -149,6 +146,7 @@ import EntryDetailBanners from '@/components/EntryDetailBanners.vue'
 import EntryDetailContent from '@/components/EntryDetailContent.vue'
 import EntryDetailMobileBar from '@/components/EntryDetailMobileBar.vue'
 import EntryDetailDialogs from '@/components/EntryDetailDialogs.vue'
+import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
 import type { ShareInfo } from '@/types'
 
 const props = defineProps<{ slug: string }>()
@@ -291,8 +289,6 @@ watch(() => entryDetailStore.currentEntry, (entry) => {
 .entry-detail.zen-mode :deep(.mobile-sticky-header),
 .entry-detail.zen-mode :deep(.mobile-bottom-bar),
 .entry-detail.zen-mode :deep(.meta-tags-bar) { display: none; }
-@media (max-width: 640px) {
-  .entry-detail.zen-mode :deep(.content-area) { padding-bottom: var(--space-3); }
-}
+@media (max-width: 640px) { .entry-detail.zen-mode :deep(.content-area) { padding-bottom: var(--space-3); } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
 </style>

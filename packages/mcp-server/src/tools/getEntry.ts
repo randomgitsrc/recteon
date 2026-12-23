@@ -4,18 +4,22 @@ import type { ServerConfig } from '../config.js';
 import { EntryRefError, parseEntryRef } from '../lib/entryRef.js';
 import { purifyContent } from '../lib/purify.js';
 import type {
+  EntryAuditEvent,
+  EntryOrigin,
   EntryRawResponse,
+  OriginSummary,
   RawFileItem,
   SessionContext,
   ToolDefinition,
   ToolResult,
 } from '../types.js';
 import { RecteonApiError } from '../types.js';
-import { translateError } from './utils.js';
+import { formatOriginLabel, translateError } from './utils.js';
 
 const schema = z.object({
   ref: z.string().min(1),
   file: z.string().optional(),
+  include_audit: z.boolean().optional(),
 });
 
 const MAX_SINGLE_FULL = 200 * 1024;
@@ -37,6 +41,13 @@ interface GetEntryOutput {
   files: OutputFile[];
   team: { slug: string; name: string } | null;
   warning: string | null;
+  origin?: {
+    created_by: string;
+    updated_by: string;
+    declared_context: Record<string, unknown> | null;
+    raw?: EntryOrigin | OriginSummary | null;
+  };
+  audit_events?: EntryAuditEvent[];
 }
 
 function toOutputFile(f: RawFileItem, snippet: boolean): OutputFile {
@@ -121,17 +132,39 @@ export const getEntryTool = (client: RecteonClient, config?: ServerConfig): Tool
           type: 'string',
           description: 'Fetch a single file by filename or path/filename',
         },
+        include_audit: {
+          type: 'boolean',
+          description: 'When true, include origin provenance and entry audit_events timeline (authenticated owners/members only).',
+        },
       },
       required: ['ref'],
     },
     handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
       try {
-        const { ref, file } = schema.parse(args);
+        const { ref, file, include_audit } = schema.parse(args);
         const parsed = parseEntryRef(ref, effectiveConfig);
 
         let raw: EntryRawResponse;
+        let detailOrigin: EntryOrigin | OriginSummary | null | undefined;
+        let auditEvents: EntryAuditEvent[] | undefined;
+
         if (parsed.kind === 'slug') {
           raw = await client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken);
+          if (typeof client.getEntry === 'function') {
+            try {
+              const detail = await client.getEntry(
+                parsed.slug,
+                ctx.userToken,
+                include_audit ? { includeAudit: true } : undefined,
+              );
+              detailOrigin = detail?.origin;
+              if (include_audit && Array.isArray(detail?.audit_events)) {
+                auditEvents = detail.audit_events;
+              }
+            } catch {
+              // Stay backward-compatible when detail endpoint is unmocked or unavailable.
+            }
+          }
         } else {
           raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
             shareToken: parsed.shareToken,
@@ -139,6 +172,28 @@ export const getEntryTool = (client: RecteonClient, config?: ServerConfig): Tool
         }
 
         const output = buildOutput(raw, file);
+        if (detailOrigin !== undefined || include_audit) {
+          const isFullOrigin = (o: EntryOrigin | OriginSummary | null | undefined): o is EntryOrigin =>
+            Boolean(o && 'created_by' in o);
+          const fullOrigin = isFullOrigin(detailOrigin) ? detailOrigin : undefined;
+          const summaryOrigin = detailOrigin && !isFullOrigin(detailOrigin) ? detailOrigin : undefined;
+          output.origin = {
+            created_by: formatOriginLabel(fullOrigin?.created_by ?? summaryOrigin),
+            updated_by: formatOriginLabel(fullOrigin?.updated_by ?? (
+              summaryOrigin?.updated_by_display_label || summaryOrigin?.updated_by_agent_key
+                ? {
+                    display_label: summaryOrigin.updated_by_display_label,
+                    agent_key: summaryOrigin.updated_by_agent_key,
+                  }
+                : summaryOrigin
+            )),
+            declared_context: fullOrigin?.declared_context ?? null,
+          };
+          if (include_audit) {
+            output.audit_events = auditEvents ?? [];
+          }
+        }
+
         return {
           content: [{
             type: 'text',

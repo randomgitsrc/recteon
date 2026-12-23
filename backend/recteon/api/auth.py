@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
@@ -213,16 +214,26 @@ async def logout(request: Request, response: Response):
 
 
 @router.get("/me")
-async def get_me(user: User = Depends(require_auth)) -> UserResponse:
-    """Get current authenticated user info."""
-    return UserResponse(
+async def get_me(request: Request, user: User = Depends(require_auth)) -> dict[str, Any]:
+    """Get current authenticated user info (plus credential introspection for OAuth/API key)."""
+    from recteon.services.origin_service import build_credential_introspection
+
+    payload = UserResponse(
         id=user.id,
         username=user.username,
         display_name=user.display_name,
         is_active=user.is_active,
         is_admin=user.is_admin,
         created_at=user.created_at,
-    )
+    ).model_dump(mode="json")
+
+    cred = getattr(request.state, "credential", None)
+    if cred is not None:
+        with Session(request.app.state.engine) as session:
+            introspection = build_credential_introspection(session, cred)
+        if introspection is not None:
+            payload["credential"] = introspection
+    return payload
 
 
 @router.patch("/me")
@@ -389,10 +400,12 @@ async def exchange_oauth_token(
     from recteon.oauth.csrf import get_oauth_store
     from recteon.oauth.store import (
         DEFAULT_ACCESS_AUDIENCE,
+        OAuthGrantAdapter,
         derive_issuer,
         parse_scopes,
         resolve_access_token,
     )
+    from recteon.security.grant_model import GrantLifecycle, GrantState
 
     credential = resolve_access_token(
         request,
@@ -416,7 +429,11 @@ async def exchange_oauth_token(
         grant = session.get(OAuthGrant, credential.grant_id)
         if grant is None:
             raise AuthenticationError("Associated grant not found")
+        if GrantLifecycle.check(OAuthGrantAdapter(grant)) is not GrantState.ACTIVE:
+            raise AuthenticationError("Associated grant is inactive or revoked")
         client_id = grant.client_id
+        grant_id = grant.id
+        grant_client_type = grant.client_type
 
     scope_str = " ".join(effective_scopes)
     ttl = min(300, store.access_token_ttl)
@@ -428,6 +445,8 @@ async def exchange_oauth_token(
         expires_in=ttl,
         issuer=issuer,
         audience=DEFAULT_ACCESS_AUDIENCE,
+        credential_id=grant_id,
+        client_type=grant_client_type,
     )
 
     save_req = SimpleNamespace(

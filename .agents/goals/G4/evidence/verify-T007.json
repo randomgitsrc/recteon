@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G4",
+  "task_id": "T007",
+  "verify_cmd": "cd frontend && npx vue-tsc --noEmit && npm run build",
+  "exit_code": 0,
+  "head_sha": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
+  "product_tree_digest": "9edab06077c171bbb638f849877a8c0217c42eb3a47ec35743ee2d7e8634fba2",
+  "executed_at": "2026-12-23T11:19:54Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "e49c9ffd41cfc81528ca462e70054f8de821067c15ae9408172e0da2f76d6e47",
+  "output_truncated": true,
+  "stdout_tail": ".51 kB │ gzip:   7.40 kB\ndist/assets/racket-Vgq9FdEH.js                                              97.82 kB │ gzip:  15.76 kB\ndist/assets/fortran-free-form-DKXYxT9g.js                                   98.19 kB │ gzip:  12.40 kB\ndist/assets/less-j4a_uEMq.js                                               102.67 kB │ gzip:  15.30 kB\ndist/assets/objective-c-DySCIWXr.js                                        107.99 kB │ gzip:  23.35 kB\ndist/assets/blade-BuNcU7QF.js                                              108.33 kB │ gzip:  28.73 kB\ndist/assets/php-oJa_JDLp.js                                                113.82 kB │ gzip:  28.75 kB\ndist/assets/mdx-sdHcTMYB.js                                                140.36 kB │ gzip:  23.83 kB\ndist/assets/index-D3bElsF-.js                                              175.49 kB │ gzip:  66.37 kB\ndist/assets/objective-cpp-YoM83yc-.js                                      175.80 kB │ gzip:  30.86 kB\ndist/assets/tsx-BYLlWtQQ.js                                                198.97 kB │ gzip:  17.67 kB\ndist/assets/jsx-BAng5TT0.js                                                201.01 kB │ gzip:  17.70 kB\ndist/assets/angular-ts-Cqd5PoL3.js                                         212.20 kB │ gzip:  18.06 kB\ndist/assets/katex-C5jXJg4s.js                                              258.49 kB │ gzip:  77.25 kB\ndist/assets/wolfram-DdfhnI4S.js                                            268.80 kB │ gzip:  77.07 kB\ndist/assets/mindmap-definition-c873a2c3-CP0jDVFM.js                        543.04 kB │ gzip: 169.45 kB\ndist/assets/wasm-CG6Dc4jp.js                                               622.34 kB │ gzip: 231.16 kB\ndist/assets/emacs-lisp-BX77sIaO.js                                         804.67 kB │ gzip: 197.40 kB\ndist/assets/flowchart-elk-definition-ecf8041a-DOS6DH8p.js                1,448.92 kB │ gzip: 443.43 kB\ndist/assets/zsh-h7y1Swnv.js                                              2,634.25 kB │ gzip: 481.50 kB\n✓ built in 28.61s\n",
+  "stderr_tail": "\n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n",
+  "receipt_sha256": "87b013a3f239c1dc27724391e78e3486781bec4b0096344c00a978fbfaadb153"
+}

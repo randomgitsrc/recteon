@@ -1,6 +1,7 @@
-import type { ToolDefinition } from '../types.js';
+import type { RecteonClient } from '../client.js';
+import type { CredentialInfo, ToolDefinition } from '../types.js';
 
-export function getProfileTool(): ToolDefinition {
+export function getProfileTool(client?: RecteonClient): ToolDefinition {
   return {
     name: 'get_profile',
     description:
@@ -29,6 +30,22 @@ export function getProfileTool(): ToolDefinition {
           type: 'string',
           description: 'Human-readable label for distinguishing connected Recteon accounts.',
         },
+        credential: {
+          type: 'object',
+          description: 'Introspection metadata for the active API key or OAuth credential.',
+          properties: {
+            id: { type: ['number', 'null'] },
+            auth_type: { type: ['string', 'null'] },
+            agent_key: { type: ['string', 'null'] },
+            display_label: { type: ['string', 'null'] },
+            client_type: { type: ['string', 'null'] },
+            default_team_id: { type: ['integer', 'string', 'null'] },
+            default_visibility: { type: ['string', 'null'] },
+            delete_policy: { type: ['string', 'null'] },
+            scopes: { type: 'array', items: { type: 'string' } },
+          },
+          additionalProperties: true,
+        },
       },
       required: ['id'],
       additionalProperties: false,
@@ -51,9 +68,20 @@ export function getProfileTool(): ToolDefinition {
           content: [{ type: 'text', text: 'Profile identity unavailable.' }],
         };
       }
-      const profile: Record<string, string> = {
+      let credential: CredentialInfo | null | undefined = context.credential;
+      if (credential === undefined && client && typeof client.getMe === 'function') {
+        try {
+          const me = await client.getMe(context.userToken);
+          credential = me?.credential ?? null;
+        } catch {
+          // Stay backward-compatible when /api/v1/auth/me is unreachable or unmocked.
+          credential = null;
+        }
+      }
+      const profile: Record<string, unknown> = {
         id: `rc_user_${context.userId}`,
         ...(context.username ? { name: context.username, nickname: `${context.username} (Recteon)` } : {}),
+        ...(credential ? { credential } : {}),
       };
       return {
         isError: false,

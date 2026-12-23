@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from recteon.config import RecteonConfig
-from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE
+from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE, allocate_monotonic_id
 from recteon.exceptions import (
     ConflictError,
     InvalidSlugError,
@@ -49,6 +49,13 @@ from recteon.services.file_service import (
     parse_expires_in,
     scan_directory,
     validate_local_path,
+)
+from recteon.services.origin_service import (
+    hydrate_credential,
+    record_audit_event,
+    resolve_effective_is_public,
+    sanitize_declared_context,
+    touch_credential_usage,
 )
 from recteon.services.star_service import build_countdown, count_live_stars, find_live_star
 from recteon.services.team_membership import team_membership_exists, team_owner_exists
@@ -307,6 +314,10 @@ class EntryService:
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
         primary_path: str | None = None,
+        declared_context: dict[str, Any] | None = None,
+        is_public_explicit: bool = True,
+        mcp_tool_name: str | None = None,
+        request_id: str | None = None,
     ) -> tuple[CreateEntryResponse, bool]:
         """Create a new entry with files.
 
@@ -337,8 +348,26 @@ class EntryService:
         container_team_id: int | str | None = None
         is_team_member = False
         is_team_owner = False
+        resolved_cred: Credential | None = credential
 
         with Session(self.engine) as session:
+            if resolved_cred is not None:
+                hydrate_credential(session, resolved_cred)
+            else:
+                resolved_cred = _fallback_credential(session, effective_user_id)
+                hydrate_credential(session, resolved_cred)
+
+            if (
+                not has_team_arg
+                and not is_api_key_auth
+                and resolved_cred is not None
+                and resolved_cred.default_team_id is not None
+            ):
+                default_team_row = session.get(Team, resolved_cred.default_team_id)
+                if default_team_row is not None:
+                    team_id = default_team_row.slug
+                    has_team_arg = True
+
             if has_team_arg:
                 team_row = session.exec(select(Team).where(Team.slug == team_id)).first()
                 if team_row is not None:
@@ -353,14 +382,16 @@ class EntryService:
                     container_team_id = team_id
 
             if not is_api_key_auth:
-                cred = (
-                    credential
-                    if credential is not None
-                    else _fallback_credential(session, effective_user_id)
+                cred = resolved_cred
+                effective_is_public = resolve_effective_is_public(
+                    cred,
+                    is_public=is_public,
+                    is_public_explicit=is_public_explicit,
+                    is_anonymous=effective_user_id is None,
+                    has_team=container_team_id is not None,
                 )
-                container_is_public = True if effective_user_id is None else is_public
-                if container_team_id is not None:
-                    container_is_public = False
+                is_public = effective_is_public
+                container_is_public = effective_is_public
                 container = Resource.for_container(
                     owner_id=effective_user_id,
                     team_id=container_team_id,
@@ -375,6 +406,19 @@ class EntryService:
                     allow_anonymous_create=self.config.auth.allow_anonymous_create,
                 )
                 if not decision.allow:
+                    record_audit_event(
+                        session,
+                        entry_id=None,
+                        entry_slug=slug,
+                        team_id=entry_team_id,
+                        owner_user_id=effective_user_id,
+                        action="permission_denied",
+                        credential=cred,
+                        mcp_tool_name=mcp_tool_name,
+                        request_id=request_id,
+                        diff_summary={"attempted_action": "create", "reason": decision.reason},
+                    )
+                    session.commit()
                     msg = (
                         "Team not found or not accessible"
                         if decision.failed_layer == "L4"
@@ -453,6 +497,17 @@ class EntryService:
         if entry_team_id is not None:
             is_public = False
 
+        # Stamp immutable server-side origin provenance & isolated unverified declared_context
+        origin_snapshot = (
+            resolved_cred.build_origin_snapshot() if resolved_cred is not None else None
+        )
+        safe_declared = sanitize_declared_context(declared_context)
+        declared_session_ref = (
+            safe_declared.get("client_ref")
+            if isinstance(safe_declared, dict) and isinstance(safe_declared.get("client_ref"), str)
+            else None
+        )
+
         # Create entry in DB + write files (transaction with rollback)
         entry = Entry(
             slug=slug,
@@ -463,10 +518,26 @@ class EntryService:
             team_id=entry_team_id,
             expires_at=expires_at,
             idempotency_key=idempotency_key,
+            created_by_auth_type=(
+                resolved_cred.effective_auth_type if resolved_cred is not None else None
+            ),
+            created_by_credential_id=(
+                resolved_cred.effective_credential_id if resolved_cred is not None else None
+            ),
+            created_by_snapshot=origin_snapshot,
+            updated_by_auth_type=(
+                resolved_cred.effective_auth_type if resolved_cred is not None else None
+            ),
+            updated_by_credential_id=(
+                resolved_cred.effective_credential_id if resolved_cred is not None else None
+            ),
+            updated_by_snapshot=origin_snapshot,
+            declared_context=safe_declared,
         )
 
         try:
             with Session(self.engine) as session:
+                entry.id = allocate_monotonic_id(session, "entries")
                 session.add(entry)
                 session.flush()
                 session.refresh(entry)
@@ -517,6 +588,28 @@ class EntryService:
                         session.add(file_record)
                         file_records.append(file_record)
 
+                    touch_credential_usage(
+                        session,
+                        resolved_cred,
+                        mcp_tool_name=mcp_tool_name,
+                    )
+                    record_audit_event(
+                        session,
+                        entry_id=entry_id,
+                        entry_slug=entry_slug,
+                        team_id=entry_team_id,
+                        owner_user_id=entry_owner_id,
+                        action="create",
+                        credential=resolved_cred,
+                        mcp_tool_name=mcp_tool_name,
+                        request_id=request_id,
+                        declared_session_ref=declared_session_ref,
+                        diff_summary={
+                            "is_public": entry_is_public,
+                            "team_id": entry_team_id,
+                            "file_count": len(file_records),
+                        },
+                    )
                     session.commit()
 
                     # Refresh to get file IDs
@@ -1006,6 +1099,9 @@ class EntryService:
         team_id: str | None = None,
         team_id_set: bool = False,
         credential: Credential | None = None,
+        declared_context: dict[str, Any] | None = None,
+        mcp_tool_name: str | None = None,
+        request_id: str | None = None,
     ) -> EntryResponse:
         """Update an entry.
 
@@ -1024,20 +1120,39 @@ class EntryService:
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
 
+            resolved_cred = (
+                credential
+                if credential is not None
+                else _fallback_credential(session, effective_user_id, is_admin=is_admin)
+            )
+            hydrate_credential(session, resolved_cred)
+
             # Global API key bypasses ownership checks
             if not is_api_key_auth:
-                cred = (
-                    credential
-                    if credential is not None
-                    else _fallback_credential(session, effective_user_id, is_admin=is_admin)
-                )
-                decision = decide(cred, "write", Resource.for_entry(entry))
+                decision = decide(resolved_cred, "write", Resource.for_entry(entry))
+                if not decision.allow:
+                    record_audit_event(
+                        session,
+                        entry_id=entry.id,
+                        entry_slug=entry.slug,
+                        team_id=entry.team_id,
+                        owner_user_id=entry.owner_id,
+                        action="permission_denied",
+                        credential=resolved_cred,
+                        mcp_tool_name=mcp_tool_name,
+                        request_id=request_id,
+                        diff_summary={"attempted_action": "update", "reason": decision.reason},
+                    )
+                    session.commit()
                 raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
             entry_id = entry.id
 
             was_private = not entry.is_public
             was_team = entry.team_id is not None
+            prev_status = entry.status
+            prev_is_public = entry.is_public
+            prev_team_id = entry.team_id
 
             # Team visibility semantics (D2/D3/D4)
             # team_id_set distinguishes "no team field" from "clear team".
@@ -1213,6 +1328,74 @@ class EntryService:
                         )
                         session.add(file_record)
 
+            # Stamp server-side updated_by origin (never modifies created_by_*)
+            if resolved_cred is not None:
+                entry.updated_by_auth_type = resolved_cred.effective_auth_type
+                entry.updated_by_credential_id = resolved_cred.effective_credential_id
+                entry.updated_by_snapshot = resolved_cred.build_origin_snapshot()
+            safe_declared = sanitize_declared_context(declared_context)
+            declared_session_ref = (
+                safe_declared.get("client_ref")
+                if isinstance(safe_declared, dict) and isinstance(safe_declared.get("client_ref"), str)
+                else None
+            )
+            if safe_declared is not None:
+                entry.declared_context = safe_declared
+            session.add(entry)
+
+            # Classify audit action
+            visibility_changed = (entry.is_public != prev_is_public) or (entry.team_id != prev_team_id)
+            if entry.status == EntryStatus.ARCHIVED and prev_status != EntryStatus.ARCHIVED:
+                audit_action = "archive"
+            elif prev_status == EntryStatus.ARCHIVED and entry.status == EntryStatus.ACTIVE:
+                audit_action = "restore"
+            elif (
+                visibility_changed
+                and summary is None
+                and tags is None
+                and not add_files
+                and not remove_file_ids
+                and not add_dirs
+                and expires_in is None
+            ):
+                audit_action = "visibility_change"
+            else:
+                audit_action = "update"
+
+            diff_summary: dict[str, Any] = {}
+            if summary is not None:
+                diff_summary["summary_updated"] = True
+            if tags is not None:
+                diff_summary["tags_updated"] = True
+            if entry.status != prev_status:
+                diff_summary["status"] = {"from": str(prev_status), "to": str(entry.status)}
+            if visibility_changed:
+                diff_summary["is_public"] = {"from": prev_is_public, "to": entry.is_public}
+                diff_summary["team_id"] = {"from": prev_team_id, "to": entry.team_id}
+            if add_files:
+                diff_summary["files_added"] = len(add_files)
+            if remove_file_ids:
+                diff_summary["files_removed"] = len(remove_file_ids)
+
+            touch_credential_usage(
+                session,
+                resolved_cred,
+                mcp_tool_name=mcp_tool_name,
+            )
+            record_audit_event(
+                session,
+                entry_id=entry.id,
+                entry_slug=entry.slug,
+                team_id=entry.team_id,
+                owner_user_id=entry.owner_id,
+                action=audit_action,
+                credential=resolved_cred,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+                declared_session_ref=declared_session_ref,
+                diff_summary=diff_summary or None,
+            )
+
             session.commit()
             session.refresh(entry)
 
@@ -1235,6 +1418,8 @@ class EntryService:
         allow_local: bool = False,
         is_admin: bool = False,
         credential: Credential | None = None,
+        mcp_tool_name: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         """Delete entry and all associated files.
 
@@ -1274,12 +1459,40 @@ class EntryService:
                 if credential is not None
                 else _fallback_credential(session, effective_user_id, is_admin=is_admin)
             )
+            hydrate_credential(session, cred)
             decision = decide(cred, "delete", Resource.for_entry(entry))
+            if not decision.allow:
+                record_audit_event(
+                    session,
+                    entry_id=entry.id,
+                    entry_slug=entry.slug,
+                    team_id=entry.team_id,
+                    owner_user_id=entry.owner_id,
+                    action="permission_denied",
+                    credential=cred,
+                    mcp_tool_name=mcp_tool_name,
+                    request_id=request_id,
+                    diff_summary={"attempted_action": "delete", "reason": decision.reason},
+                )
+                session.commit()
             raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
             entry_id = entry.id
             actor = session.get(User, effective_user_id)
             deleted_by = actor.username if actor else "unknown"
+            touch_credential_usage(session, cred, mcp_tool_name=mcp_tool_name)
+            record_audit_event(
+                session,
+                entry_id=entry.id,
+                entry_slug=entry.slug,
+                team_id=entry.team_id,
+                owner_user_id=entry.owner_id,
+                action="delete",
+                credential=cred,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+                diff_summary={"deleted_by": deleted_by},
+            )
             self._delete_with_tombstone(session, entry, deleted_by)
 
         self._cleanup_reads(entry_id)

@@ -7,6 +7,29 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
+### Added
+- **多 Agent 来源追踪与凭证治理（G4）**：为 API Key 与 OAuth Grant 增补命名/标签（`display_label`、`agent_key`、`client_type`、`notes`）、默认发布策略（`default_visibility`、`default_team_id`）、删除策略（`delete_policy`: `any` / `own_only` / `disabled`）与 7d/30d 活动统计；在 `entries` 落盘不可伪造的服务端来源快照（`created_by_*` / `updated_by_*`）并隔离未校验 `declared_context`；新增独立审计表 `entry_audit_events` 与 `GET /api/v1/entries/audit-events`、Web 设置页统一凭证治理视图及条目详情来源/审计时间线。
+- **历史身份与主键单调不复用**：为 `entries`、`api_keys`、`oauth_grants` 启用 SQLite `AUTOINCREMENT`，并新增 `id_sequences` 单调水位表（兼容旧库平滑升级），确保删除条目或撤销 API Key 后新记录绝不复用历史 ID，避免 `own_only` 越权误判、凭证活动统计错认及跨用户审计串漏；已撤销 OAuth Grant 的 `agent_key` 亦永久保留不复用。
+
+### Fixed
+- **凭证治理权限边界**：限制 API Key 与 OAuth Access Token 不能修改或放宽凭证治理策略（返回 HTTP 403），仅允许交互式 Web 会话管理。
+- **默认发布策略全路径生效**：REST、CLI、Web 在省略 `is_public` 时均交由服务端应用凭证 `default_visibility` / `default_team_id` 策略，避免非预期公开。
+- **审计隔离与读权限加固**：`GET /api/v1/entries/{slug}?include_audit=true` 按条目 `owner_id` 二次过滤审计事件，并对 `GET /api/v1/entries/audit-events` 强制校验凭证 `read` scope（只写凭证返回 HTTP 403）。
+- **来源筛选分页修正**：修复 `GET /api/v1/entries?created_by_agent=` 在超过 100 条历史条目时的筛选分页截断问题。
+
+### Notes
+- **OAuth 多连接支持边界**：当前支持同一用户为不同 `client_id`（含不同 DCR 注册客户端及独立静态/CIMD 客户端）建立相互独立的 OAuth Grant，分别进行身份识别、治理策略配置与独立撤销；同一 `(user_id, client_id)` 在存在有效 Grant 时重复授权会复用该 Grant 并合并 scope，撤销后重新授权则创建新 Grant。
+
+## [mcp-v0.1.2] - 2026-12-23
+
+### Added
+- **MCP 来源追踪与审计工具增强**：`get_profile` 返回当前连接凭证治理元数据；`list_entries` 支持来源筛选；`get_entry` 支持返回 `origin` 与 `include_audit`；`create_entry` 支持 `client_ref` 并回显生效可见性策略；新增 `list_audit_events` 工具及 `X-Recteon-MCP-Tool` 透传。
+
+### Fixed
+- **`publish_files` 不再强制公开**：移除 `publish_files` 中 `is_public ?? true` 的强制默认公开逻辑，省略 `is_public` 与 `team_id` 时交由服务端按当前凭证的 `default_visibility` / `default_team_id` 策略决定可见性。
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed

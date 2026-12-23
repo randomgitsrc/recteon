@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G4",
+  "task_id": "T003",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g4_origin_models.py -q",
+  "exit_code": 0,
+  "head_sha": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
+  "product_tree_digest": "9edab06077c171bbb638f849877a8c0217c42eb3a47ec35743ee2d7e8634fba2",
+  "executed_at": "2026-12-23T11:18:17Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "2a6a30a7f9c4f9753d1e93e7f15c171f7f668c117cdcea5285a824692bb5ad5b",
+  "output_truncated": false,
+  "stdout_tail": ".....                                                                    [100%]\n",
+  "stderr_tail": "",
+  "receipt_sha256": "7a0dd78aeba39b8a8f9328ade5fba75414e7bec851260a429e82e8746f547113"
+}

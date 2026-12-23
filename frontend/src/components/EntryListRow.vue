@@ -21,6 +21,14 @@
             <span class="meta-dot"></span>
             <span>{{ entry.fileCount }} files</span>
           </template>
+          <template v-if="showOriginBadge">
+            <span class="meta-dot"></span>
+            <span
+              class="origin-badge"
+              data-testid="entry-origin-badge"
+              :title="editedByLabel ? `Edited by ${editedByLabel}` : undefined"
+            >{{ originLabel }}<span v-if="editedByLabel" class="origin-edited-by" data-testid="entry-edited-by"> · Edited by {{ editedByLabel }}</span></span>
+          </template>
         </span>
       </div>
       <div v-if="entry.tags.length" class="entry-tags-row">
@@ -124,6 +132,7 @@ import TimeDisplay from '@/components/TimeDisplay.vue'
 import VisibilityMenu from '@/components/VisibilityMenu.vue'
 import type { VisibilityTarget } from '@/utils/visibility-options'
 import { isExpired } from '@/utils/expires'
+import { formatOriginLabel, formatEditedByLabel } from '@/utils/origin'
 
 const props = withDefaults(defineProps<{
   entry: Entry
@@ -170,6 +179,10 @@ const visibleTags = computed(() => props.entry.tags.slice(0, TAG_LIMIT))
 const remainingTagCount = computed(() => Math.max(0, props.entry.tags.length - TAG_LIMIT))
 
 const isExpiredButActive = computed(() => isExpired(props.entry))
+
+const showOriginBadge = computed(() => props.entry.origin !== undefined || props.isOwner)
+const originLabel = computed(() => formatOriginLabel(props.entry.origin))
+const editedByLabel = computed(() => formatEditedByLabel(props.entry.origin))
 
 const showExemptHelp = ref(false)
 const showForceConfirm = ref(false)
@@ -480,6 +493,22 @@ function handleSelectVisibility(target: VisibilityTarget): void {
 
 .entry-list-row--archived:hover {
   opacity: 0.8;
+}
+
+.origin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--c-surface-lower);
+  border: 1px solid var(--c-border);
+  color: var(--c-text-secondary);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

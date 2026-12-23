@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G4",
+  "task_id": "T998",
+  "verify_cmd": "python3 .agents/scripts/hygiene_check.py && cd backend && ../.venv/bin/python -m pytest tests/ -n auto -q --tb=short",
+  "exit_code": 0,
+  "head_sha": "5a58efbe7d552015a60dbd7a6564f776a19ecf43",
+  "product_tree_digest": "9edab06077c171bbb638f849877a8c0217c42eb3a47ec35743ee2d7e8634fba2",
+  "executed_at": "2026-12-23T11:21:19Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "42e6fee2149f29dfff543d1c67344d88cf982278db4c0dda554a3c3920ec7813",
+  "output_truncated": true,
+  "stdout_tail": ".............................................................. [ 69%]\n........................................................................ [ 74%]\n......s................................................................. [ 79%]\n........................................................................ [ 84%]\n.........................................................s.............. [ 89%]\n......s................................................................. [ 93%]\n........................................................................ [ 98%]\n................                                                         [100%]\n=============================== warnings summary ===============================\n../.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n../.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\ntests/test_auth.py: 7 warnings\ntests/test_tpv0107_credential.py: 1 warning\ntests/test_tpv0107_csrf.py: 8 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.venv/lib/python3.11/site-packages/httpx/_client.py:1768: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\ntests/test_tpv0107_csrf.py: 13 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.venv/lib/python3.11/site-packages/httpx/_client.py:1859: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
+  "stderr_tail": "",
+  "receipt_sha256": "7cfa4351b41d4db9235c8feb252d17391b96214cee3b53b946be82c931413f88"
+}

@@ -241,4 +241,8 @@ sudo systemctl restart recteon
 ## 8. 兼容性验证边界说明
 
 - **已通过真实双进程端到端验证（无 Mock）**：完整 OAuth 2.1 发现（AS / OIDC / PRM 根与 `/mcp` 路径插入）、DCR、CIMD 元数据解析与 SSRF 拦截、PKCE S256、登录与授权确认（含 CSRF 与 RFC 9207 `iss`）、RFC 8707 `resource`/`aud` 绑定、Refresh Token 轮换与 `persistent` 模式、MCP `initialize` / `tools/list`（含 `annotations` 与 `_meta.securitySchemes`）/ `get_profile` / 读 / 创建 / 删除及缺 `delete` scope 拒绝、Grant 撤销后即时 `401`、双用户并发隔离、专用非管理员服务账号 Key、`rc_live_` 旧模式兼容。
-- **需在公网 HTTPS 环境由运维补验**：实际在 Google Gemini（Connected Apps）与 OpenAI ChatGPT（Custom MCP / Plugins）托管 Web 控制台上点击授权与对话调用（隔离沙盒无公网 HTTPS 入口与外部账号登录态，未做云端 UI 实点）。
+- **已通过公网 HTTPS 实机验证（`0.1.1` / Google Gemini Connected Apps）**：在公网 Google Gemini Connected Apps 上完成 `OAuth 2.1 + DCR + stateless Streamable HTTP` 全链路联调，实测覆盖：
+  - `read`：`get_profile`、`list_teams`、`list_entries`
+  - `write`：`create_entry`
+  - `delete`：`delete_entry`（`confirm: true`）
+- **待在公网 HTTPS 环境由运维补验**：OpenAI ChatGPT（Custom MCP / Plugins）托管 Web 控制台点击授权与对话调用（尚未在公网 UI 完成实点验收）。

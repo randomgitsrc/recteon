@@ -89,6 +89,8 @@ class Resource:
     team_member_ids: frozenset[int] | None = None
     team_owner_id: int | None = None
     live_star_user_ids: frozenset[int] | None = None
+    created_by_auth_type: str | None = None
+    created_by_credential_id: int | None = None
 
     @classmethod
     def for_entry(
@@ -118,6 +120,8 @@ class Resource:
             team_member_ids=team_member_ids,
             team_owner_id=team_owner_id,
             live_star_user_ids=live_star_user_ids,
+            created_by_auth_type=getattr(entry, "created_by_auth_type", None),
+            created_by_credential_id=getattr(entry, "created_by_credential_id", None),
         )
 
     @classmethod

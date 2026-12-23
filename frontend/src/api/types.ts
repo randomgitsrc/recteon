@@ -20,6 +20,7 @@ export interface EntryListItemResponse {
   star_count?: number
   is_starred?: boolean
   countdown?: CountdownResponse | null
+  origin?: import('@/types').OriginSummary | null
 }
  
 // For get entry endpoint - full response with files
@@ -60,6 +61,8 @@ export interface EntryResponse {
   star_count?: number
   is_starred?: boolean
   countdown?: CountdownResponse | null
+  origin?: import('@/types').EntryOrigin | null
+  audit_events?: import('@/types').EntryAuditEvent[]
 }
 
 export interface CountdownResponse {
@@ -119,7 +122,17 @@ export interface ApiKeyResponse {
   key_prefix: string
   expires_at: string | null
   last_used_at: string | null
+  last_tool_name?: string | null
   created_at: string
+  display_label?: string | null
+  agent_key?: string | null
+  client_type?: string | null
+  notes?: string | null
+  default_team_id?: number | null
+  default_visibility?: 'private' | 'team' | 'public' | null
+  delete_policy?: 'any' | 'own_only' | 'disabled' | null
+  scopes?: string[] | null
+  stats?: import('@/types').CredentialActivityStats
 }
 
 export interface ApiKeyCreateResponse {

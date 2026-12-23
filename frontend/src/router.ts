@@ -110,7 +110,7 @@ router.beforeEach(async (to) => {
     await waitForAuthInit(authStore, 5000)
   }
   if (to.path === '/') {
-    if (authStore.authState === 'authenticated') return '/explore'
+    if (authStore.authState === 'authenticated') return { path: '/explore', query: to.query }
   }
   if (to.path === '/publish') {
     if (authStore.authState !== 'authenticated') return '/'

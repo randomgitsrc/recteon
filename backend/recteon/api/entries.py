@@ -31,16 +31,29 @@ from recteon.language import is_binary_content
 from recteon.models import (
     CreateEntryRequest,
     Entry,
+    EntryAuditEvent,
     EntryShareContext,
     EntryStatus,
     EntryUpdate,
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
-from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
+from recteon.security.credential import (
+    SHARE_COOKIE_PREFIX,
+    Credential,
+    CredentialKind,
+    sanitize_mcp_tool_name,
+)
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry_service import EntryService
+from recteon.services.origin_service import (
+    build_entry_origin_payload,
+    build_entry_origin_summary,
+    entry_matches_origin_filters,
+    sanitize_declared_context,
+    serialize_audit_event,
+)
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import team_membership_exists, team_owner_exists
 
@@ -258,6 +271,12 @@ async def _parse_create_entry_request(
             ),
             "files": parsed_files,
         }
+        request.state._create_is_public_explicit = "is_public" in form
+        request.state._create_declared_context = (
+            {"client_ref": form.get("client_ref")}
+            if isinstance(form.get("client_ref"), str) and form.get("client_ref").strip()
+            else None
+        )
         try:
             return CreateEntryRequest.model_validate(payload)
         except PydanticValidationError as exc:
@@ -275,6 +294,13 @@ async def _parse_create_entry_request(
         )
     if query_primary_path is not None and "primary_path" not in raw_body:
         raw_body = {**raw_body, "primary_path": query_primary_path}
+    request.state._create_is_public_explicit = "is_public" in raw_body
+    from recteon.services.origin_service import sanitize_declared_context
+
+    request.state._create_declared_context = sanitize_declared_context(
+        raw_body.get("declared_context"),
+        client_ref=raw_body.get("client_ref") if isinstance(raw_body.get("client_ref"), str) else None,
+    )
     try:
         return CreateEntryRequest.model_validate(raw_body)
     except PydanticValidationError as exc:
@@ -299,6 +325,14 @@ async def create_entry(
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
     cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    if cred is not None and mcp_tool_name is not None:
+        cred.mcp_tool_name = mcp_tool_name
+    request_id = request.headers.get("X-Request-Id")
 
     # Convert files and dirs to dicts
     files_data = []
@@ -343,6 +377,10 @@ async def create_entry(
         credential=cred,
         is_api_key_auth=global_key_auth,
         primary_path=data.primary_path,
+        declared_context=getattr(request.state, "_create_declared_context", None),
+        is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
     )
     if is_idempotent:
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
@@ -361,6 +399,11 @@ async def list_entries(
         None,
         description="Filter: 'me' for my team entries, or a team slug. Unknown/non-member teams return an empty list.",
     ),
+    created_by_agent: str | None = Query(None, description="Filter by origin agent_key (authenticated only)"),
+    client_type: str | None = Query(None, description="Filter by origin client_type (authenticated only)"),
+    auth_type: str | None = Query(None, description="Filter by origin auth_type (authenticated only)"),
+    created_by_auth_type: str | None = Query(None, description="Alias for auth_type filter"),
+    created_by_credential_id: int | None = Query(None, description="Filter by origin credential id (authenticated only)"),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     current_user: User | None = Depends(get_current_user),
@@ -379,20 +422,119 @@ async def list_entries(
     tag_list = tags.split(",") if tags else None
     current_user_id = current_user.id if current_user else None
     is_admin = current_user.is_admin if current_user else False
-    result = service.list_entries(
-        q=q,
-        tags=tag_list,
-        status=status,
-        page=page,
-        per_page=per_page,
-        current_user_id=current_user_id,
-        is_admin=is_admin,
-        owner=owner,
-        starred=starred,
-        team=team,
-        credential=cred,
-        is_api_key_auth=global_key_auth,
+    effective_auth_filter = auth_type or created_by_auth_type
+    has_origin_filter = any(
+        [
+            created_by_agent,
+            client_type,
+            effective_auth_filter,
+            created_by_credential_id is not None,
+        ]
     )
+    can_view_origin = current_user is not None or global_key_auth
+
+    # Never allow anonymous callers to probe origin metadata via filters.
+    if has_origin_filter and not can_view_origin:
+        return {"items": [], "total": 0, "page": page, "per_page": per_page}
+
+    if has_origin_filter:
+        all_items: list[dict] = []
+        scan_page = 1
+        base_payload: dict = {}
+        while True:
+            batch_res = service.list_entries(
+                q=q,
+                tags=tag_list,
+                status=status,
+                page=scan_page,
+                per_page=100,
+                current_user_id=current_user_id,
+                is_admin=is_admin,
+                owner=owner,
+                starred=starred,
+                team=team,
+                credential=cred,
+                is_api_key_auth=global_key_auth,
+            )
+            batch_payload = (
+                batch_res.model_dump(mode="json")
+                if hasattr(batch_res, "model_dump")
+                else dict(batch_res)
+            )
+            if scan_page == 1:
+                base_payload = batch_payload
+            batch_items = batch_payload.get("items") or []
+            all_items.extend(batch_items)
+            total_avail = int(batch_payload.get("total") or len(all_items))
+            if not batch_items or len(all_items) >= total_avail:
+                break
+            scan_page += 1
+        payload = {**base_payload, "items": all_items}
+    else:
+        result = service.list_entries(
+            q=q,
+            tags=tag_list,
+            status=status,
+            page=page,
+            per_page=per_page,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+            owner=owner,
+            starred=starred,
+            team=team,
+            credential=cred,
+            is_api_key_auth=global_key_auth,
+        )
+        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+    if can_view_origin and payload.get("items"):
+        item_ids = [item["id"] for item in payload["items"] if item.get("id") is not None]
+        entries_by_id: dict[int, Entry] = {}
+        member_team_ids: set[int] = set()
+        if item_ids:
+            with Session(request.app.state.engine) as session:
+                rows = session.exec(select(Entry).where(Entry.id.in_(item_ids))).all()
+                entries_by_id = {row.id: row for row in rows if row.id is not None}
+                if current_user_id is not None:
+                    for row in rows:
+                        if row.team_id is not None and (
+                            team_membership_exists(session, current_user_id, row.team_id)
+                            or team_owner_exists(session, current_user_id, row.team_id)
+                        ):
+                            member_team_ids.add(row.team_id)
+
+        filtered_items = []
+        for item in payload["items"]:
+            row = entries_by_id.get(item.get("id"))
+            authorized_origin = row is not None and (
+                global_key_auth
+                or is_admin
+                or (current_user_id is not None and row.owner_id == current_user_id)
+                or (row.team_id is not None and row.team_id in member_team_ids)
+            )
+            if has_origin_filter and (
+                not authorized_origin
+                or not entry_matches_origin_filters(
+                    row,
+                    created_by_agent=created_by_agent,
+                    client_type=client_type,
+                    auth_type=effective_auth_filter,
+                    created_by_credential_id=created_by_credential_id,
+                )
+            ):
+                continue
+            if authorized_origin:
+                item["origin"] = build_entry_origin_summary(row)
+            filtered_items.append(item)
+
+        if has_origin_filter:
+            total = len(filtered_items)
+            start = (page - 1) * per_page
+            payload["items"] = filtered_items[start : start + per_page]
+            payload["total"] = total
+            payload["page"] = page
+            payload["per_page"] = per_page
+        else:
+            payload["items"] = filtered_items
 
     channel = _detect_channel(request)
     reader_ip = request.client.host if request.client else None
@@ -409,13 +551,61 @@ async def list_entries(
         )
     )
 
-    return result
+    return payload
+
+
+@router.get("/audit-events")
+async def list_audit_events(
+    request: Request,
+    entry_slug: str | None = Query(None),
+    agent_key: str | None = Query(None),
+    action: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(require_auth),
+):
+    """List audit events scoped to the authenticated user's entries/actions."""
+    cred = _user_or_master_credential(request, current_user) or _credential_for_user(current_user)
+    decision = decide(cred, "read", Resource(kind=ResourceKind.ENTRY, owner_id=current_user.id))
+    raise_for_decision(decision, ResourceKind.ENTRY)
+
+    with Session(request.app.state.engine) as session:
+        stmt = select(EntryAuditEvent).order_by(EntryAuditEvent.id.desc())
+        if not current_user.is_admin:
+            stmt = stmt.where(
+                (EntryAuditEvent.owner_user_id == current_user.id)
+                | (EntryAuditEvent.actor_user_id == current_user.id)
+            )
+        if entry_slug:
+            stmt = stmt.where(EntryAuditEvent.entry_slug == entry_slug)
+        if action:
+            stmt = stmt.where(EntryAuditEvent.action == action)
+        rows = session.exec(stmt).all()
+
+    if agent_key:
+        target = agent_key.strip().lower()
+        rows = [
+            ev
+            for ev in rows
+            if isinstance(ev.actor_snapshot, dict)
+            and (ev.actor_snapshot.get("agent_key") or "").lower() == target
+        ]
+
+    total = len(rows)
+    page_rows = rows[offset : offset + limit]
+    return {
+        "items": [serialize_audit_event(ev) for ev in page_rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @router.get("/{slug}")
 async def get_entry(
     slug: str,
     share: str | None = Query(default=None, max_length=64),
+    include_audit: bool = Query(default=False),
     request: Request = None,  # injected by FastAPI
     current_user: User | None = Depends(get_current_user),
 ):
@@ -616,6 +806,36 @@ async def get_entry(
         )
     )
 
+    can_view_origin = False
+    if global_key_auth or is_admin:
+        can_view_origin = True
+    elif current_user_id is not None:
+        if entry.owner_id == current_user_id:
+            can_view_origin = True
+        elif entry.team_id is not None:
+            with Session(request.app.state.engine) as session:
+                can_view_origin = team_membership_exists(
+                    session, current_user_id, entry.team_id
+                ) or team_owner_exists(session, current_user_id, entry.team_id)
+
+    if can_view_origin:
+        payload = resp.model_dump(mode="json") if hasattr(resp, "model_dump") else dict(resp)
+        payload["origin"] = build_entry_origin_payload(entry)
+        if include_audit:
+            with Session(request.app.state.engine) as session:
+                audit_stmt = select(EntryAuditEvent).where(
+                    EntryAuditEvent.entry_id == entry.id
+                )
+                if entry.owner_id is not None:
+                    audit_stmt = audit_stmt.where(
+                        EntryAuditEvent.owner_user_id == entry.owner_id
+                    )
+                audit_rows = session.exec(
+                    audit_stmt.order_by(EntryAuditEvent.id.desc())
+                ).all()
+            payload["audit_events"] = [serialize_audit_event(ev) for ev in audit_rows]
+        return payload
+
     return resp
 
 
@@ -688,6 +908,26 @@ async def update_entry(
     team_id = data.team_id
     team_id_set = "team_id" in (data.model_fields_set or set())
     cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    request_id = request.headers.get("X-Request-Id")
+    declared_context = None
+    try:
+        raw_body = await request.body()
+        if raw_body:
+            parsed = json.loads(raw_body)
+            if isinstance(parsed, dict):
+                declared_context = sanitize_declared_context(
+                    parsed.get("declared_context"),
+                    client_ref=parsed.get("client_ref")
+                    if isinstance(parsed.get("client_ref"), str)
+                    else None,
+                )
+    except (ValueError, TypeError):
+        declared_context = None
 
     return service.update_entry(
         slug=slug,
@@ -705,6 +945,9 @@ async def update_entry(
         team_id=team_id,
         team_id_set=team_id_set,
         credential=cred,
+        declared_context=declared_context,
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
     )
 
 
@@ -729,6 +972,12 @@ async def delete_entry(
         current_user_id = current_user.id if current_user else None
         is_admin = current_user.is_admin if current_user else False
         cred = _user_or_master_credential(request, current_user)
+        mcp_tool_name = (
+            sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+            if cred is not None
+            else None
+        )
+        request_id = request.headers.get("X-Request-Id")
 
         service.delete_entry(
             slug,
@@ -736,6 +985,8 @@ async def delete_entry(
             allow_local=allow_local,
             is_admin=is_admin,
             credential=cred,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
         )
     return {"ok": True}
 

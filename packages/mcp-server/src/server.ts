@@ -14,7 +14,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { RecteonClient } from './client.js';
+import { mcpToolContext, type RecteonClient } from './client.js';
 import { registerEntryResources } from './resources.js';
 import { classifyAuthorizationHeader } from './credential.js';
 import type { ServerConfig, SessionContext, ToolDefinition } from './types.js';
@@ -110,10 +110,12 @@ export function createMCPServer(tools: ToolDefinition[], client?: RecteonClient)
     }
 
     try {
-      const result = await tool.handler(request.params.arguments, ctx, {
-        _meta: request.params._meta ?? extra?._meta,
-        sendNotification: extra?.sendNotification,
-      });
+      const result = await mcpToolContext.run(request.params.name, () =>
+        tool.handler(request.params.arguments, ctx, {
+          _meta: request.params._meta ?? extra?._meta,
+          sendNotification: extra?.sendNotification,
+        }),
+      );
       return toSDKResult(result);
     } catch (error) {
       logger.error({ tool: request.params.name, error }, 'tool execution failed');
@@ -139,7 +141,7 @@ async function authenticate(
   client: RecteonClient,
   oauthEnabled: boolean,
 ): Promise<
-  { ok: true; userId: number; username: string; userToken: string }
+  { ok: true; userId: number; username: string; userToken: string; credential?: SessionContext['credential'] }
   | { ok: false; status: number; error: string }
 > {
   const classified = classifyAuthorizationHeader(req.headers.authorization);
@@ -154,7 +156,13 @@ async function authenticate(
       if (!userInfo) {
         return { ok: false, status: 401, error: 'Invalid or expired API Key' };
       }
-      return { ok: true, userId: userInfo.id, username: userInfo.username, userToken: classified.token };
+      return {
+        ok: true,
+        userId: userInfo.id,
+        username: userInfo.username,
+        userToken: classified.token,
+        ...(userInfo.credential ? { credential: userInfo.credential } : {}),
+      };
     } catch {
       logger.warn('Recteon unreachable during auth');
       return { ok: false, status: 503, error: 'Recteon unreachable, please try again later' };
@@ -175,7 +183,13 @@ async function authenticate(
       if (!userInfo) {
         return { ok: false, status: 401, error: 'Invalid or expired API Key' };
       }
-      return { ok: true, userId: userInfo.id, username: userInfo.username, userToken: classified.token };
+      return {
+        ok: true,
+        userId: userInfo.id,
+        username: userInfo.username,
+        userToken: classified.token,
+        ...(userInfo.credential ? { credential: userInfo.credential } : {}),
+      };
     }
 
     const oauthAuth = await client.authenticateOAuthToken(classified.token);
@@ -322,6 +336,7 @@ export function createExpressApp(
       userToken: auth.userToken,
       userId: auth.userId,
       username: auth.username,
+      ...(auth.credential ? { credential: auth.credential } : {}),
       namespace,
       pathNamespaces: config.pathNamespaces,
     };

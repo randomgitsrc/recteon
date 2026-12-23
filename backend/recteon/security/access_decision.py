@@ -127,6 +127,36 @@ def decide(
     if resource is None:
         return Decision(allow=True, failed_layer=None, reason="ok")
 
+    if (
+        action == "delete"
+        and credential is not None
+        and (
+            resource.kind == ResourceKind.ENTRY
+            or resource.kind == ResourceKind.ENTRY.value
+        )
+    ):
+        policy = (getattr(credential, "delete_policy", None) or "any").strip().lower()
+        if policy == "disabled":
+            return Decision(
+                allow=False,
+                failed_layer="L2",
+                reason="Credential delete policy disables deletion",
+            )
+        if policy == "own_only":
+            cred_id = getattr(credential, "effective_credential_id", None)
+            cred_auth = getattr(credential, "effective_auth_type", None)
+            if (
+                cred_id is None
+                or resource.created_by_credential_id is None
+                or resource.created_by_credential_id != cred_id
+                or resource.created_by_auth_type != cred_auth
+            ):
+                return Decision(
+                    allow=False,
+                    failed_layer="L2",
+                    reason="Credential may only delete entries it created",
+                )
+
     effective_tier = tier if tier is not None else action
     if (
         tier is None

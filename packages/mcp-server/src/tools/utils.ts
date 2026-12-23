@@ -24,3 +24,27 @@ export function translateError(error: unknown, action: string): ToolResult {
     isError: true,
   };
 }
+
+export function formatOriginLabel(
+  actor: {
+    display_label?: string | null;
+    agent_key?: string | null;
+    client_type?: string | null;
+    auth_type?: string | null;
+  } | null | undefined,
+): string {
+  if (!actor) return 'Legacy / Unknown';
+  const label = actor.display_label?.trim();
+  const agentKey = actor.agent_key?.trim();
+  const clientType = actor.client_type?.trim();
+  const authType = actor.auth_type?.trim();
+
+  if (label && agentKey && label !== agentKey) {
+    return `${label} (${agentKey})`;
+  }
+  if (label) return label;
+  if (agentKey) return agentKey;
+  if (clientType) return clientType;
+  if (authType) return authType;
+  return 'Legacy / Unknown';
+}

@@ -242,11 +242,18 @@ async def test_z1_forbidden_endpoints_reject_full_scope_admin_oauth_token(tmp_pa
         )
         assert owner_jwt_del.status_code == 200
 
+        # v0.1.2 trusted management boundary: API keys (even admin rc_live_) cannot manage credentials
         admin_rc_live_del = await ac.delete(
             f"/api/v1/apikeys/{bob_key2_id}",
             headers={"Authorization": f"Bearer {admin_pv}"},
         )
-        assert admin_rc_live_del.status_code == 200
+        assert admin_rc_live_del.status_code == 403
+
+        admin_jwt_del = await ac.delete(
+            f"/api/v1/apikeys/{bob_key2_id}",
+            headers={"Authorization": f"Bearer {admin_jwt}"},
+        )
+        assert admin_jwt_del.status_code == 200
 
 
 # =====================================================================

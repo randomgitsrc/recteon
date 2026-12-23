@@ -508,7 +508,7 @@ def create(
         # No paths provided - create empty entry
         pass
 
-    is_public = effective_visibility == "public"
+    is_public = None if (is_remote and visibility is None and not team) else (effective_visibility == "public")
 
     def _norm_rel(raw: str) -> str:
         cleaned = raw.strip().replace("\\", "/")

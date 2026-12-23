@@ -10,7 +10,7 @@ import secrets
 import string
 from datetime import datetime, timezone
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pydantic import field_serializer, field_validator
 from sqlalchemy import Column, DateTime, ForeignKey, Index, Text, text
@@ -26,6 +26,20 @@ if TYPE_CHECKING:
 # Valid slug characters: lowercase letters, digits, underscores, hyphens
 SLUG_PATTERN = r"^[a-z0-9_-]+$"
 VALID_SLUG_CHARS = set(string.ascii_lowercase + string.digits + "_-")
+
+# G4 credential governance & audit constants
+AGENT_KEY_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"
+CREDENTIAL_VISIBILITY_VALUES = ("private", "team", "public")
+CREDENTIAL_DELETE_POLICY_VALUES = ("any", "own_only", "disabled")
+AUDIT_ACTION_VALUES = (
+    "create",
+    "update",
+    "delete",
+    "archive",
+    "restore",
+    "visibility_change",
+    "permission_denied",
+)
 
 
 class EntryStatus(str, Enum):
@@ -268,7 +282,10 @@ class ApiKey(SQLModel, table=True):
     """API Key model — bound to user, permissions equivalent to JWT."""
 
     __tablename__ = "api_keys"
-    __table_args__ = (Index("idx_api_keys_user_name", "user_id", "name", unique=True),)
+    __table_args__ = (
+        Index("idx_api_keys_user_name", "user_id", "name", unique=True),
+        {"sqlite_autoincrement": True},
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(..., foreign_key="users.id", index=True)
@@ -279,6 +296,17 @@ class ApiKey(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    display_label: str | None = Field(default=None, max_length=128)
+    agent_key: str | None = Field(default=None, max_length=64)
+    client_type: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    default_team_id: int | None = Field(default=None)
+    default_visibility: str | None = Field(default=None, max_length=16)
+    delete_policy: str = Field(
+        default="any",
+        max_length=16,
+        sa_column_kwargs={"nullable": False, "server_default": "'any'"},
+    )
     expires_at: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime(timezone=False), nullable=True),
@@ -287,6 +315,7 @@ class ApiKey(SQLModel, table=True):
         default=None,
         sa_column=Column(DateTime(timezone=False), nullable=True),
     )
+    last_tool_name: str | None = Field(default=None, max_length=128)
     created_at: datetime = Field(
         default_factory=now_utc,
         sa_column=Column(
@@ -328,6 +357,7 @@ class Entry(EntryBase, table=True):
     """
 
     __tablename__ = "entries"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: int | None = Field(default=None, primary_key=True)
     slug: str = Field(..., index=True, unique=True)
@@ -336,6 +366,24 @@ class Entry(EntryBase, table=True):
         default=None,
         max_length=128,
         sa_column_kwargs={"nullable": True, "default": None},
+    )
+
+    # G4 unforgeable server-side origin provenance & isolated declared context
+    created_by_auth_type: str | None = Field(default=None, max_length=32)
+    created_by_credential_id: int | None = Field(default=None)
+    created_by_snapshot: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True),
+    )
+    updated_by_auth_type: str | None = Field(default=None, max_length=32)
+    updated_by_credential_id: int | None = Field(default=None)
+    updated_by_snapshot: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True),
+    )
+    declared_context: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True),
     )
 
     created_at: datetime = Field(
@@ -509,6 +557,63 @@ class EntryTombstone(SQLModel, table=True):
         return f"<EntryTombstone(id={self.id}, slug={self.slug!r}, reason={self.reason!r})>"
 
 
+class EntryAuditEvent(SQLModel, table=True):
+    """Independent audit event log for entry lifecycle and governance checks.
+
+    No SQL foreign keys to entries/users/credentials so audit history survives
+    entry deletion and credential revocation.
+    """
+
+    __tablename__ = "entry_audit_events"
+    __table_args__ = (
+        Index("idx_entry_audit_events_entry_id", "entry_id"),
+        Index("idx_entry_audit_events_entry_slug", "entry_slug"),
+        Index("idx_entry_audit_events_owner_user_id", "owner_user_id"),
+        Index("idx_entry_audit_events_actor_user_id", "actor_user_id"),
+        Index(
+            "idx_entry_audit_events_actor_credential",
+            "actor_auth_type",
+            "actor_credential_id",
+        ),
+        Index("idx_entry_audit_events_created_at", "created_at"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int | None = Field(default=None)
+    entry_slug: str | None = Field(default=None, max_length=128)
+    team_id: int | None = Field(default=None)
+    owner_user_id: int | None = Field(default=None)
+    action: str = Field(..., max_length=32)
+    actor_user_id: int | None = Field(default=None)
+    actor_auth_type: str | None = Field(default=None, max_length=32)
+    actor_credential_id: int | None = Field(default=None)
+    actor_snapshot: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True),
+    )
+    mcp_tool_name: str | None = Field(default=None, max_length=128)
+    request_id: str | None = Field(default=None, max_length=128)
+    declared_session_ref: str | None = Field(default=None, max_length=256)
+    diff_summary: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True),
+    )
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<EntryAuditEvent(id={self.id}, action={self.action!r}, "
+            f"entry_slug={self.entry_slug!r})>"
+        )
+
+
 class EntryReadStats(SQLModel, table=True):
     __tablename__ = "entry_read_stats"
 
@@ -660,12 +765,31 @@ class OAuthGrant(SQLModel, table=True):
     """OAuth 2.1 user consent grant (no SQL FK to users/clients, D1/BDD-28)."""
 
     __tablename__ = "oauth_grants"
-    __table_args__ = (Index("idx_oauth_grants_user_client", "user_id", "client_id"),)
+    __table_args__ = (
+        Index("idx_oauth_grants_user_client", "user_id", "client_id"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     user_id: int | None = Field(default=None, index=True)
     client_id: str = Field(..., max_length=512, index=True)
     scopes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    display_label: str | None = Field(default=None, max_length=128)
+    agent_key: str | None = Field(default=None, max_length=64)
+    client_type: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    default_team_id: int | None = Field(default=None)
+    default_visibility: str | None = Field(default=None, max_length=16)
+    delete_policy: str = Field(
+        default="any",
+        max_length=16,
+        sa_column_kwargs={"nullable": False, "server_default": "'any'"},
+    )
+    last_used_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+    last_tool_name: str | None = Field(default=None, max_length=128)
     expires_at: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime(timezone=False), nullable=True),
@@ -1299,6 +1423,14 @@ class ApiKeyCreateResponse(UtcSerializeMixin):
     key_prefix: str
     expires_at: datetime | None
     created_at: datetime
+    display_label: str | None = None
+    agent_key: str | None = None
+    client_type: str | None = None
+    notes: str | None = None
+    default_team_id: int | None = None
+    default_visibility: str | None = None
+    delete_policy: str = "any"
+    scopes: list[str] | None = None
 
 
 # Admin schemas

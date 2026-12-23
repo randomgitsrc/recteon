@@ -143,3 +143,21 @@ def require_non_oauth_auth(
     if isinstance(request, Request):
         ensure_first_party_credential(request)
     return user
+
+
+def require_trusted_management_auth(
+    user: User = Depends(require_auth),
+    request: Request | None = Depends(_get_request),
+) -> User:
+    """Require an interactive first-party session (or non-restricted management auth).
+
+    Blocks both OAuth access tokens and user API keys with HTTP 403 so execution
+    credentials cannot self-elevate or relax their own governance policies.
+    """
+    if isinstance(request, Request):
+        credential = ensure_first_party_credential(request)
+        if credential is not None and credential.kind is CredentialKind.API_KEY:
+            raise ForbiddenError(
+                "API keys cannot manage credential governance policies; use an interactive session"
+            )
+    return user

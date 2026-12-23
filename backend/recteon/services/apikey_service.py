@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from recteon.database import get_engine
+from recteon.database import allocate_monotonic_id, get_engine
 from recteon.exceptions import NotFoundError, ValidationError
 from recteon.models import (
     API_KEY_PREFIX,
@@ -54,11 +54,21 @@ class ApiKeyService:
         name: str,
         expires_in: str | None = None,
         scopes: list[str] | None = None,
+        *,
+        display_label: str | None = None,
+        agent_key: str | None = None,
+        client_type: str | None = None,
+        notes: str | None = None,
+        default_team_id: int | None = None,
+        default_visibility: str | None = None,
+        delete_policy: str | None = None,
     ) -> ApiKeyCreateResponse:
         """Create a new API key for a user.
 
         Returns the plaintext key only once. The stored hash cannot be reversed.
         """
+        from recteon.services.origin_service import validate_and_normalize_governance
+
         scopes_str: str | None = None
         if scopes is not None:
             cleaned = [s.strip() for s in scopes]
@@ -87,49 +97,170 @@ class ApiKeyService:
         key_prefix = raw_key[:12]
         key_hash = hash_api_key(raw_key)
 
-        api_key = ApiKey(
-            user_id=user_id,
-            name=name,
-            key_prefix=key_prefix,
-            key_hash=key_hash,
-            scopes=scopes_str,
-            expires_at=expires_at,
-        )
-
         with Session(self.engine) as session:
+            gov = validate_and_normalize_governance(
+                session,
+                user_id=user_id,
+                display_label=display_label,
+                agent_key=agent_key,
+                client_type=client_type,
+                notes=notes,
+                default_team_id=default_team_id,
+                default_visibility=default_visibility,
+                delete_policy=delete_policy,
+            )
+            api_key = ApiKey(
+                id=allocate_monotonic_id(session, "api_keys"),
+                user_id=user_id,
+                name=name,
+                key_prefix=key_prefix,
+                key_hash=key_hash,
+                scopes=scopes_str,
+                expires_at=expires_at,
+                display_label=gov.get("display_label"),
+                agent_key=gov.get("agent_key"),
+                client_type=gov.get("client_type"),
+                notes=gov.get("notes"),
+                default_team_id=gov.get("default_team_id"),
+                default_visibility=gov.get("default_visibility"),
+                delete_policy=gov.get("delete_policy", "any"),
+            )
             session.add(api_key)
             session.commit()
             session.refresh(api_key)
-            key_id = api_key.id
-            created_at = api_key.created_at
+            return ApiKeyCreateResponse(
+                id=api_key.id,
+                name=name,
+                key=raw_key,
+                key_prefix=key_prefix,
+                expires_at=expires_at,
+                created_at=api_key.created_at,
+                display_label=api_key.display_label,
+                agent_key=api_key.agent_key,
+                client_type=api_key.client_type,
+                notes=api_key.notes,
+                default_team_id=api_key.default_team_id,
+                default_visibility=api_key.default_visibility,
+                delete_policy=api_key.delete_policy or "any",
+                scopes=[s for s in (api_key.scopes or "").split(",") if s]
+                if api_key.scopes is not None
+                else None,
+            )
 
-        return ApiKeyCreateResponse(
-            id=key_id,
-            name=name,
-            key=raw_key,
-            key_prefix=key_prefix,
-            expires_at=expires_at,
-            created_at=created_at,
+    def update_api_key(
+        self,
+        key_id: int,
+        user_id: int,
+        *,
+        is_admin: bool = False,
+        fields_set: set[str] | None = None,
+        display_label: str | None = None,
+        agent_key: str | None = None,
+        client_type: str | None = None,
+        notes: str | None = None,
+        default_team_id: int | None = None,
+        default_visibility: str | None = None,
+        delete_policy: str | None = None,
+    ) -> dict[str, Any]:
+        """Update governance metadata/policies for an API key owned by user_id."""
+        from recteon.exceptions import ForbiddenError
+        from recteon.services.origin_service import (
+            compute_credential_activity_stats,
+            validate_and_normalize_governance,
         )
 
-    def list_api_keys(self, user_id: int) -> list[ApiKeyResponse]:
-        """List all API keys for a user (no secret, no hash)."""
+        with Session(self.engine) as session:
+            api_key = session.get(ApiKey, key_id)
+            if api_key is None:
+                raise NotFoundError(f"API key not found: {key_id}")
+            if api_key.user_id != user_id and not is_admin:
+                raise ForbiddenError("Cannot modify another user's API key")
+
+            updates = validate_and_normalize_governance(
+                session,
+                user_id=api_key.user_id,
+                display_label=display_label,
+                agent_key=agent_key,
+                client_type=client_type,
+                notes=notes,
+                default_team_id=default_team_id,
+                default_visibility=default_visibility,
+                delete_policy=delete_policy,
+                exclude_api_key_id=api_key.id,
+                fields_set=fields_set,
+            )
+            for attr, val in updates.items():
+                setattr(api_key, attr, val)
+            session.add(api_key)
+            session.commit()
+            session.refresh(api_key)
+
+            item = ApiKeyResponse(
+                id=api_key.id,
+                name=api_key.name,
+                key_prefix=api_key.key_prefix,
+                expires_at=api_key.expires_at,
+                last_used_at=api_key.last_used_at,
+                created_at=api_key.created_at,
+            ).model_dump(mode="json")
+            item.update(
+                {
+                    "display_label": api_key.display_label,
+                    "agent_key": api_key.agent_key,
+                    "client_type": api_key.client_type,
+                    "notes": api_key.notes,
+                    "default_team_id": api_key.default_team_id,
+                    "default_visibility": api_key.default_visibility,
+                    "delete_policy": api_key.delete_policy or "any",
+                    "last_tool_name": api_key.last_tool_name,
+                    "scopes": [s for s in (api_key.scopes or "").split(",") if s]
+                    if api_key.scopes is not None
+                    else None,
+                    "stats": compute_credential_activity_stats(
+                        session, auth_type="api_key", credential_id=api_key.id
+                    ),
+                }
+            )
+            return item
+
+    def list_api_keys(self, user_id: int) -> list[dict[str, Any]]:
+        """List all API keys for a user (no secret, no hash), including governance & activity stats."""
+        from recteon.services.origin_service import compute_credential_activity_stats
+
         with Session(self.engine) as session:
             keys = session.exec(
                 select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc())
             ).all()
-
-        return [
-            ApiKeyResponse(
-                id=k.id,
-                name=k.name,
-                key_prefix=k.key_prefix,
-                expires_at=k.expires_at,
-                last_used_at=k.last_used_at,
-                created_at=k.created_at,
-            )
-            for k in keys
-        ]
+            items: list[dict[str, Any]] = []
+            for k in keys:
+                item = ApiKeyResponse(
+                    id=k.id,
+                    name=k.name,
+                    key_prefix=k.key_prefix,
+                    expires_at=k.expires_at,
+                    last_used_at=k.last_used_at,
+                    created_at=k.created_at,
+                ).model_dump(mode="json")
+                item.update(
+                    {
+                        "display_label": k.display_label,
+                        "agent_key": k.agent_key,
+                        "client_type": k.client_type,
+                        "notes": k.notes,
+                        "default_team_id": k.default_team_id,
+                        "default_visibility": k.default_visibility,
+                        "delete_policy": k.delete_policy or "any",
+                        "last_tool_name": k.last_tool_name,
+                        "scopes": [s for s in (k.scopes or "").split(",") if s]
+                        if k.scopes is not None
+                        else None,
+                        "stats": compute_credential_activity_stats(
+                            session, auth_type="api_key", credential_id=k.id
+                        ),
+                    }
+                )
+                items.append(item)
+            return items
 
     def count_active_keys(self, user_id: int) -> int:
         """Count active (non-expired) keys for a user."""

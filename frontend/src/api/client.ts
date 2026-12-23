@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, File, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
+import type { Entry, File, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
 import type { EntryResponse, FileResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
@@ -115,6 +115,7 @@ class RecteonAPI {
       starCount: entry.star_count ?? 0,
       isStarred: entry.is_starred ?? false,
       countdown: this.transformCountdown(entry.countdown),
+      origin: entry.origin,
     }
   }
 
@@ -153,6 +154,8 @@ class RecteonAPI {
       starCount: entry.star_count ?? 0,
       isStarred: entry.is_starred ?? false,
       countdown: this.transformCountdown(entry.countdown),
+      origin: entry.origin,
+      auditEvents: entry.audit_events,
     }
   }
 
@@ -180,6 +183,10 @@ class RecteonAPI {
         owner: params?.owner,
         starred: params?.starred,
         team: params?.team,
+        created_by_agent: params?.createdByAgent,
+        client_type: params?.clientType,
+        auth_type: params?.authType,
+        created_by_credential_id: params?.createdByCredentialId,
         page: params?.page,
         per_page: params?.perPage,
       },
@@ -194,8 +201,11 @@ class RecteonAPI {
     }
   }
 
-  async getEntry(slug: string, shareToken?: string): Promise<Entry> {
-    const config = shareToken ? { params: { share: shareToken } } : undefined
+  async getEntry(slug: string, shareToken?: string, includeAudit?: boolean): Promise<Entry> {
+    const query: Record<string, string> = {}
+    if (shareToken) query.share = shareToken
+    if (includeAudit) query.include_audit = 'true'
+    const config = Object.keys(query).length > 0 ? { params: query } : undefined
     const response = await this.client.get<EntryResponse>(`/entries/${slug}`, config)
     return this.transformEntry(response.data)
   }
@@ -420,7 +430,17 @@ class RecteonAPI {
       keyPrefix: key.key_prefix,
       expiresAt: key.expires_at,
       lastUsedAt: key.last_used_at,
+      lastToolName: key.last_tool_name ?? null,
       createdAt: key.created_at,
+      displayLabel: key.display_label ?? null,
+      agentKey: key.agent_key ?? null,
+      clientType: key.client_type ?? null,
+      notes: key.notes ?? null,
+      defaultTeamId: key.default_team_id ?? null,
+      defaultVisibility: key.default_visibility ?? null,
+      deletePolicy: key.delete_policy ?? 'any',
+      scopes: key.scopes ?? null,
+      stats: key.stats,
     }
   }
 
@@ -429,9 +449,20 @@ class RecteonAPI {
     return response.data.items.map(k => this.transformApiKey(k))
   }
 
-  async createApiKey(name: string, expiresIn?: string): Promise<ApiKeyCreateResult> {
-    const payload: { name: string; expires_in?: string } = { name }
+  async createApiKey(
+    name: string,
+    expiresIn?: string,
+    governance?: CredentialGovernancePatch,
+  ): Promise<ApiKeyCreateResult> {
+    const payload: Record<string, unknown> = { name }
     if (expiresIn) payload.expires_in = expiresIn
+    if (governance) {
+      Object.entries(governance).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') {
+          payload[k] = v
+        }
+      })
+    }
 
     const response = await this.client.post<ApiKeyCreateResponse>('/apikeys', payload)
     const data = response.data
@@ -443,6 +474,11 @@ class RecteonAPI {
       expiresAt: data.expires_at,
       createdAt: data.created_at,
     }
+  }
+
+  async updateApiKey(keyId: number, payload: CredentialGovernancePatch): Promise<ApiKey> {
+    const response = await this.client.patch<ApiKeyResponse>(`/apikeys/${keyId}`, payload)
+    return this.transformApiKey(response.data)
   }
 
   async revokeApiKey(keyId: number): Promise<void> {

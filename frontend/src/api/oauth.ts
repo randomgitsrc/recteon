@@ -2,12 +2,24 @@ import axios, { type AxiosInstance } from 'axios'
 
 const API_BASE = '/api/v1'
 
+import type { CredentialActivityStats, CredentialGovernancePatch } from '@/types'
+
 export interface GrantItem {
-  grant_id: string
+  grant_id: number | string
   client_id: string
   client_name: string
   scopes: string[]
   created_at: string
+  display_label?: string | null
+  agent_key?: string | null
+  client_type?: string | null
+  notes?: string | null
+  default_team_id?: number | null
+  default_visibility?: 'private' | 'team' | 'public' | null
+  delete_policy?: 'any' | 'own_only' | 'disabled' | null
+  last_used_at?: string | null
+  last_tool_name?: string | null
+  stats?: CredentialActivityStats
 }
 
 export interface GrantListApiResponse {
@@ -44,6 +56,13 @@ export interface ConsentSubmission {
   client_id: string
   state?: string
   csrf_token?: string
+  display_label?: string | null
+  agent_key?: string | null
+  client_type?: string | null
+  notes?: string | null
+  default_team_id?: number | null
+  default_visibility?: 'private' | 'team' | 'public' | null
+  delete_policy?: 'any' | 'own_only' | 'disabled' | null
 }
 
 export interface ConsentResultResponse {
@@ -64,6 +83,14 @@ export async function listGrants(): Promise<GrantItem[]> {
   const response = await client.get<GrantListApiResponse>('/auth/oauth/grants')
   const data = response.data ?? {}
   return data.items ?? data.grants ?? []
+}
+
+export async function updateGrant(
+  grantId: number | string,
+  payload: CredentialGovernancePatch,
+): Promise<GrantItem> {
+  const response = await client.patch<GrantItem>(`/auth/oauth/grants/${grantId}`, payload)
+  return response.data
 }
 
 export async function revokeGrant(grantId: number | string): Promise<void> {
