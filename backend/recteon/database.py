@@ -329,11 +329,19 @@ def _ensure_oauth_grant_governance_columns(conn) -> None:
         if col not in grant_columns:
             conn.execute(text(f"ALTER TABLE oauth_grants ADD COLUMN {col} {ddl}"))
             logger.info("Migration: added %s column to oauth_grants", col)
+    existing_sql = conn.execute(
+        text(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='index' AND name='ux_oauth_grants_user_agent_key'"
+        )
+    ).scalar()
+    if existing_sql and "revoked_at" in existing_sql.lower():
+        conn.execute(text("DROP INDEX IF EXISTS ux_oauth_grants_user_agent_key"))
     conn.execute(
         text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_oauth_grants_user_agent_key "
             "ON oauth_grants(user_id, agent_key) "
-            "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
+            "WHERE agent_key IS NOT NULL"
         )
     )
 
@@ -750,12 +758,22 @@ def _setup_indexes(engine: Engine) -> None:
             ).scalar()
             is not None
         )
+        if has_oauth_grants:
+            existing_sql = conn.execute(
+                text(
+                    "SELECT sql FROM sqlite_master "
+                    "WHERE type='index' AND name='ux_oauth_grants_user_agent_key'"
+                )
+            ).scalar()
+            if existing_sql and "revoked_at" in existing_sql.lower():
+                conn.execute(text("DROP INDEX IF EXISTS ux_oauth_grants_user_agent_key"))
+                indexes.discard("ux_oauth_grants_user_agent_key")
         if has_oauth_grants and "ux_oauth_grants_user_agent_key" not in indexes:
             conn.execute(
                 text(
                     "CREATE UNIQUE INDEX ux_oauth_grants_user_agent_key "
                     "ON oauth_grants(user_id, agent_key) "
-                    "WHERE agent_key IS NOT NULL AND revoked_at IS NULL"
+                    "WHERE agent_key IS NOT NULL"
                 )
             )
             conn.commit()
@@ -791,7 +809,6 @@ def is_agent_key_available(
         grant_stmt = select(OAuthGrant.id).where(
             OAuthGrant.user_id == user_id,
             OAuthGrant.agent_key == agent_key,
-            OAuthGrant.revoked_at.is_(None),
         )
         if exclude_auth_type == "oauth" and exclude_id is not None:
             grant_stmt = grant_stmt.where(OAuthGrant.id != exclude_id)

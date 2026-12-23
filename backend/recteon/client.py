@@ -146,7 +146,7 @@ class RecteonClient:
         files_data: list[dict[str, Any]] | None = None,
         dirs_data: list[dict[str, str]] | None = None,
         expires_in: str | None = None,
-        is_public: bool = True,
+        is_public: bool | None = None,
         team_id: str | None = None,
     ) -> RemoteEntry:
         """POST /api/v1/entries — Create a new entry."""
@@ -154,7 +154,7 @@ class RecteonClient:
             "summary": summary,
             "slug": slug,
             "tags": tags or [],
-            "is_public": is_public,
+            **({"is_public": is_public} if is_public is not None else {}),
             "files": files_data or [],
             "dirs": dirs_data or [],
             "expires_in": expires_in,

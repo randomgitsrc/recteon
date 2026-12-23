@@ -437,22 +437,55 @@ async def list_entries(
     if has_origin_filter and not can_view_origin:
         return {"items": [], "total": 0, "page": page, "per_page": per_page}
 
-    result = service.list_entries(
-        q=q,
-        tags=tag_list,
-        status=status,
-        page=1 if has_origin_filter else page,
-        per_page=100 if has_origin_filter else per_page,
-        current_user_id=current_user_id,
-        is_admin=is_admin,
-        owner=owner,
-        starred=starred,
-        team=team,
-        credential=cred,
-        is_api_key_auth=global_key_auth,
-    )
-
-    payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+    if has_origin_filter:
+        all_items: list[dict] = []
+        scan_page = 1
+        base_payload: dict = {}
+        while True:
+            batch_res = service.list_entries(
+                q=q,
+                tags=tag_list,
+                status=status,
+                page=scan_page,
+                per_page=100,
+                current_user_id=current_user_id,
+                is_admin=is_admin,
+                owner=owner,
+                starred=starred,
+                team=team,
+                credential=cred,
+                is_api_key_auth=global_key_auth,
+            )
+            batch_payload = (
+                batch_res.model_dump(mode="json")
+                if hasattr(batch_res, "model_dump")
+                else dict(batch_res)
+            )
+            if scan_page == 1:
+                base_payload = batch_payload
+            batch_items = batch_payload.get("items") or []
+            all_items.extend(batch_items)
+            total_avail = int(batch_payload.get("total") or len(all_items))
+            if not batch_items or len(all_items) >= total_avail:
+                break
+            scan_page += 1
+        payload = {**base_payload, "items": all_items}
+    else:
+        result = service.list_entries(
+            q=q,
+            tags=tag_list,
+            status=status,
+            page=page,
+            per_page=per_page,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+            owner=owner,
+            starred=starred,
+            team=team,
+            credential=cred,
+            is_api_key_auth=global_key_auth,
+        )
+        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
     if can_view_origin and payload.get("items"):
         item_ids = [item["id"] for item in payload["items"] if item.get("id") is not None]
         entries_by_id: dict[int, Entry] = {}

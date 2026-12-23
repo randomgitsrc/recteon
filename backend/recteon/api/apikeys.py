@@ -10,7 +10,7 @@ from sqlmodel import Field, Session, SQLModel, select
 
 from recteon.exceptions import ConflictError
 from recteon.models import ApiKey, ApiKeyCreate, User
-from recteon.security.credential_limit import require_non_oauth_auth
+from recteon.security.credential_limit import require_trusted_management_auth
 from recteon.services.apikey_service import ApiKeyService, get_apikey_service
 
 router = APIRouter(prefix="/api/v1/apikeys", tags=["apikeys"])
@@ -64,7 +64,7 @@ async def create_api_key(
     data: ApiKeyCreateRequest,
     request: Request,
     service: ApiKeyService = Depends(_get_service),
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> dict[str, Any]:
     """Create a new API key. Returns 201 with the plaintext key (shown only once)."""
     # Check name uniqueness for this user
@@ -97,7 +97,7 @@ async def create_api_key(
 @router.get("")
 async def list_api_keys(
     service: ApiKeyService = Depends(_get_service),
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> dict:
     """List current user's API keys (no secrets or hashes)."""
     keys = service.list_api_keys(current_user.id)
@@ -109,7 +109,7 @@ async def update_api_key(
     key_id: int,
     data: ApiKeyUpdateRequest,
     service: ApiKeyService = Depends(_get_service),
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> dict[str, Any]:
     """Update governance metadata/policies for an API key owned by the current user."""
     return service.update_api_key(
@@ -130,7 +130,7 @@ async def update_api_key(
 @router.delete("/expired")
 async def cleanup_expired_keys(
     service: ApiKeyService = Depends(_get_service),
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> dict:
     """Delete all expired API keys for the current user."""
     count = service.cleanup_expired_keys(current_user.id)
@@ -142,7 +142,7 @@ async def revoke_api_key(
     key_id: int,
     request: Request,
     service: ApiKeyService = Depends(_get_service),
-    current_user: User = Depends(require_non_oauth_auth),
+    current_user: User = Depends(require_trusted_management_auth),
 ) -> dict:
     """Revoke (delete) an API key. Only owner or admin can revoke."""
     credential = getattr(request.state, "credential", None)

@@ -354,21 +354,26 @@ def test_agent_key_uniqueness_and_cross_table_helper(tmp_path: Path) -> None:
                 session.commit()
             session.rollback()
 
-            # Revoked grant does not block re-using agent_key for alice
+            # Revoked grant keeps its historical agent_key permanently reserved for alice
             g1.revoked_at = datetime.now(timezone.utc).replace(tzinfo=None)
             session.add(g1)
             session.commit()
 
-            g2 = OAuthGrant(
-                user_id=alice.id,
-                client_id="client-c",
-                scopes="read write",
-                agent_key="gemini-a",
-                display_label="Gemini A (new)",
+            session.add(
+                OAuthGrant(
+                    user_id=alice.id,
+                    client_id="client-c",
+                    scopes="read write",
+                    agent_key="gemini-a",
+                    display_label="Gemini A (new)",
+                )
             )
-            session.add(g2)
-            session.commit()
-            session.refresh(g2)
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+
+            assert is_agent_key_available(session, alice.id, "gemini-a") is False
+            session.refresh(g1)
 
             # Cross-table validation helper
             assert not is_agent_key_available(session, alice.id, "opencode")
@@ -385,7 +390,7 @@ def test_agent_key_uniqueness_and_cross_table_helper(tmp_path: Path) -> None:
                 alice.id,
                 "gemini-a",
                 exclude_auth_type="oauth",
-                exclude_id=g2.id,
+                exclude_id=g1.id,
             )
             assert is_agent_key_available(session, alice.id, "gemini-b")
             assert is_agent_key_available(session, bob.id, "gemini-a")

@@ -57,7 +57,11 @@ from recteon.oauth.store import (
     parse_scopes,
 )
 from recteon.oauth.wellknown import wellknown_router
-from recteon.security.credential_limit import ALL_SCOPES, require_non_oauth_auth
+from recteon.security.credential_limit import (
+    ALL_SCOPES,
+    require_non_oauth_auth,
+    require_trusted_management_auth,
+)
 from recteon.timefmt import utc_iso_z
 
 router = APIRouter(tags=["oauth"])
@@ -505,7 +509,7 @@ async def oauth_register_client(
 @router.get("/api/v1/auth/oauth/grants")
 async def list_oauth_grants(
     request: Request,
-    user: User = Depends(require_non_oauth_auth),
+    user: User = Depends(require_trusted_management_auth),
 ) -> dict[str, Any]:
     from sqlmodel import Session
 
@@ -545,7 +549,7 @@ async def list_oauth_grants(
 async def update_oauth_grant(
     grant_id: int,
     request: Request,
-    user: User = Depends(require_non_oauth_auth),
+    user: User = Depends(require_trusted_management_auth),
 ) -> dict[str, Any]:
     from sqlmodel import Session
 
@@ -624,7 +628,7 @@ async def update_oauth_grant(
 async def revoke_oauth_grant(
     grant_id: int,
     request: Request,
-    user: User = Depends(require_non_oauth_auth),
+    user: User = Depends(require_trusted_management_auth),
 ) -> dict[str, Any]:
     store = get_oauth_store(request)
     if not store.revoke_grant(grant_id, user_id=int(user.id or 0)):

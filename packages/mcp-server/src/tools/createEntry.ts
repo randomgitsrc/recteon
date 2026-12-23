@@ -50,7 +50,7 @@ TEAM VISIBILITY:
 - To publish to a team (visible to team members only):
   1. Call list_teams to see your teams
   2. Pass team_id from the result, e.g. {"team_id": "proj-a"}
-- IMPORTANT: if you omit team_id, the entry follows is_public (default: PUBLIC!)`,
+- IMPORTANT: if you omit team_id and is_public, the server applies your connected credential's default_team_id/default_visibility policy (default: PUBLIC only if no credential policy is set).`,
   inputSchema: {
     type: 'object',
     properties: {
@@ -80,8 +80,8 @@ TEAM VISIBILITY:
       },
       slug: { type: 'string', description: 'Custom URL slug (auto-generated if not provided)' },
       tags: { type: 'array', items: { type: 'string' } },
-      is_public: { type: 'boolean', description: 'Whether entry is public (default: true)' },
-      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow is_public (default: PUBLIC!). Call list_teams to see your teams first.' },
+      is_public: { type: 'boolean', description: 'Whether entry is public. Omit to follow your connected credential default_visibility policy (default: PUBLIC only if unset).' },
+      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       idempotency_key: { type: 'string', description: 'Idempotency key for safe retries. Same key returns existing entry.' },
       primary_path: { type: 'string', description: 'Optional relative path or filename of the primary file to display by default in multi-file entries' },
