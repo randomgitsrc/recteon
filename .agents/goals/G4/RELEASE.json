@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "goal_id": "G4",
-  "candidate": "3ffe81e7308b6cd8fe22cc2467a714c790ebdc74",
+  "candidate": "3638ee6417c1e23558b0e9e5d60e560c1437044b",
   "acceptance_ref": ".agents/goals/G4/ACCEPTANCE.json",
   "verified_at": "2026-12-23T09:41:19Z",
   "verified_by": "worker-g4-remediation-v012",
@@ -70,7 +70,7 @@
       "producer": "g4-impl-workers",
       "verifier": "worker-g4-t999-release",
       "artifact": ".agents/goals/G4/evidence/verify-T007.json",
-      "sha256": "0112979ccf48e048eb4016bf3621b79f9ee2445d70269af979e4bbf848032775"
+      "sha256": "f1987b282b224a519f59a0912449d1f2c5860a3895f9d879d1bde983138bb0bb"
     }
   },
   "evidences": [
@@ -101,12 +101,12 @@
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T007.json",
-      "sha256": "0112979ccf48e048eb4016bf3621b79f9ee2445d70269af979e4bbf848032775",
+      "sha256": "f1987b282b224a519f59a0912449d1f2c5860a3895f9d879d1bde983138bb0bb",
       "description": "Verified product receipt for G4-C6 (verify-T007.json) on final product tree"
     },
     {
       "path": ".agents/goals/G4/evidence/verify-T998.json",
-      "sha256": "8ffc4c61ecde19b38adc4ebee554d245830b00adfc8feae40255d9f46777d160",
+      "sha256": "5e34fab33583badec29b5025763aaf9eb51c900db4ca2c74ddc82a02e598ec7c",
       "description": "Convergence hygiene and full backend pytest receipt (T998)"
     }
   ]
