@@ -48,8 +48,93 @@ describe('Tools', () => {
         files: [{ filename: 'test.txt', content: 'Hello' }],
       }, testContext);
 
+      expect(result.content[0].text).toContain('Title: Test Summary');
+      expect(result.content[0].text).not.toContain('Title: undefined');
       expect(result.content[0].text).toContain('https://hub.recteon.com/test-entry');
       expect(result.content[0].text).not.toContain('http://localhost:8080');
+    });
+
+    it('should fall back to requested summary when backend omits summary', async () => {
+      mockServer.use(
+        http.post('http://localhost:8080/api/v1/entries', async () => {
+          return HttpResponse.json({
+            id: 42,
+            slug: 'no-summary-entry',
+            url: '/no-summary-entry',
+            is_public: true,
+            owner_id: 1,
+            expires_at: null,
+            created_at: '2026-01-01T00:00:00Z',
+            files: [{ id: 1, filename: 'note.md', path: null, language: 'markdown', size: 12 }],
+          }, { status: 201 });
+        })
+      );
+
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
+      const result = await tool.handler({
+        summary: 'Requested Summary',
+        files: [{ filename: 'note.md', content: '# Hello' }],
+      }, testContext);
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Title: Requested Summary');
+      expect(result.content[0].text).not.toContain('Title: undefined');
+      expect(result.content[0].text).toContain('URL: https://hub.recteon.com/no-summary-entry');
+    });
+
+    it('should fall back to requested summary when backend returns empty summary', async () => {
+      mockServer.use(
+        http.post('http://localhost:8080/api/v1/entries', async () => {
+          return HttpResponse.json({
+            id: 43,
+            slug: 'empty-summary-entry',
+            summary: '   ',
+            url: '/empty-summary-entry',
+            is_public: true,
+            owner_id: 1,
+            expires_at: null,
+            created_at: '2026-01-01T00:00:00Z',
+            files: [{ id: 1, filename: 'note.md', path: null, language: 'markdown', size: 12 }],
+          }, { status: 201 });
+        })
+      );
+
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
+      const result = await tool.handler({
+        summary: 'Fallback Title',
+        files: [{ filename: 'note.md', content: '# Hello' }],
+      }, testContext);
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Title: Fallback Title');
+      expect(result.content[0].text).not.toContain('Title: undefined');
+    });
+
+    it('should prefer backend summary when returned and non-empty', async () => {
+      mockServer.use(
+        http.post('http://localhost:8080/api/v1/entries', async () => {
+          return HttpResponse.json({
+            id: 44,
+            slug: 'backend-summary-entry',
+            summary: 'Normalized Backend Summary',
+            tags: [],
+            files: [{ id: 1, filename: 'note.md', path: null, language: 'markdown', size: 12 }],
+            created_at: '2026-01-01T00:00:00Z',
+            expires_at: null,
+            is_public: true,
+          }, { status: 201 });
+        })
+      );
+
+      const tool = createEntryTool(client, 'https://hub.recteon.com');
+      const result = await tool.handler({
+        summary: 'Requested Summary',
+        files: [{ filename: 'note.md', content: '# Hello' }],
+      }, testContext);
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Title: Normalized Backend Summary');
+      expect(result.content[0].text).not.toContain('Title: undefined');
     });
 
     it('should pass is_public to backend', async () => {

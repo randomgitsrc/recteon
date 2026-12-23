@@ -116,10 +116,15 @@ TEAM VISIBILITY:
       }, ctx.userToken);
 
       // Build response with optional suggestions
+      const resolvedTitle =
+        (typeof entry.summary === 'string' && entry.summary.trim().length > 0
+          ? entry.summary.trim()
+          : undefined) ??
+        (params.summary.trim().length > 0 ? params.summary.trim() : undefined);
+      const titleLine = resolvedTitle ? `Title: ${resolvedTitle}\n` : '';
       let responseText = `✓ Entry created successfully
 
-Title: ${entry.summary}
-URL: ${publicUrl}/${entry.slug}
+${titleLine}URL: ${publicUrl}/${entry.slug}
 Slug: ${entry.slug}
 Files: ${entry.files.length}
 Visibility: ${entry.is_public ? 'public' : 'private'}

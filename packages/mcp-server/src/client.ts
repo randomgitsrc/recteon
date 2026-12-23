@@ -7,6 +7,7 @@ import { defaultOAuthStatePath, RecteonOAuthClientProvider } from './oauth-provi
 import { RecteonApiError } from './types.js';
 import type {
   CreateEntryRequest,
+  CreateEntryResponse,
   EntryRawResponse,
   EntryResponse,
   ListEntriesResponse,
@@ -703,8 +704,8 @@ export class RecteonClient {
   async createEntry(
     request: CreateEntryRequest & { primary_path?: string },
     userToken: string,
-  ): Promise<EntryResponse> {
-    return this.request<EntryResponse>('/api/v1/entries', {
+  ): Promise<CreateEntryResponse> {
+    return this.request<CreateEntryResponse>('/api/v1/entries', {
       method: 'POST',
       body: JSON.stringify(request),
     }, userToken);

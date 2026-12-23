@@ -46,6 +46,19 @@ export interface EntryFileResponse {
   size: number;
 }
 
+export interface CreateEntryResponse {
+  id: number;
+  slug: string;
+  url?: string;
+  summary?: string;
+  tags?: string[];
+  files: EntryFileResponse[];
+  owner_id?: number | null;
+  created_at: string;
+  expires_at: string | null;
+  is_public: boolean;
+}
+
 export interface EntryResponse {
   id: number;
   slug: string;
