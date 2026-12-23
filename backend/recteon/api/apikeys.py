@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request
-from sqlmodel import Field, Session, select
+from sqlmodel import Field, Session, SQLModel, select
 
 from recteon.exceptions import ConflictError
-from recteon.models import ApiKey, ApiKeyCreate, ApiKeyCreateResponse, User
+from recteon.models import ApiKey, ApiKeyCreate, User
 from recteon.security.credential_limit import require_non_oauth_auth
 from recteon.services.apikey_service import ApiKeyService, get_apikey_service
 
@@ -16,12 +18,31 @@ router = APIRouter(prefix="/api/v1/apikeys", tags=["apikeys"])
 
 
 class ApiKeyCreateRequest(ApiKeyCreate):
-    """Request schema extending ApiKeyCreate with optional scope restrictions."""
+    """Request schema extending ApiKeyCreate with optional scope and governance fields."""
 
     scopes: list[str] | str | None = Field(
         default=None,
         description="Optional list of scopes (None = full access for compatibility)",
     )
+    display_label: str | None = None
+    agent_key: str | None = None
+    client_type: str | None = None
+    notes: str | None = None
+    default_team_id: int | None = None
+    default_visibility: str | None = None
+    delete_policy: str | None = None
+
+
+class ApiKeyUpdateRequest(SQLModel):
+    """Patch schema for API key governance metadata and policies."""
+
+    display_label: str | None = None
+    agent_key: str | None = None
+    client_type: str | None = None
+    notes: str | None = None
+    default_team_id: int | None = None
+    default_visibility: str | None = None
+    delete_policy: str | None = None
 
 
 def _get_service(request: Request) -> ApiKeyService:
@@ -45,7 +66,7 @@ async def create_api_key(
     request: Request,
     service: ApiKeyService = Depends(_get_service),
     current_user: User = Depends(require_non_oauth_auth),
-) -> ApiKeyCreateResponse:
+) -> dict[str, Any]:
     """Create a new API key. Returns 201 with the plaintext key (shown only once)."""
     # Check name uniqueness for this user
     engine = request.app.state.engine
@@ -64,6 +85,13 @@ async def create_api_key(
         name=data.name,
         expires_in=data.expires_in,
         scopes=_normalize_input_scopes(data.scopes),
+        display_label=data.display_label,
+        agent_key=data.agent_key,
+        client_type=data.client_type,
+        notes=data.notes,
+        default_team_id=data.default_team_id,
+        default_visibility=data.default_visibility,
+        delete_policy=data.delete_policy,
     )
 
 
@@ -75,6 +103,29 @@ async def list_api_keys(
     """List current user's API keys (no secrets or hashes)."""
     keys = service.list_api_keys(current_user.id)
     return {"items": keys}
+
+
+@router.patch("/{key_id}")
+async def update_api_key(
+    key_id: int,
+    data: ApiKeyUpdateRequest,
+    service: ApiKeyService = Depends(_get_service),
+    current_user: User = Depends(require_non_oauth_auth),
+) -> dict[str, Any]:
+    """Update governance metadata/policies for an API key owned by the current user."""
+    return service.update_api_key(
+        key_id=key_id,
+        user_id=current_user.id,
+        is_admin=current_user.is_admin,
+        fields_set=set(data.model_fields_set or set()),
+        display_label=data.display_label,
+        agent_key=data.agent_key,
+        client_type=data.client_type,
+        notes=data.notes,
+        default_team_id=data.default_team_id,
+        default_visibility=data.default_visibility,
+        delete_policy=data.delete_policy,
+    )
 
 
 @router.delete("/expired")

@@ -324,6 +324,43 @@ async def submit_consent(
     if grant.id is None:
         raise _validation_error("server_error", "Failed to persist authorization grant")
 
+    gov_keys = (
+        "display_label",
+        "agent_key",
+        "client_type",
+        "notes",
+        "default_team_id",
+        "default_visibility",
+        "delete_policy",
+    )
+    gov_present = {k for k in gov_keys if k in payload}
+    if gov_present:
+        from sqlmodel import Session
+
+        from recteon.models import OAuthGrant
+        from recteon.services.origin_service import validate_and_normalize_governance
+
+        with Session(store.engine) as session:
+            db_grant = session.get(OAuthGrant, grant.id)
+            if db_grant is not None:
+                updates = validate_and_normalize_governance(
+                    session,
+                    user_id=user_id,
+                    display_label=payload.get("display_label"),
+                    agent_key=payload.get("agent_key"),
+                    client_type=payload.get("client_type"),
+                    notes=payload.get("notes"),
+                    default_team_id=payload.get("default_team_id"),
+                    default_visibility=payload.get("default_visibility"),
+                    delete_policy=payload.get("delete_policy"),
+                    exclude_grant_id=grant.id,
+                    fields_set=gov_present,
+                )
+                for attr, val in updates.items():
+                    setattr(db_grant, attr, val)
+                session.add(db_grant)
+                session.commit()
+
     code = _generate_authorization_code()
     store.save_authorization_code(
         code,
@@ -470,21 +507,117 @@ async def list_oauth_grants(
     request: Request,
     user: User = Depends(require_non_oauth_auth),
 ) -> dict[str, Any]:
+    from sqlmodel import Session
+
+    from recteon.services.origin_service import compute_credential_activity_stats
+
     store = get_oauth_store(request)
     grants = store.list_user_grants(int(user.id or 0))
     client_names = {client.client_id: client.client_name for client in store.list_clients()}
-    return {
-        "items": [
-            {
-                "grant_id": grant.id,
-                "client_id": grant.client_id,
-                "client_name": client_names.get(grant.client_id, grant.client_id),
-                "scopes": sorted(parse_scopes(grant.scopes)),
-                "created_at": utc_iso_z(grant.created_at),
-            }
-            for grant in grants
-        ]
-    }
+    items: list[dict[str, Any]] = []
+    with Session(store.engine) as session:
+        for grant in grants:
+            items.append(
+                {
+                    "grant_id": grant.id,
+                    "client_id": grant.client_id,
+                    "client_name": client_names.get(grant.client_id, grant.client_id),
+                    "scopes": sorted(parse_scopes(grant.scopes)),
+                    "created_at": utc_iso_z(grant.created_at),
+                    "display_label": grant.display_label,
+                    "agent_key": grant.agent_key,
+                    "client_type": grant.client_type,
+                    "notes": grant.notes,
+                    "default_team_id": grant.default_team_id,
+                    "default_visibility": grant.default_visibility,
+                    "delete_policy": grant.delete_policy or "any",
+                    "last_used_at": utc_iso_z(grant.last_used_at) if grant.last_used_at else None,
+                    "last_tool_name": grant.last_tool_name,
+                    "stats": compute_credential_activity_stats(
+                        session, auth_type="oauth", credential_id=grant.id
+                    ),
+                }
+            )
+    return {"items": items}
+
+
+@router.patch("/api/v1/auth/oauth/grants/{grant_id}")
+async def update_oauth_grant(
+    grant_id: int,
+    request: Request,
+    user: User = Depends(require_non_oauth_auth),
+) -> dict[str, Any]:
+    from sqlmodel import Session
+
+    from recteon.models import OAuthGrant
+    from recteon.services.origin_service import (
+        compute_credential_activity_stats,
+        validate_and_normalize_governance,
+    )
+
+    try:
+        payload = await request.json()
+    except Exception:
+        raise _validation_error("invalid_request", "Request body must be valid JSON")
+    if not isinstance(payload, dict):
+        raise _validation_error("invalid_request", "Request body must be a JSON object")
+
+    store = get_oauth_store(request)
+    user_id = int(user.id or 0)
+    gov_keys = (
+        "display_label",
+        "agent_key",
+        "client_type",
+        "notes",
+        "default_team_id",
+        "default_visibility",
+        "delete_policy",
+    )
+    fields_set = {k for k in gov_keys if k in payload}
+    client_names = {client.client_id: client.client_name for client in store.list_clients()}
+
+    with Session(store.engine) as session:
+        grant = session.get(OAuthGrant, grant_id)
+        if grant is None or grant.user_id != user_id:
+            raise NotFoundError("Grant not found")
+
+        updates = validate_and_normalize_governance(
+            session,
+            user_id=user_id,
+            display_label=payload.get("display_label"),
+            agent_key=payload.get("agent_key"),
+            client_type=payload.get("client_type"),
+            notes=payload.get("notes"),
+            default_team_id=payload.get("default_team_id"),
+            default_visibility=payload.get("default_visibility"),
+            delete_policy=payload.get("delete_policy"),
+            exclude_grant_id=grant.id,
+            fields_set=fields_set,
+        )
+        for attr, val in updates.items():
+            setattr(grant, attr, val)
+        session.add(grant)
+        session.commit()
+        session.refresh(grant)
+        return {
+            "grant_id": grant.id,
+            "client_id": grant.client_id,
+            "client_name": client_names.get(grant.client_id, grant.client_id),
+            "scopes": sorted(parse_scopes(grant.scopes)),
+            "created_at": utc_iso_z(grant.created_at),
+            "display_label": grant.display_label,
+            "agent_key": grant.agent_key,
+            "client_type": grant.client_type,
+            "notes": grant.notes,
+            "default_team_id": grant.default_team_id,
+            "default_visibility": grant.default_visibility,
+            "delete_policy": grant.delete_policy or "any",
+            "last_used_at": utc_iso_z(grant.last_used_at) if grant.last_used_at else None,
+            "last_tool_name": grant.last_tool_name,
+            "stats": compute_credential_activity_stats(
+                session, auth_type="oauth", credential_id=grant.id
+            ),
+        }
 
 
 @router.delete("/api/v1/auth/oauth/grants/{grant_id}")

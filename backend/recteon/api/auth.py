@@ -213,16 +213,26 @@ async def logout(request: Request, response: Response):
 
 
 @router.get("/me")
-async def get_me(user: User = Depends(require_auth)) -> UserResponse:
-    """Get current authenticated user info."""
-    return UserResponse(
+async def get_me(request: Request, user: User = Depends(require_auth)) -> dict[str, Any]:
+    """Get current authenticated user info (plus credential introspection for OAuth/API key)."""
+    from recteon.services.origin_service import build_credential_introspection
+
+    payload = UserResponse(
         id=user.id,
         username=user.username,
         display_name=user.display_name,
         is_active=user.is_active,
         is_admin=user.is_admin,
         created_at=user.created_at,
-    )
+    ).model_dump(mode="json")
+
+    cred = getattr(request.state, "credential", None)
+    if cred is not None:
+        with Session(request.app.state.engine) as session:
+            introspection = build_credential_introspection(session, cred)
+        if introspection is not None:
+            payload["credential"] = introspection
+    return payload
 
 
 @router.patch("/me")

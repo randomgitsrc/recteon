@@ -114,7 +114,7 @@ tasks:
   - id: T005
     milestone: G4-M2
     title: "Implement credential governance APIs, delete_policy own_only enforcement, activity stats, and public privacy boundary"
-    status: TODO
+    status: IN_REVIEW
     clauses:
       - G4-C4
     context_files:
