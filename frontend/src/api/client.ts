@@ -437,6 +437,7 @@ class RecteonAPI {
       clientType: key.client_type ?? null,
       notes: key.notes ?? null,
       defaultTeamId: key.default_team_id ?? null,
+      defaultTeamSlug: key.default_team_slug ?? null,
       defaultVisibility: key.default_visibility ?? null,
       deletePolicy: key.delete_policy ?? 'any',
       scopes: key.scopes ?? null,

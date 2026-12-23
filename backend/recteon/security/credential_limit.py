@@ -158,6 +158,6 @@ def require_trusted_management_auth(
         credential = ensure_first_party_credential(request)
         if credential is not None and credential.kind is CredentialKind.API_KEY:
             raise ForbiddenError(
-                "API keys cannot manage credential governance policies; use an interactive session"
+                "API keys are not permitted for account or credential management operations; use an interactive session"
             )
     return user

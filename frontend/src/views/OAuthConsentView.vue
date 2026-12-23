@@ -127,7 +127,7 @@
                 <label class="oauth-consent-field">
                   <span>{{ t.deletePolicy }}</span>
                   <select v-model="deletePolicy" data-testid="consent-delete-policy">
-                    <option value="any">Any entry</option>
+                    <option value="any">Any entry (Current default)</option>
                     <option value="own_only">Own entries only (Recommended)</option>
                     <option value="disabled">Disabled (read/write only)</option>
                   </select>
@@ -145,6 +145,10 @@
               </label>
             </div>
           </details>
+
+          <p class="oauth-consent-effective-policy" data-testid="oauth-consent-effective-policy">
+            {{ effectivePolicySummary }}
+          </p>
 
           <p v-if="submitError" class="oauth-consent-error" data-testid="oauth-consent-submit-error" role="alert">
             {{ submitError }}
@@ -245,7 +249,7 @@ const t = {
   submitting: 'Submitting…',
   approvedHint: 'Authorization approved. Returning to the application…',
   deniedHint: 'Authorization denied. Returning to the application…',
-  existingNotice: 'You have already authorized this application. Approving again reuses the existing grant.',
+  existingNotice: 'You have already authorized this application. Your saved settings are loaded below — leave them as-is to keep, edit to update, or clear a field to reset it.',
   unknownScope: 'Access this account',
   governanceTitle: 'Optional: Name & set default policies',
   displayLabel: 'Connection Label',
@@ -253,7 +257,8 @@ const t = {
   agentKey: 'Agent Key',
   agentKeyHint: 'Short unique ID for filtering entries by agent (reusable after revocation).',
   defaultVisibility: 'Default Visibility',
-  useGlobalDefault: 'Use account default',
+  useGlobalDefault: 'Use account default (Current default)',
+  teamRequiredError: 'Please select a default team or choose a different visibility.',
   deletePolicy: 'Delete Policy',
   defaultTeam: 'Default Team',
   selectTeam: 'Select a team…',
@@ -288,6 +293,33 @@ const authState = computed<'loading' | 'authenticated' | 'anonymous'>(() => {
 const clientName = computed(() => context.value?.client_name || context.value?.client_id || '')
 const suggestedAgentKey = computed(() => suggestAgentKey(clientName.value))
 const scopes = computed(() => context.value?.scopes ?? [])
+
+const effectivePolicySummary = computed(() => {
+  let visLabel = 'Account default'
+  if (defaultVisibility.value === 'private') {
+    visLabel = 'Private'
+  } else if (defaultVisibility.value === 'public') {
+    visLabel = 'Public'
+  } else if (defaultVisibility.value === 'team') {
+    const matched = availableTeams.value.find(
+      (tm) => tm.slug === String(defaultTeamId.value),
+    )
+    visLabel = matched ? `Team (${matched.name})` : defaultTeamId.value ? `Team (${defaultTeamId.value})` : 'Team (select a team)'
+  }
+  const delLabel =
+    deletePolicy.value === 'own_only'
+      ? 'Own entries only'
+      : deletePolicy.value === 'disabled'
+        ? 'Disabled'
+        : 'Any entry'
+  return `Effective policy: Visibility ${visLabel} · Delete ${delLabel}`
+})
+
+watch(defaultVisibility, (vis) => {
+  if (vis !== 'team') {
+    defaultTeamId.value = ''
+  }
+})
 
 function describeScope(scope: string): string {
   return SCOPE_DESCRIPTIONS[scope] ?? t.unknownScope
@@ -371,6 +403,24 @@ async function loadContext(): Promise<void> {
     } catch {
       availableTeams.value = []
     }
+    if (data.already_granted && data.existing_governance) {
+      const eg = data.existing_governance
+      displayLabel.value = eg.display_label ?? ''
+      agentKey.value = eg.agent_key ?? ''
+      deletePolicy.value = eg.delete_policy ?? 'any'
+      if (eg.default_visibility) {
+        defaultVisibility.value = eg.default_visibility
+      } else if (eg.default_team_id != null || eg.default_team_slug) {
+        defaultVisibility.value = 'team'
+      } else {
+        defaultVisibility.value = ''
+      }
+      if (defaultVisibility.value === 'team') {
+        defaultTeamId.value = eg.default_team_slug ?? (eg.default_team_id != null ? String(eg.default_team_id) : '')
+      } else {
+        defaultTeamId.value = ''
+      }
+    }
   } catch (err) {
     const info = extractErrorInfo(err)
     errorMessage.value = info.message
@@ -409,14 +459,31 @@ async function decide(decision: 'approve' | 'deny'): Promise<void> {
       csrf_token: csrfToken,
     }
     if (decision === 'approve') {
+      if (defaultVisibility.value === 'team' && !String(defaultTeamId.value || '').trim()) {
+        submitError.value = t.teamRequiredError
+        state.value = previous
+        return
+      }
       const trimmedLabel = displayLabel.value.trim()
       const trimmedAgentKey = agentKey.value.trim()
-      if (trimmedLabel) payload.display_label = trimmedLabel
-      if (trimmedAgentKey) payload.agent_key = trimmedAgentKey
-      if (defaultVisibility.value) payload.default_visibility = defaultVisibility.value
-      if (deletePolicy.value && deletePolicy.value !== 'any') payload.delete_policy = deletePolicy.value
-      if (defaultVisibility.value === 'team' && defaultTeamId.value) {
-        payload.default_team_id = String(defaultTeamId.value)
+      const isReauth = Boolean(context.value.already_granted)
+      if (isReauth) {
+        payload.display_label = trimmedLabel || null
+        payload.agent_key = trimmedAgentKey || null
+        payload.default_visibility = defaultVisibility.value || null
+        payload.delete_policy = deletePolicy.value || 'any'
+        payload.default_team_id =
+          defaultVisibility.value === 'team' && defaultTeamId.value
+            ? String(defaultTeamId.value)
+            : null
+      } else {
+        if (trimmedLabel) payload.display_label = trimmedLabel
+        if (trimmedAgentKey) payload.agent_key = trimmedAgentKey
+        if (defaultVisibility.value) payload.default_visibility = defaultVisibility.value
+        if (deletePolicy.value && deletePolicy.value !== 'any') payload.delete_policy = deletePolicy.value
+        if (defaultVisibility.value === 'team' && defaultTeamId.value) {
+          payload.default_team_id = String(defaultTeamId.value)
+        }
       }
     }
     const result = await submitConsent(payload, csrfToken)
@@ -721,5 +788,10 @@ watch(authState, (next) => {
   font-size: 11px;
   line-height: 1.4;
   opacity: 0.7;
+}
+.oauth-consent-effective-policy {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary, #64748b);
 }
 </style>

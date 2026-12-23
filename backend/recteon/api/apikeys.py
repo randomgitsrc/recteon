@@ -27,7 +27,7 @@ class ApiKeyCreateRequest(ApiKeyCreate):
     agent_key: str | None = None
     client_type: str | None = None
     notes: str | None = None
-    default_team_id: int | None = None
+    default_team_id: int | str | None = None
     default_visibility: str | None = None
     delete_policy: str | None = None
 
@@ -39,7 +39,7 @@ class ApiKeyUpdateRequest(SQLModel):
     agent_key: str | None = None
     client_type: str | None = None
     notes: str | None = None
-    default_team_id: int | None = None
+    default_team_id: int | str | None = None
     default_visibility: str | None = None
     delete_policy: str | None = None
 

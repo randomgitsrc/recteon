@@ -128,7 +128,8 @@ export interface ApiKeyResponse {
   agent_key?: string | null
   client_type?: string | null
   notes?: string | null
-  default_team_id?: number | null
+  default_team_id?: number | string | null
+  default_team_slug?: string | null
   default_visibility?: 'private' | 'team' | 'public' | null
   delete_policy?: 'any' | 'own_only' | 'disabled' | null
   scopes?: string[] | null

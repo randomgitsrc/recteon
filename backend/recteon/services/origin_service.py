@@ -230,6 +230,7 @@ def validate_and_normalize_governance(
     delete_policy: str | None = None,
     exclude_api_key_id: int | None = None,
     exclude_grant_id: int | None = None,
+    existing_default_team_id: int | None = None,
     fields_set: set[str] | None = None,
 ) -> dict[str, Any]:
     """Validate optional credential governance metadata and return normalized updates."""
@@ -336,6 +337,26 @@ def validate_and_normalize_governance(
                 )
             updates["delete_policy"] = pol
 
+    # Enforce consistency between default_visibility and default_team_id so a hidden
+    # stale default_team_id can never silently keep routing entries to a team.
+    if "default_visibility" in updates:
+        vis_val = updates["default_visibility"]
+        if vis_val in ("private", "public"):
+            if "default_team_id" in updates and updates["default_team_id"] is not None:
+                raise ParameterValidationError(
+                    "default_team_id can only be set when default_visibility is 'team' or unset"
+                )
+            updates["default_team_id"] = None
+        elif vis_val is None:
+            if "default_team_id" not in updates:
+                updates["default_team_id"] = None
+        elif vis_val == "team":
+            effective_team_id = updates.get("default_team_id", existing_default_team_id)
+            if effective_team_id is None:
+                raise ParameterValidationError(
+                    "default_team_id is required when default_visibility is 'team'"
+                )
+
     return updates
 
 
@@ -406,13 +427,23 @@ def build_credential_introspection(
     if credential.kind not in (CredentialKind.OAUTH_ACCESS_TOKEN, CredentialKind.API_KEY):
         return None
     hydrate_credential(session, credential)
+    vis_norm = (credential.default_visibility or "").strip().lower()
+    effective_team_id = (
+        None if vis_norm in ("private", "public") else credential.default_team_id
+    )
+    default_team_slug = (
+        resolve_default_team_slug(session, credential)
+        if effective_team_id is not None
+        else None
+    )
     return {
         "id": credential.effective_credential_id,
         "auth_type": credential.effective_auth_type,
         "agent_key": credential.agent_key,
         "display_label": credential.display_label,
         "client_type": credential.client_type,
-        "default_team_id": credential.default_team_id,
+        "default_team_id": effective_team_id,
+        "default_team_slug": default_team_slug,
         "default_visibility": credential.default_visibility,
         "delete_policy": credential.delete_policy or "any",
         "scopes": sorted(credential.scopes) if credential.scopes else [],

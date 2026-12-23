@@ -80,21 +80,28 @@
             <label class="edit-field">
               <span>Default Visibility</span>
               <select v-model="editForm.default_visibility">
-                <option value="">Global default</option>
-                <option value="private">Private</option>
-                <option value="team">Team</option>
+                <option value="">Account default (Current default)</option>
+                <option value="private">Private (Recommended)</option>
+                <option value="team" :disabled="availableTeams.length === 0">
+                  {{ availableTeams.length === 0 ? 'Team (No teams yet)' : 'Team' }}
+                </option>
                 <option value="public">Public</option>
               </select>
             </label>
-            <label class="edit-field">
-              <span>Default Team ID</span>
-              <input v-model="editForm.default_team_id" type="number" min="1" placeholder="Optional" />
+            <label v-if="editForm.default_visibility === 'team'" class="edit-field">
+              <span>Default Team</span>
+              <select v-model="editForm.default_team_id">
+                <option value="">Select a team…</option>
+                <option v-for="team in availableTeams" :key="team.slug" :value="team.slug">
+                  {{ team.name }}
+                </option>
+              </select>
             </label>
             <label class="edit-field">
               <span>Delete Policy</span>
               <select v-model="editForm.delete_policy">
-                <option value="any">Any</option>
-                <option value="own_only">Own entries only</option>
+                <option value="any">Any (Current default)</option>
+                <option value="own_only">Own entries only (Recommended)</option>
                 <option value="disabled">Disabled</option>
               </select>
             </label>
@@ -171,17 +178,28 @@
                   <div class="form-field">
                     <label for="key-default-visibility">Default Visibility</label>
                     <select id="key-default-visibility" v-model="newKeyGov.default_visibility" :disabled="creating">
-                      <option value="">Global default</option>
-                      <option value="private">Private</option>
-                      <option value="team">Team</option>
+                      <option value="">Account default (Current default)</option>
+                      <option value="private">Private (Recommended)</option>
+                      <option value="team" :disabled="availableTeams.length === 0">
+                        {{ availableTeams.length === 0 ? 'Team (No teams yet)' : 'Team' }}
+                      </option>
                       <option value="public">Public</option>
+                    </select>
+                  </div>
+                  <div v-if="newKeyGov.default_visibility === 'team'" class="form-field">
+                    <label for="key-default-team">Default Team</label>
+                    <select id="key-default-team" v-model="newKeyGov.default_team_id" :disabled="creating">
+                      <option value="">Select a team…</option>
+                      <option v-for="team in availableTeams" :key="team.slug" :value="team.slug">
+                        {{ team.name }}
+                      </option>
                     </select>
                   </div>
                   <div class="form-field">
                     <label for="key-delete-policy">Delete Policy</label>
                     <select id="key-delete-policy" v-model="newKeyGov.delete_policy" :disabled="creating">
-                      <option value="any">Any</option>
-                      <option value="own_only">Own entries only</option>
+                      <option value="any">Any (Current default)</option>
+                      <option value="own_only">Own entries only (Recommended)</option>
                       <option value="disabled">Disabled</option>
                     </select>
                   </div>
@@ -240,13 +258,14 @@ import BaseButton from '@/components/BaseButton.vue'
 import BaseBadge from '@/components/BaseBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import type { ApiKey, ApiKeyCreateResult } from '@/types'
+import type { ApiKey, ApiKeyCreateResult, Team } from '@/types'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const toast = useToast()
 
 const keys = ref<ApiKey[]>([])
+const availableTeams = ref<Team[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -257,6 +276,7 @@ const newKeyGov = reactive({
   display_label: '',
   agent_key: '',
   client_type: '',
+  default_team_id: '',
   default_visibility: '' as '' | 'private' | 'team' | 'public',
   delete_policy: 'any' as 'any' | 'own_only' | 'disabled',
 })
@@ -294,6 +314,7 @@ watch(showCreate, async (v) => {
     newKeyGov.display_label = ''
     newKeyGov.agent_key = ''
     newKeyGov.client_type = ''
+    newKeyGov.default_team_id = ''
     newKeyGov.default_visibility = ''
     newKeyGov.delete_policy = 'any'
     createError.value = null
@@ -305,8 +326,18 @@ watch(showCreate, async (v) => {
 onMounted(() => {
   if (authStore.authState === 'authenticated') {
     loadKeys()
+    void loadTeams()
   }
 })
+
+async function loadTeams() {
+  try {
+    const teamList = await api.listTeams()
+    availableTeams.value = [...(teamList?.owned ?? []), ...(teamList?.joined ?? [])]
+  } catch {
+    availableTeams.value = []
+  }
+}
 
 watch(() => authStore.authState, (state) => {
   if (state === 'authenticated' && keys.value.length === 0 && !loading.value && !error.value) {
@@ -328,6 +359,10 @@ async function loadKeys() {
 
 async function handleCreate() {
   if (!newKeyName.value.trim()) return
+  if (newKeyGov.default_visibility === 'team' && !newKeyGov.default_team_id.trim()) {
+    createError.value = 'Please select a default team or choose a different visibility.'
+    return
+  }
   creating.value = true
   createError.value = null
   try {
@@ -338,6 +373,7 @@ async function handleCreate() {
         display_label: newKeyGov.display_label.trim() || undefined,
         agent_key: newKeyGov.agent_key.trim() || undefined,
         client_type: newKeyGov.client_type.trim() || undefined,
+        default_team_id: newKeyGov.default_visibility === 'team' && newKeyGov.default_team_id.trim() ? newKeyGov.default_team_id.trim() : undefined,
         default_visibility: newKeyGov.default_visibility || undefined,
         delete_policy: newKeyGov.delete_policy,
       },
@@ -363,22 +399,26 @@ function toggleEdit(key: ApiKey) {
   editForm.agent_key = key.agentKey ?? ''
   editForm.client_type = key.clientType ?? ''
   editForm.notes = key.notes ?? ''
-  editForm.default_team_id = key.defaultTeamId != null ? String(key.defaultTeamId) : ''
-  editForm.default_visibility = key.defaultVisibility ?? ''
+  editForm.default_visibility = key.defaultVisibility ?? (key.defaultTeamId != null ? 'team' : '')
+  editForm.default_team_id = editForm.default_visibility === 'team' ? (key.defaultTeamSlug ?? (key.defaultTeamId != null ? String(key.defaultTeamId) : '')) : ''
   editForm.delete_policy = key.deletePolicy ?? 'any'
 }
 
 async function saveEdit(key: ApiKey) {
+  if (editForm.default_visibility === 'team' && !editForm.default_team_id.trim()) {
+    editError.value = 'Please select a default team or choose a different visibility.'
+    return
+  }
   savingId.value = key.id
   editError.value = null
   try {
-    const teamIdNum = editForm.default_team_id.trim() ? Number(editForm.default_team_id.trim()) : null
+    const teamVal = editForm.default_visibility === 'team' && editForm.default_team_id.trim() ? editForm.default_team_id.trim() : null
     const updated = await api.updateApiKey(key.id, {
       display_label: editForm.display_label.trim() || null,
       agent_key: editForm.agent_key.trim() || null,
       client_type: editForm.client_type.trim() || null,
       notes: editForm.notes.trim() || null,
-      default_team_id: teamIdNum && Number.isFinite(teamIdNum) ? teamIdNum : null,
+      default_team_id: teamVal,
       default_visibility: editForm.default_visibility || null,
       delete_policy: editForm.delete_policy,
     })
