@@ -32,6 +32,72 @@ jobs:
   # 校验 .agents/config.json、lock.json 与 current/ 不变量
   # 始终在所有 push / pull_request / workflow_dispatch 上运行
   # ──────────────────────────────────────────
+  # ──────────────────────────────────────────
+  # Job -1: 变更范围检测（纯文档/归档与 dev/auto-dev 同步跳过重型构建，主干与手动触发永远全量）
+  # ──────────────────────────────────────────
+  changes:
+    name: Detect Change Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_heavy: ${{ steps.finalize.outputs.run_heavy }}
+      reason: ${{ steps.finalize.outputs.reason }}
+    steps:
+      - name: Detect whether heavy build/test/E2E jobs are needed
+        id: detect
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.event_name == 'pull_request'
+        run: |
+          echo "run_heavy=true" >> "$GITHUB_OUTPUT"
+          echo "reason=full-ci-required (${{ github.event_name }} on ${{ github.ref }})" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.detect.outputs.run_heavy == ''
+        with:
+          fetch-depth: 0
+
+      - name: Evaluate branch diff against origin/main
+        id: diff_check
+        if: steps.detect.outputs.run_heavy == ''
+        run: |
+          git fetch origin main --depth=50 2>/dev/null || true
+          if [ "${{ github.ref }}" = "refs/heads/dev/auto-dev" ] && git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+            echo "run_heavy=false" >> "$GITHUB_OUTPUT"
+            echo "reason=dev/auto-dev fast-forward sync from verified main" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+            echo "run_heavy=true" >> "$GITHUB_OUTPUT"
+            echo "reason=origin/main unavailable" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only origin/main...HEAD || true)
+          if [ -z "$CHANGED" ]; then
+            echo "run_heavy=false" >> "$GITHUB_OUTPUT"
+            echo "reason=no diff against origin/main" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NON_DOC=$(echo "$CHANGED" | grep -Ev '^(\.agents/|docs/|[^/]+\.md$|CHANGELOG\.md$)' || true)
+          if [ -z "$NON_DOC" ]; then
+            echo "run_heavy=false" >> "$GITHUB_OUTPUT"
+            echo "reason=docs/protocol-only changes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_heavy=true" >> "$GITHUB_OUTPUT"
+            echo "reason=code/workflow/config changes detected" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Finalize outputs
+        id: finalize
+        if: always()
+        run: |
+          RUN_HEAVY="${{ steps.detect.outputs.run_heavy || steps.diff_check.outputs.run_heavy || 'true' }}"
+          REASON="${{ steps.detect.outputs.reason || steps.diff_check.outputs.reason || 'default-full' }}"
+          echo "run_heavy=$RUN_HEAVY" >> "$GITHUB_OUTPUT"
+          echo "reason=$REASON" >> "$GITHUB_OUTPUT"
+          echo "Change scope: run_heavy=$RUN_HEAVY ($REASON)"
+
   protocol-gate:
     name: Forge Protocol Gate
     runs-on: ubuntu-latest
@@ -73,6 +139,7 @@ jobs:
   # 避免 pull_request 事件重复跑重型构建/测试。
   # ──────────────────────────────────────────
   backend-test:
+    needs: [changes]
     name: Backend Tests (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -88,11 +155,17 @@ jobs:
       )
 
     steps:
+      - name: Skip heavy job when not needed
+        if: needs.changes.outputs.run_heavy != 'true'
+        run: echo "⏭️ Skipping ${{ github.job }} (${{ needs.changes.outputs.reason }})"
+
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run_heavy == 'true'
         with:
           fetch-depth: 1
 
       - name: Set up Python 3.12
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -102,11 +175,13 @@ jobs:
             backend/requirements.lock
 
       - name: Install dependencies
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd backend
           pip install -c requirements.lock -e ".[test,dev]"
 
       - name: Lint (ruff)
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd backend
           ruff check recteon tests
@@ -115,18 +190,20 @@ jobs:
       # 前端完整构建已由并行 Job `frontend-build` 独立负责，此处直接生成最小 SPA index.html 桩文件，
       # 省去重复安装 Node.js 与执行 npm ci && npm run build 的 ~40s 开销。
       - name: Prepare minimal SPA dist stub for catch-all route tests
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           mkdir -p frontend/dist
           test -f frontend/dist/index.html || printf '<!doctype html><html><head><title>Recteon</title></head><body><div id="app"></div></body></html>\n' > frontend/dist/index.html
 
       - name: Run tests (parallel via pytest-xdist)
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd backend
           python3 -m pytest tests/ -n auto -q --tb=short \
             --junit-xml=../test-results/backend.xml
 
       - name: Upload test results
-        if: always()
+        if: needs.changes.outputs.run_heavy == 'true' && (always())
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-results
@@ -138,6 +215,7 @@ jobs:
   # 确保 TypeScript 编译通过、构建不报错
   # ──────────────────────────────────────────
   frontend-build:
+    needs: [changes]
     name: Frontend Build & Type Check
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -153,11 +231,17 @@ jobs:
       )
 
     steps:
+      - name: Skip heavy job when not needed
+        if: needs.changes.outputs.run_heavy != 'true'
+        run: echo "⏭️ Skipping ${{ github.job }} (${{ needs.changes.outputs.reason }})"
+
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run_heavy == 'true'
         with:
           fetch-depth: 1
 
       - name: Set up Node.js
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -165,26 +249,31 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd frontend
           npm ci
 
       - name: Type check (vue-tsc)
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd frontend
           npx vue-tsc --noEmit
 
       - name: Run unit tests (Vitest)
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd frontend
           npm run test:unit
 
       - name: Build
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd frontend
           npx vite build
 
       - name: Verify build output
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           test -f frontend/dist/index.html || (echo "❌ index.html missing" && exit 1)
           echo "✅ Build output verified"
@@ -196,6 +285,7 @@ jobs:
   # 需要真实 backend 的目录），新增测试文件会被自动纳入，无需逐文件登记。
   # ──────────────────────────────────────────
   mcp-test:
+    needs: [changes]
     name: MCP Server Tests (vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -211,11 +301,17 @@ jobs:
       )
 
     steps:
+      - name: Skip heavy job when not needed
+        if: needs.changes.outputs.run_heavy != 'true'
+        run: echo "⏭️ Skipping ${{ github.job }} (${{ needs.changes.outputs.reason }})"
+
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run_heavy == 'true'
         with:
           fetch-depth: 1
 
       - name: Set up Node.js
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -223,16 +319,19 @@ jobs:
           cache-dependency-path: packages/mcp-server/package-lock.json
 
       - name: Install dependencies
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd packages/mcp-server
           npm ci
 
       - name: Build
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd packages/mcp-server
           npm run build
 
       - name: Run unit tests
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd packages/mcp-server
           npm run test:unit
@@ -311,6 +410,7 @@ jobs:
   # 实测 /health 200/503、/metrics 403、OAuth AS/PRM 与 MCP 鉴权内省（零公网凭证依赖）
   # ──────────────────────────────────────────
   cloud-stack-verify:
+    needs: [changes]
     name: Cloud Stack & Docker Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -326,14 +426,21 @@ jobs:
       )
 
     steps:
+      - name: Skip heavy job when not needed
+        if: needs.changes.outputs.run_heavy != 'true'
+        run: echo "⏭️ Skipping ${{ github.job }} (${{ needs.changes.outputs.reason }})"
+
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run_heavy == 'true'
         with:
           fetch-depth: 1
 
       - name: Set up Docker Buildx
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Build official recteon Docker image (BuildKit GHA cache)
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -344,6 +451,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=recteon-verify-backend
 
       - name: Build official mcp-server Docker image (BuildKit GHA cache)
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: docker/build-push-action@v6
         with:
           context: packages/mcp-server
@@ -354,6 +462,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=recteon-verify-mcp
 
       - name: Verify isolated Cloud Compose, Caddy, OAuth/MCP & Docker builds
+        if: needs.changes.outputs.run_heavy == 'true'
         env:
           DOCKER_BUILDKIT_GHA_CACHE: "1"
         run: bash scripts/verify-cloud-stack.sh
@@ -362,6 +471,7 @@ jobs:
   # 覆盖自托管纯 HTTP Cookie 认证、键盘滚动、滚动架构与 Mermaid/图表渲染
   # ──────────────────────────────────────────
   e2e:
+    needs: [changes]
     name: Playwright E2E
     # Playwright 1.60.x requires ubuntu-24.04; ubuntu-latest migrated to 26.04
     runs-on: ubuntu-24.04
@@ -378,11 +488,17 @@ jobs:
       )
 
     steps:
+      - name: Skip heavy job when not needed
+        if: needs.changes.outputs.run_heavy != 'true'
+        run: echo "⏭️ Skipping ${{ github.job }} (${{ needs.changes.outputs.reason }})"
+
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run_heavy == 'true'
         with:
           fetch-depth: 1
 
       - name: Set up Python 3.12
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -392,6 +508,7 @@ jobs:
             backend/requirements.lock
 
       - name: Set up Node.js
+        if: needs.changes.outputs.run_heavy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -399,17 +516,20 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install backend dependencies
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd backend
           pip install -c requirements.lock -e .
 
-      - name: Install frontend dependencies & build
+      - name: Install frontend dependencies & build (skip redundant vue-tsc)
+        if: needs.changes.outputs.run_heavy == 'true'
         run: |
           cd frontend
           npm ci
-          npm run build
+          npx vite build
 
       - name: Cache Playwright Chromium
+        if: needs.changes.outputs.run_heavy == 'true'
         id: playwright-cache
         uses: actions/cache@v4
         with:
@@ -417,6 +537,7 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
 
       - name: Install Playwright Chromium
+        if: needs.changes.outputs.run_heavy == 'true'
         working-directory: frontend
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
@@ -426,6 +547,7 @@ jobs:
           fi
 
       - name: Run Playwright E2E suite
+        if: needs.changes.outputs.run_heavy == 'true'
         env:
           E2E_PROJECT: chromium
         run: |
@@ -437,7 +559,7 @@ jobs:
             e2e/verify-mermaid.spec.ts
 
       - name: Upload Playwright report & traces on failure
-        if: failure()
+        if: needs.changes.outputs.run_heavy == 'true' && (failure())
         uses: actions/upload-artifact@v4
         with:
           name: playwright-e2e-report

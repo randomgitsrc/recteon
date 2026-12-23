@@ -12,7 +12,7 @@ SHELL := /bin/bash
 LOG_DIR ?= /tmp/recteon-bg
 $(shell mkdir -p $(LOG_DIR))
 
-.PHONY: help ship build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry publish-test bg-clean
+.PHONY: help ship pre-push build build-frontend build-backend build-fast test test-quick test-failed test-frontend test-backend lint lint-fix typecheck guard-venv publish clean install dev debug debug-quick debug-build debug-start debug-stop debug-seed debug-restart debug-test debug-verify-isolation debug-test-mcp debug-status verify-local pre-publish pre-publish-quick bump-version bump-mcp-version sync-version-docs doc-checklist check-docs check-env-vars doc-audit setup-hooks build-mcp test-mcp-unit test-mcp pre-publish-npm publish-npm publish-npm-dry publish-test bg-clean
 
 # Default target
 help:
@@ -862,3 +862,7 @@ setup-hooks:
 	@echo "云端保护（GitHub Actions，push 后自动触发）："
 	@echo "  - ci.yml: 后端测试 + 前端构建 + 文档一致性"
 	@echo "  - publish.yml: push vX.Y.Z tag 时自动发布"
+
+# Fast 5s local gate before git push
+pre-push:
+	@cd "$(CURDIR)" && sh scripts/pre-push-check.sh
