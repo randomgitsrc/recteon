@@ -36,8 +36,9 @@ class TestT020MainCiGate:
     """BDD verification for T020 (post-merge CI gate on main)."""
 
     def test_bdd_1_ci_workflow_is_dispatchable(self):
-        """Given ci.yml, Then it accepts workflow_dispatch while keeping push/pull_request,
-        the `.agents/**` path ignore, and the cancel-in-progress concurrency group."""
+        """Given ci.yml, Then it accepts workflow_dispatch and push (without redundant
+        pull_request triggers that produce github-actions[bot] action_required/jobs=0 noise),
+        keeps the `.agents/**` path ignore, and uses cancel-in-progress concurrency."""
         workflow = yaml.safe_load(_read(CI_WORKFLOW))
         triggers = _triggers(workflow)
 
@@ -46,7 +47,7 @@ class TestT020MainCiGate:
             "push event, so main can only be verified by an explicit dispatch"
         )
         assert "push" in triggers
-        assert "pull_request" in triggers
+        assert "pull_request" not in triggers
         assert ".agents/lock.json" in triggers["push"]["paths-ignore"]
         assert workflow["concurrency"]["cancel-in-progress"] is True
 
