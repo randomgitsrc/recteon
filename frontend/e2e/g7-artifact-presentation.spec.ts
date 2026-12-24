@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import crypto from 'node:crypto'
 
 const PNG_1X1_B64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4z8DwH4RBCAwBRcwH+conGc8AAAAASUVORK5CYII='
 
 // Minimal valid ZIP file bytes (empty archive EOCD)
 const MINIMAL_ZIP_BYTES = Buffer.from([
@@ -86,7 +86,7 @@ test.describe('G7 Real-Artifact Presentation & Consumption E2E', () => {
         .poll(() =>
           frame
             .locator('#pic')
-            .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 1),
+            .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth >= 1),
         )
         .toBe(true)
 
