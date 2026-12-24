@@ -41,7 +41,7 @@
       </button>
     </div>
 
-    <!-- 注入跳过报表反馈条（来自 iframe postMessage） -->
+    <!-- 注入跳过报表反馈条（来自服务端 /render-report 权威诊断） -->
     <div
       v-if="showInjectReportBanner"
       data-testid="inject-report-banner"
@@ -198,9 +198,11 @@ const showRelativePathWarning = computed(() =>
   relativePathWarningCount.value > 0 && !relativePathWarningDismissed.value
 )
 
-// ── 注入报表与跨文件导航 postMessage 通道 ────────────────────────────────
+// ── 服务端权威注入报表与跨文件导航通道 ──────────────────────────────────
 const injectReport = ref<InjectReport | null>(null)
 const injectReportDismissed = ref(false)
+let reportAbortController: AbortController | null = null
+let reportRequestSeq = 0
 
 const skippedItems = computed(() => injectReport.value?.skipped ?? [])
 const showInjectReportBanner = computed(() =>
@@ -235,15 +237,8 @@ function handleIframeMessage(event: MessageEvent) {
   const data = event.data
   if (!data || typeof data !== 'object') return
 
-  if (data.type === 'recteon:inject-report' && data.report && typeof data.report === 'object') {
-    const report = data.report as InjectReport
-    if (Array.isArray(report.skipped)) {
-      injectReport.value = report
-      injectReportDismissed.value = false
-    }
-    return
-  }
-
+  // Only allow allowlisted sibling file navigation from the sandboxed iframe.
+  // Never trust untrusted iframe messages for server-side injection diagnostics.
   if (data.type === 'recteon:navigate-file' && typeof data.fileId === 'number') {
     if (props.siblingFileIds?.includes(data.fileId)) {
       emit('navigate-file', data.fileId)
@@ -257,6 +252,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('message', handleIframeMessage)
+  reportAbortController?.abort()
+  reportAbortController = null
 })
 
 function countRelativePaths(html: string): number {
@@ -276,17 +273,67 @@ function countRelativePaths(html: string): number {
   }).length
 }
 
-// ── renderUrl ─────────────────────────────────────────────────────────────
+function getCurrentShareToken(): string | null {
+  if (typeof window === 'undefined') return null
+  return new URLSearchParams(window.location.search).get('share')
+}
+
+// ── renderUrl & renderReportUrl ───────────────────────────────────────────
 const renderUrl = computed(() => {
   if (!props.content || !props.fileId || !props.slug) return null
   if (props.loadingSiblings) return null
   if (isBlockedBySize.value && !manuallyTriggered.value) return null
-  let url = `/api/v1/entries/${props.slug}/files/${props.fileId}/render`
+  const params = new URLSearchParams()
   if (props.siblingFileIds && props.siblingFileIds.length > 0) {
-    url += `?inject=${props.siblingFileIds.join(',')}`
+    params.set('inject', 'auto')
   }
-  return url
+  const share = getCurrentShareToken()
+  if (share) {
+    params.set('share', share)
+  }
+  const qs = params.toString()
+  return `/api/v1/entries/${props.slug}/files/${props.fileId}/render${qs ? `?${qs}` : ''}`
 })
+
+const renderReportUrl = computed(() => {
+  if (!renderUrl.value) return null
+  if (!props.siblingFileIds || props.siblingFileIds.length === 0) return null
+  const params = new URLSearchParams({ inject: 'auto' })
+  const share = getCurrentShareToken()
+  if (share) {
+    params.set('share', share)
+  }
+  return `/api/v1/entries/${props.slug}/files/${props.fileId}/render-report?${params.toString()}`
+})
+
+async function fetchRenderReport(url: string | null) {
+  reportAbortController?.abort()
+  reportAbortController = null
+  const seq = ++reportRequestSeq
+  injectReport.value = null
+
+  if (!url || typeof fetch !== 'function') {
+    return
+  }
+
+  const controller = new AbortController()
+  reportAbortController = controller
+  try {
+    const resp = await fetch(url, {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+    if (seq !== reportRequestSeq || !resp.ok) return
+    const data = await resp.json()
+    if (seq !== reportRequestSeq) return
+    if (data && typeof data === 'object' && Array.isArray(data.skipped)) {
+      injectReport.value = data as InjectReport
+      injectReportDismissed.value = false
+    }
+  } catch {
+    // Ignore aborted or offline report fetch errors; rendering remains intact.
+  }
+}
 
 // ── iframe 加载状态 ───────────────────────────────────────────────────────
 const isLoading = ref(false)
@@ -318,6 +365,15 @@ watch(() => props.siblingFileIds, () => {
   injectReportDismissed.value = false
   if (renderUrl.value) isLoading.value = true
 })
+
+// ── 服务端注入报表拉取 ────────────────────────────────────────────────────
+watch(
+  renderReportUrl,
+  (url) => {
+    void fetchRenderReport(url)
+  },
+  { immediate: true }
+)
 
 // ── 手动触发后启动加载态 ─────────────────────────────────────────────────
 watch(manuallyTriggered, (triggered) => {

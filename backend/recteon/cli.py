@@ -220,26 +220,44 @@ def _read_file_entry(file_path: Path, rel_path: str) -> dict[str, Any]:
     }
 
 
+def _emit_skipped_items_warning(skipped_items: list[str]) -> None:
+    """Emit a consistent stderr warning when directory scanning skips items."""
+    if not skipped_items:
+        return
+    click.echo(
+        f"⚠ Warning: Skipped {len(skipped_items)} item(s) during directory scan: "
+        + ", ".join(skipped_items[:10])
+        + (" ..." if len(skipped_items) > 10 else ""),
+        err=True,
+    )
+
+
 def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[str, Any]]:
     """Recursively scan directory and return byte-faithful files_data for remote upload.
 
-    Aligns dotfile/ignored_dir/symlink filtering with local FileService and emits
-    explicit stderr warnings whenever files are skipped.
+    Enforces identical dotfile/ignored_dir/symlink/symlink-dir/hardlink filtering
+    as local FileService and emits explicit stderr warnings whenever items are skipped.
     """
     files_data: list[dict[str, Any]] = []
     skipped_items: list[str] = []
 
-    for root, dirs, filenames in os.walk(base_path):
+    for root, dirs, filenames in os.walk(base_path, followlinks=False):
+        root_path = Path(root)
         kept_dirs: list[str] = []
         for d in sorted(dirs):
+            d_path = root_path / d
+            rel_dir = d_path.relative_to(base_path).as_posix()
+            if d_path.is_symlink():
+                skipped_items.append(f"{rel_dir}/ (symlink directory)")
+                continue
             if d in ignored_dirs or d.startswith("."):
-                skipped_items.append(f"{(Path(root) / d).relative_to(base_path).as_posix()}/")
+                skipped_items.append(f"{rel_dir}/")
                 continue
             kept_dirs.append(d)
         dirs[:] = kept_dirs
 
         for name in sorted(filenames):
-            file_path = Path(root) / name
+            file_path = root_path / name
             rel_path = file_path.relative_to(base_path).as_posix()
             if name.startswith("."):
                 skipped_items.append(f"{rel_path} (dotfile)")
@@ -248,18 +266,19 @@ def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[
                 skipped_items.append(f"{rel_path} (symlink)")
                 continue
             try:
+                st = file_path.lstat()
+            except OSError as exc:
+                skipped_items.append(f"{rel_path} ({exc})")
+                continue
+            if st.st_nlink > 1:
+                skipped_items.append(f"{rel_path} (hardlink)")
+                continue
+            try:
                 files_data.append(_read_file_entry(file_path, rel_path))
             except OSError as exc:
                 skipped_items.append(f"{rel_path} ({exc})")
 
-    if skipped_items:
-        click.echo(
-            f"⚠ Warning: Skipped {len(skipped_items)} item(s) during directory scan: "
-            + ", ".join(skipped_items[:10])
-            + (" ..." if len(skipped_items) > 10 else ""),
-            err=True,
-        )
-
+    _emit_skipped_items_warning(skipped_items)
     return files_data
 
 
@@ -523,7 +542,17 @@ def create(
                     scanned_files = _scan_directory_local(path, config.ignored_dirs)
                     files_data.extend(scanned_files)
                 else:
-                    # Local mode: pass directory to service
+                    # Local mode: inspect skips with identical rules for stderr feedback, then pass directory to service
+                    from recteon.services.file_service import scan_directory
+
+                    local_skipped: list[str] = []
+                    scan_directory(
+                        str(path.resolve()),
+                        allowed_dirs=config.allowed_dirs,
+                        ignored_dirs=config.ignored_dirs,
+                        skipped_out=local_skipped,
+                    )
+                    _emit_skipped_items_warning(local_skipped)
                     dirs_data.append({"path": str(path.resolve())})
             elif path.is_file():
                 # Read raw bytes losslessly (preserves CRLF, GBK/non-UTF-8, and binary)

@@ -43,6 +43,19 @@ def main():
                 sys.exit(1)
             print("  All referenced JS/CSS files exist in wheel")
 
+        if "recteon/llms.txt" not in files:
+            print("Error: recteon/llms.txt missing from wheel!")
+            sys.exit(1)
+        wheel_llms = whl.read("recteon/llms.txt").decode("utf-8")
+        repo_llms_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "llms.txt"))
+        if os.path.isfile(repo_llms_path):
+            with open(repo_llms_path, "r", encoding="utf-8") as lf:
+                expected_llms = lf.read()
+            if wheel_llms != expected_llms:
+                print("Error: recteon/llms.txt in wheel diverges from repo llms.txt!")
+                sys.exit(1)
+        print("  recteon/llms.txt bundled and matches authoritative llms.txt")
+
         print("Wheel verification passed")
 
 if __name__ == "__main__":

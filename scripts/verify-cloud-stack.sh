@@ -147,6 +147,13 @@ assert payload.get("status") == "ok", f"/health status expected ok, got {payload
 assert payload.get("checks", {}).get("database") == "ok"
 assert payload.get("checks", {}).get("storage") == "ok"
 
+# /llms.txt -> 200 offline local text/plain (no GitHub 302 redirect)
+st, hdrs, body = fetch("/llms.txt")
+assert st == 200, f"/llms.txt expected 200 offline, got {st}: {body[:200]}"
+ct = next((v for k, v in hdrs.items() if k.lower() == "content-type"), "")
+assert "text/plain" in ct.lower(), f"/llms.txt expected text/plain, got {ct}"
+assert "Recteon" in body, f"/llms.txt missing expected content: {body[:120]}"
+
 # /api/v1/config/mode -> cloud
 st, _, body = fetch("/api/v1/config/mode")
 assert st == 200 and '"cloud"' in body, f"/api/v1/config/mode failed: {st} {body}"

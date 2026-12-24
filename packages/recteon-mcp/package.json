@@ -1,6 +1,6 @@
 {
   "name": "recteon-mcp",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Convenience wrapper for @recteon/mcp-server — Rendered for humans. Structured for agents.",
   "type": "module",
   "bin": {
@@ -30,7 +30,7 @@
     "directory": "packages/recteon-mcp"
   },
   "dependencies": {
-    "@recteon/mcp-server": "0.1.2"
+    "@recteon/mcp-server": "0.1.3"
   },
   "engines": {
     "node": ">=20.0.0"

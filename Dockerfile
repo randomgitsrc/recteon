@@ -28,6 +28,7 @@ COPY backend/pyproject.toml backend/requirements.lock ./backend/
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -c "import subprocess, sys, tomllib; deps = tomllib.load(open('./backend/pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-c', './backend/requirements.lock', *deps])"
 
+COPY llms.txt ./llms.txt
 COPY backend/ ./backend/
 COPY --from=frontend-builder /build/frontend/dist/ ./backend/recteon/static/
 
