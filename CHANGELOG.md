@@ -15,11 +15,15 @@
 - **单文件与整包原始字节保真交付**：完整打通多文件成果的浏览器侧单文件原始下载与整包 ZIP 下载链路（保持原始相对目录路径、文件数量与 SHA-256 字节一致）。
 
 ### Fixed
+- **同目录多文件规范路径合一与防串写校验（P0）**：在 `EntryService` 中统一规范化 `(filename, path)` 为唯一完整相对路径（子目录 `path="probe"` + `filename="alpha.txt"` 规范为 `probe/alpha.txt`；已是完整相对路径时不重复拼接），彻底消除同目录多文件因 `storage.write_file` 落盘到同一路径引发的磁盘覆盖与内容读回错配；在创建与更新条目时强制拒绝重复完整相对路径及文件/目录前缀冲突（HTTP 422）；同步修复 `.svg` 文件经 `/content` 端点返回 `image/svg+xml` 的 `Content-Type` 判定。
 - **CLI 目录发布安全策略本地/远端完全一致**：统一 `FileService.scan_directory` 与 CLI 远端目录扫描（`_scan_directory_local`）的过滤与安全规则——两端均使用 `os.walk(..., followlinks=False)` 拒绝符号链接目录、符号链接文件与硬链接（`st_nlink > 1`），并向 `stderr` 输出一致的跳过清单告警，同时保持上传文件的原始字节保真。
 - **自托管离线 `llms.txt` 分发闭环**：将仓库根目录权威 `llms.txt` 同时打包进 Python wheel（`recteon/llms.txt`）与 Docker 镜像（`/app/llms.txt`），并在 wheel 校验脚本与云栈容器验收脚本中增加离线 `GET /llms.txt`（HTTP 200）断言，确保自托管与离线部署均无需访问外部网络即可提供准确文档。
 - **HTML 沙箱内 `fetch(new Request(...))` 与内联 SVG 编码修正**：在运行时资产桥接层支持 `Request` 实例原始相对路径规范化，修复沙箱内 `fetch(new Request('./...'))` 404 问题；对 `img[src]` 及 CSS `url(...)` 内联 SVG 统一进行 URL 编码，避免含 `#` 字符的 SVG 截断；修复切换文件时 `HtmlViewer` 在诊断请求失败场景下残留旧跳过横幅的问题。
 
 ## [mcp-v0.1.3] - 2026-12-24
+
+### Fixed
+- **MCP `create_entry` / `get_entry` 同目录多文件路径保真（P0）**：`create_entry` 将子目录形式 `path` 与 `filename` 规范化为唯一完整相对路径再提交后端，并明确参数契约；修复 `get_entry(file=...)` 对完整相对路径重复拼接文件名导致无法定位的缺陷，同时完整支持同名跨目录消歧与历史旧条目兼容读回。
 
 ### Added
 - **MCP 完整链接鉴权与多实例凭据隔离**：`resolve_entry_link` 等工具支持在可信公共地址与内部服务地址分离部署场景下正确解析并鉴权完整 Recteon 链接，保留分享链接语义，并严格隔离跨实例凭据，杜绝向非目标域名泄露认证信息。

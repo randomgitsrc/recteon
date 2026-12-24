@@ -4,6 +4,54 @@ import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { formatOriginLabel, translateError } from './utils.js';
 import { shouldHaveExtension, suggestFileExtension, isSpecialFilename } from './fileNaming.js';
 
+function normalizeCreateFile(file: {
+  filename: string;
+  content: string;
+  path?: string;
+  is_primary?: boolean;
+}) {
+  const cleanSegments = (raw: string): string[] =>
+    raw
+      .trim()
+      .replace(/\\/g, '/')
+      .split('/')
+      .filter((seg) => seg !== '' && seg !== '.');
+
+  const fSegs = cleanSegments(file.filename);
+  const pSegs = file.path ? cleanSegments(file.path) : [];
+
+  // Preserve '..' segments untouched so backend security validation rejects traversal explicitly.
+  if (fSegs.includes('..') || pSegs.includes('..')) {
+    return file;
+  }
+
+  if (fSegs.length === 0) {
+    return file;
+  }
+
+  const canonicalFilename = fSegs[fSegs.length - 1];
+  let canonicalPath: string | undefined;
+
+  if (pSegs.length === 0) {
+    canonicalPath = fSegs.length > 1 ? fSegs.join('/') : undefined;
+  } else if (
+    pSegs.length >= fSegs.length &&
+    fSegs.every((seg, idx) => pSegs[pSegs.length - fSegs.length + idx] === seg)
+  ) {
+    // Caller already supplied full relative path (e.g. path="probe/alpha.txt", filename="alpha.txt")
+    canonicalPath = pSegs.join('/');
+  } else {
+    // Caller supplied subdirectory path (e.g. path="probe", filename="alpha.txt")
+    canonicalPath = [...pSegs, ...fSegs].join('/');
+  }
+
+  return {
+    ...file,
+    filename: canonicalFilename,
+    ...(canonicalPath !== undefined ? { path: canonicalPath } : { path: undefined }),
+  };
+}
+
 const schema = z.object({
   summary: z.string().min(1),
   files: z.array(z.object({
@@ -68,7 +116,7 @@ TEAM VISIBILITY:
             content: { type: 'string' },
             path: {
               type: 'string',
-              description: 'Optional subdirectory path (e.g., "src", "docs") for organizing multi-file entries'
+              description: 'Optional subdirectory (e.g., "src", "docs") or full relative path (e.g., "src/main.py"). Subdirectories are normalized with filename into a unique full relative path; duplicate full paths within an entry are rejected.'
             },
             is_primary: {
               type: 'boolean',
@@ -104,10 +152,13 @@ TEAM VISIBILITY:
         }
       }
 
+      // Normalize (filename, path) so subdirectory paths never collide on backend storage
+      const normalizedFiles = params.files.map(normalizeCreateFile);
+
       // Create the entry
       const entry = await client.createEntry({
         summary: params.summary,
-        files: params.files,
+        files: normalizedFiles,
         slug: params.slug,
         tags: params.tags,
         is_public: params.is_public,
