@@ -17,6 +17,7 @@ from recteon.config import RecteonConfig
 from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE, allocate_monotonic_id
 from recteon.exceptions import (
     ConflictError,
+    ForbiddenPathError,
     InvalidSlugError,
     NotFoundError,
     ParameterValidationError,
@@ -147,6 +148,109 @@ def can_read_entry(entry, user_id, is_admin, is_team_member, is_team_owner=False
         is_team_owner=is_team_owner,
     )
     return decide(cred, "read", resource).allow
+
+
+def _clean_relative_segments(raw: str, *, field_name: str) -> list[str]:
+    """Split a relative path/filename into clean POSIX segments, rejecting traversal and NUL."""
+    if "\x00" in raw:
+        raise ParameterValidationError(f"Invalid NUL byte in {field_name}: {raw!r}")
+    normalized = raw.strip().replace("\\", "/")
+    segments: list[str] = []
+    for seg in normalized.split("/"):
+        if seg == "" or seg == ".":
+            continue
+        if seg == "..":
+            raise ForbiddenPathError(f"Path traversal (..) not allowed: {raw}")
+        segments.append(seg)
+    return segments
+
+
+def normalize_entry_file_identity(
+    raw_filename: str | None,
+    raw_path: str | None,
+) -> tuple[str, str | None]:
+    """Canonicalize (filename, path) into (basename, full_relative_path | None).
+
+    Contract:
+    - Storage, ZIP download, HTML render, and Web UI all use ``path or filename``
+      as the unique full relative file path within an entry.
+    - When callers supply a subdirectory in ``path`` alongside ``filename``
+      (e.g. ``path="probe", filename="alpha.txt"``), join them into
+      ``("alpha.txt", "probe/alpha.txt")`` so distinct files in the same
+      subdirectory never collide on disk.
+    - When ``path`` already ends with ``/{filename}`` or equals ``filename``
+      (e.g. ``path="probe/alpha.txt", filename="alpha.txt"``), preserve it
+      without duplicating the filename.
+    - When only ``path`` is supplied, derive ``filename`` from its last segment.
+    - When only ``filename`` is supplied: single segment stays root (``path=None``);
+      multi-segment ``filename`` (e.g. ``"probe/alpha.txt"``) splits into
+      ``("alpha.txt", "probe/alpha.txt")``.
+    """
+    has_filename = raw_filename is not None and raw_filename.strip() != ""
+    has_path = raw_path is not None and raw_path.strip() != ""
+
+    if not has_filename and not has_path:
+        return "untitled", None
+
+    f_segs = (
+        _clean_relative_segments(raw_filename, field_name="filename")
+        if has_filename and raw_filename is not None
+        else []
+    )
+    p_segs = (
+        _clean_relative_segments(raw_path, field_name="path")
+        if has_path and raw_path is not None
+        else []
+    )
+
+    if has_filename and not f_segs:
+        raise ParameterValidationError(f"Invalid empty filename: {raw_filename!r}")
+
+    if not f_segs:
+        # Path-only input (e.g. {"path": "src/main.py"} or {"path": "main.py"})
+        if not p_segs:
+            return "untitled", None
+        return p_segs[-1], "/".join(p_segs)
+
+    if not p_segs:
+        # Filename-only (or path was "." / "/")
+        if len(f_segs) == 1:
+            return f_segs[0], None
+        return f_segs[-1], "/".join(f_segs)
+
+    # Both filename and path are non-empty.
+    # If p_segs already ends with f_segs (e.g. path="probe/alpha.txt", filename="alpha.txt"
+    # or path="README.md", filename="README.md"), keep p_segs as canonical full path.
+    if len(p_segs) >= len(f_segs) and p_segs[-len(f_segs) :] == f_segs:
+        return f_segs[-1], "/".join(p_segs)
+
+    # Otherwise path is a subdirectory prefix (e.g. path="probe", filename="alpha.txt").
+    full_segs = p_segs + f_segs
+    return f_segs[-1], "/".join(full_segs)
+
+
+def validate_unique_entry_file_paths(
+    files_info: list[dict[str, Any]],
+    *,
+    existing_paths: list[str] | None = None,
+) -> None:
+    """Reject duplicate full relative paths and file-vs-directory prefix conflicts."""
+    seen: set[str] = set()
+    for ep in existing_paths or []:
+        segs = _clean_relative_segments(ep, field_name="path")
+        if segs:
+            seen.add("/".join(segs))
+
+    for fi in files_info:
+        eff = fi.get("path") or fi["filename"]
+        if eff in seen:
+            raise ParameterValidationError(f"Duplicate file path in entry: '{eff}'")
+        for other in seen:
+            if eff.startswith(other + "/") or other.startswith(eff + "/"):
+                raise ParameterValidationError(
+                    f"Conflicting file and directory path in entry: '{other}' conflicts with '{eff}'"
+                )
+        seen.add(eff)
 
 
 def _normalize_primary_path(raw: str | None) -> str | None:
@@ -486,6 +590,9 @@ class EntryService:
 
         # Collect all files
         files_info = self._collect_files(files_data or [], dirs_data or [])
+
+        # Reject duplicate full paths and file-vs-directory prefix collisions
+        validate_unique_entry_file_paths(files_info)
 
         # Resolve and enforce at-most-one primary file (G3-C4)
         _resolve_primary_file_flags(files_info, primary_path)
@@ -1276,39 +1383,48 @@ class EntryService:
                 primary_count = sum(1 for fd in add_files if fd.get("is_primary"))
                 if primary_count > 1:
                     raise ParameterValidationError("At most one file can be marked as primary")
+                processed_add_files = [
+                    fi for fi in (self._process_file_input(fd) for fd in add_files) if fi
+                ]
+                session.flush()
+                remaining_files = session.exec(
+                    select(File).where(File.entry_id == entry_id)
+                ).all()
+                existing_eff_paths = [f.path or f.filename for f in remaining_files]
+                validate_unique_entry_file_paths(
+                    processed_add_files, existing_paths=existing_eff_paths
+                )
                 if primary_count == 1:
                     for existing_file in session.exec(
                         select(File).where(File.entry_id == entry_id, File.is_primary.is_(True))
                     ).all():
                         existing_file.is_primary = False
                         session.add(existing_file)
-                for fd in add_files:
-                    file_info = self._process_file_input(fd)
-                    if file_info:
-                        content = file_info.get("content_bytes", b"")
-                        file_path = file_info.get("path")
-                        filename = file_info["filename"]
-                        is_binary = file_info.get("is_binary", False)
-                        lang = file_info.get("language")
+                for file_info in processed_add_files:
+                    content = file_info.get("content_bytes", b"")
+                    file_path = file_info.get("path")
+                    filename = file_info["filename"]
+                    is_binary = file_info.get("is_binary", False)
+                    lang = file_info.get("language")
 
-                        self.storage.write_file(
-                            entry_id=entry_id,
-                            filename=filename,
-                            content=content,
-                            file_path=file_path,
-                        )
+                    self.storage.write_file(
+                        entry_id=entry_id,
+                        filename=filename,
+                        content=content,
+                        file_path=file_path,
+                    )
 
-                        file_record = File(
-                            entry_id=entry_id,
-                            path=file_path,
-                            filename=filename,
-                            language=lang,
-                            is_binary=is_binary,
-                            is_primary=bool(file_info.get("is_primary", False)),
-                            size=len(content),
-                            sha256=self.storage.compute_sha256(content) if content else None,
-                        )
-                        session.add(file_record)
+                    file_record = File(
+                        entry_id=entry_id,
+                        path=file_path,
+                        filename=filename,
+                        language=lang,
+                        is_binary=is_binary,
+                        is_primary=bool(file_info.get("is_primary", False)),
+                        size=len(content),
+                        sha256=self.storage.compute_sha256(content) if content else None,
+                    )
+                    session.add(file_record)
 
             # Add directories
             if add_dirs:
@@ -1686,14 +1802,15 @@ class EntryService:
         return result
 
     def _process_file_input(self, fd: dict[str, Any]) -> dict[str, Any] | None:
-        """Process a single file input dict."""
+        """Process a single file input dict with canonical (filename, path) normalization."""
 
-        path = fd.get("path")
-        filename = fd.get("filename") or "untitled"
+        raw_path = fd.get("path")
+        raw_filename = fd.get("filename")
         is_primary = bool(fd.get("is_primary", False))
 
         # Content inline
         if "content" in fd and fd["content"] is not None:
+            filename, path = normalize_entry_file_identity(raw_filename, raw_path)
             content = fd["content"]
             content_bytes = content.encode("utf-8") if isinstance(content, str) else content
             binary = is_binary_content(content_bytes)
@@ -1701,7 +1818,7 @@ class EntryService:
                 "path": path,
                 "filename": filename,
                 "content_bytes": content_bytes,
-                "language": detect_language(filename) if not binary else None,
+                "language": (None if filename.lower().endswith(".svg") else detect_language(filename)) if not binary else None,
                 "is_binary": binary,
                 "is_primary": is_primary,
                 "size": len(content_bytes),
@@ -1709,6 +1826,7 @@ class EntryService:
 
         # Base64 content
         if "content_base64" in fd and fd["content_base64"] is not None:
+            filename, path = normalize_entry_file_identity(raw_filename, raw_path)
             content_bytes = decode_base64_content(fd["content_base64"])
             return {
                 "path": path,
@@ -1727,11 +1845,13 @@ class EntryService:
                 allowed_dirs=self.config.allowed_dirs,
                 data_dir=self.config.data_dir,
             )
+            eff_raw_filename = raw_filename if raw_filename else (resolved.name if not raw_path else None)
+            filename, path = normalize_entry_file_identity(eff_raw_filename, raw_path)
             content_bytes = resolved.read_bytes()
             binary = is_binary_content(content_bytes)
             return {
                 "path": path,
-                "filename": resolved.name if not path else filename,
+                "filename": filename,
                 "content_bytes": content_bytes,
                 "language": detect_language(resolved.name) if not binary else None,
                 "is_binary": binary,

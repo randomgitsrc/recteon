@@ -73,16 +73,30 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
     warning: null as string | null,
   };
 
+  const canonicalFilePath = (f: RawFileItem): string => {
+    if (!f.path) return f.filename;
+    const cleaned = f.path.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
+    if (!cleaned) return f.filename;
+    if (cleaned === f.filename || cleaned.endsWith('/' + f.filename)) {
+      return cleaned;
+    }
+    return `${cleaned}/${f.filename}`;
+  };
+
   if (file) {
-    const matches = raw.files.filter(
-      f => `${f.path ? f.path + '/' : ''}${f.filename}` === file || f.filename === file,
-    );
+    const normalizedQuery = file.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
+    // First pass: exact canonical relative path match (handles same-basename files in different dirs)
+    let matches = raw.files.filter(f => canonicalFilePath(f) === normalizedQuery);
+    // Second pass: filename-only fallback when query has no directory separator
     if (matches.length === 0) {
-      const names = raw.files.map(f => `${f.path ? f.path + '/' : ''}${f.filename}`);
+      matches = raw.files.filter(f => f.filename === normalizedQuery);
+    }
+    if (matches.length === 0) {
+      const names = raw.files.map(canonicalFilePath);
       throw new Error(`未找到文件 ${file}。可用文件：${names.join(', ')}`);
     }
     if (matches.length > 1) {
-      const names = matches.map(f => `${f.path ? f.path + '/' : ''}${f.filename}`);
+      const names = matches.map(canonicalFilePath);
       throw new Error(`文件 ${file} 匹配多个文件（${names.join(', ')}），请提供更精确的 path/filename`);
     }
     return {

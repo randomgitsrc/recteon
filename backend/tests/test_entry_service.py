@@ -65,10 +65,12 @@ class TestCreateEntry:
         assert "CLAUDE.md" in filenames
         assert "main.py" in filenames
 
-        # Verify path is stored correctly
+        # Verify canonical full relative paths are stored and readable without collision
         file_paths = {f.filename: f.path for f in entry.files}
-        assert file_paths["CLAUDE.md"] == "docs"
-        assert file_paths["main.py"] == "src"
+        assert file_paths["CLAUDE.md"] == "docs/CLAUDE.md"
+        assert file_paths["main.py"] == "src/main.py"
+        assert entry_service.read_file_content(entry.id, "CLAUDE.md", "docs/CLAUDE.md") == b"# Guide"
+        assert entry_service.read_file_content(entry.id, "main.py", "src/main.py") == b"print('hello')"
 
     def test_create_auto_slug(self, entry_service):
         result, _ = entry_service.create_entry(summary="Auto slug")
