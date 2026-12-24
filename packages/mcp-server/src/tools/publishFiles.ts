@@ -209,13 +209,19 @@ function isWithinAllowed(absPath: string, allowedBases: string[]): boolean {
   });
 }
 
-/** 简易二进制检测：含 NUL 字节即视为二进制 */
+const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+/** 严格字节保真检测：全文件含 NUL 字节或非合法 UTF-8（如 GBK）一律走 content_base64 原始字节传输 */
 function looksBinary(buf: Buffer): boolean {
-  const len = Math.min(buf.length, 8000);
-  for (let i = 0; i < len; i++) {
-    if (buf[i] === 0) return true;
+  if (buf.includes(0)) {
+    return true;
   }
-  return false;
+  try {
+    STRICT_UTF8_DECODER.decode(buf);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /**

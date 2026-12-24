@@ -654,9 +654,21 @@ def create_app(
 
         return await resolve_entry_markdown(request, slug, share=share, principal=principal)
 
-    # llms.txt redirect to GitHub raw (for remote Agent discovery)
+    # llms.txt: serve local bundled file directly (works offline / self-hosted),
+    # falling back to GitHub raw redirect only when no local llms.txt exists.
     @app.get("/llms.txt")
     async def llms_txt():
+        candidates = [
+            Path(__file__).resolve().parents[2] / "llms.txt",
+            Path(__file__).resolve().parent / "llms.txt",
+            Path.cwd() / "llms.txt",
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                return PlainTextResponse(
+                    candidate.read_text(encoding="utf-8"),
+                    media_type="text/plain; charset=utf-8",
+                )
         return RedirectResponse(
             url="https://github.com/randomgitsrc/recteon/blob/main/llms.txt?raw=true",
             status_code=302,

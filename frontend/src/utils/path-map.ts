@@ -85,7 +85,29 @@ function matchRef(normalized: string, pathMap: PathMap): number | null {
   return null
 }
 
+function tryRootRelative(ref: string, pathMap: PathMap): number | null {
+  const trimmed = ref.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/api/v1/entries/')) {
+    return null
+  }
+  const stripped = trimmed.replace(/^\/+/, '')
+  if (!stripped) return null
+  if (pathMap.has(stripped)) return pathMap.get(stripped)!.fileId
+  try {
+    const decoded = decodeURIComponent(stripped)
+    if (decoded !== stripped && pathMap.has(decoded)) {
+      return pathMap.get(decoded)!.fileId
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 export function resolvePath(ref: string, pathMap: PathMap): number | null {
+  const rootMatch = tryRootRelative(ref, pathMap)
+  if (rootMatch !== null) return rootMatch
+
   const normalized = normalizeRef(ref)
   if (!normalized) return null
 

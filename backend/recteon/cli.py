@@ -196,34 +196,69 @@ def _run_browser_oauth_login(
         server.server_close()
 
 
-def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[str, Any]]:
-    """Recursively scan directory and return files_data for remote upload.
+def _read_file_entry(file_path: Path, rel_path: str) -> dict[str, Any]:
+    """Read raw file bytes losslessly for local or remote entry creation.
 
-    Skips binary files and ignored directories.
+    Preserves exact CRLF, GBK/non-UTF-8 bytes, and binary content without
+    lossy decoding or universal-newline conversion.
     """
-    files_data = []
+    import base64
+
+    from recteon.language import is_binary_content
+
+    raw_bytes = file_path.read_bytes()
+    if is_binary_content(raw_bytes):
+        return {
+            "path": rel_path,
+            "filename": file_path.name,
+            "content_base64": base64.b64encode(raw_bytes).decode("ascii"),
+        }
+    return {
+        "path": rel_path,
+        "filename": file_path.name,
+        "content": raw_bytes.decode("utf-8"),
+    }
+
+
+def _scan_directory_local(base_path: Path, ignored_dirs: set[str]) -> list[dict[str, Any]]:
+    """Recursively scan directory and return byte-faithful files_data for remote upload.
+
+    Aligns dotfile/ignored_dir/symlink filtering with local FileService and emits
+    explicit stderr warnings whenever files are skipped.
+    """
+    files_data: list[dict[str, Any]] = []
+    skipped_items: list[str] = []
 
     for root, dirs, filenames in os.walk(base_path):
-        # Skip ignored directories
-        dirs[:] = [d for d in dirs if d not in ignored_dirs]
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            if d in ignored_dirs or d.startswith("."):
+                skipped_items.append(f"{(Path(root) / d).relative_to(base_path).as_posix()}/")
+                continue
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
 
-        for name in filenames:
+        for name in sorted(filenames):
             file_path = Path(root) / name
+            rel_path = file_path.relative_to(base_path).as_posix()
+            if name.startswith("."):
+                skipped_items.append(f"{rel_path} (dotfile)")
+                continue
+            if file_path.is_symlink():
+                skipped_items.append(f"{rel_path} (symlink)")
+                continue
             try:
-                # Try to read as text
-                content = file_path.read_text(encoding="utf-8", errors="strict")
-                rel_path = file_path.relative_to(base_path)
-                files_data.append(
-                    {
-                        "path": str(rel_path),
-                        "filename": name,
-                        "content": content,
-                    }
-                )
-            except UnicodeDecodeError:
-                # Binary file - skip with warning
-                rel_path = file_path.relative_to(base_path)
-                click.echo(f"⚠ Warning: Skipping binary file: {rel_path}", err=True)
+                files_data.append(_read_file_entry(file_path, rel_path))
+            except OSError as exc:
+                skipped_items.append(f"{rel_path} ({exc})")
+
+    if skipped_items:
+        click.echo(
+            f"⚠ Warning: Skipped {len(skipped_items)} item(s) during directory scan: "
+            + ", ".join(skipped_items[:10])
+            + (" ..." if len(skipped_items) > 10 else ""),
+            err=True,
+        )
 
     return files_data
 
@@ -491,16 +526,9 @@ def create(
                     # Local mode: pass directory to service
                     dirs_data.append({"path": str(path.resolve())})
             elif path.is_file():
-                # Read file content
+                # Read raw bytes losslessly (preserves CRLF, GBK/non-UTF-8, and binary)
                 try:
-                    content = path.read_text(encoding="utf-8", errors="replace")
-                    files_data.append(
-                        {
-                            "path": path.name,
-                            "filename": path.name,
-                            "content": content,
-                        }
-                    )
+                    files_data.append(_read_file_entry(path, path.name))
                 except Exception as e:
                     click.echo(f"Error reading {path_str}: {e}", err=True)
                     sys.exit(1)

@@ -51,7 +51,7 @@
           <span v-if="activeShareCount > 0" class="share-badge">{{ activeShareCount }}</span>
           <span class="tooltip">Share</span>
         </button>
-        <ShareDialog v-if="showShareButton" v-model:open="shareDialogModel" :entry-slug="slug" :trigger-ref="shareBtnRef" variant="popover" />
+        <ShareDialog v-if="showShareButton && !isMobile" v-model:open="shareDialogModel" :entry-slug="slug" :trigger-ref="shareBtnRef" variant="popover" />
         <span class="action-sep"></span>
         <OverflowMenu :items="overflowItems" variant="dropdown" />
         <AuthButton v-if="authState === 'anonymous'" page-type="functional" mobile-override="false" @sign-in="$emit('open-login')" />

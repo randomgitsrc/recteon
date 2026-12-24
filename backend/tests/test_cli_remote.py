@@ -175,9 +175,10 @@ class TestCLIRemoteCreate:
         )
 
         assert result.returncode == 0
-        assert "⚠ Warning: Skipping binary file" in result.stderr
-        # Only 1 text file should be uploaded
-        assert "Files: 1" in result.stdout
+        # G7-C1: binary files are faithfully uploaded via content_base64 instead of skipped
+        assert "Files: 2" in result.stdout
+        assert "image.png" in result.stdout
+        assert "main.py" in result.stdout
 
     def test_create_with_tags(self, server_url, tmp_path):
         """Test creating entry with tags."""

@@ -616,7 +616,10 @@ class RecteonConfig(BaseSettings):
         if self.server.base_url:
             base = self.server.base_url.rstrip("/")
         else:
-            base = f"http://{self.server.host}:{self.server.port}"
+            host = self.server.host
+            if host in ("0.0.0.0", "::", "[::]"):
+                host = "127.0.0.1"
+            base = f"http://{host}:{self.server.port}"
         return f"{base}/{slug}"
 
     def is_local_path_allowed(self, path: Path) -> bool:
