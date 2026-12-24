@@ -92,6 +92,13 @@ describe('resolveDefaultFile', () => {
     ])
     expect(withIndex?.id).toBe(2)
 
+    const withIndexHtml = resolveDefaultFile([
+      file(1, 'metrics.json', 'data/metrics.json'),
+      file(2, 'index.html', 'index.html'),
+      file(3, 'detail.html', 'detail.html'),
+    ])
+    expect(withIndexHtml?.id).toBe(2)
+
     const fallbackFirst = resolveDefaultFile([
       file(1, 'zzz.md', 'zzz.md', false),
       file(2, 'aaa.md', 'aaa.md', false),

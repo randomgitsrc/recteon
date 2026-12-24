@@ -39,6 +39,12 @@ export function resolveDefaultFile(files: File[]): File | null {
   const index = sorted.find(file => rootBasenameLower(file) === 'index.md')
   if (index) return index
 
+  const indexHtml = sorted.find(file => {
+    const name = rootBasenameLower(file)
+    return name === 'index.html' || name === 'index.htm'
+  })
+  if (indexHtml) return indexHtml
+
   return sorted[0]
 }
 
