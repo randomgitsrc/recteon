@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G7",
+  "task_id": "T003",
+  "verify_cmd": "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && cd .. && python3 .agents/scripts/hygiene_check.py",
+  "exit_code": 0,
+  "head_sha": "6348504e4df34f7d4a6f14ff8689007c6dd4bd54",
+  "product_tree_digest": "c1d1315b91f25bf4c449d02127da1e986d93256197dff2b6111b1ffa99c91724",
+  "executed_at": "2026-12-24T05:15:59Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "c70c8a9bbe7defc70caca829ecd2edea7f7b3b10b257b13dd688887f78fad2be",
+  "output_truncated": false,
+  "stdout_tail": "............                                                             [100%]\n[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] INFO: Unreferenced/orphan Markdown files (review in T998: link from a tracked doc, add valid standalone entrypoints to hygiene.standard_entrypoints, exclude fixtures via hygiene.ignore_globs in .agents/config.json, or remove obsolete scratch):\n  - docs/plans/multi-agent-origin-and-credential-governance.md\n[hygiene] OK (109 Markdown files checked, 0 broken links, 0 stale claims).\n",
+  "stderr_tail": "",
+  "receipt_sha256": "29adc6b568a00ce0061cea2eec9316f8535d73f5371c16455af9de2717ac24a2"
+}

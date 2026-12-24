@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G7",
+  "task_id": "T004",
+  "verify_cmd": "make pre-push",
+  "exit_code": 0,
+  "head_sha": "6348504e4df34f7d4a6f14ff8689007c6dd4bd54",
+  "product_tree_digest": "c1d1315b91f25bf4c449d02127da1e986d93256197dff2b6111b1ffa99c91724",
+  "executed_at": "2026-12-24T05:16:45Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "0d94d047f0ff4d4f74734a861107dfa1c561c4155c06a78f24cb97b366ba76da",
+  "output_truncated": false,
+  "stdout_tail": "==> [1/4] Forge protocol state-machine check\n[proto] OK: lock.json, TASKS.yaml, and PROGRESS.jsonl hard invariants valid.\n==> [2/4] Forge repository hygiene check\n[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] INFO: Unreferenced/orphan Markdown files (review in T998: link from a tracked doc, add valid standalone entrypoints to hygiene.standard_entrypoints, exclude fixtures via hygiene.ignore_globs in .agents/config.json, or remove obsolete scratch):\n  - docs/plans/multi-agent-origin-and-credential-governance.md\n[hygiene] OK (109 Markdown files checked, 0 broken links, 0 stale claims).\n==> [3/4] Version consistency check\n====================================================\n  版本同步  [检查模式]\n  recteon: v0.1.7    mcp_server: v0.1.3\n====================================================\n\n── 源码文件 ──\n\n── 文档文件 ──\n\n── CHANGELOG ──\n\n✅ 所有文件版本同步完成\n==> [4/4] Backend lint (ruff)\nAll checks passed!\n✅ Pre-push gate passed.\n",
+  "stderr_tail": "",
+  "receipt_sha256": "881be73f85b64df1d2e8a22212de6f0515248b050219f3d4bc5f3d0a5f8fe185"
+}
