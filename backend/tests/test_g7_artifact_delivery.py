@@ -234,7 +234,15 @@ class TestG7C2MultiFileHtmlPresentation:
         # Virtual asset bridge includes data/metrics.json, keeps README.md as not_injectable
         assert "data/metrics.json" in html
         assert "recteon:navigate-file" in html
-        assert "recteon:inject-report" in html
+        # Server-trusted diagnostics: never relay inject-report from untrusted iframe postMessage
+        assert "recteon:inject-report" not in html
+        report_resp = await client.get(
+            f"/api/v1/entries/{slug}/files/{index_file['id']}/render-report?inject={sibling_ids}"
+        )
+        assert report_resp.status_code == 200
+        report_json = report_resp.json()
+        assert report_json["requested"] == len(entry["files"]) - 1
+        assert any(item["filename"] == "README.md" and item["reason"] == "not_injectable" for item in report_json["skipped"])
         assert '"README.md"' in html
 
 
@@ -256,3 +264,147 @@ class TestG7C3SelfHostedFrictionFixes:
         assert resp.status_code == 200
         assert "text/plain" in resp.headers["content-type"].lower()
         assert "Recteon" in resp.text
+
+
+class TestG7CloseoutReferenceGraphAndConsistency:
+    """@contract: G7-C1, G7-C2 — Reference-driven auto injection, disambiguation, and CLI/FileService parity."""
+
+    @pytest.mark.asyncio
+    async def test_multi_page_auto_inject_prevents_cross_page_pollution_and_disambiguates_basenames(self, client):
+        index_html = """<!DOCTYPE html>
+<html>
+<head>
+  <link rel="stylesheet" href="./shared/theme.css">
+</head>
+<body>
+  <a href="./pages/detail.html">Detail</a>
+  <script src="./js/app.js"></script>
+</body>
+</html>"""
+        detail_html = """<!DOCTYPE html>
+<html>
+<head>
+  <link rel="stylesheet" href="/shared/theme.css">
+  <link rel="stylesheet" href="./detail.css">
+</head>
+<body>
+  <a href="../index.html">Home</a>
+  <script src="./app.js"></script>
+</body>
+</html>"""
+
+        create_resp = await client.post(
+            "/api/v1/entries",
+            json={
+                "summary": "G7 closeout multi-dir multi-page",
+                "files": [
+                    {"filename": "index.html", "path": "index.html", "content": index_html},
+                    {"filename": "detail.html", "path": "pages/detail.html", "content": detail_html},
+                    {"filename": "theme.css", "path": "shared/theme.css", "content": ".shared-theme { color: teal; }"},
+                    {"filename": "detail.css", "path": "pages/detail.css", "content": ".detail-only { background: crimson; }"},
+                    {"filename": "app.js", "path": "js/app.js", "content": "window.__PAGE='ROOT_APP'; fetch(new Request('./data/metrics.json'));"},
+                    {"filename": "app.js", "path": "pages/app.js", "content": "window.__PAGE='DETAIL_APP';"},
+                    {"filename": "metrics.json", "path": "data/metrics.json", "content": '{"score": 99}'},
+                    {"filename": "unused.css", "path": "unreferenced/unused.css", "content": ".leaked-css { display: none; }"},
+                    {"filename": "unused.js", "path": "unreferenced/unused.js", "content": "window.__LEAKED = true;"},
+                ],
+            },
+        )
+        assert create_resp.status_code == 201, create_resp.text
+        entry = create_resp.json()
+        slug = entry["slug"]
+        by_path = {(f.get("path") or f["filename"]): f for f in entry["files"]}
+
+        # 1. index.html with ?inject=auto
+        idx_resp = await client.get(f"/api/v1/entries/{slug}/files/{by_path['index.html']['id']}/render?inject=auto")
+        assert idx_resp.status_code == 200
+        idx_html = idx_resp.text
+        assert ".shared-theme" in idx_html
+        assert "ROOT_APP" in idx_html
+        assert "data/metrics.json" in idx_html
+        assert "WrappedRequest" in idx_html
+        # Zero cross-page or unreferenced CSS/JS leakage
+        assert ".detail-only" not in idx_html
+        assert "DETAIL_APP" not in idx_html
+        assert ".leaked-css" not in idx_html
+        assert "window.__LEAKED" not in idx_html
+
+        idx_report = await client.get(f"/api/v1/entries/{slug}/files/{by_path['index.html']['id']}/render-report?inject=auto")
+        assert idx_report.status_code == 200
+        assert idx_report.json()["skipped"] == []
+
+        # 2. pages/detail.html with ?inject=auto resolves /shared/theme.css + ./detail.css + ./app.js (pages/app.js)
+        det_resp = await client.get(f"/api/v1/entries/{slug}/files/{by_path['pages/detail.html']['id']}/render?inject=auto")
+        assert det_resp.status_code == 200
+        det_html = det_resp.text
+        assert ".shared-theme" in det_html
+        assert ".detail-only" in det_html
+        assert "DETAIL_APP" in det_html
+        assert "ROOT_APP" not in det_html
+        assert ".leaked-css" not in det_html
+        assert "window.__LEAKED" not in det_html
+        assert f'data-recteon-nav-file-id="{by_path["index.html"]["id"]}"' in det_html
+
+    @pytest.mark.asyncio
+    async def test_unreferenced_oversized_sibling_does_not_steal_auto_budget(self, client):
+        huge = "z" * (2 * 1024 * 1024 + 128)
+        create_resp = await client.post(
+            "/api/v1/entries",
+            json={
+                "summary": "G7 closeout budget isolation",
+                "files": [
+                    {
+                        "filename": "index.html",
+                        "path": "index.html",
+                        "content": '<!DOCTYPE html><html><head><link rel="stylesheet" href="app.css"></head><body>ok</body></html>',
+                    },
+                    {"filename": "app.css", "path": "app.css", "content": ".ok { color: green; }"},
+                    {"filename": "unused-huge.txt", "path": "unused-huge.txt", "content": huge},
+                ],
+            },
+        )
+        assert create_resp.status_code == 201, create_resp.text
+        entry = create_resp.json()
+        slug = entry["slug"]
+        index_id = next(f["id"] for f in entry["files"] if f["filename"] == "index.html")
+
+        report_resp = await client.get(f"/api/v1/entries/{slug}/files/{index_id}/render-report?inject=auto")
+        assert report_resp.status_code == 200
+        report = report_resp.json()
+        assert report["requested"] == 1
+        assert report["inlined"] == 1
+        assert report["skipped"] == []
+
+    def test_cli_and_file_service_reject_hardlinks_and_symlink_dirs_consistently(self, tmp_path, capsys):
+        import os
+
+        from recteon.cli import _scan_directory_local
+        from recteon.services.file_service import scan_directory
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        outside_file = outside / "secret.txt"
+        outside_file.write_text("do-not-leak", encoding="utf-8")
+
+        bundle = tmp_path / "bundle"
+        bundle.mkdir()
+        (bundle / "index.html").write_text("<h1>OK</h1>", encoding="utf-8")
+        (bundle / "sub").mkdir()
+        (bundle / "sub" / "data.json").write_text("{}", encoding="utf-8")
+        os.link(outside_file, bundle / "hardlink.txt")
+        os.symlink(outside, bundle / "linked_dir", target_is_directory=True)
+        os.symlink(outside_file, bundle / "linked_file.txt")
+
+        local_skipped: list[str] = []
+        local_scanned = scan_directory(bundle, [bundle], [], skipped_out=local_skipped)
+        remote_scanned = _scan_directory_local(bundle, [])
+        captured = capsys.readouterr()
+
+        assert sorted((f.path or f.filename) for f in local_scanned) == ["index.html", "sub/data.json"]
+        assert sorted((f.get("path") or f["filename"]) for f in remote_scanned) == ["index.html", "sub/data.json"]
+        assert any("hardlink.txt" in item and "hardlink" in item for item in local_skipped)
+        assert any("linked_dir" in item and "symlink" in item for item in local_skipped)
+        assert any("linked_file.txt" in item and "symlink" in item for item in local_skipped)
+        assert "hardlink.txt (hardlink)" in captured.err
+        assert "linked_dir/ (symlink directory)" in captured.err
+        assert "linked_file.txt (symlink)" in captured.err

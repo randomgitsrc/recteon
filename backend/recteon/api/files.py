@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from sqlmodel import Session, select
 
 from recteon.api._shared import (
@@ -31,8 +31,10 @@ from recteon.services.html_render_service import (
     _MAX_INJECT_FILE_BYTES,
     _MAX_INJECT_TOTAL_BYTES,
     SiblingFileData,
+    build_skip_report_dict,
     build_skip_report_html,
     inject_resources,
+    plan_referenced_sibling_ids,
     select_inject_ids,
 )
 from recteon.services.star_service import find_live_star
@@ -388,34 +390,32 @@ def _build_sibling_data(file_record: File, storage: StorageManager) -> SiblingFi
     )
 
 
-@router.get("/{slug}/files/{file_id}/render")
-async def render_html_file(
-    slug: str,
-    file_id: int,
-    request: Request,
-    inject: str | None = Query(None, max_length=4096),
-    principal: Credential | None = Depends(resolve_principal),
-):
-    """Render an HTML file with optional sibling resource injection.
+def _build_render_result(
+    entry_id: int,
+    file_record: File,
+    inject: str | None,
+    service: Any,
+    storage: StorageManager,
+) -> tuple[str, dict[str, Any]]:
+    """Render an HTML file with reference-driven or explicit sibling injection."""
+    html_bytes = storage.read_file(entry_id, file_record.filename, file_record.path)
+    html = html_bytes.decode("utf-8", errors="replace")
+    entry_path = file_record.path or file_record.filename
 
-    Returns the HTML with a permissive-but-bounded CSP allowing inline
-    scripts/styles and https/blob/data resources, plus `frame-ancestors 'self'`
-    so the result can be embedded in a same-origin iframe.
-    """
-    service = request.app.state.entry_service
-    storage = service.storage
-
-    entry_id = _resolve_entry(request, slug, principal)
-
-    file_record = service.get_file_record(entry_id, file_id)
-    if not file_record:
-        raise NotFoundError(f"File not found: {file_id}")
-
-    detected = file_record.language or detect_language(file_record.path or file_record.filename)
-    if detected != "html":
-        raise NotFoundError("Render endpoint only available for HTML files")
-
-    inject_ids = select_inject_ids(inject, file_id)
+    if inject and inject.strip().lower() == "auto":
+        entry_files = service.get_entry_files(entry_id)
+        planned_ids = plan_referenced_sibling_ids(
+            html,
+            entry_path,
+            entry_files,
+            file_record.id,
+            storage,
+            entry_id,
+        )
+        planned_param = ",".join(str(fid) for fid in planned_ids) if planned_ids else None
+        inject_ids = select_inject_ids(planned_param, file_record.id)
+    else:
+        inject_ids = select_inject_ids(inject, file_record.id)
 
     skipped: list[dict] = []
     if inject_ids.overflow:
@@ -506,21 +506,76 @@ async def render_html_file(
             siblings.append(data)
             sibling_file_ids[id(data)] = record.id
 
-    html_bytes = storage.read_file(entry_id, file_record.filename, file_record.path)
-    html = html_bytes.decode("utf-8", errors="replace")
-
     requested = len(inject_ids.selected) + len(inject_ids.overflow)
     inlined = len(siblings)
     if siblings:
         before = len(skipped)
         html = inject_resources(
-            html, siblings, skipped_out=skipped, file_ids=sibling_file_ids
+            html,
+            siblings,
+            skipped_out=skipped,
+            file_ids=sibling_file_ids,
+            entry_path=entry_path,
         )
         inlined -= len(skipped) - before
 
+    report = build_skip_report_dict(
+        requested=requested,
+        inlined=inlined,
+        skipped=skipped,
+    )
+    return html, report
+
+
+def _resolve_html_file_for_render(
+    request: Request,
+    slug: str,
+    file_id: int,
+    principal: Credential | None,
+    share: str | None = None,
+) -> tuple[int, File]:
+    """Resolve entry access and verify that `file_id` is an HTML file."""
+    service = request.app.state.entry_service
+    entry, _team_ref = _resolve_entry_access(request, slug, principal, share=share)
+    file_record = service.get_file_record(entry.id, file_id)
+    if not file_record:
+        raise NotFoundError(f"File not found: {file_id}")
+
+    detected = file_record.language or detect_language(file_record.path or file_record.filename)
+    if detected != "html":
+        raise NotFoundError("Render endpoint only available for HTML files")
+    return entry.id, file_record
+
+
+@router.get("/{slug}/files/{file_id}/render")
+async def render_html_file(
+    slug: str,
+    file_id: int,
+    request: Request,
+    inject: str | None = Query(None, max_length=4096),
+    share: str | None = Query(None, max_length=64),
+    principal: Credential | None = Depends(resolve_principal),
+):
+    """Render an HTML file with optional sibling resource injection.
+
+    Supports `inject=auto` (server-side reference-graph resolution) or explicit
+    comma-separated sibling file IDs. Returns the HTML with strict opaque-origin
+    sandbox CSP (`sandbox allow-scripts allow-forms`, no `allow-same-origin`).
+    """
+    service = request.app.state.entry_service
+    storage = service.storage
+    entry_id, file_record = _resolve_html_file_for_render(
+        request, slug, file_id, principal, share=share
+    )
+
+    html, report = _build_render_result(entry_id, file_record, inject, service, storage)
     html = _append_inject_report(
         html,
-        build_skip_report_html(requested=requested, inlined=inlined, skipped=skipped),
+        build_skip_report_html(
+            requested=report["requested"],
+            inlined=report["inlined"],
+            skipped=report["skipped"],
+        ),
     )
 
     return Response(
@@ -528,6 +583,33 @@ async def render_html_file(
         media_type="text/html; charset=utf-8",
         headers={
             "Content-Security-Policy": RENDER_CSP,
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
+        },
+    )
+
+
+@router.get("/{slug}/files/{file_id}/render-report")
+async def get_html_render_report(
+    slug: str,
+    file_id: int,
+    request: Request,
+    inject: str | None = Query("auto", max_length=4096),
+    share: str | None = Query(None, max_length=64),
+    principal: Credential | None = Depends(resolve_principal),
+):
+    """Return the server-authoritative sibling injection report for an HTML file."""
+    service = request.app.state.entry_service
+    storage = service.storage
+    entry_id, file_record = _resolve_html_file_for_render(
+        request, slug, file_id, principal, share=share
+    )
+
+    _html, report = _build_render_result(entry_id, file_record, inject, service, storage)
+    return JSONResponse(
+        content=report,
+        headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "Referrer-Policy": "no-referrer",
             "X-Robots-Tag": "noindex, nofollow",

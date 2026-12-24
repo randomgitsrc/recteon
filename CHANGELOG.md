@@ -7,6 +7,24 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-24
+
+### Added
+- **多文件 HTML 依赖图驱动解析与渲染（`?inject=auto`）**：渲染管线按当前 HTML 页面实际引用的静态资源、嵌套目录相对路径、根相对路径（`/shared/...`）、同名不同目录文件消歧、传递 CSS `@import`/`url(...)`、ES Module 模块依赖及 `fetch` / `fetch(new Request(...))` / `XMLHttpRequest` 本地数据依赖自动装配同源子资源，彻底移除对未引用兄弟 CSS/JS 文件的盲注入，防止跨页面样式与脚本串漏。
+- **服务端权威渲染诊断接口**：新增 `GET /api/v1/entries/{slug}/files/{file_id}/render-report`（支持 `?inject=auto` 与 `?share=` 分享访问、完整沿用现有条目鉴权与防枚举边界并附带 `Cache-Control: no-store` / `Referrer-Policy: no-referrer` / `X-Robots-Tag: noindex, nofollow`）；`HtmlViewer` 改为仅信任该服务端诊断接口，不再接收或信任沙箱 iframe 发出的 `recteon:inject-report` `postMessage`，并维持 `sandbox="allow-scripts allow-forms"` 强隔离策略。
+- **单文件与整包原始字节保真交付**：完整打通多文件成果的浏览器侧单文件原始下载与整包 ZIP 下载链路（保持原始相对目录路径、文件数量与 SHA-256 字节一致）。
+
+### Fixed
+- **CLI 目录发布安全策略本地/远端完全一致**：统一 `FileService.scan_directory` 与 CLI 远端目录扫描（`_scan_directory_local`）的过滤与安全规则——两端均使用 `os.walk(..., followlinks=False)` 拒绝符号链接目录、符号链接文件与硬链接（`st_nlink > 1`），并向 `stderr` 输出一致的跳过清单告警，同时保持上传文件的原始字节保真。
+- **自托管离线 `llms.txt` 分发闭环**：将仓库根目录权威 `llms.txt` 同时打包进 Python wheel（`recteon/llms.txt`）与 Docker 镜像（`/app/llms.txt`），并在 wheel 校验脚本与云栈容器验收脚本中增加离线 `GET /llms.txt`（HTTP 200）断言，确保自托管与离线部署均无需访问外部网络即可提供准确文档。
+- **HTML 沙箱内 `fetch(new Request(...))` 与内联 SVG 编码修正**：在运行时资产桥接层支持 `Request` 实例原始相对路径规范化，修复沙箱内 `fetch(new Request('./...'))` 404 问题；对 `img[src]` 及 CSS `url(...)` 内联 SVG 统一进行 URL 编码，避免含 `#` 字符的 SVG 截断；修复切换文件时 `HtmlViewer` 在诊断请求失败场景下残留旧跳过横幅的问题。
+
+## [mcp-v0.1.3] - 2026-12-24
+
+### Added
+- **MCP 完整链接鉴权与多实例凭据隔离**：`resolve_entry_link` 等工具支持在可信公共地址与内部服务地址分离部署场景下正确解析并鉴权完整 Recteon 链接，保留分享链接语义，并严格隔离跨实例凭据，杜绝向非目标域名泄露认证信息。
+- **云端原生多文件成果交付支持**：完善 MCP 文件发布与目录结构元数据透传，支持多目录相对路径与完整下载链接返回，配合服务端保真存储与多文件 HTML 安全呈现形成端到端成果交付闭环。
+
 ## [0.1.6] - 2026-12-23
 
 ### Security

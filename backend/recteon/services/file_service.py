@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import re
 from dataclasses import dataclass
 from datetime import timedelta
@@ -106,16 +107,24 @@ def validate_local_path(
 
 
 def scan_directory(
-    dir_path: str, allowed_dirs: list[Path], ignored_dirs: set[str]
+    dir_path: str,
+    allowed_dirs: list[Path],
+    ignored_dirs: set[str],
+    *,
+    skipped_out: list[str] | None = None,
 ) -> list[FileInfo]:
     """Recursively scan a directory for files.
 
-    Each discovered file is individually validated against allowed_dirs.
+    Uses ``os.walk(..., followlinks=False)`` to enforce identical security
+    filtering across local and remote CLI flows: rejects symlinked directories,
+    symlinked files, hardlinks (``st_nlink > 1``), hidden entries, and ignored
+    directories, and optionally records every skipped item in ``skipped_out``.
 
     Args:
         dir_path: Absolute directory path.
         allowed_dirs: Allowed directory prefixes for path validation.
         ignored_dirs: Set of directory names to skip (e.g. {".git", "node_modules"}).
+        skipped_out: Optional list populated with human-readable skipped items.
 
     Returns:
         List of FileInfo objects for discovered files.
@@ -123,45 +132,71 @@ def scan_directory(
     root = Path(dir_path).resolve()
     files: list[FileInfo] = []
 
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        # Skip files in ignored directories
-        if any(part in ignored_dirs for part in path.parts):
-            continue
-        # Skip hidden files/dirs (name starts with .)
-        try:
+    def _record_skip(entry: str, *, log: bool = False) -> None:
+        if log:
+            logger.warning("Skipping item in directory scan: %s", entry)
+        if skipped_out is not None:
+            skipped_out.append(entry)
+
+    for walk_root, dirs, filenames in os.walk(root, followlinks=False):
+        walk_root_path = Path(walk_root)
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            d_path = walk_root_path / d
+            rel_dir = d_path.relative_to(root).as_posix()
+            if d_path.is_symlink():
+                _record_skip(f"{rel_dir}/ (symlink directory)", log=True)
+                continue
+            if d in ignored_dirs or d.startswith("."):
+                _record_skip(f"{rel_dir}/")
+                continue
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
+
+        for name in sorted(filenames):
+            path = walk_root_path / name
             rel = path.relative_to(root)
-        except ValueError:
-            continue
-        if any(part.startswith(".") for part in rel.parts):
-            continue
+            rel_posix = rel.as_posix()
+            if name.startswith("."):
+                _record_skip(f"{rel_posix} (dotfile)")
+                continue
+            if path.is_symlink():
+                _record_skip(f"{rel_posix} (symlink)", log=True)
+                continue
+            try:
+                st = path.lstat()
+            except OSError as exc:
+                _record_skip(f"{rel_posix} ({exc})", log=True)
+                continue
+            if st.st_nlink > 1:
+                _record_skip(f"{rel_posix} (hardlink)", log=True)
+                continue
 
-        # Validate each individual file path
-        try:
-            validate_local_path(str(path), allowed_dirs=allowed_dirs)
-        except (ForbiddenPathError, ValueError):
-            logger.warning("Skipping disallowed file in scan: %s", path)
-            continue
+            # Validate each individual file path against allowed_dirs
+            try:
+                validate_local_path(str(path), allowed_dirs=allowed_dirs)
+            except (ForbiddenPathError, ValueError):
+                _record_skip(f"{rel_posix} (disallowed)", log=True)
+                continue
 
-        try:
-            content = path.read_bytes()
-            binary = is_binary_content(content)
-            lang = detect_language(path.name) if not binary else None
-        except (OSError, PermissionError):
-            logger.warning("Cannot read file: %s", path)
-            continue
+            try:
+                content = path.read_bytes()
+                binary = is_binary_content(content)
+                lang = detect_language(path.name) if not binary else None
+            except (OSError, PermissionError) as exc:
+                _record_skip(f"{rel_posix} ({exc})", log=True)
+                continue
 
-        files.append(
-            FileInfo(
-                path=str(rel) if str(rel) != path.name else None,
-                filename=path.name,
-                local_path=str(path),
-                language=lang,
-                is_binary=binary,
-                size=path.stat().st_size,
+            files.append(
+                FileInfo(
+                    path=rel_posix if rel_posix != path.name else None,
+                    filename=path.name,
+                    local_path=str(path),
+                    language=lang,
+                    is_binary=binary,
+                    size=st.st_size,
+                )
             )
-        )
 
     return files
 

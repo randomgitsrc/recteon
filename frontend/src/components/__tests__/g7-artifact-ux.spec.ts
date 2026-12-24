@@ -93,8 +93,26 @@ describe('G7-C2: ImageViewer pre-fetch size gate', () => {
   })
 })
 
-describe('G7-C2: HtmlViewer sandbox, inject-report banner, and sibling navigation', () => {
-  it('keeps strict opaque-origin sandbox and handles verified iframe messages only', async () => {
+describe('G7-C2: HtmlViewer sandbox, server-trusted render-report, and sibling navigation', () => {
+  const originalFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  it('uses ?inject=auto, ignores spoofed iframe inject-report postMessage, and loads server render-report', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 1,
+        requested: 2,
+        inlined: 1,
+        skipped: [{ file_id: 12, filename: 'big.png', path: 'img/big.png', reason: 'binary_too_large', size: 900000 }],
+      }),
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
     const downloadPack = vi.fn()
     const wrapper = mount(HtmlViewer, {
       props: {
@@ -108,16 +126,48 @@ describe('G7-C2: HtmlViewer sandbox, inject-report banner, and sibling navigatio
       attachTo: document.body,
     })
 
+    await flushPromises()
+    await nextTick()
+
     const iframe = wrapper.find('iframe')
     expect(iframe.exists()).toBe(true)
+    expect(iframe.attributes('src')).toBe('/api/v1/entries/demo01/files/10/render?inject=auto')
     expect(iframe.attributes('sandbox')).toBe('allow-scripts allow-forms')
     expect(iframe.attributes('sandbox')).not.toContain('allow-same-origin')
 
+    // Server-trusted /render-report was fetched and rendered
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/entries/demo01/files/10/render-report?inject=auto',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    )
+    const banner = wrapper.find('[data-testid="inject-report-banner"]')
+    expect(banner.exists()).toBe(true)
+    expect(banner.text()).toContain('1/2')
+    expect(banner.text()).toContain('big.png: 二进制资源超限')
+
     const iframeWindow = (iframe.element as HTMLIFrameElement).contentWindow
 
-    // Foreign source message must be ignored
+    // Spoofed iframe inject-report postMessage MUST NOT overwrite server-trusted diagnostics
     window.dispatchEvent(new MessageEvent('message', {
-        origin: 'null',
+      origin: 'null',
+      data: {
+        type: 'recteon:inject-report',
+        report: {
+          version: 1,
+          inlined: 0,
+          requested: 99,
+          skipped: [{ file_id: 999, filename: 'spoofed.js', path: 'spoofed.js', reason: 'not_found', size: 1 }],
+        },
+      },
+      source: iframeWindow,
+    }))
+    await nextTick()
+    expect(wrapper.find('[data-testid="inject-report-banner"]').text()).toContain('big.png')
+    expect(wrapper.find('[data-testid="inject-report-banner"]').text()).not.toContain('spoofed.js')
+
+    // Foreign source navigate-file message must be ignored
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'null',
       data: { type: 'recteon:navigate-file', fileId: 11 },
       source: window,
     }))
@@ -126,7 +176,7 @@ describe('G7-C2: HtmlViewer sandbox, inject-report banner, and sibling navigatio
 
     // Valid source navigate-file for known sibling -> emitted
     window.dispatchEvent(new MessageEvent('message', {
-        origin: 'null',
+      origin: 'null',
       data: { type: 'recteon:navigate-file', fileId: 11 },
       source: iframeWindow,
     }))
@@ -135,34 +185,12 @@ describe('G7-C2: HtmlViewer sandbox, inject-report banner, and sibling navigatio
 
     // Valid source navigate-file for unknown fileId -> ignored
     window.dispatchEvent(new MessageEvent('message', {
-        origin: 'null',
+      origin: 'null',
       data: { type: 'recteon:navigate-file', fileId: 999 },
       source: iframeWindow,
     }))
     await nextTick()
     expect(wrapper.emitted('navigate-file')).toHaveLength(1)
-
-    // Valid source inject-report -> shows banner + downloadPack button
-    window.dispatchEvent(new MessageEvent('message', {
-        origin: 'null',
-      data: {
-        type: 'recteon:inject-report',
-        report: {
-          inlined: 1,
-          requested: 2,
-          skipped: [{ path: 'big.png', reason: 'exceeds_budget' }],
-          not_injectable: ['notes.bin'],
-          truncated: false,
-        },
-      },
-      source: iframeWindow,
-    }))
-    await nextTick()
-
-    const banner = wrapper.find('[data-testid="inject-report-banner"]')
-    expect(banner.exists()).toBe(true)
-    expect(banner.text()).toContain('1/2')
-    expect(banner.text()).toContain('big.png: exceeds_budget')
 
     await wrapper.find('[data-testid="inject-report-download-btn"]').trigger('click')
     expect(downloadPack).toHaveBeenCalledTimes(1)

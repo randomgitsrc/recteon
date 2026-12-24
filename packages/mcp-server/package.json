@@ -1,6 +1,6 @@
 {
   "name": "@recteon/mcp-server",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "MCP Server for Recteon - AI Agent integration (Streamable HTTP transport)",
   "type": "module",
   "main": "./dist/index.js",

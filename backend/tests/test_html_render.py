@@ -274,7 +274,10 @@ class TestRenderSiblingInject:
         slug, files = await _create_entry(
             client,
             [
-                {"path": "index.html", "content": SIMPLE_HTML},
+                {
+                    "path": "index.html",
+                    "content": '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>Hi</h1></body></html>',
+                },
                 {"path": "style.css", "content": "body { color: red; }"},
             ],
         )
@@ -290,7 +293,10 @@ class TestRenderSiblingInject:
         slug, files = await _create_entry(
             client,
             [
-                {"path": "index.html", "content": SIMPLE_HTML},
+                {
+                    "path": "index.html",
+                    "content": '<!DOCTYPE html><html><head></head><body><h1>Hi</h1><script src="app.js"></script></body></html>',
+                },
                 {"path": "app.js", "content": "console.log('injected');"},
             ],
         )
@@ -878,7 +884,10 @@ class TestSingleFileTextLimit:
         try:
             async with client:
                 files = [
-                    {"filename": "index.html", "content": HTML_MAIN},
+                    {
+                        "filename": "index.html",
+                        "content": '<!DOCTYPE html><html><head><link rel="stylesheet" href="small.css"></head><body>hello</body></html>',
+                    },
                     {"filename": "huge.txt", "content": huge},
                     {"filename": "small.css", "content": f".m {{ content: '{small_marker}'; }}"},
                 ]

@@ -81,7 +81,7 @@ describe('renderUrl 拼接', () => {
     expect(src).not.toContain('inject=')
   })
 
-  it('sibling file IDs 作为 inject query 参数（逗号分隔）', async () => {
+  it('存在 sibling file IDs 时使用服务端引用图自动注入（inject=auto）', async () => {
     const wrapper = mount(HtmlViewer, {
       props: {
         ...DEFAULT_PROPS,
@@ -92,10 +92,11 @@ describe('renderUrl 拼接', () => {
 
     const src = wrapper.find('iframe').attributes('src') ?? ''
     expect(src).toContain('/render')
-    expect(src).toContain('inject=10,20,30')
+    expect(src).toContain('inject=auto')
+    expect(src).not.toContain('inject=10,20,30')
   })
 
-  it('单个 sibling file ID 也走 inject 参数', async () => {
+  it('单个 sibling file ID 也走 inject=auto 参数', async () => {
     const wrapper = mount(HtmlViewer, {
       props: {
         ...DEFAULT_PROPS,
@@ -105,7 +106,7 @@ describe('renderUrl 拼接', () => {
     await flushPromises()
 
     const src = wrapper.find('iframe').attributes('src') ?? ''
-    expect(src).toContain('inject=99')
+    expect(src).toContain('inject=auto')
   })
 
   it('slug 变化时 URL 更新', async () => {
@@ -138,21 +139,20 @@ describe('renderUrl 拼接', () => {
     expect(src).toContain('/files/99/render')
   })
 
-  it('siblingFileIds 变化时 inject 参数更新', async () => {
+  it('siblingFileIds 在空与非空之间切换时 inject=auto 参数随之更新', async () => {
     const wrapper = mount(HtmlViewer, {
       props: { ...DEFAULT_PROPS, siblingFileIds: [1, 2] },
     })
     await flushPromises()
 
     let src = wrapper.find('iframe').attributes('src') ?? ''
-    expect(src).toContain('inject=1,2')
+    expect(src).toContain('inject=auto')
 
-    await wrapper.setProps({ siblingFileIds: [3, 4, 5] })
+    await wrapper.setProps({ siblingFileIds: [] })
     await flushPromises()
 
     src = wrapper.find('iframe').attributes('src') ?? ''
-    expect(src).toContain('inject=3,4,5')
-    expect(src).not.toContain('inject=1,2')
+    expect(src).not.toContain('inject=')
   })
 
   it('iframe 用 src 而非 srcdoc', async () => {

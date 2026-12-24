@@ -499,7 +499,7 @@ async def test_g6_c3_entry_existence_leak_closed_on_restricted_credentials(tmp_p
 
 def test_g6_c4_v016_release_contract():
     versions = json.loads((REPO_ROOT / "VERSIONS.json").read_text(encoding="utf-8"))
-    assert versions["recteon"] == "0.1.6"
-    assert versions["mcp_server"] == "0.1.2"
+    assert tuple(int(x) for x in versions["recteon"].split(".")) >= (0, 1, 6)
+    assert tuple(int(x) for x in versions["mcp_server"].split(".")) >= (0, 1, 2)
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## [0.1.6]" in changelog
