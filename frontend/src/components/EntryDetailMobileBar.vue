@@ -34,6 +34,22 @@
       @changed="$emit('star-changed', $event)"
     />
     <button
+      v-if="showShareButton"
+      class="icon-btn"
+      @click="$emit('toggle-share-dialog', !shareDialogOpen)"
+      aria-label="Share"
+      data-testid="mobile-bar-share-btn">
+      <Share2Icon :size="16" />
+      <span v-if="activeShareCount && activeShareCount > 0" class="toggle-badge">{{ activeShareCount }}</span>
+    </button>
+    <ShareDialog
+      v-if="showShareButton && slug"
+      :open="shareDialogOpen ?? false"
+      :entry-slug="slug"
+      variant="sheet"
+      @update:open="$emit('toggle-share-dialog', $event)"
+    />
+    <button
       v-if="activeFile"
       class="icon-btn"
       @click="$emit('fullscreen')"
@@ -64,6 +80,7 @@ import { inject } from 'vue'
 import OverflowMenu from '@/components/OverflowMenu.vue'
 import type { OverflowMenuItem } from '@/components/OverflowMenu.vue'
 import StarToggle from '@/components/StarToggle.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
 import type { Entry, File, TocHeading, AuthState } from '@/types'
 import { ZenModeKey, IsMobileKey } from '@/composables/entryDetailKeys'
 import {
@@ -72,6 +89,7 @@ import {
   Copy as CopyIcon,
   Code as CodeIcon,
   Eye as EyeIcon,
+  Share2 as Share2Icon,
   WrapText as WrapTextIcon,
   Maximize as MaximizeIcon,
 } from 'lucide-vue-next'
@@ -92,6 +110,10 @@ defineProps<{
   isRichRenderable: boolean
   authState: AuthState
   activeFile?: File | null
+  slug?: string
+  showShareButton?: boolean
+  shareDialogOpen?: boolean
+  activeShareCount?: number
 }>()
 
 defineEmits<{
@@ -103,6 +125,7 @@ defineEmits<{
   'open-login': []
   'star-changed': [data: { starCount: number; isStarred: boolean }]
   'fullscreen': []
+  'toggle-share-dialog': [open: boolean]
 }>()
 
 const zenMode = inject(ZenModeKey)!

@@ -59,19 +59,19 @@ class TestDetermineContentTypeBinary:
 class TestDetermineContentTypeText:
     def test_python_returns_text_x_python(self):
         f = _make_file(path="main.py", filename="main.py", language="python", is_binary=False)
-        assert _determine_content_type(f) == "text/x-python"
+        assert _determine_content_type(f) == "text/x-python; charset=utf-8"
 
     def test_css_returns_text_css(self):
         f = _make_file(path="style.css", filename="style.css", language="css", is_binary=False)
-        assert _determine_content_type(f) == "text/css"
+        assert _determine_content_type(f) == "text/css; charset=utf-8"
 
     def test_javascript_returns_text_javascript(self):
         f = _make_file(path="app.js", filename="app.js", language="javascript", is_binary=False)
-        assert _determine_content_type(f) == "text/javascript"
+        assert _determine_content_type(f) == "text/javascript; charset=utf-8"
 
     def test_json_returns_application_json(self):
         f = _make_file(path="data.json", filename="data.json", language="json", is_binary=False)
-        assert _determine_content_type(f) == "application/json"
+        assert _determine_content_type(f) == "application/json; charset=utf-8"
 
 
 class TestDetermineContentTypeEdgeCases:
@@ -81,7 +81,7 @@ class TestDetermineContentTypeEdgeCases:
 
     def test_svg_language_xml_returns_text_xml(self):
         f = _make_file(path="diagram.svg", filename="diagram.svg", language="xml", is_binary=False)
-        assert _determine_content_type(f) == "text/xml"
+        assert _determine_content_type(f) == "text/xml; charset=utf-8"
 
     def test_null_path_uses_filename_for_mimetypes(self):
         f = _make_file(path=None, filename="photo.jpg", language=None, is_binary=True)
@@ -92,7 +92,7 @@ class TestDetermineContentTypeThreeLevelFallback:
     def test_level1_language_to_content_type_hit(self):
         f = _make_file(path="main.py", filename="main.py", language="python", is_binary=False)
         result = _determine_content_type(f)
-        assert result == "text/x-python"
+        assert result == "text/x-python; charset=utf-8"
         assert "text/plain" not in result
 
     def test_level2_language_to_mime_hit(self):

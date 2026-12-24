@@ -1,0 +1,144 @@
+goal_id: G7
+tasks:
+  - id: T000
+    milestone: G7
+    title: Verify baseline environment and Forge protocol state
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - Baseline protocol check passes
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G7-M1
+    title: "Fix CLI, Backend REST/ZIP/charset, and Local/Remote MCP byte fidelity and trusted-origin URL auth"
+    status: DONE
+    clauses:
+      - G7-C1
+    context_files:
+      - backend/recteon/cli.py
+      - backend/recteon/client.py
+      - backend/recteon/api/files.py
+      - backend/recteon/api/entries.py
+      - packages/mcp-server/src/tools/publishFiles.ts
+      - packages/mcp-server/src/lib/entryRef.ts
+      - packages/mcp-server/src/tools/getEntry.ts
+    write_scope:
+      - backend/recteon/cli.py
+      - backend/recteon/client.py
+      - backend/recteon/api/files.py
+      - backend/recteon/api/entries.py
+      - backend/recteon/services/file_service.py
+      - backend/tests/**
+      - packages/mcp-server/src/**
+      - packages/mcp-server/tests/**
+    bdd_criteria:
+      - "CLI local and remote preserve exact SHA-256 bytes for UTF-8, CRLF, GBK, PNG, ZIP, and mixed directories with explicit skip feedback"
+      - Local MCP publish_files uses strict UTF-8 + full-buffer NUL detection so GBK and late-NUL binaries are uploaded losslessly
+      - "MCP get_entry authenticates trusted internal and public URLs, preserves ?share= semantics, and isolates third-party hosts"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && cd ../packages/mcp-server && PATH=/tmp/node22/bin:$PATH npm test"
+  - id: T002
+    milestone: G7-M2
+    title: Enable secure multi-file HTML static/module/data presentation and fix Web binary download & UX gaps
+    status: DONE
+    clauses:
+      - G7-C2
+    context_files:
+      - backend/recteon/services/html_render_service.py
+      - backend/recteon/api/files.py
+      - frontend/src/composables/useEntryDetailComputed.ts
+      - frontend/src/components/HtmlViewer.vue
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/components/EntryDetailMobileBar.vue
+      - frontend/src/components/ImageViewer.vue
+      - frontend/src/utils/path-map.ts
+    write_scope:
+      - backend/recteon/services/html_render_service.py
+      - backend/recteon/api/files.py
+      - backend/tests/**
+      - frontend/src/**
+      - frontend/e2e/**
+    bdd_criteria:
+      - "Multi-file HTML renders relative CSS, inline style urls, srcset, ES modules via import map, fetch/XHR sibling data, and sibling HTML navigation under opaque-origin sandbox"
+      - Web single-file binary download returns exact raw bytes; non-image binary renders dedicated download card; inject-report skips are surfaced clearly; HTML source toggle and mobile share button work
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py tests/test_html_render*.py -q && cd ../frontend && PATH=/tmp/node22/bin:$PATH npm run build"
+  - id: T003
+    milestone: G7-M3
+    title: Fix self-hosted URL/llms.txt friction and publish artifact delivery & cloud verdict architecture doc
+    status: DONE
+    clauses:
+      - G7-C3
+    context_files:
+      - backend/recteon/config.py
+      - backend/recteon/main.py
+      - README.md
+      - docs/architecture/html-preview-security-modes.md
+    write_scope:
+      - backend/recteon/config.py
+      - backend/recteon/main.py
+      - backend/tests/**
+      - docs/**
+      - README.md
+    bdd_criteria:
+      - 0.0.0.0 host without base_url resolves view URL to 127.0.0.1 and /llms.txt serves local content offline
+      - "Architecture doc records 4 delivery semantics, channel matrix, HTML sandbox boundary, and empirical cloud-agent verdict"
+    depends_on: [T002]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && python3 .agents/scripts/hygiene_check.py
+  - id: T004
+    milestone: G7-M4
+    title: "Run full-stack real-artifact Playwright E2E, backend/MCP/frontend suites, and pre-push gates"
+    status: DONE
+    clauses:
+      - G7-C4
+    context_files:
+      - frontend/e2e/g7-artifact-presentation.spec.ts
+      - backend/tests/test_g7_artifact_delivery.py
+    write_scope:
+      - frontend/e2e/**
+      - backend/tests/**
+    bdd_criteria:
+      - "Real browser Playwright E2E verifies multi-file HTML (CSS, ES module, image, fetch JSON, sibling page), inject-report UI, binary download byte fidelity, and mobile share"
+      - "Full backend, MCP, frontend build, and make pre-push pass"
+    depends_on: [T003]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: make pre-push
+  - id: T998
+    milestone: G7
+    title: "Goal convergence audit, independent review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/goals/G7/GOAL.md
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T004]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G7
+    title: Validate the release candidate in the target environment
+    status: TODO
+    context_files:
+      - .agents/goals/G7/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/goals/G7/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

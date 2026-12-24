@@ -24,7 +24,7 @@ export function useEntryDetailComputed(
   const isXml: ComputedRef<boolean> = computed(() => activeFile.value?.language === 'xml')
   const isSvg: ComputedRef<boolean> = computed(() => guessMimeType(activeFile.value?.filename ?? '') === 'image/svg+xml')
   const isRichRenderable: ComputedRef<boolean> = computed(() =>
-    isCsv.value || isTsv.value || isJson.value || isYaml.value || (isXml.value && !isSvg.value) || isMarkdown.value,
+    isCsv.value || isTsv.value || isJson.value || isYaml.value || (isXml.value && !isSvg.value) || isMarkdown.value || isHtml.value,
   )
   const isImage: ComputedRef<boolean> = computed(() => {
     const file = activeFile.value
@@ -70,23 +70,36 @@ export function useEntryDetailComputed(
     }
   }
 
-  function downloadFile() {
+  async function downloadFile() {
     if (!activeFile.value || !currentEntry.value) return
-    const blob = new Blob([entryDetailStore.fileContent], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = activeFile.value.filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    const file = activeFile.value
+    const entrySlug = currentEntry.value.slug
+    try {
+      const response = await fetch(`/api/v1/entries/${entrySlug}/files/${file.id}`, {
+        credentials: 'same-origin',
+      })
+      if (!response.ok) throw new Error(`Download failed: ${response.status}`)
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = file.filename
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      console.error('File download error:', e)
+      toast.show('Failed to download file', 'error')
+    }
   }
 
   async function downloadPack() {
     if (!currentEntry.value) return
     try {
-      const response = await fetch(`/api/v1/entries/${currentEntry.value.slug}/download`)
+      const response = await fetch(`/api/v1/entries/${currentEntry.value.slug}/download`, {
+        credentials: 'same-origin',
+      })
       if (!response.ok) throw new Error(`Download failed: ${response.status}`)
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)

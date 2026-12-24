@@ -41,6 +41,35 @@
       </button>
     </div>
 
+    <!-- 注入跳过报表反馈条（来自 iframe postMessage） -->
+    <div
+      v-if="showInjectReportBanner"
+      data-testid="inject-report-banner"
+      class="html-warning inject-report-warning"
+    >
+      <span class="warning-icon">ℹ️</span>
+      <span class="warning-text">
+        已内联 {{ injectReport?.inlined ?? 0 }}/{{ injectReport?.requested ?? 0 }} 个关联文件，{{ skippedItems.length }} 个未注入（{{ skippedSummary }}）。
+      </span>
+      <button
+        v-if="downloadPack"
+        type="button"
+        data-testid="inject-report-download-btn"
+        class="warning-action-btn"
+        @click="downloadPack()"
+      >
+        下载完整压缩包
+      </button>
+      <button
+        data-testid="inject-report-close"
+        class="warning-close"
+        @click="injectReportDismissed = true"
+        aria-label="关闭注入提示"
+      >
+        ✕
+      </button>
+    </div>
+
     <!-- 大文件性能警告（512KB ~ 2MB） -->
     <div
       v-if="showSizeWarning"
@@ -81,6 +110,7 @@
 
       <iframe
         v-if="renderUrl"
+        ref="iframeRef"
         :src="renderUrl"
         sandbox="allow-scripts allow-forms"
         referrerpolicy="no-referrer"
@@ -93,9 +123,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, inject } from 'vue'
+import { ref, computed, watch, inject, onMounted, onUnmounted } from 'vue'
 import { HTML_VIEWER_TEST_SIZE_KEY } from './HtmlViewerTestKeys'
 import { resolveFileSize } from '@/utils/file-bytes'
+
+interface InjectSkippedItem {
+  file_id: number
+  filename: string | null
+  path: string | null
+  reason: string
+  size: number | null
+}
+
+interface InjectReport {
+  version: number
+  requested: number
+  inlined: number
+  skipped: InjectSkippedItem[]
+}
 
 const props = defineProps<{
   content: string
@@ -104,7 +149,14 @@ const props = defineProps<{
   siblingFileIds?: number[]
   loadingSiblings?: boolean
   file?: { size: number } | null
+  downloadPack?: () => void
 }>()
+
+const emit = defineEmits<{
+  'navigate-file': [fileId: number]
+}>()
+
+const iframeRef = ref<HTMLIFrameElement | null>(null)
 
 // ── 文件大小阈值 ──────────────────────────────────────────────────────────
 const SIZE_WARN  = 512 * 1024
@@ -145,6 +197,67 @@ watch(() => props.content, () => {
 const showRelativePathWarning = computed(() =>
   relativePathWarningCount.value > 0 && !relativePathWarningDismissed.value
 )
+
+// ── 注入报表与跨文件导航 postMessage 通道 ────────────────────────────────
+const injectReport = ref<InjectReport | null>(null)
+const injectReportDismissed = ref(false)
+
+const skippedItems = computed(() => injectReport.value?.skipped ?? [])
+const showInjectReportBanner = computed(() =>
+  skippedItems.value.length > 0 && !injectReportDismissed.value
+)
+
+const REASON_LABELS: Record<string, string> = {
+  count_limit: '超过文件数量上限',
+  file_too_large: '单文件体积超限',
+  binary_too_large: '二进制资源超限',
+  total_budget: '总注入预算超限',
+  not_found: '文件不存在',
+  not_injectable: '未直接引用/不支持内联',
+}
+
+const skippedSummary = computed(() => {
+  const items = skippedItems.value
+  const preview = items.slice(0, 3).map(item => {
+    const name = item.filename || item.path || `#${item.file_id}`
+    const reason = REASON_LABELS[item.reason] || item.reason
+    return `${name}: ${reason}`
+  })
+  if (items.length > 3) {
+    preview.push(`等 ${items.length} 项`)
+  }
+  return preview.join('；')
+})
+
+function handleIframeMessage(event: MessageEvent) {
+  const frameWin = iframeRef.value?.contentWindow
+  if (!frameWin || event.source !== frameWin || event.origin !== 'null') return
+  const data = event.data
+  if (!data || typeof data !== 'object') return
+
+  if (data.type === 'recteon:inject-report' && data.report && typeof data.report === 'object') {
+    const report = data.report as InjectReport
+    if (Array.isArray(report.skipped)) {
+      injectReport.value = report
+      injectReportDismissed.value = false
+    }
+    return
+  }
+
+  if (data.type === 'recteon:navigate-file' && typeof data.fileId === 'number') {
+    if (props.siblingFileIds?.includes(data.fileId)) {
+      emit('navigate-file', data.fileId)
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('message', handleIframeMessage)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('message', handleIframeMessage)
+})
 
 function countRelativePaths(html: string): number {
   const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -191,6 +304,8 @@ watch(
   () => props.content,
   (newContent) => {
     manuallyTriggered.value = false
+    injectReport.value = null
+    injectReportDismissed.value = false
     relativePathWarningCount.value = countRelativePaths(newContent)
     isLoading.value = true
   },
@@ -199,6 +314,8 @@ watch(
 
 // ── siblingFileIds 变更（切换到非空时重新触发加载态）─────────────────────
 watch(() => props.siblingFileIds, () => {
+  injectReport.value = null
+  injectReportDismissed.value = false
   if (renderUrl.value) isLoading.value = true
 })
 
@@ -287,6 +404,28 @@ watch(manuallyTriggered, (triggered) => {
   background: var(--warning-bg);
   border-bottom: 1px solid var(--warning-border);
   color: var(--warning-text);
+}
+
+.inject-report-warning {
+  background: var(--accent-light);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.warning-action-btn {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--c-surface, #fff);
+  color: var(--text-primary, #18181b);
+  font-size: var(--font-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.warning-action-btn:hover {
+  opacity: 0.9;
 }
 
 .size-warning {

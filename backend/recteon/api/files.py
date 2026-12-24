@@ -114,7 +114,10 @@ def _language_to_content_type(language: str | None) -> str:
         "text": "text/plain",
     }
     if language and language in _TYPE_MAP:
-        return _TYPE_MAP[language]
+        mime = _TYPE_MAP[language]
+        if mime.startswith("text/") or mime == "application/json":
+            return f"{mime}; charset=utf-8"
+        return mime
     return "text/plain; charset=utf-8"
 
 

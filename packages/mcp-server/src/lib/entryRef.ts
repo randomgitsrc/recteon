@@ -7,9 +7,43 @@ export interface EntryRef {
   shareToken?: string;
 }
 
+export interface EntryRefConfig {
+  recteonUrl: string;
+  publicUrl?: string;
+}
+
 const HTTP_LOCALHOST = new Set(['localhost', '127.0.0.1', '::1']);
 
-export function parseEntryRef(ref: string, config: { recteonUrl: string }): EntryRef {
+function extractTrustedOrigins(config: EntryRefConfig): Set<string> {
+  const origins = new Set<string>();
+  for (const candidate of [config.recteonUrl, config.publicUrl]) {
+    if (!candidate) continue;
+    try {
+      origins.add(new URL(candidate).origin);
+    } catch {
+      // Ignore malformed optional URL
+    }
+  }
+  return origins;
+}
+
+/**
+ * Returns true when `parsed` points to this configured Recteon instance
+ * (bare slug, internal `recteonUrl`, or trusted `publicUrl`).
+ */
+export function isTrustedEntryOrigin(parsed: EntryRef, config: EntryRefConfig): boolean {
+  if (parsed.kind === 'slug') {
+    return true;
+  }
+  const trustedOrigins = extractTrustedOrigins(config);
+  try {
+    return trustedOrigins.has(new URL(parsed.host).origin);
+  } catch {
+    return false;
+  }
+}
+
+export function parseEntryRef(ref: string, config: EntryRefConfig): EntryRef {
   const input = ref.trim();
   if (!input) {
     throw new EntryRefError('无法识别为 Recteon 链接或 slug');
@@ -30,8 +64,11 @@ export function parseEntryRef(ref: string, config: { recteonUrl: string }): Entr
     throw new EntryRefError('无法识别为 Recteon 链接或 slug');
   }
 
+  const trustedOrigins = extractTrustedOrigins(config);
+  const isTrusted = trustedOrigins.has(url.origin);
+
   if (url.protocol === 'http:') {
-    if (!HTTP_LOCALHOST.has(url.hostname)) {
+    if (!HTTP_LOCALHOST.has(url.hostname) && !isTrusted) {
       throw new EntryRefError(`不支持的 host：http 仅允许 localhost/127.0.0.1`);
     }
   } else if (url.protocol !== 'https:') {

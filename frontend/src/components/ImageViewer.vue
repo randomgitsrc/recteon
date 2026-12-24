@@ -71,6 +71,7 @@ const props = defineProps<{
   filename: string
   slug: string
   fileId: number
+  size?: number
 }>()
 
 // ── 大文件阈值 ──────────────────────────────────────────────────
@@ -83,12 +84,18 @@ const isLoading = ref(false)
 const hasError = ref(false)
 const isZoomed = ref(false)
 const manuallyTriggered = ref(false)
-const fileSize = ref(0)
+const fetchedSize = ref(0)
+
+const fileSize = computed(() => {
+  if (typeof props.size === 'number' && props.size > 0) return props.size
+  return fetchedSize.value
+})
 
 // ── 大文件策略 ──────────────────────────────────────────────────
 const fileSizeLabel = computed(() => {
   const size = fileSize.value
   if (size >= SIZE_BLOCK) return `${(size / (1024 * 1024)).toFixed(1)} MB`
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`
   return `${(size / 1024).toFixed(0)} KB`
 })
 
@@ -112,14 +119,20 @@ async function loadImage() {
     return
   }
 
+  // Pre-fetch gate when known metadata size >= 10MB
+  if (typeof props.size === 'number' && props.size >= SIZE_BLOCK && !manuallyTriggered.value) {
+    isLoading.value = false
+    return
+  }
+
   isLoading.value = true
   hasError.value = false
 
   try {
     const base64 = await api.getFileAsBase64(props.slug, props.fileId)
     dataUri.value = `data:${mimeType};base64,${base64}`
-    // Estimate file size from base64 length (base64 ≈ 1.33x original)
-    fileSize.value = Math.round(base64.length * 3 / 4)
+    // Estimate file size from base64 length when metadata size is unavailable
+    fetchedSize.value = Math.round(base64.length * 3 / 4)
   } catch {
     hasError.value = true
     isLoading.value = false
@@ -132,13 +145,14 @@ onMounted(() => {
 
 watch(() => props.fileId, () => {
   dataUri.value = null
+  fetchedSize.value = 0
   isZoomed.value = false
   manuallyTriggered.value = false
   loadImage()
 })
 
 watch(manuallyTriggered, (triggered) => {
-  if (triggered) loadImage()
+  if (triggered && !dataUri.value) loadImage()
 })
 
 // ── 事件处理 ────────────────────────────────────────────────────

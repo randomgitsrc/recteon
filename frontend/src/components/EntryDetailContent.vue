@@ -51,7 +51,28 @@
 
       <template v-else-if="activeFile">
         <div v-if="parseError" class="parse-error-banner" role="alert"><AlertCircleIcon :size="16" /><span>{{ parseError }}</span></div>
-        <HtmlViewer v-if="isHtml" :slug="slug" :file-id="activeFile.id" :file="activeFile" :content="fileContent" :sibling-file-ids="siblingFileIds" />
+        <template v-if="isHtml">
+          <HtmlViewer
+            v-if="!sourceViewMode"
+            :slug="slug"
+            :file-id="activeFile.id"
+            :file="activeFile"
+            :content="fileContent"
+            :sibling-file-ids="siblingFileIds"
+            :download-pack="downloadPack"
+            @navigate-file="$emit('navigate-file', $event)"
+          />
+          <CodeViewer
+            v-else
+            :content="fileContent"
+            :filename="activeFile.filename"
+            :language="activeFile.language"
+            :wrap="wrapEnabled"
+            :can-wrap="canWrap"
+            :loading="fileLoading"
+            @toggle-wrap="$emit('toggle-wrap')"
+          />
+        </template>
         <template v-else-if="isMarkdown">
           <MarkdownViewer v-if="!sourceViewMode" :content="fileContent" :path-map="pathMap" :slug="slug" @headings="$emit('toc-headings', $event)" @navigate-file="$emit('navigate-file', $event)" />
           <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" @toggle-wrap="$emit('toggle-wrap')" />
@@ -61,7 +82,8 @@
           <TableView v-else-if="isCsv || isTsv" :content="fileContent" :delimiter="isTsv ? '\t' : ','" :filename="activeFile.filename" :download-fn="downloadFile" @parse-error="onParseError" />
           <TreeView v-else :content="fileContent" :format="treeFormat" :filename="activeFile.filename" :size="activeFile.size" :download-fn="downloadFile" @parse-error="onParseError" />
         </template>
-        <ImageViewer v-else-if="isImage" :filename="activeFile.filename" :slug="slug" :file-id="activeFile.id" />
+        <ImageViewer v-else-if="isImage" :filename="activeFile.filename" :slug="slug" :file-id="activeFile.id" :size="activeFile.size" />
+        <BinaryFileCard v-else-if="isBinary" :file="activeFile" :download-file="downloadFile" />
         <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" @toggle-wrap="$emit('toggle-wrap')" />
       </template>
 
@@ -131,6 +153,7 @@ import CodeViewer from '@/components/CodeViewer.vue'
 import MarkdownViewer from '@/components/MarkdownViewer.vue'
 import HtmlViewer from '@/components/HtmlViewer.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
+import BinaryFileCard from '@/components/BinaryFileCard.vue'
 import TableView from '@/components/TableView.vue'
 import TreeView from '@/components/TreeView.vue'
 import EntryMetaTagsBar from '@/components/EntryMetaTagsBar.vue'
@@ -177,6 +200,7 @@ const props = defineProps<{
   variant: 'icon' | 'inline' | 'sheet'
   visibilityDisabled: boolean
   downloadFile: () => void
+  downloadPack?: () => void
 }>()
 
 const isMobile = inject(IsMobileKey)!
@@ -197,26 +221,16 @@ const contentAreaRef = ref<HTMLElement | null>(null)
 useKeyboardScroll(contentAreaRef)
 
 const parseError = ref<string | null>(null)
-
 const showSourceView = computed(() => props.sourceViewMode || parseError.value !== null)
-
 const treeFormat = computed<'json' | 'yaml' | 'xml'>(() => {
   if (props.isYaml) return 'yaml'
   if (props.isXml) return 'xml'
   return 'json'
 })
 
-function onParseError(message: string) {
-  parseError.value = message
-}
-
-watch(() => props.activeFile?.id, () => {
-  parseError.value = null
-})
-
-watch(() => props.sourceViewMode, () => {
-  parseError.value = null
-})
+function onParseError(message: string) { parseError.value = message }
+watch(() => props.activeFile?.id, () => { parseError.value = null })
+watch(() => props.sourceViewMode, () => { parseError.value = null })
 
 const fileResize = useSidebarResize({
   storageKey: 'recteon-sidebar-width',

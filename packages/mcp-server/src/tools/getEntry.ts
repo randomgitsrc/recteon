@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
-import { EntryRefError, parseEntryRef } from '../lib/entryRef.js';
+import { parseEntryRef, isTrustedEntryOrigin, EntryRefError, type EntryRefConfig } from '../lib/entryRef.js';
 import { purifyContent } from '../lib/purify.js';
 import type {
   EntryAuditEvent,
@@ -116,8 +116,14 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
   };
 }
 
-export const getEntryTool = (client: RecteonClient, config?: ServerConfig): ToolDefinition => {
-  const effectiveConfig = config ?? { recteonUrl: client.getBaseUrl() };
+export const getEntryTool = (
+  client: RecteonClient,
+  config?: Partial<Pick<ServerConfig, 'recteonUrl' | 'publicUrl'>>,
+): ToolDefinition => {
+  const effectiveConfig: EntryRefConfig = {
+    recteonUrl: config?.recteonUrl ?? client.getBaseUrl(),
+    publicUrl: config?.publicUrl,
+  };
   return {
     name: 'get_entry',
     description: 'Get details of a Recteon entry from a page/raw/share URL or bare slug.',
@@ -148,7 +154,10 @@ export const getEntryTool = (client: RecteonClient, config?: ServerConfig): Tool
         let detailOrigin: EntryOrigin | OriginSummary | null | undefined;
         let auditEvents: EntryAuditEvent[] | undefined;
 
-        if (parsed.kind === 'slug') {
+        const trusted = isTrustedEntryOrigin(parsed, effectiveConfig);
+        if (trusted && !parsed.shareToken) {
+          // Trusted instance (bare slug, internal recteonUrl, or configured publicUrl) without share token:
+          // authenticate via internal client base URL and fetch provenance/audit metadata.
           raw = await client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken);
           if (typeof client.getEntry === 'function') {
             try {
@@ -165,7 +174,14 @@ export const getEntryTool = (client: RecteonClient, config?: ServerConfig): Tool
               // Stay backward-compatible when detail endpoint is unmocked or unavailable.
             }
           }
+        } else if (trusted && parsed.shareToken) {
+          // Trusted instance with explicit ?share= token: preserve share semantics without forwarding Bearer
+          // credentials (avoids anti-enumeration conflict on team share links) while routing via internal client URL.
+          raw = await client.fetchEntryRaw(client.getBaseUrl(), parsed.slug, {
+            shareToken: parsed.shareToken,
+          });
         } else {
+          // Cross-instance / untrusted origin: never forward user credentials.
           raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
             shareToken: parsed.shareToken,
           });

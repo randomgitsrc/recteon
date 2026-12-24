@@ -33,7 +33,7 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   );
 
   const common: ToolDefinition[] = [
-    getEntryTool(client),
+    getEntryTool(client, { recteonUrl: config.recteonUrl, publicUrl: config.publicUrl }),
     listEntriesTool(client),
     ...(allowDelete ? [deleteEntryTool(client)] : []),
     listTeamsTool(client),

@@ -10,7 +10,7 @@ import logging
 import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError as PydanticValidationError
@@ -1093,14 +1093,20 @@ async def download_entry_files(
     # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
     def _build_entry_zip() -> io.BytesIO:
         buf = io.BytesIO()
+        missing: list[str] = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for file_record in entry.files:
-                disk_path = service.storage.get_disk_path(
-                    entry.id, file_record.path or file_record.filename
-                )
-                if disk_path.exists():
-                    arcname = file_record.path or file_record.filename
-                    zf.write(disk_path, arcname=arcname)
+                arcname = file_record.path or file_record.filename
+                disk_path = service.storage.get_disk_path(entry.id, arcname)
+                if not disk_path.exists():
+                    missing.append(arcname)
+                    continue
+                zf.write(disk_path, arcname=arcname)
+        if missing:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Archive incomplete: missing stored file(s): {', '.join(missing)}",
+            )
         buf.seek(0)
         return buf
 

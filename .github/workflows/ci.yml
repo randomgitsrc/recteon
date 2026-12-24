@@ -554,7 +554,8 @@ jobs:
             e2e/debug-server.spec.ts \
             e2e/t084-scroll-architecture.spec.ts \
             e2e/t022-diagram-refactor.spec.ts \
-            e2e/verify-mermaid.spec.ts
+            e2e/verify-mermaid.spec.ts \
+            e2e/g7-artifact-presentation.spec.ts
 
       - name: Upload Playwright report & traces on failure
         if: needs.changes.outputs.run_heavy == 'true' && (failure())

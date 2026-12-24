@@ -104,6 +104,7 @@ See [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) for source builds, sy
 | Topic | Where |
 |-------|-------|
 | Full project & onboarding map | [INDEX.md](INDEX.md) |
+| Artifact delivery, HTML sandbox & cloud-agent architecture | [docs/architecture/artifact-delivery-and-presentation.md](docs/architecture/artifact-delivery-and-presentation.md) |
 | Installation & deployment (PyPI, npm, Docker, Cloud, source) | [docs/guides/DEPLOYMENT.md](docs/guides/DEPLOYMENT.md) |
 | OAuth 2.1 & remote MCP (Gemini / ChatGPT) | [docs/guides/oauth-deployment.md](docs/guides/oauth-deployment.md) |
 | Backend REST API & CLI reference | [backend/README.md](backend/README.md) |

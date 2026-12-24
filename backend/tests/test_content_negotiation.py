@@ -509,9 +509,10 @@ class TestB15LlmsTxt:
     async def test_llms_txt_redirects(self, client):
         resp = await client.get("/llms.txt", follow_redirects=False)
 
-        assert resp.status_code == 302
-        location = resp.headers.get("location", "")
-        assert "llms.txt" in location
+        # G7-C3: serve bundled local llms.txt directly (200) for offline/self-hosted setups
+        assert resp.status_code == 200
+        assert "text/plain" in resp.headers.get("content-type", "").lower()
+        assert "Recteon" in resp.text
 
 
 # ============================================================
