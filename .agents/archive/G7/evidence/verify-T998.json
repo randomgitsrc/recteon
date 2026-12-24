@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G7",
+  "task_id": "T998",
+  "verify_cmd": "python3 .agents/scripts/hygiene_check.py --strict-contracts",
+  "exit_code": 0,
+  "head_sha": "6348504e4df34f7d4a6f14ff8689007c6dd4bd54",
+  "product_tree_digest": "c1d1315b91f25bf4c449d02127da1e986d93256197dff2b6111b1ffa99c91724",
+  "executed_at": "2026-12-24T05:16:43Z",
+  "owner": "",
+  "fencing_token": 151,
+  "output_sha256": "c932fd9d0df53f5e5d233b1d2f23f8636f76280cd0abdc000ed7487d8300740d",
+  "output_truncated": false,
+  "stdout_tail": "[hygiene] Goal contract clauses: 4/4 mapped to contract tests\n[hygiene] INFO: Unreferenced/orphan Markdown files (review in T998: link from a tracked doc, add valid standalone entrypoints to hygiene.standard_entrypoints, exclude fixtures via hygiene.ignore_globs in .agents/config.json, or remove obsolete scratch):\n  - docs/plans/multi-agent-origin-and-credential-governance.md\n[hygiene] OK (109 Markdown files checked, 0 broken links, 0 stale claims).\n",
+  "stderr_tail": "",
+  "receipt_sha256": "98c21e02f45fa59c9ff059d4fa1dd28a879dbafc3e93355ca4789859e2bd9075"
+}

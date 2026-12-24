@@ -94,7 +94,7 @@ tasks:
     depends_on: [T002]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && python3 .agents/scripts/hygiene_check.py
+    verify_cmd: cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && cd .. && python3 .agents/scripts/hygiene_check.py
   - id: T004
     milestone: G7-M4
     title: "Run full-stack real-artifact Playwright E2E, backend/MCP/frontend suites, and pre-push gates"
@@ -130,7 +130,7 @@ tasks:
   - id: T999
     milestone: G7
     title: Validate the release candidate in the target environment
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G7/GOAL.md
       - .agents/RELEASE-ACCEPTANCE.md

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "goal_id": "G7",
+  "candidate": "6348504e4df34f7d4a6f14ff8689007c6dd4bd54",
+  "acceptance_ref": ".agents/goals/G7/ACCEPTANCE.json",
+  "verified_at": "2026-12-24T05:18:00Z",
+  "verified_by": "worker-g7-t999-release-v017",
+  "results": {
+    "G7-C1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && cd ../packages/mcp-server && PATH=/tmp/node22/bin:$PATH npm test",
+      "observation": "Verified on v0.1.7 / mcp-v0.1.3 candidate 6348504e4df34f7d4a6f14ff8689007c6dd4bd54: CLI local (FileService.scan_directory) and remote (_scan_directory_local) enforce identical security filtering (followlinks=False, reject symlink dirs/files and hardlinks st_nlink > 1, consistent stderr skip warnings) and byte-exact SHA-256 fidelity across UTF-8, CRLF, GBK, PNG, and ZIP; MCP get_entry authenticates trusted internal/public URLs while preserving ?share= semantics and cross-instance credential isolation (CI #51515151033).",
+      "producer": "worker-g7-impl",
+      "verifier": "worker-g7-t999-release-v017",
+      "artifact": ".agents/goals/G7/evidence/verify-T001.json",
+      "sha256": "8381e7a3bd74e47e0637733899ed6e101688c436cbd2ae63eb7ec0cfb7c8fcea"
+    },
+    "G7-C2": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py tests/test_html_render*.py -q && cd ../frontend && PATH=/tmp/node22/bin:$PATH npm run build",
+      "observation": "Verified on v0.1.7 candidate 6348504e4df34f7d4a6f14ff8689007c6dd4bd54: ?inject=auto resolves strictly via active HTML reference graph (nested dirs, root-relative /shared/..., same-basename disambiguation, transitive CSS/ESM deps, fetch & fetch(new Request(...)) bridge, URL-encoded inline SVG), removing blind unreferenced CSS/JS fallback; server-authoritative GET /{slug}/files/{file_id}/render-report replaces untrusted iframe postMessage diagnostics under sandbox='allow-scripts allow-forms' (CI #51515151033).",
+      "producer": "worker-g7-impl",
+      "verifier": "worker-g7-t999-release-v017",
+      "artifact": ".agents/goals/G7/evidence/verify-T002.json",
+      "sha256": "fe177d936bdd402e40eb75641c0988feb08ea86805e947c21a655d46d20a62da"
+    },
+    "G7-C3": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "cd backend && ../.venv/bin/python -m pytest tests/test_g7_artifact_delivery.py -q && cd .. && python3 .agents/scripts/hygiene_check.py",
+      "observation": "Verified on v0.1.7 candidate 6348504e4df34f7d4a6f14ff8689007c6dd4bd54: authoritative repo-root llms.txt is bundled into both Python wheel (recteon/llms.txt, verified offline HTTP 200 byte-exact from isolated venv outside repo) and Docker image (/app/llms.txt, verified offline HTTP 200 in Cloud Stack & Docker Build CI #51515151033); docs/architecture/artifact-delivery-and-presentation.md documents 4 delivery semantics, channel guide, reference-graph/dynamic-resource boundaries, and empirical cloud verdict.",
+      "producer": "worker-g7-impl",
+      "verifier": "worker-g7-t999-release-v017",
+      "artifact": ".agents/goals/G7/evidence/verify-T003.json",
+      "sha256": "cdca0845908d85c05e1bc9f30fbe43f3169e3dcbb2b84b18ab947b47b3cdb8bb"
+    },
+    "G7-C4": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "make pre-push",
+      "observation": "Verified on v0.1.7 / mcp-v0.1.3 candidate 6348504e4df34f7d4a6f14ff8689007c6dd4bd54: real Chromium Playwright E2E verifies multi-dir multi-page HTML (zero cross-page CSS/JS leakage, nested/root-relative/same-basename paths, ES modules, fetch & fetch(new Request(...)), spoofed postMessage ignored while server /render-report banner displays oversized asset, browser-click ZIP download with count=12/paths/SHA-256, sibling HTML nav, and single-file binary download SHA-256). Full CI #51515151033 8/8 green; VERSIONS.json synced to recteon=0.1.7 and mcp_server=0.1.3 with CHANGELOG.md.",
+      "producer": "worker-g7-impl",
+      "verifier": "worker-g7-t999-release-v017",
+      "artifact": ".agents/goals/G7/evidence/verify-T004.json",
+      "sha256": "4f88c414c6d7e12d1e42d6fc182177dc73a18c01915d0724d066499aa6573b59"
+    }
+  },
+  "evidences": [
+    {
+      "path": ".agents/goals/G7/evidence/verify-T001.json",
+      "sha256": "8381e7a3bd74e47e0637733899ed6e101688c436cbd2ae63eb7ec0cfb7c8fcea",
+      "description": "Verified product receipt for verify-T001.json on v0.1.7 / mcp-v0.1.3"
+    },
+    {
+      "path": ".agents/goals/G7/evidence/verify-T002.json",
+      "sha256": "fe177d936bdd402e40eb75641c0988feb08ea86805e947c21a655d46d20a62da",
+      "description": "Verified product receipt for verify-T002.json on v0.1.7 / mcp-v0.1.3"
+    },
+    {
+      "path": ".agents/goals/G7/evidence/verify-T003.json",
+      "sha256": "cdca0845908d85c05e1bc9f30fbe43f3169e3dcbb2b84b18ab947b47b3cdb8bb",
+      "description": "Verified product receipt for verify-T003.json on v0.1.7 / mcp-v0.1.3"
+    },
+    {
+      "path": ".agents/goals/G7/evidence/verify-T004.json",
+      "sha256": "4f88c414c6d7e12d1e42d6fc182177dc73a18c01915d0724d066499aa6573b59",
+      "description": "Verified product receipt for verify-T004.json on v0.1.7 / mcp-v0.1.3"
+    },
+    {
+      "path": ".agents/goals/G7/evidence/verify-T998.json",
+      "sha256": "bc915536147a02ef4068c8e8226c8c0b184dd3085ccd4b9033d7ba3cd061e7f4",
+      "description": "Verified product receipt for verify-T998.json on v0.1.7 / mcp-v0.1.3"
+    }
+  ]
+}

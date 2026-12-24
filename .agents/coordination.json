@@ -1,11 +1,5 @@
 {
-  "active_goals": {
-    "G7": {
-      "goal_dir": ".agents/goals/G7",
-      "status": "ACTIVE",
-      "umbrella_ref": null
-    }
-  },
+  "active_goals": {},
   "artifacts": {},
   "committed_tx_ids": [],
   "committed_tx_meta": {},
