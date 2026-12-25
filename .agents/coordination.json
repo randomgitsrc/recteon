@@ -1,11 +1,5 @@
 {
-  "active_goals": {
-    "G10": {
-      "goal_dir": ".agents/goals/G10",
-      "status": "ACCEPTED",
-      "umbrella_ref": null
-    }
-  },
+  "active_goals": {},
   "artifacts": {},
   "committed_tx_ids": [],
   "committed_tx_meta": {},
