@@ -80,12 +80,18 @@ export interface ListAuditEventsResponse {
   offset: number;
 }
 
+export interface TeamRef {
+  slug: string;
+  name: string;
+}
+
 export interface ListEntriesOriginFilters {
   created_by_agent?: string;
   client_type?: string;
   auth_type?: string;
   created_by_auth_type?: string;
   created_by_credential_id?: number;
+  team?: string;
 }
 
 export interface ListAuditEventsParams {
@@ -105,6 +111,7 @@ export interface CreateEntryRequest {
   is_public?: boolean;
   idempotency_key?: string;
   team_id?: string;
+  team_ids?: string[];
   client_ref?: string;
 }
 
@@ -139,6 +146,8 @@ export interface CreateEntryResponse {
   expires_at: string | null;
   is_public: boolean;
   team_id?: string | null;
+  team?: TeamRef | null;
+  teams?: TeamRef[];
   origin?: EntryOrigin | null;
 }
 
@@ -152,6 +161,8 @@ export interface EntryResponse {
   expires_at: string | null;
   is_public: boolean;
   team_id?: string | null;
+  team?: TeamRef | null;
+  teams?: TeamRef[];
   origin?: OriginSummary | EntryOrigin | null;
   audit_events?: EntryAuditEvent[];
 }
@@ -182,7 +193,8 @@ export interface EntryRawResponse {
   created_at: string;
   files: RawFileItem[];
   raw_url: string;
-  team?: { slug: string; name: string } | null;
+  team?: TeamRef | null;
+  teams?: TeamRef[];
 }
 
 export interface SessionContext {

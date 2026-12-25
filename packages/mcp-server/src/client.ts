@@ -780,6 +780,9 @@ export class RecteonClient {
     if (originFilters?.created_by_credential_id !== undefined) {
       params.append('created_by_credential_id', String(originFilters.created_by_credential_id));
     }
+    if (originFilters?.team) {
+      params.append('team', originFilters.team);
+    }
     return this.request<ListEntriesResponse>(`/api/v1/entries?${params}`, undefined, userToken);
   }
 

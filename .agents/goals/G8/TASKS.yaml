@@ -39,7 +39,7 @@ tasks:
   - id: T002
     milestone: G8
     title: CLI repeatable --team and MCP multi-team tool contracts + tests
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - backend/recteon/cli.py
       - backend/recteon/client.py
