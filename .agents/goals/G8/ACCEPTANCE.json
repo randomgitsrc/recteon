@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "goal_id": "G8",
+  "goal_obligation_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "obligations": {
+    "G8-C1": {
+      "criterion": "Normalized entry_team_shares join table with automatic backfill from entries.team_id, read-only member access checks, caller-scoped anti-enumeration teams filtering (empty for non-member ?share= links), Team Owner revoke-only endpoint (DELETE /api/v1/entries/{slug}/teams/{team_slug}), fail-closed author leave/remove unbinding, team/user deletion cascades without harming other teams' entries, and backup export/import compatibility.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G8-C2": {
+      "criterion": "Cross-channel create/update contracts across REST (JSON & multipart team_ids + team_id alias, mutual exclusion with is_public=true returning 422, atomic all-or-nothing membership validation returning 404 without enumeration), CLI repeatable --team flag, and MCP create_entry/publish_files/update_entry/get_entry/list_entries supporting team_ids while preserving single-team credential default policies.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G8-C3": {
+      "criterion": "Web UI multi-team selection on entry creation/editing, caller-scoped team badges on entry cards/detail views, and Team Owner 'Remove from team' action instead of deleting multi-team entries owned by others, verified by Vitest and Vite build.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G8-C4": {
+      "criterion": "Full backend pytest + ruff, frontend vue-tsc + vitest + vite build, MCP build + vitest, OpenAPI operation count alignment, and green GitHub Actions CI merged to main.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    }
+  }
+}
