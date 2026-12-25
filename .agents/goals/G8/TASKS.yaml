@@ -83,7 +83,7 @@ tasks:
   - id: T004
     milestone: G8
     title: "Remediation: fix removeEntryFromTeam response contract (P0), add @contract markers for strict-contracts, and document G8-C2 422/MCP alignment"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/api/client.ts
       - frontend/src/stores/entryList.ts
