@@ -27,9 +27,11 @@
         :teams="teams"
         :teams-failed="teamsFailed"
         :is-owner="isOwner"
+        :owned-team-slugs="ownedTeamSlugs"
         :variant="variant"
         :disabled="visibilityDisabled"
         @select="$emit('select-visibility', $event)"
+        @remove-from-team="$emit('remove-from-team', $event)"
       />
       <div v-if="fileLoading" class="loading-state">
         <div class="skeleton-header">
@@ -146,16 +148,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, inject, defineAsyncComponent } from 'vue'
 import FileTree from '@/components/FileTree.vue'
 import TocNav from '@/components/TocNav.vue'
-import CodeViewer from '@/components/CodeViewer.vue'
-import MarkdownViewer from '@/components/MarkdownViewer.vue'
-import HtmlViewer from '@/components/HtmlViewer.vue'
-import ImageViewer from '@/components/ImageViewer.vue'
-import BinaryFileCard from '@/components/BinaryFileCard.vue'
-import TableView from '@/components/TableView.vue'
-import TreeView from '@/components/TreeView.vue'
+const CodeViewer = defineAsyncComponent(() => import('@/components/CodeViewer.vue'))
+const MarkdownViewer = defineAsyncComponent(() => import('@/components/MarkdownViewer.vue'))
+const HtmlViewer = defineAsyncComponent(() => import('@/components/HtmlViewer.vue'))
+const ImageViewer = defineAsyncComponent(() => import('@/components/ImageViewer.vue'))
+const BinaryFileCard = defineAsyncComponent(() => import('@/components/BinaryFileCard.vue'))
+const TableView = defineAsyncComponent(() => import('@/components/TableView.vue'))
+const TreeView = defineAsyncComponent(() => import('@/components/TreeView.vue'))
 import EntryMetaTagsBar from '@/components/EntryMetaTagsBar.vue'
 import { AlertCircle as AlertCircleIcon } from 'lucide-vue-next'
 import type { Entry, File, Team, TocHeading } from '@/types'
@@ -197,6 +199,7 @@ const props = defineProps<{
   teams: Team[]
   teamsFailed: boolean
   isOwner: boolean
+  ownedTeamSlugs?: string[]
   variant: 'icon' | 'inline' | 'sheet'
   visibilityDisabled: boolean
   downloadFile: () => void
@@ -215,6 +218,7 @@ defineEmits<{
   'close-file-drawer': []
   'close-toc-drawer': []
   'select-visibility': [target: VisibilityTarget]
+  'remove-from-team': [teamSlug: string]
 }>()
 
 const contentAreaRef = ref<HTMLElement | null>(null)
@@ -281,8 +285,8 @@ onUnmounted(() => {
 .share-error { color: var(--c-error); font-size: 15px; text-align: center; padding: 40px 16px; }
 .empty-state { text-align: center; padding: var(--space-7); color: var(--c-text-secondary); }
 .parse-error-banner { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-3); border-radius: var(--radius-md); background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); font-size: var(--font-sm); }
-.drawer-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 200; }
-.drawer { position: fixed; top: 0; bottom: 0; width: 280px; background: var(--c-surface); z-index: 201; overflow-y: auto; }
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: var(--z-drawer-backdrop); }
+.drawer { position: fixed; top: 0; bottom: 0; width: 280px; background: var(--c-surface); z-index: var(--z-drawer); overflow-y: auto; }
 .drawer-left { left: 0; border-right: 1px solid var(--c-border); }
 .drawer-right { right: 0; border-left: 1px solid var(--c-border); }
 .drawer-header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--c-border); font-size: var(--font-sm); font-weight: 600; }

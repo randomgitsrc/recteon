@@ -47,7 +47,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     try {
       const [entry, prefetched] = await Promise.all([
         api.getEntry(slug, shareToken),
-        shareToken ? Promise.resolve(null) : api.getFileContent(slug, fileId ?? 0).catch(() => null),
+        (!shareToken && fileId != null && fileId > 0) ? api.getFileContent(slug, fileId).catch(() => null) : Promise.resolve(null),
       ])
       if (isStale()) return
 

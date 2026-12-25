@@ -96,8 +96,14 @@ const showOriginAuditModel = computed({
   padding: 6px 14px;
   border-radius: 20px;
   font-size: 12px;
-  z-index: 9999;
+  z-index: var(--z-watermark);
   pointer-events: none;
   user-select: none;
+}
+
+@media (max-width: 640px) {
+  .share-watermark {
+    bottom: calc(var(--mobile-bar-height) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
 }
 </style>

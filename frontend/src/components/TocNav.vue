@@ -7,7 +7,7 @@
         :key="heading.id"
         :class="['toc-item', `toc-level-${heading.level}`, { active: activeId === heading.id }]"
       >
-        <a :href="`#${heading.id}`" @click.prevent="scrollTo(heading.id)">
+        <a :href="`#${heading.id}`" @click.prevent="scrollTo(heading)">
           {{ heading.text }}
         </a>
       </li>
@@ -23,11 +23,16 @@ defineProps<{
   activeId: string | null
 }>()
 
-function scrollTo(id: string) {
-  const element = document.getElementById(id)
+const emit = defineEmits<{
+  select: [heading: TocHeading]
+}>()
+
+function scrollTo(heading: TocHeading) {
+  const element = document.getElementById(heading.id)
   if (element) {
     element.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+  emit('select', heading)
 }
 </script>
 

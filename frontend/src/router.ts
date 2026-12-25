@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
 
 const routes: RouteRecordRaw[] = [
@@ -91,13 +91,22 @@ const router = createRouter({
   },
 })
 
-function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: number): Promise<void> {
+export const isNavigating = ref(false)
+
+export function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: number): Promise<void> {
+  if (!authStore.initializing) {
+    return Promise.resolve()
+  }
   return new Promise((resolve) => {
-    const timeout = setTimeout(resolve, ms)
-    const stop = watch(() => authStore.initializing, (val) => {
+    let stop: (() => void) | undefined
+    const timeout = setTimeout(() => {
+      stop?.()
+      resolve()
+    }, ms)
+    stop = watch(() => authStore.initializing, (val) => {
       if (!val) {
         clearTimeout(timeout)
-        stop()
+        stop?.()
         resolve()
       }
     }, { immediate: true })
@@ -105,6 +114,7 @@ function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: number)
 }
 
 router.beforeEach(async (to) => {
+  isNavigating.value = true
   const authStore = useAuthStore()
   if (authStore.authState === 'loading') {
     await waitForAuthInit(authStore, 5000)
@@ -124,6 +134,14 @@ router.beforeEach(async (to) => {
   if (to.path === '/teams') {
     if (authStore.authState !== 'authenticated') return '/'
   }
+})
+
+router.afterEach(() => {
+  isNavigating.value = false
+})
+
+router.onError(() => {
+  isNavigating.value = false
 })
 
 export default router

@@ -140,7 +140,7 @@ onUnmounted(() => document.removeEventListener('click', closeUserMenu))
   padding: var(--space-1);
   min-width: max(140px, 100%);
   box-shadow: var(--shadow-md);
-  z-index: 100;
+  z-index: var(--z-dropdown);
 }
 
 .dropdown-item {

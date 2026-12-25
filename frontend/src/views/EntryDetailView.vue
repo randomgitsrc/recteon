@@ -40,6 +40,7 @@
       :wrap-enabled="entryDetailStore.wrapEnabled" :can-wrap="entryDetailStore.canWrap"
       :is-multi-file="entryDetailStore.isMultiFile" :source-view-mode="sourceViewMode"
       :teams="allTeams" :teams-failed="teamsFailed" :is-owner="isOwner"
+      :owned-team-slugs="ownedTeamSlugs"
       :variant="isMobile ? 'sheet' : 'inline'" :visibility-disabled="visibilityDisabled"
       :download-file="downloadFile" :download-pack="downloadPack"
       @select-file="entryDetailStore.selectFile" @navigate-file="handleNavigateFile"
@@ -47,6 +48,7 @@
       @toggle-wrap="entryDetailStore.toggleWrap()"
       @close-file-drawer="showFileDrawer = false" @close-toc-drawer="showTocDrawer = false"
       @select-visibility="handleVisibilitySelect"
+      @remove-from-team="handleRemoveFromTeam"
     />
 
     <EntryDetailMobileBar

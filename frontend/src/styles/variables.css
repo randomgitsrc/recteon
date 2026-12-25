@@ -38,6 +38,20 @@
   --sidebar-width-max: 500px;
   --toc-width-min: 150px;
   --toc-width-max: 400px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-watermark: 40;
+  --z-sticky: 50;
+  --z-mobile-bar: 80;
+  --z-drawer-backdrop: 200;
+  --z-drawer: 210;
+  --z-dropdown: 300;
+  --z-sheet-backdrop: 400;
+  --z-sheet: 410;
+  --z-modal-backdrop: 500;
+  --z-modal: 510;
+  --z-toast: 600;
 }
 
 /* Dark — Atlantic */

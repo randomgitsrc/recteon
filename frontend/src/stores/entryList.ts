@@ -59,16 +59,12 @@ export const useEntryListStore = defineStore('entryList', () => {
     if (updated) { Object.assign(entry, toSnapshot(updated)); return }
     if (target.kind === 'teams') {
       const nextTeams = target.teamSlugs.map((slug, idx) => ({ slug, name: target.teamNames[idx] ?? slug }))
-      entry.isPublic = false
-      entry.teams = nextTeams
-      entry.team = nextTeams[0] ?? null
-      if (nextTeams.length === 0) entry.teamId = null
+      Object.assign(entry, { isPublic: false, teamId: null, team: nextTeams[0] ?? null, teams: nextTeams })
       return
     }
     if (target.kind === 'team') {
-      entry.isPublic = false
-      entry.team = { slug: target.teamSlug, name: target.teamName }
-      entry.teams = [entry.team]
+      const nextTeam = { slug: target.teamSlug, name: target.teamName }
+      Object.assign(entry, { isPublic: false, teamId: null, team: nextTeam, teams: [nextTeam] })
       return
     }
     Object.assign(entry, { isPublic: target.kind === 'public', teamId: null, team: null, teams: [] })
@@ -98,6 +94,8 @@ export const useEntryListStore = defineStore('entryList', () => {
   }
 
   async function removeFromTeam(slug: string, teamSlug: string): Promise<{ ok: boolean; slug: string; removedTeam: string; remainingTeamCount: number } | null> {
+    if (inFlight.value.has(slug)) return null
+    inFlight.value.add(slug)
     try {
       const res = await api.removeEntryFromTeam(slug, teamSlug)
       const detailStore = useEntryDetailStore()
@@ -117,6 +115,8 @@ export const useEntryListStore = defineStore('entryList', () => {
       return res
     } catch {
       return null
+    } finally {
+      inFlight.value.delete(slug)
     }
   }
 
@@ -136,4 +136,3 @@ export const useEntryListStore = defineStore('entryList', () => {
     loadEntries, setVisibility, toggleVisibility, removeFromTeam, deleteEntry,
   }
 })
-

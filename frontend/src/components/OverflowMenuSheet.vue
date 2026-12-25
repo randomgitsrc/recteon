@@ -124,7 +124,7 @@ function onTouchEnd() {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 1000;
+  z-index: var(--z-sheet-backdrop);
 }
 
 .bottom-sheet {
@@ -134,7 +134,7 @@ function onTouchEnd() {
   right: 0;
   background: var(--c-surface);
   border-radius: 16px 16px 0 0;
-  z-index: 1001;
+  z-index: var(--z-sheet);
   max-height: 70vh;
   display: flex;
   flex-direction: column;

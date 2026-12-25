@@ -2,11 +2,16 @@ import mermaid from 'mermaid'
 import { ref } from 'vue'
 
 const MERMAID_TIMEOUT = 5000 // 5 seconds
+let lastInitializedTheme: 'dark' | 'light' | null = null
 
 export function useMermaid() {
   const isInitialized = ref(false)
 
   async function init(theme: 'dark' | 'light') {
+    if (lastInitializedTheme === theme) {
+      isInitialized.value = true
+      return
+    }
     mermaid.initialize({
       startOnLoad: false,
       theme: 'base',
@@ -50,6 +55,7 @@ export function useMermaid() {
       suppressErrors: true,
     } as any)
 
+    lastInitializedTheme = theme
     isInitialized.value = true
   }
 

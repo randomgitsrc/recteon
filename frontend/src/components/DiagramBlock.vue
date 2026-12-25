@@ -1,3 +1,20 @@
+<script lang="ts">
+import { api } from "@/api/client"
+import type { DiagramConfigResponse } from "@/api/types"
+
+let diagramConfigPromise: Promise<DiagramConfigResponse> | null = null
+
+function getCachedDiagramConfig(): Promise<DiagramConfigResponse> {
+  if (!diagramConfigPromise) {
+    diagramConfigPromise = api.getDiagramConfig().catch((err) => {
+      diagramConfigPromise = null
+      throw err
+    })
+  }
+  return diagramConfigPromise
+}
+</script>
+
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue"
 import MermaidRenderer from "@/components/renderers/MermaidRenderer.vue"
@@ -5,7 +22,6 @@ import PlantUmlRenderer from "@/components/renderers/PlantUmlRenderer.vue"
 import SvgRenderer from "@/components/renderers/SvgRenderer.vue"
 import type { DiagramBlockData } from "@/types"
 import { sanitize, sanitizeWithRetry } from "@/utils/diagramSanitize"
-import { api } from "@/api/client"
 
 const props = defineProps<{
   block: DiagramBlockData
@@ -102,7 +118,7 @@ onMounted(() => {
   if (props.block.lang !== "plantuml") {
     document.addEventListener("click", handleClickOutside)
   }
-  api.getDiagramConfig().then(config => {
+  getCachedDiagramConfig().then(config => {
     sanitizeEnabled.value = config.sanitize_enabled
   }).catch(() => {
     console.warn('[diagram] config fetch failed, default to sanitize enabled')
@@ -243,7 +259,7 @@ defineExpose({
   margin: 1rem 0;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  overflow: visible;
   background: var(--bg-secondary);
 }
 
@@ -255,6 +271,8 @@ defineExpose({
   padding: 8px 12px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-color);
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
 }
 
 .diagram-block .diagram-label {
@@ -339,7 +357,7 @@ defineExpose({
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  z-index: 100;
+  z-index: var(--z-dropdown);
   display: none;
   overflow: hidden;
 }

@@ -15,7 +15,7 @@
       :aria-label="variant === 'sheet' ? 'More actions' : 'More'"
     >
       <MoreHorizontalIcon :size="16" />
-      <ChevronDownIcon :size="12" />
+      <ChevronDownIcon v-if="variant !== 'sheet'" :size="12" />
     </button>
 
     <OverflowMenuDropdown
@@ -58,6 +58,10 @@ import {
   List as ListIcon,
   Trash2 as Trash2Icon,
   Copy as CopyIcon,
+  Code as CodeIcon,
+  Eye as EyeIcon,
+  WrapText as WrapTextIcon,
+  Maximize as MaximizeIcon,
 } from 'lucide-vue-next'
 import OverflowMenuDropdown from '@/components/OverflowMenuDropdown.vue'
 import OverflowMenuSheet from '@/components/OverflowMenuSheet.vue'
@@ -74,6 +78,10 @@ const iconMap: Record<string, any> = {
   list: ListIcon,
   'trash-2': Trash2Icon,
   copy: CopyIcon,
+  code: CodeIcon,
+  eye: EyeIcon,
+  'wrap-text': WrapTextIcon,
+  maximize: MaximizeIcon,
 }
 
 export interface OverflowMenuItem {

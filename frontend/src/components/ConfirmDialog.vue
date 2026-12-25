@@ -67,7 +67,7 @@ function cancel() {
   position: fixed;
   inset: 0;
   background: var(--bg-overlay);
-  z-index: 9998;
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;

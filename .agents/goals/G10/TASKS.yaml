@@ -1,0 +1,132 @@
+goal_id: G10
+tasks:
+  - id: T000
+    milestone: G10
+    title: Verify baseline environment and test suite
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+      - frontend/vite.config.ts
+      - frontend/src/router.ts
+      - frontend/src/styles/variables.css
+      - frontend/src/styles/layout.css
+      - frontend/src/components/EntryDetailMobileBar.vue
+      - frontend/src/components/VisibilityMenu.vue
+      - frontend/src/stores/entryDetail.ts
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T101
+    milestone: G10
+    title: "Stage 1: Explore-to-Detail bundle splitting, async viewers, 404 waterfall fix, Axios timeout, and parallel Markdown/diagram rendering"
+    status: DONE
+    write_scope:
+      - frontend/vite.config.ts
+      - frontend/src/App.vue
+      - frontend/src/router.ts
+      - frontend/src/api/client.ts
+      - frontend/src/stores/entryDetail.ts
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/components/DiagramBlock.vue
+      - frontend/src/composables/useMarkdown.ts
+      - frontend/src/composables/useMermaid.ts
+      - frontend/src/__tests__/
+      - frontend/src/components/__tests__/
+      - frontend/src/stores/__tests__/
+      - frontend/src/composables/__tests__/
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T102
+    milestone: G10
+    title: "Stage 2: Unified --z-* scale, watermark & breakpoint fixes, clipping/Teleport fixes, 6-slot EntryDetailMobileBar (Files & TOC separate), and TocNav select close"
+    status: DONE
+    write_scope:
+      - frontend/src/styles/variables.css
+      - frontend/src/styles/layout.css
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/views/SettingsView.vue
+      - frontend/src/components/EntryDetailDialogs.vue
+      - frontend/src/components/EntryDetailHeader.vue
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/components/EntryDetailMobileBar.vue
+      - frontend/src/components/OverflowMenu.vue
+      - frontend/src/components/OverflowMenuDropdown.vue
+      - frontend/src/components/OverflowMenuSheet.vue
+      - frontend/src/components/ShareDialog.vue
+      - frontend/src/components/EntryOriginAuditPanel.vue
+      - frontend/src/components/ExpiresInDialog.vue
+      - frontend/src/components/ConfirmDialog.vue
+      - frontend/src/components/LoginDialog.vue
+      - frontend/src/components/PasswordResetDialog.vue
+      - frontend/src/components/Toast.vue
+      - frontend/src/components/UserMenu.vue
+      - frontend/src/components/DiagramBlock.vue
+      - frontend/src/components/TocNav.vue
+      - frontend/src/composables/useEntryDetailActions.ts
+      - frontend/src/components/__tests__/
+    depends_on: [T101]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T103
+    milestone: G10
+    title: "Stage 3: Multi-team VisibilityMenu checkbox fix, unified checklist redesign, Teleport/scroll/Tab fixes, mobile team chips, and EntryListView toast fix"
+    status: DONE
+    write_scope:
+      - frontend/src/components/VisibilityMenu.vue
+      - frontend/src/components/EntryCard.vue
+      - frontend/src/components/EntryListRow.vue
+      - frontend/src/components/EntryMetaTagsBar.vue
+      - frontend/src/components/EntryDetailContent.vue
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/views/EntryListView.vue
+      - frontend/src/stores/entryList.ts
+      - frontend/src/utils/visibility-options.ts
+      - frontend/src/utils/visibility-target.ts
+      - frontend/src/components/__tests__/
+      - frontend/src/utils/__tests__/
+      - frontend/src/stores/__tests__/
+    depends_on: [T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T998
+    milestone: G10
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/goals/G10/GOAL.md
+      - frontend/vite.config.ts
+      - frontend/src/router.ts
+      - frontend/src/styles/variables.css
+      - frontend/src/styles/layout.css
+      - frontend/src/components/EntryDetailMobileBar.vue
+      - frontend/src/components/VisibilityMenu.vue
+      - frontend/src/stores/entryDetail.ts
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T103]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build && python3 .agents/scripts/hygiene_check.py --strict-contracts"
+  - id: T999
+    milestone: G10
+    title: Validate the release candidate in the target environment
+    status: DONE
+    context_files:
+      - .agents/goals/G10/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/goals/G10/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

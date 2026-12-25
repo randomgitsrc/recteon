@@ -198,11 +198,10 @@ const activeTab = computed<TabName>({
   margin: 0 0 var(--space-3);
 }
 
-.desktop-only { display: block; }
 .mobile-only { display: none; }
 
 @media (max-width: 640px) {
-  .desktop-only { display: none; }
+  .desktop-only { display: none !important; }
   .mobile-only { display: block; }
 }
 </style>
