@@ -10,11 +10,25 @@
   "committed_tx_ids": [],
   "committed_tx_meta": {},
   "conflict_history": [],
-  "fencing_token": 161,
+  "fencing_token": 162,
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {},
+  "leases": {
+    "G8/T005": {
+      "acquired_at": "2026-12-25T06:59:57Z",
+      "base_sha": "fe4bf1e48160e99418433aac93ce9a6eca5812d6",
+      "expires_at": "2026-12-25T07:44:57Z",
+      "goal_id": "G8",
+      "heartbeat_at": "2026-12-25T06:59:57Z",
+      "lease_epoch": 162,
+      "owner": "gemini-g8-t005-impl",
+      "plan_revision": 5,
+      "resources": [],
+      "state": "ACTIVE",
+      "task_id": "T005"
+    }
+  },
   "max_concurrency": 1,
   "plan_revision": 5,
   "plan_revisions": [
