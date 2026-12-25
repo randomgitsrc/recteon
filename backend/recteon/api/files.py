@@ -21,7 +21,7 @@ from recteon.api._shared import (
 from recteon.auth import resolve_principal
 from recteon.exceptions import NotFoundError
 from recteon.language import detect_language
-from recteon.models import Entry, EntryRawResponse, EntryStatus, File, RawFileItem, Team, TeamRef
+from recteon.models import Entry, EntryRawResponse, EntryStatus, File, RawFileItem, TeamRef
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import SHARE_COOKIE_PREFIX, Credential, CredentialKind
 from recteon.security.grant_model import EntryShareAdapter
@@ -38,7 +38,11 @@ from recteon.services.html_render_service import (
     select_inject_ids,
 )
 from recteon.services.star_service import find_live_star
-from recteon.services.team_membership import team_membership_exists, team_owner_exists
+from recteon.services.team_membership import (
+    entry_has_team_member,
+    entry_has_team_owner,
+    visible_entry_team_refs,
+)
 from recteon.storage import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -166,21 +170,19 @@ def _resolve_entry_access(
     principal: Credential | None,
     *,
     share: str | None = None,
-) -> tuple[Entry, TeamRef | None]:
-    """Resolve an Entry and TeamRef using unified L3->L2->L4 decide() + EntryShareAdapter."""
+) -> tuple[Entry, list[TeamRef]]:
+    """Resolve an Entry and caller-scoped TeamRef list using unified L3->L2->L4 decide()."""
     service = request.app.state.entry_service
 
     if _is_global_api_key_auth(request, principal.user if principal else None):
         entry_record = service.get_entry_by_slug(slug)
         if not entry_record:
             raise NotFoundError(f"Entry not found: {slug}")
-        team_ref: TeamRef | None = None
-        if entry_record.team_id is not None:
-            with Session(request.app.state.engine) as session:
-                team_row = session.get(Team, entry_record.team_id)
-            if team_row is not None:
-                team_ref = TeamRef(slug=team_row.slug, name=team_row.name)
-        return entry_record, team_ref
+        with Session(request.app.state.engine) as session:
+            visible_teams = visible_entry_team_refs(
+                session, entry_record, None, is_global_api_key=True
+            )
+        return entry_record, visible_teams
 
     pre_decision = decide(principal, "read", None)
     raise_for_decision(pre_decision, ResourceKind.ENTRY)
@@ -192,13 +194,13 @@ def _resolve_entry_access(
             raise NotFoundError(f"Entry not found: {slug}")
 
         is_team_member = (
-            team_membership_exists(session, current_user_id, entry.team_id)
-            if entry.team_id is not None and current_user_id is not None
+            entry_has_team_member(session, current_user_id, entry.id, entry.team_id)
+            if current_user_id is not None
             else False
         )
         is_team_owner = (
-            team_owner_exists(session, current_user_id, entry.team_id)
-            if entry.team_id is not None and current_user_id is not None
+            entry_has_team_owner(session, current_user_id, entry.id, entry.team_id)
+            if current_user_id is not None
             else False
         )
         has_live_star = (
@@ -206,8 +208,7 @@ def _resolve_entry_access(
             if entry.status == EntryStatus.ARCHIVED and current_user_id is not None
             else False
         )
-        team_row = session.get(Team, entry.team_id) if entry.team_id is not None else None
-        team_ref = TeamRef(slug=team_row.slug, name=team_row.name) if team_row is not None else None
+        visible_teams = visible_entry_team_refs(session, entry, current_user_id)
 
     resource = Resource.for_entry(
         entry,
@@ -217,7 +218,7 @@ def _resolve_entry_access(
     )
     decision = decide(principal, "read", resource)
     if decision.allow:
-        return entry, team_ref
+        return entry, visible_teams
 
     if decision.failed_layer in ("L3", "L2"):
         raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
@@ -242,7 +243,7 @@ def _resolve_entry_access(
         )
         share_decision = decide(share_cred, "read", _share_resource_for_grant(entry))
         raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-        return entry, None
+        return entry, []
 
     cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
     if cookie_value and not entry.is_public:
@@ -260,7 +261,7 @@ def _resolve_entry_access(
             raise_for_decision(
                 share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
             )
-            return entry, None
+            return entry, []
 
     raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
@@ -647,7 +648,7 @@ async def resolve_entry_raw(
         resolve_principal(request) if principal is _UNSET else principal
     )
 
-    entry_record, entry_team_ref = _resolve_entry_access(
+    entry_record, entry_team_refs = _resolve_entry_access(
         request, slug, resolved_principal, share=share
     )
     entry_id = entry_record.id
@@ -709,7 +710,8 @@ async def resolve_entry_raw(
         created_at=entry_created_at,
         files=raw_files,
         raw_url=raw_url,
-        team=entry_team_ref,
+        team=entry_team_refs[0] if entry_team_refs else None,
+        teams=entry_team_refs,
     )
 
     serialized = _json.dumps(

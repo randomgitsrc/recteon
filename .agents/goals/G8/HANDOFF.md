@@ -5,3 +5,4 @@
 - Unverified clauses: G8-C1, G8-C2, G8-C3, G8-C4
 - Next step: run `T000` baseline check then `T001` holistic kickoff quality review.
 - [T000 | epoch 152 | implement | gemini-g8-t000] Verified baseline Forge v0.5.11 protocol checks, hygiene checks, and clean dev/auto-dev starting point on main@48ca5109.
+- [T001 | epoch 153 | implement | gemini-g8-t001] Implemented normalized entry_team_shares multi-team read-only visibility model, idempotent migration backfill, caller-scoped anti-enumeration team filtering, Team Owner revoke-only endpoint (DELETE /api/v1/entries/{slug}/teams/{team_slug}), atomic multi-team REST JSON/multipart create & PATCH contracts, and fail-closed leave/remove/team-delete/user-delete/backup cascades.

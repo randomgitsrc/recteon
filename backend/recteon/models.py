@@ -280,6 +280,48 @@ class TeamMember(SQLModel, table=True):
         return f"<TeamMember(team_id={self.team_id}, user_id={self.user_id})>"
 
 
+class EntryTeamShare(SQLModel, table=True):
+    """Many-to-many read-only team visibility join table for entries (G8).
+
+    Composite PK (entry_id, team_id). Both FKs CASCADE so deleting an entry or
+    a team removes only the share link without harming the other side.
+    """
+
+    __tablename__ = "entry_team_shares"
+    __table_args__ = (
+        Index("idx_entry_team_shares_entry_id", "entry_id"),
+        Index("idx_entry_team_shares_team_id", "team_id"),
+    )
+
+    entry_id: int = Field(
+        ...,
+        foreign_key="entries.id",
+        ondelete="CASCADE",
+        primary_key=True,
+    )
+    team_id: int = Field(
+        ...,
+        foreign_key="teams.id",
+        ondelete="CASCADE",
+        primary_key=True,
+    )
+    shared_by: int | None = Field(
+        default=None,
+        sa_column=Column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+    )
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+
+    def __repr__(self) -> str:
+        return f"<EntryTeamShare(entry_id={self.entry_id}, team_id={self.team_id})>"
+
+
 class ApiKey(SQLModel, table=True):
     """API Key model — bound to user, permissions equivalent to JWT."""
 
@@ -947,6 +989,10 @@ class EntryCreate(SQLModel):
         max_length=64,
         description="Team slug to publish to (team-visible). Overrides is_public to false.",
     )
+    team_ids: list[str] | None = Field(
+        default=None,
+        description="List of team slugs to share this entry with (read-only team visibility). Mutually exclusive with is_public=true.",
+    )
 
 
 class FileCreate(SQLModel):
@@ -986,6 +1032,10 @@ class EntryUpdate(SQLModel):
         default=None,
         max_length=64,
         description="Team slug to migrate to (None = remove team, private/public).",
+    )
+    team_ids: list[str] | None = Field(
+        default=None,
+        description="Replace shared team slugs ([] clears all teams). Mutually exclusive with is_public=true.",
     )
     expires_in: str | None = Field(
         default=None,
@@ -1084,6 +1134,7 @@ class StarItem(UtcSerializeMixin):
     username: str | None = None
     team_id: int | None = None
     team: TeamRef | None = None
+    teams: list[TeamRef] = Field(default_factory=list)
     starred_at: datetime | None = None
     star_count: int = 0
     is_starred: bool = False
@@ -1122,6 +1173,7 @@ class EntryResponse(UtcSerializeMixin):
     username: str | None
     team_id: int | None = None
     team: TeamRef | None = None
+    teams: list[TeamRef] = Field(default_factory=list)
     expires_at: datetime | None
     archived_at: datetime | None = None
     created_at: datetime
@@ -1148,6 +1200,7 @@ class EntryListItem(UtcSerializeMixin):
     username: str | None
     team_id: int | None = None
     team: TeamRef | None = None
+    teams: list[TeamRef] = Field(default_factory=list)
     expires_at: datetime | None
     archived_at: datetime | None = None
     created_at: datetime
@@ -1181,6 +1234,7 @@ class EntryRawResponse(UtcSerializeMixin):
     files: list[RawFileItem]
     raw_url: str
     team: TeamRef | None = None
+    teams: list[TeamRef] = Field(default_factory=list)
 
 
 class EntryListResponse(SQLModel):
@@ -1209,6 +1263,10 @@ class CreateEntryRequest(SQLModel):
         default=None,
         max_length=64,
         description="Team slug to publish to (team-visible). Forces is_public=false.",
+    )
+    team_ids: list[str] | None = Field(
+        default=None,
+        description="List of team slugs to share this entry with (read-only team visibility). Mutually exclusive with is_public=true.",
     )
     expires_in: str | None = Field(
         default=None,
@@ -1246,6 +1304,9 @@ class CreateEntryResponse(UtcSerializeMixin):
     expires_at: datetime | None
     created_at: datetime
     files: list[FileResponse]
+    team_id: int | None = None
+    team: TeamRef | None = None
+    teams: list[TeamRef] = Field(default_factory=list)
 
 
 # Team schemas

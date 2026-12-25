@@ -26,14 +26,16 @@ from recteon.models import (
     StarItem,
     StarListResponse,
     StarResponse,
-    Team,
-    TeamRef,
     TombstoneResponse,
     User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import SESSION_FULL_SCOPES, Credential, CredentialKind
-from recteon.services.team_membership import team_membership_exists, team_owner_exists
+from recteon.services.team_membership import (
+    entry_has_team_member,
+    entry_has_team_owner,
+    visible_entry_team_refs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -402,16 +404,8 @@ class StarService:
         # Visibility filter consistent with the read path: public / own /
         # archived / team-member / team-owner (方案 A: the team owner counts as
         # a team-scope reader without a membership row, mirroring can_read).
-        is_team_member = (
-            team_membership_exists(session, user_id, entry.team_id)
-            if entry.team_id is not None
-            else False
-        )
-        is_team_owner = (
-            team_owner_exists(session, user_id, entry.team_id)
-            if entry.team_id is not None
-            else False
-        )
+        is_team_member = entry_has_team_member(session, user_id, entry.id, entry.team_id)
+        is_team_owner = entry_has_team_owner(session, user_id, entry.id, entry.team_id)
         if not (
             entry.is_public
             or entry.owner_id == user_id
@@ -421,11 +415,8 @@ class StarService:
         ):
             return None
 
-        team = None
-        if entry.team_id is not None:
-            team_row = session.get(Team, entry.team_id)
-            if team_row is not None:
-                team = TeamRef(slug=team_row.slug, name=team_row.name)
+        visible_teams = visible_entry_team_refs(session, entry, user_id)
+        team = visible_teams[0] if visible_teams else None
 
         countdown = build_countdown(entry, is_starred=True)
         return StarItem(
@@ -437,8 +428,9 @@ class StarService:
             is_public=entry.is_public,
             owner_id=entry.owner_id,
             username=None,  # batch-resolved in list_starred (INFO-6)
-            team_id=entry.team_id,
+            team_id=entry.team_id if visible_teams else None,
             team=team,
+            teams=visible_teams,
             starred_at=star.created_at,
             star_count=count_live_stars(session, entry.id),
             is_starred=True,

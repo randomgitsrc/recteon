@@ -17,7 +17,7 @@ tasks:
   - id: T001
     milestone: G8
     title: "Backend entry_team_shares model, migration, permissions, REST API & lifecycle cascades"
-    status: TODO
+    status: DONE
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/database.py

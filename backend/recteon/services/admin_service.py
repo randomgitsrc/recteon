@@ -579,6 +579,30 @@ class AdminService:
                         .where(OAuthGrant.default_team_id.in_(owned_team_ids))
                         .values(default_team_id=None, default_visibility="private")
                     )
+                if _table_exists(conn, "entry_team_shares"):
+                    from recteon.models import EntryTeamShare
+                    from recteon.services.team_membership import sync_entry_primary_team_id
+
+                    affected_eids = set(
+                        session.exec(
+                            select(EntryTeamShare.entry_id).where(
+                                EntryTeamShare.team_id.in_(owned_team_ids)
+                            )
+                        ).all()
+                    ) | set(
+                        session.exec(
+                            select(Entry.id).where(Entry.team_id.in_(owned_team_ids))
+                        ).all()
+                    )
+                    session.exec(
+                        sa_delete(EntryTeamShare).where(
+                            EntryTeamShare.team_id.in_(owned_team_ids)
+                        )
+                    )
+                    session.flush()
+                    for eid in affected_eids:
+                        if eid is not None:
+                            sync_entry_primary_team_id(session, eid)
 
             # Immediately invalidate & remove entire OAuth chain + API keys for deleted user
             if _table_exists(conn, "oauth_tokens"):
@@ -1196,6 +1220,51 @@ class AdminService:
                         entry_map[old_id] = new_entry.id
                         existing_slugs.add(slug)
                         entries_imported += 1
+
+                if _table_exists_raw(session, "entry_team_shares"):
+                    from recteon.models import EntryTeamShare
+                    from recteon.services.team_membership import sync_entry_primary_team_id
+
+                    imported_share_pairs: set[tuple[int, int]] = set()
+                    if _table_exists(backup_conn, "entry_team_shares"):
+                        for row in backup_conn.execute("SELECT * FROM entry_team_shares"):
+                            old_eid = _row_get(row, "entry_id")
+                            old_tid = _row_get(row, "team_id")
+                            old_sb = _row_get(row, "shared_by")
+                            new_eid = entry_map.get(old_eid) if old_eid is not None else None
+                            new_tid = team_map.get(old_tid) if old_tid is not None else None
+                            new_sb = user_map.get(old_sb) if old_sb is not None else None
+                            if new_eid is None or new_tid is None:
+                                continue
+                            if (new_eid, new_tid) in imported_share_pairs:
+                                continue
+                            session.add(
+                                EntryTeamShare(
+                                    entry_id=new_eid,
+                                    team_id=new_tid,
+                                    shared_by=new_sb,
+                                )
+                            )
+                            imported_share_pairs.add((new_eid, new_tid))
+                    # Backfill any imported entry that has team_id set without a share row
+                    for new_eid in entry_map.values():
+                        ent = session.get(Entry, new_eid)
+                        if (
+                            ent is not None
+                            and ent.team_id is not None
+                            and (new_eid, ent.team_id) not in imported_share_pairs
+                        ):
+                            session.add(
+                                EntryTeamShare(
+                                    entry_id=new_eid,
+                                    team_id=ent.team_id,
+                                    shared_by=ent.owner_id,
+                                )
+                            )
+                            imported_share_pairs.add((new_eid, ent.team_id))
+                    session.flush()
+                    for new_eid in entry_map.values():
+                        sync_entry_primary_team_id(session, new_eid)
 
                 if _table_exists(backup_conn, "files"):
                     for row in backup_conn.execute("SELECT * FROM files"):
