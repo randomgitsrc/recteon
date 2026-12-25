@@ -56,7 +56,7 @@ jobs:
             "Cloud Stack & Docker Build"
             "Playwright E2E"
           )
-          for i in $(seq 1 180); do
+          for i in $(seq 1 90); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$SHA" --workflow ci.yml --event push --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -97,7 +97,7 @@ jobs:
                 exit 0
               fi
             fi
-            sleep 5
+            sleep 10
           done
           echo "Timed out waiting for CI."
           exit 1
@@ -127,8 +127,8 @@ jobs:
             exit 1
           fi
           echo "Verifying main at merge commit $MERGE_SHA"
-          gh workflow run ci.yml --repo "${{ github.repository }}" --ref main
-          for i in $(seq 1 240); do
+          gh workflow run ci.yml --repo "${{ github.repository }}" --ref main -f force_full=false
+          for i in $(seq 1 120); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
               RUN_ID=$(echo "$RUN_JSON" | jq -r '.databaseId')
@@ -151,7 +151,7 @@ jobs:
                 exit 0
               fi
             fi
-            sleep 5
+            sleep 10
           done
           echo "Timed out waiting for CI on main."
           exit 1

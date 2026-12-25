@@ -1,9 +1,9 @@
-# Multi-stage build: build in stage 1, run in stage 2
-FROM node:20-alpine AS builder
+# Multi-stage build: compile TypeScript natively on $BUILDPLATFORM, run in target platform
+FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
 
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY tsconfig.json ./
 COPY src/ ./src/
 RUN npm run build
@@ -13,7 +13,7 @@ FROM node:20-alpine
 
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 COPY --from=builder /app/dist/ ./dist/
 
 EXPOSE 33333

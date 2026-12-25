@@ -22,7 +22,7 @@ class TestT016ReleaseInfraAndSecurityTxt:
         dockerfile = REPO_ROOT / "Dockerfile"
         assert dockerfile.exists(), "Root Dockerfile must exist for GHCR recteon image"
         df_text = dockerfile.read_text(encoding="utf-8")
-        assert "FROM node:" in df_text
+        assert ("FROM node:" in df_text) or ("FROM --platform=$BUILDPLATFORM node:" in df_text)
         assert "FROM python:3.12" in df_text
         assert "recteon" in df_text
         assert "HEALTHCHECK" in df_text
