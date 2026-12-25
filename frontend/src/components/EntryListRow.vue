@@ -97,7 +97,7 @@
         />
         <BaseBadge v-else-if="isOwner" :status="entry.isPublic ? 'public' : 'private'" />
       </template>
-      <div v-if="isOwner" class="entry-actions" @click.stop.prevent>
+      <div v-if="isOwner" class="entry-actions" @click.stop>
         <VisibilityMenu
           :entry="entry"
           :teams="teams"

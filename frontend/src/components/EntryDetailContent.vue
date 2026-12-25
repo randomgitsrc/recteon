@@ -27,9 +27,11 @@
         :teams="teams"
         :teams-failed="teamsFailed"
         :is-owner="isOwner"
+        :owned-team-slugs="ownedTeamSlugs"
         :variant="variant"
         :disabled="visibilityDisabled"
         @select="$emit('select-visibility', $event)"
+        @remove-from-team="$emit('remove-from-team', $event)"
       />
       <div v-if="fileLoading" class="loading-state">
         <div class="skeleton-header">
@@ -197,6 +199,7 @@ const props = defineProps<{
   teams: Team[]
   teamsFailed: boolean
   isOwner: boolean
+  ownedTeamSlugs?: string[]
   variant: 'icon' | 'inline' | 'sheet'
   visibilityDisabled: boolean
   downloadFile: () => void
@@ -215,6 +218,7 @@ defineEmits<{
   'close-file-drawer': []
   'close-toc-drawer': []
   'select-visibility': [target: VisibilityTarget]
+  'remove-from-team': [teamSlug: string]
 }>()
 
 const contentAreaRef = ref<HTMLElement | null>(null)

@@ -842,7 +842,9 @@ async function handleVisibilityChange(payload: { entry: Entry; target: Visibilit
     toast.show('Failed to change visibility', 'error')
     return
   }
-  if (target.kind === 'team') {
+  if (target.kind === 'teams') {
+    toast.show(`Shared with ${target.teamNames.join('、')}`, 'success')
+  } else if (target.kind === 'team') {
     toast.show(`Shared with Team ${target.teamName}`, 'success')
   } else if (target.kind === 'public') {
     toast.show('Made public', 'success')

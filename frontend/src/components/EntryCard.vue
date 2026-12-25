@@ -1,6 +1,6 @@
 <template>
   <div class="entry-card" :class="{ 'entry-card--own': isOwner, 'entry-card--archived': entry.status === 'archived' }">
-    <div v-if="isOwner" class="card-actions" @click.stop.prevent>
+    <div v-if="isOwner" class="card-actions" @click.stop>
       <VisibilityMenu
         :entry="entry"
         :teams="teams"
@@ -233,7 +233,6 @@ function handleSelectVisibility(target: VisibilityTarget): void {
   right: var(--space-2);
   display: flex;
   gap: var(--space-1);
-  z-index: 1;
 }
 
 @media (hover: hover) {

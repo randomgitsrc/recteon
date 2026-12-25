@@ -19,13 +19,14 @@
       <span v-if="variant === 'inline'" class="visibility-toggle__label">{{ statusLabel }}</span>
     </button>
 
-    <Teleport to="body" :disabled="variant !== 'sheet'">
+    <Teleport to="body">
       <div v-if="isOpen" class="visibility-layer">
         <div v-if="variant === 'sheet'" class="visibility-backdrop" @click="close"></div>
         <div
           ref="panelRef"
           class="visibility-panel"
           :class="`visibility-panel--${variant}`"
+          :style="variant === 'sheet' ? undefined : panelStyle"
           data-testid="visibility-menu"
           role="menu"
         >
@@ -36,87 +37,84 @@
             </button>
           </div>
 
-          <button
-            v-if="showPublic"
-            type="button"
-            class="visibility-item"
-            data-testid="visibility-item-public"
-            role="menuitem"
-            @click="choose({ kind: 'public' })"
-          >
-            <GlobeIcon :size="16" />
-            <span class="visibility-item-label">Public</span>
-          </button>
-
-          <button
-            v-if="showPrivate"
-            type="button"
-            class="visibility-item"
-            data-testid="visibility-item-private"
-            role="menuitem"
-            @click="choose({ kind: 'private' })"
-          >
-            <LockIcon :size="16" />
-            <span class="visibility-item-label">Private</span>
-          </button>
-
-          <button
-            v-if="showTeam"
-            type="button"
-            class="visibility-item"
-            data-testid="visibility-item-team"
-            role="menuitem"
-            aria-haspopup="true"
-            :aria-expanded="isTeamSubmenuOpen"
-            :disabled="teamsFailed || disabled"
-            :title="teamsFailed ? '团队列表加载失败' : undefined"
-            @click="toggleTeamSubmenu"
-          >
-            <UsersIcon :size="16" />
-            <span class="visibility-item-label">{{ teamsFailed ? '团队列表加载失败' : 'Team' }}</span>
-            <ChevronRightIcon v-if="!teamsFailed" :size="14" class="visibility-item-caret" />
-          </button>
-
-          <div
-            v-if="isTeamSubmenuOpen"
-            class="visibility-submenu"
-            data-testid="visibility-team-submenu"
-            role="menu"
-          >
+          <div class="visibility-panel-body">
             <button
-              v-for="team in options.teamSubmenu"
-              :key="team.slug"
+              v-if="showPublic"
               type="button"
-              class="visibility-item visibility-item--sub"
-              :data-testid="`visibility-team-option-${team.slug}`"
+              class="visibility-item"
+              data-testid="visibility-item-public"
               role="menuitem"
-              @click="choose({ kind: 'team', teamSlug: team.slug, teamName: team.name })"
+              @click="choose({ kind: 'public' })"
             >
-              <span class="visibility-item-label">{{ team.name }}</span>
+              <GlobeIcon :size="16" />
+              <span class="visibility-item-label">Public</span>
             </button>
-            <div v-if="teams.length > 1" class="visibility-multi-team">
-              <div class="visibility-multi-title">多团队只读共享</div>
-              <label
-                v-for="team in teams"
-                :key="`multi-${team.slug}`"
-                class="visibility-multi-row"
-              >
-                <input
-                  type="checkbox"
-                  :checked="checkedTeamSlugs.includes(team.slug)"
-                  :data-testid="`visibility-team-check-${team.slug}`"
-                  :disabled="disabled"
-                  @change="toggleCheckedTeam(team.slug)"
-                />
-                <span>{{ team.name }}</span>
-              </label>
-              <button
-                type="button"
-                class="visibility-apply-btn"
-                data-testid="visibility-teams-apply"
-                :disabled="disabled || checkedTeamSlugs.length === 0"
-                @click="applyMultiTeams"
-              >应用所选团队 ({{ checkedTeamSlugs.length }})</button>
+
+            <button
+              v-if="showPrivate"
+              type="button"
+              class="visibility-item"
+              data-testid="visibility-item-private"
+              role="menuitem"
+              @click="choose({ kind: 'private' })"
+            >
+              <LockIcon :size="16" />
+              <span class="visibility-item-label">Private</span>
+            </button>
+
+            <button
+              v-if="showTeam"
+              type="button"
+              class="visibility-item"
+              data-testid="visibility-item-team"
+              role="menuitem"
+              aria-haspopup="true"
+              :aria-expanded="isTeamSubmenuOpen"
+              :disabled="teamsFailed || disabled"
+              :title="teamsFailed ? '团队列表加载失败' : undefined"
+              @click="toggleTeamSubmenu"
+            >
+              <UsersIcon :size="16" />
+              <span class="visibility-item-label">{{ teamsFailed ? '团队列表加载失败' : 'Team' }}</span>
+              <ChevronRightIcon
+                v-if="!teamsFailed"
+                :size="14"
+                class="visibility-item-caret"
+                :class="{ 'is-open': isTeamSubmenuOpen }"
+              />
+            </button>
+
+            <div
+              v-if="isTeamSubmenuOpen"
+              class="visibility-submenu"
+              data-testid="visibility-team-submenu"
+              role="group"
+              aria-label="选择可见团队"
+            >
+              <div class="visibility-multi-team">
+                <div class="visibility-multi-title">选择可见团队（支持多选）</div>
+                <label
+                  v-for="team in teams"
+                  :key="team.slug"
+                  class="visibility-multi-row"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="checkedTeamSlugs.includes(team.slug)"
+                    :data-testid="`visibility-team-check-${team.slug}`"
+                    :disabled="disabled"
+                    @change="toggleCheckedTeam(team.slug)"
+                  />
+                  <span class="visibility-multi-name">{{ team.name }}</span>
+                </label>
+                <button
+                  type="button"
+                  class="visibility-apply-btn"
+                  data-testid="visibility-teams-apply"
+                  :disabled="disabled || checkedTeamSlugs.length === 0"
+                  @click="applyMultiTeams"
+                >应用所选团队 ({{ checkedTeamSlugs.length }})</button>
+              </div>
             </div>
           </div>
         </div>
@@ -136,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   Globe as GlobeIcon,
   Lock as LockIcon,
@@ -176,6 +174,7 @@ const pendingTarget = ref<VisibilityTarget | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
+const panelPos = ref({ top: 0, bottom: 0, right: 0, flipUp: false })
 
 const statusLabel = computed(() => visibilityStatusLabel(props.entry))
 const currentTeamSlug = computed(() => props.entry.team?.slug ?? null)
@@ -199,6 +198,38 @@ const stateIcon = computed(() => {
 })
 const iconSize = computed(() => (props.variant === 'inline' ? 14 : 16))
 
+const panelStyle = computed(() => {
+  const margin = 8
+  const panelWidth = Math.min(240, Math.max(180, window.innerWidth - margin * 2))
+  const desiredRight = window.innerWidth - panelPos.value.right
+  const maxRight = Math.max(margin, window.innerWidth - panelWidth - margin)
+  const clampedRight = Math.min(Math.max(margin, desiredRight), maxRight)
+  if (panelPos.value.flipUp) {
+    return {
+      position: 'fixed' as const,
+      bottom: `${Math.max(margin, window.innerHeight - panelPos.value.top + 4)}px`,
+      right: `${clampedRight}px`,
+      width: `${panelWidth}px`,
+    }
+  }
+  return {
+    position: 'fixed' as const,
+    top: `${Math.max(margin, panelPos.value.bottom + 4)}px`,
+    right: `${clampedRight}px`,
+    width: `${panelWidth}px`,
+  }
+})
+
+function updatePanelPosition() {
+  if (props.variant === 'sheet' || !triggerRef.value) return
+  const rect = triggerRef.value.getBoundingClientRect()
+  const estimatedHeight = panelRef.value?.scrollHeight || (isTeamSubmenuOpen.value ? 320 : 180)
+  const availableBelow = window.innerHeight - rect.bottom - 12
+  const availableAbove = rect.top - 12
+  const flipUp = availableBelow < Math.min(estimatedHeight, 320) && availableAbove > availableBelow
+  panelPos.value = { top: rect.top, bottom: rect.bottom, right: rect.right, flipUp }
+}
+
 function seedCheckedTeams() {
   if (props.entry.teams && props.entry.teams.length > 0) {
     checkedTeamSlugs.value = props.entry.teams.map(t => t.slug)
@@ -220,7 +251,7 @@ function toggleCheckedTeam(slug: string) {
 function applyMultiTeams() {
   if (props.disabled || checkedTeamSlugs.value.length === 0) return
   const teamNames = checkedTeamSlugs.value.map(
-    slug => props.teams.find(t => t.slug === slug)?.name ?? slug
+    slug => props.teams.find(t => t.slug === slug)?.name ?? slug,
   )
   choose({ kind: 'teams', teamSlugs: [...checkedTeamSlugs.value], teamNames })
 }
@@ -246,6 +277,7 @@ function toggleTeamSubmenu() {
   if (props.disabled || props.teamsFailed) return
   isTeamSubmenuOpen.value = !isTeamSubmenuOpen.value
   if (isTeamSubmenuOpen.value) seedCheckedTeams()
+  nextTick(updatePanelPosition)
 }
 
 function choose(target: VisibilityTarget) {
@@ -269,7 +301,10 @@ function handleCancel() {
   pendingTarget.value = null
   isOpen.value = true
   emit('confirm-cancel')
-  nextTick(() => triggerRef.value?.focus())
+  nextTick(() => {
+    updatePanelPosition()
+    triggerRef.value?.focus()
+  })
 }
 
 function handlePointerDown(e: MouseEvent) {
@@ -284,21 +319,63 @@ function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     if (isTeamSubmenuOpen.value) {
       isTeamSubmenuOpen.value = false
+      nextTick(updatePanelPosition)
       return
     }
     close()
+    return
   }
-  if (e.key === 'Tab') close()
+  if (e.key === 'Tab' && panelRef.value) {
+    const focusable = panelRef.value.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    )
+    if (!focusable.length) {
+      close()
+      return
+    }
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      close()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      close()
+    }
+  }
 }
+
+function handleWindowScroll(e: Event) {
+  if (!isOpen.value || props.variant === 'sheet') return
+  if (e.target instanceof Node && panelRef.value?.contains(e.target)) return
+  updatePanelPosition()
+}
+
+function handleWindowResize() {
+  if (isOpen.value && props.variant !== 'sheet') {
+    updatePanelPosition()
+  }
+}
+
+watch(isOpen, async (open) => {
+  if (open && props.variant !== 'sheet') {
+    await nextTick()
+    updatePanelPosition()
+  }
+})
 
 onMounted(() => {
   document.addEventListener('mousedown', handlePointerDown)
   document.addEventListener('keydown', handleKeydown)
+  window.addEventListener('scroll', handleWindowScroll, true)
+  window.addEventListener('resize', handleWindowResize)
 })
 
 onUnmounted(() => {
   document.removeEventListener('mousedown', handlePointerDown)
   document.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('scroll', handleWindowScroll, true)
+  window.removeEventListener('resize', handleWindowResize)
 })
 </script>
 
@@ -352,16 +429,21 @@ onUnmounted(() => {
   border: 1px solid var(--c-border-strong);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  padding: var(--space-1) 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .visibility-panel--icon,
 .visibility-panel--inline {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: var(--space-1);
-  z-index: 100;
+  z-index: var(--z-dropdown);
+  max-height: min(420px, calc(100vh - 24px));
+  padding: var(--space-1) 0;
+}
+
+.visibility-panel-body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .visibility-item {
@@ -399,6 +481,11 @@ onUnmounted(() => {
 
 .visibility-item-caret {
   color: var(--c-text-tertiary);
+  transition: transform var(--transition-fast);
+}
+
+.visibility-item-caret.is-open {
+  transform: rotate(90deg);
 }
 
 .visibility-submenu {
@@ -407,17 +494,11 @@ onUnmounted(() => {
   padding-top: var(--space-1);
 }
 
-.visibility-item--sub {
-  padding-left: 36px;
-}
-
 .visibility-multi-team {
-  margin-top: var(--space-1);
-  padding: var(--space-2) 12px var(--space-1);
-  border-top: 1px dashed var(--c-border);
+  padding: var(--space-2) 12px var(--space-2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .visibility-multi-title {
@@ -429,14 +510,22 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: 32px;
   font-size: var(--font-sm);
   color: var(--c-text);
   cursor: pointer;
 }
 
+.visibility-multi-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .visibility-apply-btn {
   margin-top: 2px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid var(--c-accent);
   background: var(--c-accent);
@@ -455,7 +544,7 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 1000;
+  z-index: var(--z-sheet-backdrop);
 }
 
 .visibility-panel--sheet {
@@ -463,10 +552,11 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 1001;
+  z-index: var(--z-sheet);
   min-width: 0;
+  max-height: 75vh;
   border-radius: 16px 16px 0 0;
-  padding: var(--space-1) 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  padding: 0 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.2);
 }
 
@@ -475,12 +565,26 @@ onUnmounted(() => {
   padding: 12px 16px;
 }
 
+.visibility-panel--sheet .visibility-multi-team {
+  padding: var(--space-2) 16px var(--space-3);
+}
+
+.visibility-panel--sheet .visibility-multi-row {
+  min-height: 44px;
+}
+
+.visibility-panel--sheet .visibility-apply-btn {
+  min-height: 44px;
+  font-size: var(--font-sm);
+}
+
 .visibility-sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px 8px;
   border-bottom: 1px solid var(--c-border);
+  flex-shrink: 0;
 }
 
 .visibility-sheet-title {

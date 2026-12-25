@@ -53,8 +53,10 @@ function makeEntry(overrides: Partial<Entry> = {}): Entry {
   }
 }
 
+const mountedWrappers: Array<{ unmount: () => void }> = []
+
 function mountMenu(props: Record<string, unknown> = {}) {
-  return mount(VisibilityMenu, {
+  const wrapper = mount(VisibilityMenu, {
     props: {
       entry: makeEntry(),
       teams: [TEAM_A, TEAM_B],
@@ -63,13 +65,21 @@ function mountMenu(props: Record<string, unknown> = {}) {
     },
     attachTo: document.body,
   })
+  mountedWrappers.push(wrapper)
+  return wrapper
 }
 
 async function openMenu(wrapper: ReturnType<typeof mountMenu>) {
   await wrapper.find('[data-testid="visibility-toggle"]').trigger('click')
+  await wrapper.vm.$nextTick()
+}
+
+function queryMenu<T extends HTMLElement = HTMLElement>(testid: string): T | null {
+  return document.body.querySelector<T>(`[data-testid="${testid}"]`)
 }
 
 afterEach(() => {
+  while (mountedWrappers.length) mountedWrappers.pop()!.unmount()
   document.body.innerHTML = ''
 })
 
@@ -78,40 +88,44 @@ describe('BDD-16/17/18: 菜单项构造呈现在 DOM 上', () => {
     const wrapper = mountMenu({ entry: makeEntry({ isPublic: true }) })
     await openMenu(wrapper)
 
-    expect(wrapper.find('[data-testid="visibility-item-public"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="visibility-item-private"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="visibility-item-team"]').exists()).toBe(true)
+    expect(queryMenu('visibility-item-public')).toBeNull()
+    expect(queryMenu('visibility-item-private')).not.toBeNull()
+    expect(queryMenu('visibility-item-team')).not.toBeNull()
   })
 
   it('BDD-17: teams 为空时不渲染 Team 入口', async () => {
     const wrapper = mountMenu({ entry: makeEntry({ isPublic: true }), teams: [] })
     await openMenu(wrapper)
 
-    expect(wrapper.find('[data-testid="visibility-item-team"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="visibility-item-private"]').exists()).toBe(true)
+    expect(queryMenu('visibility-item-team')).toBeNull()
+    expect(queryMenu('visibility-item-private')).not.toBeNull()
   })
 
-  it('BDD-18: Team 以子菜单呈现，子菜单排除当前团队', async () => {
+  it('BDD-18: Team 以统一多选清单子菜单呈现，预勾选当前团队并可选择其他团队', async () => {
     const wrapper = mountMenu({
       entry: makeEntry({ isPublic: false, teamId: 1, team: { slug: TEAM_A.slug, name: TEAM_A.name } }),
       teams: [TEAM_A, TEAM_B],
     })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-team"]').trigger('click')
+    queryMenu('visibility-item-team')!.click()
+    await wrapper.vm.$nextTick()
 
-    const submenu = wrapper.find('[data-testid="visibility-team-submenu"]')
-    expect(submenu.exists()).toBe(true)
-    expect(wrapper.find(`[data-testid="visibility-team-option-${TEAM_A.slug}"]`).exists()).toBe(false)
-    expect(wrapper.find(`[data-testid="visibility-team-option-${TEAM_B.slug}"]`).exists()).toBe(true)
+    const submenu = queryMenu('visibility-team-submenu')
+    expect(submenu).not.toBeNull()
+    const checkA = queryMenu<HTMLInputElement>(`visibility-team-check-${TEAM_A.slug}`)
+    const checkB = queryMenu<HTMLInputElement>(`visibility-team-check-${TEAM_B.slug}`)
+    expect(checkA?.checked).toBe(true)
+    expect(checkB?.checked).toBe(false)
   })
 
   it('BDD-18: 点 Team 入口只展开子菜单，不 emit select', async () => {
     const wrapper = mountMenu({ entry: makeEntry({ isPublic: true }) })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-team"]').trigger('click')
+    queryMenu('visibility-item-team')!.click()
+    await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('select')).toBeUndefined()
-    expect(wrapper.find('[data-testid="visibility-team-submenu"]').exists()).toBe(true)
+    expect(queryMenu('visibility-team-submenu')).not.toBeNull()
   })
 })
 
@@ -121,7 +135,7 @@ describe('BDD-19: 升为 Public 需二次确认', () => {
       entry: makeEntry({ isPublic: false, teamId: 1, team: { slug: TEAM_A.slug, name: TEAM_A.name } }),
     })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-public"]').trigger('click')
+    queryMenu('visibility-item-public')!.click()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('select')).toBeUndefined()
@@ -134,7 +148,7 @@ describe('BDD-19: 升为 Public 需二次确认', () => {
       entry: makeEntry({ isPublic: false, teamId: 1, team: { slug: TEAM_A.slug, name: TEAM_A.name } }),
     })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-public"]').trigger('click')
+    queryMenu('visibility-item-public')!.click()
     await wrapper.vm.$nextTick()
 
     const confirmBtn = document.body.querySelector<HTMLButtonElement>(
@@ -154,7 +168,7 @@ describe('BDD-20: 降级可见性不弹二次确认', () => {
   it('BDD-20: 选择 Private 直接 emit，且不出现确认框', async () => {
     const wrapper = mountMenu({ entry: makeEntry({ isPublic: true }) })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-private"]').trigger('click')
+    queryMenu('visibility-item-private')!.click()
     await wrapper.vm.$nextTick()
 
     expect(document.body.querySelector('.confirm-dialog')).toBeNull()
@@ -170,7 +184,7 @@ describe('BDD-21: 取消二次确认（confirm-cancel 路径，P2 D-10）', () =
       entry: makeEntry({ isPublic: false, teamId: 1, team: { slug: TEAM_A.slug, name: TEAM_A.name } }),
     })
     await openMenu(wrapper)
-    await wrapper.find('[data-testid="visibility-item-public"]').trigger('click')
+    queryMenu('visibility-item-public')!.click()
     await wrapper.vm.$nextTick()
 
     const cancelBtn = document.body.querySelector<HTMLButtonElement>('.confirm__btn--cancel')
@@ -182,7 +196,7 @@ describe('BDD-21: 取消二次确认（confirm-cancel 路径，P2 D-10）', () =
     expect(wrapper.emitted('confirm-cancel')).toBeTruthy()
     expect(wrapper.emitted('select')).toBeUndefined()
     // 菜单重开 + 焦点回归（ConfirmDialog 关闭后焦点落到 body，须由本组件补回）
-    expect(wrapper.find('[data-testid="visibility-menu"]').exists()).toBe(true)
+    expect(queryMenu('visibility-menu')).not.toBeNull()
     expect(document.activeElement).toBe(wrapper.find('[data-testid="visibility-toggle"]').element)
   })
 })
@@ -195,7 +209,7 @@ describe('BDD-24: 请求进行中不可重复触发', () => {
     expect(trigger.attributes('disabled')).toBeDefined()
 
     await trigger.trigger('click')
-    expect(wrapper.find('[data-testid="visibility-item-private"]').exists()).toBe(false)
+    expect(queryMenu('visibility-item-private')).toBeNull()
     expect(wrapper.emitted('select')).toBeUndefined()
   })
 
@@ -211,14 +225,14 @@ describe('BDD-30: 键盘可关闭且焦点回到触发入口', () => {
   it('BDD-30: Escape 关闭菜单且焦点回到触发按钮', async () => {
     const wrapper = mountMenu({ entry: makeEntry({ isPublic: true }) })
     await openMenu(wrapper)
-    expect(wrapper.find('[data-testid="visibility-menu"]').exists()).toBe(true)
+    expect(queryMenu('visibility-menu')).not.toBeNull()
 
     const trigger = wrapper.find('[data-testid="visibility-toggle"]').element as HTMLElement
     trigger.focus()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.find('[data-testid="visibility-menu"]').exists()).toBe(false)
+    expect(queryMenu('visibility-menu')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
 
@@ -242,10 +256,10 @@ describe('R11: 团队列表加载失败时 Team 位不静默消失', () => {
     })
     await openMenu(wrapper)
 
-    const teamItem = wrapper.find('[data-testid="visibility-item-team"]')
-    expect(teamItem.exists()).toBe(true)
-    expect(teamItem.attributes('disabled')).toBeDefined()
-    const hinted = `${teamItem.text()} ${teamItem.attributes('title') ?? ''}`
+    const teamItem = queryMenu<HTMLButtonElement>('visibility-item-team')
+    expect(teamItem).not.toBeNull()
+    expect(teamItem!.disabled).toBe(true)
+    const hinted = `${teamItem!.textContent ?? ''} ${teamItem!.getAttribute('title') ?? ''}`
     expect(hinted).toContain('团队列表加载失败')
   })
 })

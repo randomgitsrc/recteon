@@ -112,7 +112,11 @@ describe('EntryListRow', () => {
   it('emits changeVisibility when visibility menu item clicked', async () => {
     const wrapper = createWrapper({ isOwner: true })
     await wrapper.find('[data-testid="visibility-toggle"]').trigger('click')
-    await wrapper.find('[data-testid="visibility-item-private"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    const privateItem = document.body.querySelector<HTMLButtonElement>('[data-testid="visibility-item-private"]')
+    expect(privateItem).not.toBeNull()
+    privateItem!.click()
+    await wrapper.vm.$nextTick()
     const emitted = wrapper.emitted('changeVisibility')
     expect(emitted).toBeTruthy()
     expect((emitted![0][0] as { target: { kind: string } }).target.kind).toBe('private')

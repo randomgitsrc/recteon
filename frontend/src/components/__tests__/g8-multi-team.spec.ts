@@ -193,10 +193,17 @@ describe('G8 T003: Multi-team UI, caller-scoped badges, and Team Owner remove ac
     })
 
     await wrapper.find('[data-testid="visibility-toggle"]').trigger('click')
-    await wrapper.find('[data-testid="visibility-item-team"]').trigger('click')
-    await wrapper.find('[data-testid="visibility-team-check-alpha"]').setValue(true)
-    await wrapper.find('[data-testid="visibility-team-check-beta"]').setValue(true)
-    await wrapper.find('[data-testid="visibility-teams-apply"]').trigger('click')
+    ;(document.body.querySelector('[data-testid="visibility-item-team"]') as HTMLButtonElement).click()
+    await flushPromises()
+    const alphaBox = document.body.querySelector('[data-testid="visibility-team-check-alpha"]') as HTMLInputElement
+    const betaBox = document.body.querySelector('[data-testid="visibility-team-check-beta"]') as HTMLInputElement
+    alphaBox.checked = true
+    alphaBox.dispatchEvent(new Event('change'))
+    betaBox.checked = true
+    betaBox.dispatchEvent(new Event('change'))
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="visibility-teams-apply"]') as HTMLButtonElement).click()
+    await flushPromises()
 
     const emitted = wrapper.emitted('select')
     expect(emitted).toBeTruthy()
