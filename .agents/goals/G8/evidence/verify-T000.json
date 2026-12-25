@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G8",
+  "task_id": "T000",
+  "verify_cmd": "python3 .agents/scripts/proto.py check",
+  "exit_code": 0,
+  "head_sha": "ec49227f3075f74828ba4c72bd262e8b0989f5e7",
+  "product_tree_digest": "832f881db8cfb014fe2de9fd8cdc438b43c27cdc768307348ecda167e3bf7537",
+  "executed_at": "2026-12-25T05:47:08Z",
+  "owner": "gemini-g8-t000",
+  "fencing_token": 152,
+  "output_sha256": "3977aab68063508f821eaedf34cf2420c8370cee3df55d82ec4f2f59df639374",
+  "output_truncated": false,
+  "stdout_tail": "[proto] OK: lock.json, TASKS.yaml, and PROGRESS.jsonl hard invariants valid.\n",
+  "stderr_tail": "",
+  "receipt_sha256": "994243db79db0a236f2c3fbcede92533743d0f38f9d99e9a48e8a63a3f273058"
+}

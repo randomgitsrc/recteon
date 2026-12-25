@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G8/T000": {
-      "acquired_at": "2026-12-25T05:46:37Z",
-      "base_sha": "1a6ef15981fb2b3ddc47f9f57676292aae08ab54",
-      "expires_at": "2026-12-25T06:31:37Z",
-      "goal_id": "G8",
-      "heartbeat_at": "2026-12-25T05:46:37Z",
-      "lease_epoch": 152,
-      "owner": "gemini-g8-t000",
-      "plan_revision": 1,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T000"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 1,
   "plan_revisions": [],
