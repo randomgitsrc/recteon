@@ -30,8 +30,16 @@
     }
   },
   "max_concurrency": 1,
-  "plan_revision": 1,
-  "plan_revisions": [],
+  "plan_revision": 2,
+  "plan_revisions": [
+    {
+      "goal_id": "G8",
+      "previous_revision": 1,
+      "reason": "Add backend/recteon/client.py for remote CLI multi-team support and drop non-existent updateEntry.ts",
+      "recorded_at": "2026-12-25T06:02:33Z",
+      "revision": 2
+    }
+  ],
   "resources": {},
   "schema_version": 1,
   "umbrellas": {}

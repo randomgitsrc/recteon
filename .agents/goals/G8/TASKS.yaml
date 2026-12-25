@@ -42,12 +42,12 @@ tasks:
     status: TODO
     write_scope:
       - backend/recteon/cli.py
+      - backend/recteon/client.py
       - backend/tests/test_cli_remote.py
       - packages/mcp-server/src/types.ts
       - packages/mcp-server/src/client.ts
       - packages/mcp-server/src/tools/createEntry.ts
       - packages/mcp-server/src/tools/publishFiles.ts
-      - packages/mcp-server/src/tools/updateEntry.ts
       - packages/mcp-server/src/tools/getEntry.ts
       - packages/mcp-server/src/tools/listEntries.ts
       - packages/mcp-server/tests/g8_multi_team.test.ts
