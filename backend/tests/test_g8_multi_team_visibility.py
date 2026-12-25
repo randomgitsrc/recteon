@@ -1,4 +1,7 @@
 """G8: Multi-team read-only entry visibility (entry_team_shares) tests."""
+# @contract: G8-C1
+# @contract: G8-C2
+# @contract: G8-C4
 
 from __future__ import annotations
 

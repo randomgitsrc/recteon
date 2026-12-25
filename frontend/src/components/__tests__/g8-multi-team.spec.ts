@@ -1,3 +1,4 @@
+// @contract: G8-C3
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -9,6 +10,8 @@ import EntryListRow from '@/components/EntryListRow.vue'
 import EntryDetailHeader from '@/components/EntryDetailHeader.vue'
 import { api } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { useEntryListStore } from '@/stores/entryList'
+import { useEntryDetailStore } from '@/stores/entryDetail'
 import { ZenModeKey, IsMobileKey } from '@/composables/entryDetailKeys'
 import type { Entry, Team } from '@/types'
 
@@ -300,28 +303,63 @@ describe('G8 T003: Multi-team UI, caller-scoped badges, and Team Owner remove ac
     expect(wrapper.emitted('remove-from-team')).toEqual([['alpha']])
   })
 
-  it('api.removeEntryFromTeam calls DELETE /entries/{slug}/teams/{teamSlug}', async () => {
+  it('api.removeEntryFromTeam calls DELETE /entries/{slug}/teams/{teamSlug} and returns camelCase summary', async () => {
     const deleteSpy = vi.spyOn((api as unknown as { client: { delete: (url: string) => Promise<unknown> } }).client, 'delete')
       .mockResolvedValue({
         data: {
-          id: 1,
+          ok: true,
           slug: 'my-entry',
-          summary: 'My entry',
-          tags: [],
-          status: 'active',
-          files: [],
-          is_public: false,
-          owner_id: 7,
-          username: 'alice',
-          expires_at: null,
-          archived_at: null,
-          created_at: '2026-12-01T00:00:00Z',
-          teams: [{ slug: 'beta', name: 'Beta' }],
+          removed_team: 'alpha',
+          remaining_team_count: 1,
         },
       })
 
-    const updated = await api.removeEntryFromTeam('my-entry', 'alpha')
+    const result = await api.removeEntryFromTeam('my-entry', 'alpha')
     expect(deleteSpy).toHaveBeenCalledWith('/entries/my-entry/teams/alpha')
-    expect(updated.teams).toEqual([{ slug: 'beta', name: 'Beta' }])
+    expect(result).toEqual({
+      ok: true,
+      slug: 'my-entry',
+      removedTeam: 'alpha',
+      remainingTeamCount: 1,
+    })
+  })
+
+  it('entryListStore.removeFromTeam handles real backend response without TypeError and updates team/teams', async () => {
+    const entry = makeEntry({
+      slug: 's',
+      teamId: 10,
+      team: { slug: 'team-a', name: 'Team A' },
+      teams: [
+        { slug: 'team-a', name: 'Team A' },
+        { slug: 'team-b', name: 'Team B' },
+      ],
+    })
+    const listStore = useEntryListStore()
+    const detailStore = useEntryDetailStore()
+    listStore.entries = [entry]
+    detailStore.currentEntry = { ...entry }
+
+    vi.spyOn((api as unknown as { client: { delete: (url: string) => Promise<unknown> } }).client, 'delete')
+      .mockResolvedValue({
+        data: {
+          ok: true,
+          slug: 's',
+          removed_team: 'team-a',
+          remaining_team_count: 1,
+        },
+      })
+
+    const res = await listStore.removeFromTeam('s', 'team-a')
+    expect(res).toEqual({
+      ok: true,
+      slug: 's',
+      removedTeam: 'team-a',
+      remainingTeamCount: 1,
+    })
+    expect(listStore.entries[0].teams).toEqual([{ slug: 'team-b', name: 'Team B' }])
+    expect(listStore.entries[0].team).toEqual({ slug: 'team-b', name: 'Team B' })
+    expect(listStore.entries[0].teamId).toBe(10)
+    expect(detailStore.currentEntry?.teams).toEqual([{ slug: 'team-b', name: 'Team B' }])
+    expect(detailStore.currentEntry?.team).toEqual({ slug: 'team-b', name: 'Team B' })
   })
 })

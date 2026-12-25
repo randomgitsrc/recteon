@@ -228,11 +228,23 @@ class RecteonAPI {
     return this.transformEntry(response.data)
   }
 
-  async removeEntryFromTeam(slug: string, teamSlug: string): Promise<Entry> {
-    const response = await this.client.delete<EntryResponse>(
-      `/entries/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamSlug)}`
-    )
-    return this.transformEntry(response.data)
+  async removeEntryFromTeam(
+    slug: string,
+    teamSlug: string,
+  ): Promise<{ ok: boolean; slug: string; removedTeam: string; remainingTeamCount: number }> {
+    const response = await this.client.delete<{
+      ok: boolean
+      slug: string
+      removed_team: string
+      remaining_team_count: number
+    }>(`/entries/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamSlug)}`)
+    const data = response.data
+    return {
+      ok: data.ok,
+      slug: data.slug,
+      removedTeam: data.removed_team,
+      remainingTeamCount: data.remaining_team_count,
+    }
   }
 
   async deleteEntry(slug: string): Promise<void> {

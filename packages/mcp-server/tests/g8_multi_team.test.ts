@@ -1,3 +1,4 @@
+// @contract: G8-C2
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { promises as fs } from 'fs';
 import * as os from 'os';

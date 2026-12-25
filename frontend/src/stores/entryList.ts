@@ -97,19 +97,24 @@ export const useEntryListStore = defineStore('entryList', () => {
     return (await setVisibility(entry, target)).ok
   }
 
-  async function removeFromTeam(slug: string, teamSlug: string): Promise<Entry | null> {
+  async function removeFromTeam(slug: string, teamSlug: string): Promise<{ ok: boolean; slug: string; removedTeam: string; remainingTeamCount: number } | null> {
     try {
-      const updated = await api.removeEntryFromTeam(slug, teamSlug)
-      const patch: VisibilitySnapshot = {
-        isPublic: updated.isPublic,
-        teamId: updated.teamId ?? null,
-        team: updated.team ?? null,
-        teams: updated.teams ?? [],
-      }
+      const res = await api.removeEntryFromTeam(slug, teamSlug)
+      const detailStore = useEntryDetailStore()
       const idx = entries.value.findIndex(e => e.slug === slug)
-      if (idx >= 0) entries.value[idx] = { ...entries.value[idx], ...patch }
-      useEntryDetailStore().syncVisibility(slug, patch)
-      return updated
+      const existing = idx >= 0 ? entries.value[idx] : (detailStore.currentEntry?.slug === slug ? detailStore.currentEntry : null)
+      if (existing) {
+        const nextTeams = (existing.teams ?? (existing.team ? [existing.team] : [])).filter(t => t.slug !== teamSlug)
+        const patch: VisibilitySnapshot = {
+          isPublic: existing.isPublic,
+          teamId: res.remainingTeamCount === 0 ? null : (existing.teamId ?? null),
+          team: nextTeams[0] ?? null,
+          teams: nextTeams,
+        }
+        if (idx >= 0) entries.value[idx] = { ...entries.value[idx], ...patch }
+        detailStore.syncVisibility(slug, patch)
+      }
+      return res
     } catch {
       return null
     }
