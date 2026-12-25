@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "goal_id": "G9",
+  "candidate": "8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b",
+  "results": {
+    "G9-C1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend vitest (EntryOriginAuditPanel.spec.ts) and production build (npm --prefix frontend run build)",
+      "observation": "Verified on candidate 8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b: EntryOriginAuditPanel.spec.ts (3/3 passed) and vue-tsc + vite build (exit 0) confirm Origin & Audit Timeline is removed from EntryDetailView bottom and relocated to an on-demand Teleported modal/sheet triggered from EntryDetailHeader meta-row and OverflowMenu above EntryDetailMobileBar.",
+      "producer": "worker-g9-t102b",
+      "verifier": "validator-g9-t999",
+      "artifact": ".agents/goals/G9/evidence/verify-T102.json",
+      "sha256": "1c152c1de0d6f484eb328475b6fbbd4d4386a53f3ab9d375243d4d08c7142a2e"
+    },
+    "G9-C2": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend vitest (ShareDialog.spec.ts) and production build (npm --prefix frontend run build)",
+      "observation": "Verified on candidate 8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b: ShareDialog.spec.ts (62/62 passed) and production build (exit 0) confirm Share button is available on non-archived public/non-owner views with 1-tap quick copy for Entry URL, Raw URL, and Slug without calling owner-only listShares APIs, while owners of private/team entries retain full secret share link management.",
+      "producer": "worker-g9-t102b",
+      "verifier": "validator-g9-t999",
+      "artifact": ".agents/goals/G9/evidence/verify-T102.json",
+      "sha256": "1c152c1de0d6f484eb328475b6fbbd4d4386a53f3ab9d375243d4d08c7142a2e"
+    },
+    "G9-C3": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend vitest (ShareDialog.spec.ts) and production build (npm --prefix frontend run build)",
+      "observation": "Verified on candidate 8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b: ShareDialog.spec.ts (62/62 passed) and production build (exit 0) confirm expiry and max-views selectors use accessible segmented pill controls (radiogroup) instead of native select elements, mobile sheet touch-drag interception is restricted to .sheet-drag-handle, and desktop internal scroll does not dismiss the popover.",
+      "producer": "worker-g9-t102b",
+      "verifier": "validator-g9-t999",
+      "artifact": ".agents/goals/G9/evidence/verify-T102.json",
+      "sha256": "1c152c1de0d6f484eb328475b6fbbd4d4386a53f3ab9d375243d4d08c7142a2e"
+    },
+    "G9-C4": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "pytest backend/tests/ -q -k share, pytest backend/tests/test_file_service.py -q, and vitest ShareDialog.spec.ts",
+      "observation": "Verified on candidate 8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b: backend share tests (92/92 passed), file service tests (33/33 passed), ruff check backend/ (All checks passed), hygiene_check.py --strict-contracts (4/4 clauses mapped), and ShareDialog.spec.ts (62/62 passed) confirm 'Never' expiry succeeds end-to-end ('never' and '0' accepted by backend; '0' sent by frontend), real backend error messages are surfaced, and expired entries explain why new share links cannot be created.",
+      "producer": "worker-g9-step2",
+      "verifier": "validator-g9-t999",
+      "artifact": ".agents/goals/G9/evidence/verify-T101.json",
+      "sha256": "00003eecf3867481ebe4e48293c4268795d477a495602f34cf953817ae6c46c4"
+    }
+  }
+}

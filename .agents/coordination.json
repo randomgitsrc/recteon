@@ -2,7 +2,7 @@
   "active_goals": {
     "G9": {
       "goal_dir": ".agents/goals/G9",
-      "status": "ACTIVE",
+      "status": "ACCEPTED",
       "umbrella_ref": null
     }
   },
@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G9/T999": {
-      "acquired_at": "2026-12-25T11:06:58Z",
-      "base_sha": "62033763da43132c2aafd8b2d878f49228366d6e",
-      "expires_at": "2026-12-25T11:51:58Z",
-      "goal_id": "G9",
-      "heartbeat_at": "2026-12-25T11:06:58Z",
-      "lease_epoch": 178,
-      "owner": "validator-g9-t999",
-      "plan_revision": 7,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T999"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 7,
   "plan_revisions": [
