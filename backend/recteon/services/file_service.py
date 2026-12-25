@@ -205,7 +205,7 @@ def parse_expires_in(expires_in: str) -> timedelta | None:
     """Parse expires_in string to timedelta with bounds checking.
 
     Supported formats: "1h" (hours), "30m" (minutes), "7d" (days).
-    Special: "0", "0h", "0m", "0d" → None (never expire).
+    Special: "0", "0h", "0m", "0d", "never" → None (never expire).
 
     Bounds:
     - Minimum: 1 minute
@@ -220,13 +220,13 @@ def parse_expires_in(expires_in: str) -> timedelta | None:
     Raises:
         ValueError: Invalid format or out of bounds.
     """
-    if expires_in == "0":
+    if expires_in == "0" or expires_in.strip().lower() == "never":
         return None
 
     match = re.match(r"^(\d+)([hmd])$", expires_in)
     if not match:
         raise ValueError(
-            f"Invalid expires_in format: {expires_in!r}. Use e.g. '1h', '30m', '7d', '0' for no expiration"
+            f"Invalid expires_in format: {expires_in!r}. Use e.g. '1h', '30m', '7d', '0', or 'never' for no expiration"
         )
 
     value = int(match.group(1))

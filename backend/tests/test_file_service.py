@@ -182,6 +182,13 @@ def test_expires_in_zero_unit():
     assert parse_expires_in("0m") is None
 
 
+def test_expires_in_never():
+    """parse_expires_in('never') (case-insensitive, stripped) returns None."""
+    assert parse_expires_in("never") is None
+    assert parse_expires_in("NEVER") is None
+    assert parse_expires_in("  Never  ") is None
+
+
 def test_expires_in_minimum_1_minute():
     """Minimum expiry is 1 minute (zero now means no expiration)."""
     delta = parse_expires_in("1m")

@@ -138,8 +138,11 @@ class ShareService:
             token_prefix = token[:8]
 
             expires_at = None
-            if expires_in and expires_in.strip() and expires_in != "0":
-                delta = parse_expires_in(expires_in)
+            if expires_in and expires_in.strip():
+                try:
+                    delta = parse_expires_in(expires_in)
+                except ValueError as exc:
+                    raise ValidationError(str(exc)) from exc
                 if delta is not None:
                     expires_at = now + delta
 
