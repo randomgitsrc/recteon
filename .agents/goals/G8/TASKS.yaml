@@ -60,14 +60,21 @@ tasks:
     title: "Web UI multi-team selector, caller-scoped badges, and Team Owner remove action"
     status: TODO
     write_scope:
-      - frontend/src/api/client.ts
       - frontend/src/types/index.ts
+      - frontend/src/api/types.ts
+      - frontend/src/api/client.ts
+      - frontend/src/utils/visibility-options.ts
+      - frontend/src/utils/visibility-target.ts
+      - frontend/src/composables/usePublishValidation.ts
+      - frontend/src/composables/useEntryDetailActions.ts
+      - frontend/src/stores/entryList.ts
+      - frontend/src/stores/entryDetail.ts
+      - frontend/src/components/VisibilityMenu.vue
       - frontend/src/components/EntryCard.vue
+      - frontend/src/components/EntryListRow.vue
       - frontend/src/components/EntryDetailHeader.vue
-      - frontend/src/components/TeamVisibilityPicker.vue
-      - frontend/src/views/CreateEntryView.vue
+      - frontend/src/views/PublishView.vue
       - frontend/src/views/EntryDetailView.vue
-      - frontend/src/views/TeamDetailView.vue
       - frontend/src/components/__tests__/g8-multi-team.spec.ts
     depends_on: [T001]
     fail_count: 0
