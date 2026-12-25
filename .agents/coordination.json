@@ -1,8 +1,14 @@
 {
   "active_goals": {
     "G8": {
+      "completed_at": "2026-12-25T07:50:42Z",
+      "delivery_provider": "github",
+      "delivery_ref": "refs/remotes/origin/main",
+      "delivery_sha": "3c65d8182baa0b0c5570b818fd8455bc53147689",
+      "delivery_verification": "ancestry",
       "goal_dir": ".agents/goals/G8",
-      "status": "ACCEPTED",
+      "merge_sha": "3c65d8182baa0b0c5570b818fd8455bc53147689",
+      "status": "COMPLETED",
       "umbrella_ref": null
     }
   },
