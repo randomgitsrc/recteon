@@ -99,10 +99,29 @@ tasks:
     fail_count: 0
     review_rounds: 0
     verify_cmd: "python3 .agents/scripts/hygiene_check.py --strict-contracts && cd frontend && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:/tmp/node22/bin:$PATH npx vue-tsc --noEmit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:/tmp/node22/bin:$PATH npx vitest run src/components/__tests__/g8-multi-team.spec.ts src/stores/t082-store-split.spec.ts"
+  - id: T005
+    milestone: G8
+    title: "Remediation: fix legacy migration entry_team_shares backfill (P0), register RESTORE_MERGE_COVERED_TABLES, update naive datetime column count, and fix verify_wheel.py ruff UP015"
+    status: TODO
+    write_scope:
+      - backend/recteon/database.py
+      - backend/recteon/services/admin_service.py
+      - backend/tests/test_datetime_naive_compat.py
+      - backend/tests/test_migration.py
+      - backend/scripts/verify_wheel.py
+    bdd_criteria:
+      - "Legacy SQLite migrations in tests/test_migration.py pass without no such table: main.users_old"
+      - RESTORE_MERGE_COVERED_TABLES includes entry_team_shares and tests/test_g2_data_reliability.py passes
+      - tests/test_datetime_naive_compat.py passes with EntryTeamShare.created_at counted
+      - ruff check backend passes with 0 errors and targeted + full backend pytest suites pass
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: cd backend && ../.venv/bin/ruff check recteon tests scripts && ../.venv/bin/pytest tests/test_migration.py tests/test_g2_data_reliability.py tests/test_datetime_naive_compat.py tests/test_g8_multi_team_visibility.py -q
   - id: T998
     milestone: G8
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: BLOCKED
+    status: TODO
     context_files:
       - .agents/goals/G8/GOAL.md
       - AGENTS.md
@@ -110,7 +129,7 @@ tasks:
     bdd_criteria:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
-    depends_on: [T000, T002, T003, T004]
+    depends_on: [T000, T002, T003, T004, T005]
     fail_count: 2
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
