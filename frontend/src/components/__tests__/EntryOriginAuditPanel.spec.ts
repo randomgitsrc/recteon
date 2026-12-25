@@ -1,3 +1,4 @@
+// @contract: G9-C1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'

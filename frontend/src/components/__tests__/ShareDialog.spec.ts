@@ -987,6 +987,9 @@ describe('ShareDialog', () => {
     })
   })
 
+  // @contract: G9-C2
+  // @contract: G9-C3
+  // @contract: G9-C4
   describe('G9: Quick Copy, public mode, pills, error surfacing, touch & scroll fixes', () => {
     it('SD-56: renders Quick Copy rows for Link, Raw, and Slug and copies values', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined)

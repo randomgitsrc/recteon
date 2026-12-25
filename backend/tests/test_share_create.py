@@ -165,6 +165,7 @@ class TestCreateShare:
         data = resp.json()
         assert data["expires_at"] is None, "Permanent share must have expires_at=None"
 
+    # @contract: G9-C4
     @pytest.mark.parametrize("expires_in", ["never", "NEVER", "  Never  "])
     async def test_b01_owner_creates_permanent_share_never(self, client_and_app, expires_in):
         """expires_in='never' (case-insensitive, stripped) creates a permanent share link."""
