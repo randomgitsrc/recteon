@@ -1,0 +1,95 @@
+goal_id: G9
+tasks:
+  - id: T000
+    milestone: G9
+    title: Verify baseline environment and test suite
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/EntryDetailHeader.vue
+      - frontend/src/components/EntryOriginAuditPanel.vue
+      - frontend/src/components/ShareDialog.vue
+      - frontend/src/components/ShareDialogContent.vue
+      - backend/recteon/services/share_service.py
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T101
+    milestone: G9
+    title: "Backend: accept expires_in='never' alongside '0' in share creation and add pytest coverage"
+    status: DONE
+    write_scope:
+      - backend/recteon/services/share_service.py
+      - backend/recteon/services/file_service.py
+      - backend/tests/
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .venv/bin/pytest backend/tests/ -q -k share
+  - id: T102
+    milestone: G9
+    title: "Frontend: redesign Origin & Audit modal/triggers, public Share quick-copy, segmented pills, touch/scroll fixes, and error surfacing"
+    status: DONE
+    write_scope:
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/EntryDetailHeader.vue
+      - frontend/src/components/EntryDetailDialogs.vue
+      - frontend/src/components/EntryOriginAuditPanel.vue
+      - frontend/src/components/ShareDialog.vue
+      - frontend/src/components/ShareDialogContent.vue
+      - frontend/src/composables/useEntryDetailActions.ts
+      - frontend/src/components/__tests__/
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T103
+    milestone: G9
+    title: Add G9-C1..G9-C4 contract markers in frontend/backend tests so hygiene_check --strict-contracts passes
+    status: DONE
+    write_scope:
+      - frontend/src/components/__tests__/EntryOriginAuditPanel.spec.ts
+      - frontend/src/components/__tests__/ShareDialog.spec.ts
+      - backend/tests/
+    depends_on: [T101, T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T998
+    milestone: G9
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/goals/G9/GOAL.md
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/EntryDetailHeader.vue
+      - frontend/src/components/EntryOriginAuditPanel.vue
+      - frontend/src/components/ShareDialog.vue
+      - frontend/src/components/ShareDialogContent.vue
+      - backend/recteon/services/share_service.py
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T101, T102, T103]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G9
+    title: Validate the release candidate in the target environment
+    status: DONE
+    context_files:
+      - .agents/goals/G9/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+    write_scope:
+      - .agents/goals/G9/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

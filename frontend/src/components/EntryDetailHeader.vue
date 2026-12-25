@@ -51,7 +51,16 @@
           <span v-if="activeShareCount > 0" class="share-badge">{{ activeShareCount }}</span>
           <span class="tooltip">Share</span>
         </button>
-        <ShareDialog v-if="showShareButton && !isMobile" v-model:open="shareDialogModel" :entry-slug="slug" :trigger-ref="shareBtnRef" variant="popover" />
+        <ShareDialog
+          v-if="showShareButton && !isMobile"
+          v-model:open="shareDialogModel"
+          :entry-slug="slug"
+          :trigger-ref="shareBtnRef"
+          :can-manage-links="canManageShareLinks"
+          :is-public="isPublic"
+          :is-expired="isExpired"
+          variant="popover"
+        />
         <span class="action-sep"></span>
         <OverflowMenu :items="overflowItems" variant="dropdown" />
         <AuthButton v-if="authState === 'anonymous'" page-type="functional" mobile-override="false" @sign-in="$emit('open-login')" />
@@ -63,6 +72,18 @@
       <router-link v-if="currentEntry?.username" :to="`/users/${currentEntry.username}`" class="entry-owner-link">@{{ currentEntry.username }}</router-link>
       <span class="meta-dot"></span>
       <TimeDisplay v-if="currentEntry" :date-str="currentEntry.createdAt" />
+      <template v-if="showOriginAudit">
+        <span class="meta-dot"></span>
+        <button
+          type="button"
+          class="origin-meta-btn"
+          data-testid="header-origin-audit-btn"
+          @click="$emit('open-origin-audit')"
+        >
+          <HistoryIcon :size="12" />
+          <span>{{ originLabel }}</span>
+        </button>
+      </template>
       <template v-if="currentEntry?.status === 'archived'"><span class="meta-dot"></span><span class="status-tag">Archived</span></template>
       <template v-else-if="isExpiredButActive"><span class="meta-dot"></span><span class="status-tag" style="color:var(--c-warning)">Expired</span></template>
       <template v-else-if="currentEntry?.expiresAt"><span class="meta-dot"></span><span>Expires {{ formatExpiresIn(currentEntry.expiresAt) }}</span></template>
@@ -105,6 +126,7 @@ import BrandSymbol from "@/components/BrandSymbol.vue"
 import { inject, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatExpiresIn } from '@/utils/expires'
+import { formatOriginLabel } from '@/utils/origin'
 import OverflowMenu from '@/components/OverflowMenu.vue'
 import type { OverflowMenuItem } from '@/components/OverflowMenu.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
@@ -126,6 +148,7 @@ import {
   Code as CodeIcon,
   Eye as EyeIcon,
   Maximize as MaximizeIcon,
+  History as HistoryIcon,
 } from 'lucide-vue-next'
 
 const props = withDefaults(defineProps<{
@@ -153,6 +176,10 @@ const props = withDefaults(defineProps<{
   isRichRenderable?: boolean
   visibilityDisabled?: boolean
   activeFile?: File | null
+  showOriginAudit?: boolean
+  canManageShareLinks?: boolean
+  isPublic?: boolean
+  isExpired?: boolean
 }>(), {
   teams: () => [],
   teamsFailed: false,
@@ -163,6 +190,10 @@ const props = withDefaults(defineProps<{
   isRichRenderable: false,
   visibilityDisabled: false,
   activeFile: null,
+  showOriginAudit: false,
+  canManageShareLinks: true,
+  isPublic: false,
+  isExpired: false,
 })
 
 const emit = defineEmits<{
@@ -176,11 +207,14 @@ const emit = defineEmits<{
   'select-visibility': [target: VisibilityTarget]
   'remove-from-team': [teamSlug: string]
   'fullscreen': []
+  'open-origin-audit': []
 }>()
 
 const zenMode = inject(ZenModeKey)!
 const isMobile = inject(IsMobileKey)!
 const isDesktop = computed(() => !isMobile.value)
+
+const originLabel = computed(() => formatOriginLabel(props.currentEntry?.origin))
 
 const entryTeams = computed(() =>
   props.currentEntry?.teams?.length
@@ -228,6 +262,8 @@ function navigateToTag(href: string) {
 .meta-row { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2); font-size: var(--font-xs); color: var(--c-text-secondary); flex-wrap: wrap; }
 .entry-owner-link { font-size: 12px; color: var(--c-accent); text-decoration: none; font-family: var(--font-mono); }
 .entry-owner-link:hover { text-decoration: underline; }
+.origin-meta-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--c-border); border-radius: 4px; background: var(--c-surface-lower); color: var(--c-text-secondary); font-size: 11px; font-family: var(--font-mono); cursor: pointer; transition: all var(--transition-fast); }
+.origin-meta-btn:hover { color: var(--c-text); border-color: var(--c-border-strong); }
 .meta-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--c-text-tertiary); flex-shrink: 0; }
 .status-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--c-tag-bg); color: var(--c-text-tertiary); }
 .detail-team-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; background: var(--c-accent-surface); color: var(--c-accent); font-size: 11px; font-weight: 500; }

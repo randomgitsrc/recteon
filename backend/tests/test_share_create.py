@@ -165,6 +165,33 @@ class TestCreateShare:
         data = resp.json()
         assert data["expires_at"] is None, "Permanent share must have expires_at=None"
 
+    # @contract: G9-C4
+    @pytest.mark.parametrize("expires_in", ["never", "NEVER", "  Never  "])
+    async def test_b01_owner_creates_permanent_share_never(self, client_and_app, expires_in):
+        """expires_in='never' (case-insensitive, stripped) creates a permanent share link."""
+        client, _ = client_and_app
+        auth = await _register(client, "alice")
+        await _create_private_entry(client, auth["access_token"], slug="permanent-never")
+
+        resp = await _create_share(
+            client, auth["access_token"], "permanent-never", expires_in=expires_in
+        )
+        assert resp.status_code == 201, f"Expected 201 for {expires_in!r}, got {resp.status_code}: {resp.text}"
+        data = resp.json()
+        assert data["expires_at"] is None, f"Permanent share for {expires_in!r} must have expires_at=None"
+
+    @pytest.mark.parametrize("expires_in", ["invalid", "7s", "366d", "nevermind"])
+    async def test_b01_invalid_expires_in_rejected(self, client_and_app, expires_in):
+        """Invalid expires_in values return 400 ValidationError."""
+        client, _ = client_and_app
+        auth = await _register(client, "alice")
+        await _create_private_entry(client, auth["access_token"], slug="invalid-expiry")
+
+        resp = await _create_share(
+            client, auth["access_token"], "invalid-expiry", expires_in=expires_in
+        )
+        assert resp.status_code == 400, f"Expected 400 for {expires_in!r}, got {resp.status_code}: {resp.text}"
+
 
 # --- B02: Non-owner cannot create share link ---
 

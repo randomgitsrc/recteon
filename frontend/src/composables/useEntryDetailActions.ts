@@ -9,11 +9,17 @@ import type { OverflowMenuItem } from '@/components/OverflowMenu.vue'
 import type { VisibilityTarget } from '@/utils/visibility-options'
 import type { Entry } from '@/types'
 
+export interface EntryDetailActionOptions {
+  showOriginAudit?: Ref<boolean> | ComputedRef<boolean>
+  onOpenOriginAudit?: () => void
+}
+
 export function useEntryDetailActions(
   currentEntry: Ref<Entry | null>,
   activeFile: Ref<{ id: number; filename: string } | null>,
   onDownloadFile: () => void,
   onDownloadPack: () => void,
+  options?: EntryDetailActionOptions,
 ) {
   const entryDetailStore = useEntryDetailStore()
   const entryListStore = useEntryListStore()
@@ -119,6 +125,14 @@ export function useEntryDetailActions(
         icon: 'package',
         hint: `${currentEntry.value.files.length} files`,
         action: onDownloadPack,
+      })
+    }
+    if (options?.showOriginAudit?.value && options?.onOpenOriginAudit) {
+      items.push({
+        label: 'Origin & Audit',
+        icon: 'list',
+        hint: 'Provenance & events',
+        action: options.onOpenOriginAudit,
       })
     }
     if (currentEntry.value && authStore.isOwner(currentEntry.value.ownerId)) {

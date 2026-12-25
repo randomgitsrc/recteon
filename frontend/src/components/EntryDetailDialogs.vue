@@ -18,6 +18,14 @@
 
   <LoginDialog v-model:visible="showLoginModel" :allow-registration="true" />
 
+  <EntryOriginAuditPanel
+    v-if="origin !== undefined"
+    v-model:open="showOriginAuditModel"
+    :slug="slug"
+    :origin="origin"
+    :initial-audit-events="initialAuditEvents"
+  />
+
   <div v-if="isShareAccess" class="share-watermark">
     Shared by @{{ sharedBy }}
   </div>
@@ -28,8 +36,10 @@ import { computed } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ExpiresInDialog from '@/components/ExpiresInDialog.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
+import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
+import type { EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   showConfirmDelete: boolean
   deleteMessage: string
   showExpiresInDialog: boolean
@@ -38,7 +48,12 @@ const props = defineProps<{
   slug: string
   isArchived: boolean
   sharedBy: string | null
-}>()
+  showOriginAudit?: boolean
+  origin?: EntryOrigin | OriginSummary | null
+  initialAuditEvents?: EntryAuditEvent[]
+}>(), {
+  showOriginAudit: false,
+})
 
 const emit = defineEmits<{
   'update:show-confirm-delete': [value: boolean]
@@ -47,6 +62,7 @@ const emit = defineEmits<{
   'update:show-expires-in-dialog': [value: boolean]
   'expires-in-updated': []
   'update:show-login': [value: boolean]
+  'update:show-origin-audit': [value: boolean]
 }>()
 
 const showConfirmDeleteModel = computed({
@@ -62,6 +78,11 @@ const showExpiresInDialogModel = computed({
 const showLoginModel = computed({
   get: () => props.showLogin,
   set: (v: boolean) => emit('update:show-login', v),
+})
+
+const showOriginAuditModel = computed({
+  get: () => props.showOriginAudit,
+  set: (v: boolean) => emit('update:show-origin-audit', v),
 })
 </script>
 

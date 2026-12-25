@@ -56,6 +56,9 @@ async function mountShareDialog(props: {
   entrySlug: string
   variant?: 'popover' | 'sheet'
   open?: boolean
+  canManageLinks?: boolean
+  isPublic?: boolean
+  isExpired?: boolean
 } = { entrySlug: 'test-entry', variant: 'popover', open: true }) {
   const ShareDialog = (await import('@/components/ShareDialog.vue')).default
   const wrapper = mount(ShareDialog, {
@@ -63,6 +66,9 @@ async function mountShareDialog(props: {
       entrySlug: props.entrySlug,
       variant: props.variant ?? 'popover',
       open: props.open ?? true,
+      canManageLinks: props.canManageLinks,
+      isPublic: props.isPublic,
+      isExpired: props.isExpired,
       'onUpdate:open': (val: boolean) => {
         wrapper.setProps({ open: val })
       },
@@ -517,7 +523,7 @@ describe('ShareDialog', () => {
       }
     })
 
-    it('SD-28: create view has expiry dropdown with options', async () => {
+    it('SD-28: create view has expiry segmented pills with options', async () => {
       mockListShares.mockResolvedValue({ shares: [], total: 0 })
 
       await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
@@ -529,19 +535,15 @@ describe('ShareDialog', () => {
         await flushPromises()
       }
 
-      const expirySelect = $('.expires-select') as HTMLSelectElement
-      if (expirySelect) {
-        const options = Array.from(expirySelect.querySelectorAll('option'))
-        const values = options.map(o => o.getAttribute('value'))
-        expect(values).toContain('1h')
-        expect(values).toContain('1d')
-        expect(values).toContain('7d')
-        expect(values).toContain('30d')
-        expect(values).toContain('never')
-      }
+      const expiryGroup = $('.expires-select') as HTMLElement
+      expect(expiryGroup).not.toBeNull()
+      expect(expiryGroup.getAttribute('role')).toBe('radiogroup')
+      const pills = Array.from(expiryGroup.querySelectorAll('button[role="radio"]'))
+      const values = pills.map(p => p.getAttribute('data-value'))
+      expect(values).toEqual(['1h', '1d', '7d', '30d', 'never'])
     })
 
-    it('SD-29: create view has max views dropdown with options', async () => {
+    it('SD-29: create view has max views segmented pills with options', async () => {
       mockListShares.mockResolvedValue({ shares: [], total: 0 })
 
       await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
@@ -553,15 +555,12 @@ describe('ShareDialog', () => {
         await flushPromises()
       }
 
-      const maxViewsSelect = $('.max-views-select') as HTMLSelectElement
-      if (maxViewsSelect) {
-        const options = Array.from(maxViewsSelect.querySelectorAll('option'))
-        const values = options.map(o => o.getAttribute('value'))
-        expect(values).toContain('unlimited')
-        expect(values).toContain('10')
-        expect(values).toContain('50')
-        expect(values).toContain('100')
-      }
+      const maxViewsGroup = $('.max-views-select') as HTMLElement
+      expect(maxViewsGroup).not.toBeNull()
+      expect(maxViewsGroup.getAttribute('role')).toBe('radiogroup')
+      const pills = Array.from(maxViewsGroup.querySelectorAll('button[role="radio"]'))
+      const values = pills.map(p => p.getAttribute('data-value'))
+      expect(values).toEqual(['unlimited', '10', '50', '100'])
     })
 
     it('SD-30: create view has "Create link" primary button', async () => {
@@ -985,6 +984,133 @@ describe('ShareDialog', () => {
 
         expect(wrapper.emitted('revoked')).toBeTruthy()
       }
+    })
+  })
+
+  // @contract: G9-C2
+  // @contract: G9-C3
+  // @contract: G9-C4
+  describe('G9: Quick Copy, public mode, pills, error surfacing, touch & scroll fixes', () => {
+    it('SD-56: renders Quick Copy rows for Link, Raw, and Slug and copies values', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.assign(navigator, { clipboard: { writeText } })
+
+      await mountShareDialog({ entrySlug: 'my-slug', variant: 'popover', open: true })
+      await flushPromises()
+
+      expect($('[data-testid="quick-copy-row-link"]')).not.toBeNull()
+      expect($('[data-testid="quick-copy-row-raw"]')).not.toBeNull()
+      expect($('[data-testid="quick-copy-row-slug"]')).not.toBeNull()
+
+      ;($('[data-testid="quick-copy-btn-link"]') as HTMLElement).click()
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/my-slug`)
+
+      ;($('[data-testid="quick-copy-btn-raw"]') as HTMLElement).click()
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/my-slug/raw`)
+
+      ;($('[data-testid="quick-copy-btn-slug"]') as HTMLElement).click()
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith('my-slug')
+    })
+
+    it('SD-57: canManageLinks=false does not call listShares and hides secret share controls', async () => {
+      await mountShareDialog({
+        entrySlug: 'pub-entry',
+        variant: 'popover',
+        open: true,
+        canManageLinks: false,
+        isPublic: true,
+      })
+      await flushPromises()
+
+      expect(mockListShares).not.toHaveBeenCalled()
+      expect($('.create-share-btn')).toBeNull()
+      expect($('.share-links')).toBeNull()
+      expect($('[data-testid="share-readonly-note"]')?.textContent).toContain('Public entry')
+      expect($('[data-testid="quick-copy-section"]')).not.toBeNull()
+    })
+
+    it('SD-58: selecting "Never" sends expires_in: "0" to createShare', async () => {
+      mockListShares.mockResolvedValue({ shares: [], total: 0 })
+      mockCreateShare.mockResolvedValue(createShareResult())
+
+      await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
+      await flushPromises()
+
+      ;($('.create-share-btn') as HTMLElement).click()
+      await flushPromises()
+
+      ;($('.expires-select button[data-value="never"]') as HTMLElement).click()
+      await flushPromises()
+
+      ;($('.create-link-btn') as HTMLElement).click()
+      await flushPromises()
+
+      expect(mockCreateShare).toHaveBeenCalledWith('test', expect.objectContaining({
+        expires_in: '0',
+        max_views: null,
+      }))
+    })
+
+    it('SD-59: surfaces real backend error message inline on create failure', async () => {
+      mockListShares.mockResolvedValue({ shares: [], total: 0 })
+      mockCreateShare.mockRejectedValue({
+        response: { data: { error: { message: 'Cannot create share for expired entry' } } },
+      })
+
+      await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
+      await flushPromises()
+
+      ;($('.create-share-btn') as HTMLElement).click()
+      await flushPromises()
+
+      ;($('.create-link-btn') as HTMLElement).click()
+      await flushPromises()
+
+      expect($('[data-testid="share-create-error"]')?.textContent).toContain('Cannot create share for expired entry')
+    })
+
+    it('SD-60: disables create action with hint when isExpired=true', async () => {
+      mockListShares.mockResolvedValue({ shares: [], total: 0 })
+
+      await mountShareDialog({
+        entrySlug: 'expired-entry',
+        variant: 'popover',
+        open: true,
+        canManageLinks: true,
+        isExpired: true,
+      })
+      await flushPromises()
+
+      const createBtn = $('.create-share-btn') as HTMLButtonElement
+      expect(createBtn.disabled).toBe(true)
+      expect($('[data-testid="share-expired-hint"]')?.textContent).toContain('expired')
+    })
+
+    it('SD-61: mobile sheet touch on inner content does not start dragging', async () => {
+      await mountShareDialog({ entrySlug: 'test', variant: 'sheet', open: true })
+      await flushPromises()
+
+      const sheet = $('.share-bottom-sheet') as HTMLElement
+      const content = $('.share-content') as HTMLElement
+      content.dispatchEvent(new Event('touchstart', { bubbles: true }))
+      content.dispatchEvent(new Event('touchmove', { bubbles: true }))
+      await flushPromises()
+
+      expect(sheet.classList.contains('dragging')).toBe(false)
+    })
+
+    it('SD-62: desktop popover scroll inside popover does not close it', async () => {
+      await mountShareDialog({ entrySlug: 'test', variant: 'popover', open: true })
+      await flushPromises()
+
+      const popover = $('.share-popover') as HTMLElement
+      popover.dispatchEvent(new Event('scroll', { bubbles: false }))
+      await flushPromises()
+
+      expect($('.share-popover')).not.toBeNull()
     })
   })
 })

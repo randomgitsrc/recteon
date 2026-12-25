@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "execution_source": "proto.run-verify",
+  "goal_id": "G9",
+  "task_id": "T101",
+  "verify_cmd": ".venv/bin/pytest backend/tests/ -q -k share",
+  "exit_code": 0,
+  "head_sha": "8a3ad37b30252e016cdc64bcb9b2ba0f1e8d6d5b",
+  "product_tree_digest": "d1962b059d30c15baef5d70ca94498cd5b87c1550627b5635460ceefe0fc3e3d",
+  "executed_at": "2026-12-25T11:10:30Z",
+  "owner": "validator-g9-t999",
+  "fencing_token": 178,
+  "output_sha256": "d5eafcc7122bc642c8d3e7b3ef951b45b1b7d58a47d3348b87ef51c56f04eb6a",
+  "output_truncated": false,
+  "stdout_tail": "........................................................................ [ 78%]\n....................                                                     [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
+  "stderr_tail": "",
+  "receipt_sha256": "297ef6a02f269bbae05cd842c7c75e2d86f98d08596543d33e5daa874801a329"
+}

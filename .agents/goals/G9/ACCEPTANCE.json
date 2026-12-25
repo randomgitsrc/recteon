@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "goal_id": "G9",
+  "goal_obligation_digest": "bd2057e66da328d77b482f04d2c6f4a0223c9ebb1e087d259e010a686a086579",
+  "obligations": {
+    "G9-C1": {
+      "criterion": "Origin & Audit Timeline is removed from the bottom of EntryDetailView and relocated to a clean on-demand modal/sheet triggered from the desktop header meta-row and the OverflowMenu (desktop & mobile), never obscured by EntryDetailMobileBar.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G9-C2": {
+      "criterion": "Share button is available on non-archived public entries (and non-owner views) providing 1-tap quick copy for Entry URL, Raw URL (/{slug}/raw), and Slug without calling owner-only listShares APIs, while owners of private/team entries retain full secret share link management.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G9-C3": {
+      "criterion": "Share Create Link expiry and max-views selectors use accessible segmented pill controls instead of native <select> elements, and ShareDialog fixes mobile sheet touch-drag interception and desktop internal-scroll dismissal.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    },
+    "G9-C4": {
+      "criterion": "Creating a share link with 'Never' expiry succeeds end-to-end (backend accepts 'never' and '0'; frontend sends '0'), real backend error messages are surfaced instead of generic failures, and expired entries clearly explain why new share links cannot be created.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET"
+    }
+  }
+}
