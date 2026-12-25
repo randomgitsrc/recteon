@@ -58,7 +58,7 @@ tasks:
   - id: T003
     milestone: G8
     title: "Web UI multi-team selector, caller-scoped badges, and Team Owner remove action"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/types/index.ts
       - frontend/src/api/types.ts
