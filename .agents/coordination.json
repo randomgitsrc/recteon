@@ -1,5 +1,11 @@
 {
-  "active_goals": {},
+  "active_goals": {
+    "G9": {
+      "goal_dir": ".agents/goals/G9",
+      "status": "ACTIVE",
+      "umbrella_ref": null
+    }
+  },
   "artifacts": {},
   "committed_tx_ids": [],
   "committed_tx_meta": {},
