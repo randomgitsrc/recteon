@@ -49,7 +49,7 @@ def main():
         wheel_llms = whl.read("recteon/llms.txt").decode("utf-8")
         repo_llms_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "llms.txt"))
         if os.path.isfile(repo_llms_path):
-            with open(repo_llms_path, "r", encoding="utf-8") as lf:
+            with open(repo_llms_path, encoding="utf-8") as lf:
                 expected_llms = lf.read()
             if wheel_llms != expected_llms:
                 print("Error: recteon/llms.txt in wheel diverges from repo llms.txt!")

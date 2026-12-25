@@ -62,6 +62,7 @@ RESTORE_MERGE_COVERED_TABLES: frozenset[str] = frozenset(
         "teams",
         "team_members",
         "entries",
+        "entry_team_shares",
         "files",
         "entry_shares",
         "entry_reads",
