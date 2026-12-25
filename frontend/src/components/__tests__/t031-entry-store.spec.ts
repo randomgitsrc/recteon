@@ -61,7 +61,7 @@ describe('T031 BDD-1: parallel loading', () => {
     })
 
     const store = useEntryDetailStore()
-    const loadPromise = store.loadEntry('test-entry')
+    const loadPromise = store.loadEntry('test-entry', 10)
 
     await vi.waitFor(() => {
       expect(callOrder).toContain('getEntry:start')

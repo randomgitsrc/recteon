@@ -22,7 +22,7 @@ tasks:
   - id: T101
     milestone: G10
     title: "Stage 1: Explore-to-Detail bundle splitting, async viewers, 404 waterfall fix, Axios timeout, and parallel Markdown/diagram rendering"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - frontend/vite.config.ts
       - frontend/src/App.vue

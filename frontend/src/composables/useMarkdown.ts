@@ -437,60 +437,61 @@ export function useMarkdown() {
     // Restore fence renderer
     md.renderer.rules.fence = originalFence
 
-    // Second pass: build blocks array from html + placeholders
-    const blocks: MarkdownBlock[] = []
+    // Second pass: build blocks array from html + placeholders (highlight concurrently)
     const parts = html.split(/<!--CODE_BLOCK_(\d+)-->/)
+    const blockPromises: Array<Promise<MarkdownBlock[]>> = []
     for (let i = 0; i < parts.length; i++) {
       if (i % 2 === 0) {
         // Re-split each html segment on raw-SVG placeholders so every extracted
         // <svg> becomes its own html block (individually sanitized, rendered in
         // place as an inline illustration).
+        const segmentBlocks: MarkdownBlock[] = []
         const svgParts = parts[i].split(/<!--RAW_SVG_(\d+)-->/)
         for (let j = 0; j < svgParts.length; j++) {
           if (j % 2 === 0) {
             const segment = svgParts[j].trim()
             if (segment) {
-              blocks.push({ type: 'html', html: segment })
+              segmentBlocks.push({ type: 'html', html: segment })
             }
           } else {
             const svgIdx = parseInt(svgParts[j])
             const rawSvg = rawSvgChunks[svgIdx]
             if (rawSvg) {
-              blocks.push({ type: 'html', html: rawSvg })
+              segmentBlocks.push({ type: 'html', html: rawSvg })
             }
           }
         }
+        blockPromises.push(Promise.resolve(segmentBlocks))
       } else {
         const blockIdx = parseInt(parts[i])
         const codeBlock = codeBlocks[blockIdx]
         if (codeBlock.lang === 'mermaid' || codeBlock.lang === 'plantuml' || codeBlock.lang === 'svg') {
-          let codeViewHtml: string
-          if (codeBlock.lang === 'svg') {
-            codeViewHtml = await highlightCode(codeBlock.code, 'xml', theme)
-          } else if (codeBlock.lang === 'mermaid') {
-            codeViewHtml = await highlightCode(codeBlock.code, 'mermaid', theme)
-          } else {
-            codeViewHtml = await highlightCode(codeBlock.code, 'text', theme)
-          }
-          blocks.push({
-            type: 'diagram',
-            lang: codeBlock.lang as 'mermaid' | 'plantuml' | 'svg',
-            code: codeBlock.code,
-            codeViewHtml,
-            index: codeBlock.index,
-          })
+          const highlightLang = codeBlock.lang === 'svg' ? 'xml' : codeBlock.lang === 'mermaid' ? 'mermaid' : 'text'
+          blockPromises.push(
+            highlightCode(codeBlock.code, highlightLang, theme).then((codeViewHtml): MarkdownBlock[] => [{
+              type: 'diagram',
+              lang: codeBlock.lang as 'mermaid' | 'plantuml' | 'svg',
+              code: codeBlock.code,
+              codeViewHtml,
+              index: codeBlock.index,
+            }]),
+          )
         } else {
-          try {
-            const highlighted = await highlightCode(codeBlock.code, codeBlock.lang, theme)
-            const wrappedCode = buildCodeBlockWrapper(codeBlock.lang, codeBlock.code, highlighted, escapeHtmlAttribute)
-            blocks.push({ type: 'html', html: wrappedCode })
-          } catch (err) {
-            const fallbackCode = buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute)
-            blocks.push({ type: 'html', html: fallbackCode })
-          }
+          blockPromises.push(
+            highlightCode(codeBlock.code, codeBlock.lang, theme)
+              .then((highlighted): MarkdownBlock[] => [{
+                type: 'html',
+                html: buildCodeBlockWrapper(codeBlock.lang, codeBlock.code, highlighted, escapeHtmlAttribute),
+              }])
+              .catch((): MarkdownBlock[] => [{
+                type: 'html',
+                html: buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute),
+              }]),
+          )
         }
       }
     }
+    const blocks: MarkdownBlock[] = (await Promise.all(blockPromises)).flat()
 
     // Prepend front matter as html block if present
     if (frontMatterHtml) {
