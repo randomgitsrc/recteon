@@ -16,7 +16,7 @@
   "integration_queue": [],
   "leases": {},
   "max_concurrency": 1,
-  "plan_revision": 3,
+  "plan_revision": 4,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -31,6 +31,13 @@
       "reason": "Align T003 write_scope to actual frontend source files",
       "recorded_at": "2026-12-25T06:09:56Z",
       "revision": 3
+    },
+    {
+      "goal_id": "G8",
+      "previous_revision": 3,
+      "reason": "Append T004 remediation task for T998 P0/P1 findings",
+      "recorded_at": "2026-12-25T06:45:04Z",
+      "revision": 4
     }
   ],
   "resources": {},
