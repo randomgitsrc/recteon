@@ -16,6 +16,7 @@ export interface PublishFormInput {
   isPublic: boolean
   expiresIn: string
   teamId: string | null
+  teamIds?: string[]
   files: PublishDraftLike[]
 }
 
@@ -175,7 +176,12 @@ export function buildEntryPayload(
   }
 
   if (slug) payload.slug = slug
-  if (input.teamId) payload.team_id = input.teamId
+  if (input.teamIds && input.teamIds.length > 0) {
+    payload.team_ids = [...input.teamIds]
+    payload.is_public = false
+  } else if (input.teamId) {
+    payload.team_id = input.teamId
+  }
   if (idempotencyKey) payload.idempotency_key = idempotencyKey
 
   return payload

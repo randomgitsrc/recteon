@@ -66,6 +66,7 @@ const schema = z.object({
   expires_in: z.string().optional(),
   idempotency_key: z.string().optional(),
   team_id: z.string().optional(),
+  team_ids: z.array(z.string().min(1)).optional(),
   primary_path: z.string().min(1).optional(),
   client_ref: z.string().min(1).max(128).optional(),
 });
@@ -97,7 +98,7 @@ Default: If expires_in is omitted, the server's default expiration applies. Chec
 TEAM VISIBILITY:
 - To publish to a team (visible to team members only):
   1. Call list_teams to see your teams
-  2. Pass team_id from the result, e.g. {"team_id": "proj-a"}
+  2. Pass team_ids (preferred, supports 1 or more teams) or legacy team_id, e.g. {"team_ids": ["proj-a", "proj-b"]}
 - IMPORTANT: if you omit team_id and is_public, the server applies your connected credential's default_team_id/default_visibility policy (default: PUBLIC only if no credential policy is set).`,
   inputSchema: {
     type: 'object',
@@ -129,7 +130,8 @@ TEAM VISIBILITY:
       slug: { type: 'string', description: 'Custom URL slug (auto-generated if not provided)' },
       tags: { type: 'array', items: { type: 'string' } },
       is_public: { type: 'boolean', description: 'Whether entry is public. Omit to follow your connected credential default_visibility policy (default: PUBLIC only if unset).' },
-      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
+      team_id: { type: 'string', description: 'Legacy single team slug alias (prefer team_ids). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
+      team_ids: { type: 'array', items: { type: 'string' }, description: 'List of team slugs to publish to (read-only visible to members of all specified teams; mutually exclusive with is_public=true). Omit to follow credential defaults.' },
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       idempotency_key: { type: 'string', description: 'Idempotency key for safe retries. Same key returns existing entry.' },
       primary_path: { type: 'string', description: 'Optional relative path or filename of the primary file to display by default in multi-file entries' },
@@ -165,6 +167,7 @@ TEAM VISIBILITY:
         expires_in: params.expires_in,
         idempotency_key: params.idempotency_key,
         team_id: params.team_id,
+        ...(params.team_ids !== undefined ? { team_ids: params.team_ids } : {}),
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
         ...(params.client_ref !== undefined ? { client_ref: params.client_ref } : {}),
       }, ctx.userToken);
@@ -176,8 +179,13 @@ TEAM VISIBILITY:
           : undefined) ??
         (params.summary.trim().length > 0 ? params.summary.trim() : undefined);
       const titleLine = resolvedTitle ? `Title: ${resolvedTitle}\n` : '';
-      const effectiveTeam = entry.team_id ?? params.team_id;
-      const teamLine = effectiveTeam ? `\nTeam: ${effectiveTeam}` : '';
+      const teamSlugs = entry.teams?.length
+        ? entry.teams.map((t) => t.slug)
+        : (params.team_ids?.length ? params.team_ids : []);
+      const effectiveTeam = entry.team_id ?? entry.team?.slug ?? params.team_id;
+      const teamLine = teamSlugs.length > 0
+        ? `\nTeams: ${teamSlugs.join(', ')}`
+        : (effectiveTeam ? `\nTeam: ${effectiveTeam}` : '');
       const createdByLine = entry.origin?.created_by
         ? `\nCreated By: ${formatOriginLabel(entry.origin.created_by)}`
         : '';

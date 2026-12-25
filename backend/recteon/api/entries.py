@@ -55,7 +55,12 @@ from recteon.services.origin_service import (
     serialize_audit_event,
 )
 from recteon.services.star_service import find_live_star
-from recteon.services.team_membership import team_membership_exists, team_owner_exists
+from recteon.services.team_membership import (
+    entry_has_team_member,
+    entry_has_team_owner,
+    entry_team_ids,
+    user_accessible_team_ids,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,11 +75,14 @@ def _share_cookie_allowed_for_user(request: Request, entry: Entry, current_user:
     share cookie — shares serve anonymous external visitors. Anonymous access
     and non-team private-entry shares are unaffected.
     """
-    if current_user is None or entry.team_id is None:
+    if current_user is None:
         return True
     with Session(request.app.state.engine) as session:
-        is_team_member = team_membership_exists(session, current_user.id, entry.team_id)
-        is_team_owner = team_owner_exists(session, current_user.id, entry.team_id)
+        tids = entry_team_ids(session, entry.id, entry.team_id)
+        if not tids:
+            return True
+        is_team_member = entry_has_team_member(session, current_user.id, entry.id, entry.team_id)
+        is_team_owner = entry_has_team_owner(session, current_user.id, entry.id, entry.team_id)
     cred = _user_or_master_credential(request, current_user)
     resource = Resource.for_entry(
         entry,
@@ -110,16 +118,8 @@ def _check_share_cookie(
 
         if current_user is not None:
             user_cred = _user_or_master_credential(request, current_user)
-            is_team_member = (
-                team_membership_exists(session, current_user.id, entry.team_id)
-                if entry.team_id is not None
-                else False
-            )
-            is_team_owner = (
-                team_owner_exists(session, current_user.id, entry.team_id)
-                if entry.team_id is not None
-                else False
-            )
+            is_team_member = entry_has_team_member(session, current_user.id, entry.id, entry.team_id)
+            is_team_owner = entry_has_team_owner(session, current_user.id, entry.id, entry.team_id)
             user_dec = decide(
                 user_cred,
                 "read",
@@ -167,6 +167,7 @@ def _check_share_cookie(
         # Share access never discloses team membership (shared contract).
         response.team_id = None
         response.team = None
+        response.teams = []
         response.share_context = EntryShareContext(
             is_share_access=True,
             shared_by=service._resolve_username(session, share.created_by),
@@ -218,6 +219,7 @@ async def _parse_create_entry_request(
         raw_slug = form.get("slug")
         raw_expires_in = form.get("expires_in")
         raw_team_id = form.get("team_id")
+        raw_team_ids_list = _parse_tags_form(list(form.getlist("team_ids")))
         raw_idempotency_key = form.get("idempotency_key")
         raw_primary_path = form.get("primary_path")
         raw_is_primary = form.get("is_primary")
@@ -259,6 +261,7 @@ async def _parse_create_entry_request(
             "is_public": _parse_bool_form(form.get("is_public"), True),
             "expires_in": raw_expires_in if isinstance(raw_expires_in, str) and raw_expires_in.strip() else None,
             "team_id": raw_team_id if isinstance(raw_team_id, str) and raw_team_id.strip() else None,
+            "team_ids": raw_team_ids_list if "team_ids" in form else None,
             "idempotency_key": (
                 raw_idempotency_key
                 if isinstance(raw_idempotency_key, str) and raw_idempotency_key.strip()
@@ -374,6 +377,7 @@ async def create_entry(
         current_user_id=current_user_id,
         idempotency_key=data.idempotency_key,
         team_id=data.team_id,
+        team_ids=data.team_ids,
         credential=cred,
         is_api_key_auth=global_key_auth,
         primary_path=data.primary_path,
@@ -489,18 +493,20 @@ async def list_entries(
     if can_view_origin and payload.get("items"):
         item_ids = [item["id"] for item in payload["items"] if item.get("id") is not None]
         entries_by_id: dict[int, Entry] = {}
-        member_team_ids: set[int] = set()
+        member_entry_ids: set[int] = set()
         if item_ids:
             with Session(request.app.state.engine) as session:
                 rows = session.exec(select(Entry).where(Entry.id.in_(item_ids))).all()
                 entries_by_id = {row.id: row for row in rows if row.id is not None}
                 if current_user_id is not None:
-                    for row in rows:
-                        if row.team_id is not None and (
-                            team_membership_exists(session, current_user_id, row.team_id)
-                            or team_owner_exists(session, current_user_id, row.team_id)
-                        ):
-                            member_team_ids.add(row.team_id)
+                    accessible_tids = user_accessible_team_ids(session, current_user_id)
+                    if accessible_tids:
+                        for row in rows:
+                            if row.id is not None and any(
+                                tid in accessible_tids
+                                for tid in entry_team_ids(session, row.id, row.team_id)
+                            ):
+                                member_entry_ids.add(row.id)
 
         filtered_items = []
         for item in payload["items"]:
@@ -509,7 +515,7 @@ async def list_entries(
                 global_key_auth
                 or is_admin
                 or (current_user_id is not None and row.owner_id == current_user_id)
-                or (row.team_id is not None and row.team_id in member_team_ids)
+                or (row.id is not None and row.id in member_entry_ids)
             )
             if has_origin_filter and (
                 not authorized_origin
@@ -636,13 +642,13 @@ async def get_entry(
 
             # Normal access takes priority via unified decide() (L3 -> L2 -> L4).
             is_team_member = (
-                team_membership_exists(session, current_user_id, entry.team_id)
-                if entry.team_id is not None and current_user_id is not None
+                entry_has_team_member(session, current_user_id, entry.id, entry.team_id)
+                if current_user_id is not None
                 else False
             )
             is_team_owner = (
-                team_owner_exists(session, current_user_id, entry.team_id)
-                if entry.team_id is not None and current_user_id is not None
+                entry_has_team_owner(session, current_user_id, entry.id, entry.team_id)
+                if current_user_id is not None
                 else False
             )
             has_live_star = (
@@ -815,11 +821,13 @@ async def get_entry(
     elif current_user_id is not None:
         if entry.owner_id == current_user_id:
             can_view_origin = True
-        elif entry.team_id is not None:
+        else:
             with Session(request.app.state.engine) as session:
-                can_view_origin = team_membership_exists(
-                    session, current_user_id, entry.team_id
-                ) or team_owner_exists(session, current_user_id, entry.team_id)
+                can_view_origin = entry_has_team_member(
+                    session, current_user_id, entry.id, entry.team_id
+                ) or entry_has_team_owner(
+                    session, current_user_id, entry.id, entry.team_id
+                )
 
     if can_view_origin:
         payload = resp.model_dump(mode="json") if hasattr(resp, "model_dump") else dict(resp)
@@ -910,6 +918,8 @@ async def update_entry(
 
     team_id = data.team_id
     team_id_set = "team_id" in (data.model_fields_set or set())
+    team_ids = data.team_ids
+    team_ids_set = "team_ids" in (data.model_fields_set or set())
     cred = _user_or_master_credential(request, current_user)
     mcp_tool_name = (
         sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
@@ -947,6 +957,8 @@ async def update_entry(
         is_admin=is_admin,
         team_id=team_id,
         team_id_set=team_id_set,
+        team_ids=team_ids,
+        team_ids_set=team_ids_set,
         credential=cred,
         declared_context=declared_context,
         mcp_tool_name=mcp_tool_name,
@@ -992,6 +1004,40 @@ async def delete_entry(
             request_id=request_id,
         )
     return {"ok": True}
+
+
+@router.delete("/{slug}/teams/{team_slug}")
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
+async def remove_entry_from_team(
+    slug: str,
+    team_slug: str,
+    request: Request,
+    current_user: User | None = Depends(get_current_user),
+):
+    """Unbind an entry from a specific team without deleting the entry (G8-C1).
+
+    Allowed for the Team Owner of `team_slug`, the Entry Owner, or global API key.
+    """
+    service = request.app.state.entry_service
+    global_key_auth = _is_global_api_key_auth(request, current_user)
+    if current_user is None and not global_key_auth:
+        raise AuthenticationError("Authentication required")
+    cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    request_id = request.headers.get("X-Request-Id")
+    return service.remove_entry_from_team(
+        slug=slug,
+        team_slug=team_slug,
+        current_user_id=current_user.id if current_user else None,
+        is_api_key_auth=global_key_auth,
+        credential=cred,
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
+    )
 
 
 @router.post("/{slug}/star")

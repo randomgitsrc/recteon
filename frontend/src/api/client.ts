@@ -112,6 +112,9 @@ class RecteonAPI {
       createdAt: entry.created_at,
       teamId: entry.team_id ?? null,
       team: entry.team ? { slug: entry.team.slug, name: entry.team.name } : null,
+      teams: entry.teams
+        ? entry.teams.map(t => ({ slug: t.slug, name: t.name }))
+        : (entry.team ? [{ slug: entry.team.slug, name: entry.team.name }] : []),
       starCount: entry.star_count ?? 0,
       isStarred: entry.is_starred ?? false,
       countdown: this.transformCountdown(entry.countdown),
@@ -136,6 +139,9 @@ class RecteonAPI {
       updatedAt: entry.updated_at,
       teamId: entry.team_id ?? null,
       team: entry.team ? { slug: entry.team.slug, name: entry.team.name } : null,
+      teams: entry.teams
+        ? entry.teams.map(t => ({ slug: t.slug, name: t.name }))
+        : (entry.team ? [{ slug: entry.team.slug, name: entry.team.name }] : []),
       shareContext: entry.share_context
         ? {
             isShareAccess: entry.share_context.is_share_access,
@@ -217,9 +223,28 @@ class RecteonAPI {
     return this.transformEntry(response.data)
   }
 
-  async updateEntry(slug: string, data: { expires_in?: string; is_public?: boolean; summary?: string; tags?: string[]; team_id?: string | null }): Promise<Entry> {
+  async updateEntry(slug: string, data: { expires_in?: string; is_public?: boolean; summary?: string; tags?: string[]; team_id?: string | null; team_ids?: string[] }): Promise<Entry> {
     const response = await this.client.patch<EntryResponse>(`/entries/${slug}`, data)
     return this.transformEntry(response.data)
+  }
+
+  async removeEntryFromTeam(
+    slug: string,
+    teamSlug: string,
+  ): Promise<{ ok: boolean; slug: string; removedTeam: string; remainingTeamCount: number }> {
+    const response = await this.client.delete<{
+      ok: boolean
+      slug: string
+      removed_team: string
+      remaining_team_count: number
+    }>(`/entries/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamSlug)}`)
+    const data = response.data
+    return {
+      ok: data.ok,
+      slug: data.slug,
+      removedTeam: data.removed_team,
+      remainingTeamCount: data.remaining_team_count,
+    }
   }
 
   async deleteEntry(slug: string): Promise<void> {
@@ -336,6 +361,9 @@ class RecteonAPI {
       createdAt: item.starred_at,
       teamId: item.team_id ?? null,
       team: item.team ? { slug: item.team.slug, name: item.team.name } : null,
+      teams: item.teams
+        ? item.teams.map(t => ({ slug: t.slug, name: t.name }))
+        : (item.team ? [{ slug: item.team.slug, name: item.team.name }] : []),
       starCount: item.star_count ?? 0,
       isStarred: item.is_starred ?? false,
       countdown: this.transformCountdown(item.countdown),

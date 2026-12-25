@@ -221,18 +221,31 @@
         </div>
 
         <div v-if="teams.length" class="form-field">
-          <label class="field-label" for="publish-team-select">团队（可选）</label>
-          <select
-            id="publish-team-select"
-            v-model="teamId"
-            class="text-input"
-            data-testid="publish-team-select"
-            :disabled="disabled"
+          <span class="field-label">团队（可选，可多选）</span>
+          <div
+            class="team-multiselect"
+            data-testid="publish-team-multiselect"
+            role="group"
+            aria-label="选择团队"
           >
-            <option :value="null">不归属团队</option>
-            <option v-for="team in teams" :key="team.slug" :value="team.slug">{{ team.name }}</option>
-          </select>
-          <span v-if="teamId" class="field-hint">选择团队后将变为团队可见</span>
+            <label
+              v-for="team in teams"
+              :key="team.slug"
+              class="team-check-chip"
+              :class="{ selected: selectedTeamSlugs.includes(team.slug) }"
+            >
+              <input
+                type="checkbox"
+                :value="team.slug"
+                :checked="selectedTeamSlugs.includes(team.slug)"
+                :data-testid="`publish-team-checkbox-${team.slug}`"
+                :disabled="disabled"
+                @change="toggleTeam(team.slug)"
+              />
+              <span>{{ team.name }}</span>
+            </label>
+          </div>
+          <span v-if="selectedTeamSlugs.length" class="field-hint">选择团队后将自动设为仅所选团队可见（非公开）</span>
         </div>
 
         <BaseButton
@@ -286,7 +299,8 @@ const slug = ref('')
 const tags = ref<string[]>([])
 const isPublic = ref(true)
 const expiresIn = ref('15d')
-const teamId = ref<string | null>(null)
+const selectedTeamSlugs = ref<string[]>([])
+const teamId = computed<string | null>(() => selectedTeamSlugs.value[0] ?? null)
 const drafts = ref<PublishFileDraft[]>([])
 const fileErrors = ref<Record<string, string>>({})
 const summaryError = ref('')
@@ -315,6 +329,22 @@ const disabled = computed(() => phase.value === 'submitting')
 const visibilityText = computed(() =>
   isPublic.value ? '公开：所有人可见' : '私有：仅自己与团队成员可见'
 )
+
+watch(isPublic, (val) => {
+  if (val && selectedTeamSlugs.value.length > 0) {
+    selectedTeamSlugs.value = []
+  }
+})
+
+function toggleTeam(teamSlug: string): void {
+  const idx = selectedTeamSlugs.value.indexOf(teamSlug)
+  if (idx >= 0) {
+    selectedTeamSlugs.value = selectedTeamSlugs.value.filter(s => s !== teamSlug)
+  } else {
+    selectedTeamSlugs.value = [...selectedTeamSlugs.value, teamSlug]
+    if (isPublic.value) isPublic.value = false
+  }
+}
 
 function applyPreset(preset: QuickPublishPreset): void {
   quickFilename.value = preset.filename
@@ -347,6 +377,7 @@ function currentInput() {
     isPublic: isPublic.value,
     expiresIn: expiresIn.value,
     teamId: teamId.value,
+    teamIds: selectedTeamSlugs.value,
     files: drafts.value,
   }
 }
@@ -460,7 +491,7 @@ async function publishAgain(): Promise<void> {
   tagInput.value = ''
   isPublic.value = true
   expiresIn.value = limits.value?.defaultExpiresIn ?? '15d'
-  teamId.value = null
+  selectedTeamSlugs.value = []
   drafts.value = []
   quickContent.value = ''
   quickError.value = ''
@@ -774,6 +805,31 @@ onMounted(async () => {
 .submit-button {
   align-self: flex-start;
   min-height: 44px;
+}
+
+.team-multiselect {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.team-check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border-strong);
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.team-check-chip.selected {
+  border-color: var(--c-accent);
+  background: var(--c-accent-surface);
+  color: var(--c-accent);
 }
 
 @media (max-width: 640px) {

@@ -417,7 +417,7 @@ Examples:
     help="Entry visibility (default: public unless --team is used)",
 )
 @click.option("--json-output", "-j", is_flag=True, help="Output as JSON")
-@click.option("--team", default=None, help="Team slug to publish to (team-visible)")
+@click.option("--team", multiple=True, help="Team slug to publish to (repeatable for multiple teams; team-visible)")
 @click.option("--user", "-u", default=None, help="Username (required in local mode when --team is used)")
 @click.option(
     "--allow-anonymous",
@@ -441,7 +441,7 @@ def create(
     remote_url: str | None,
     visibility: str,
     json_output: bool,
-    team: str | None,
+    team: tuple[str, ...],
     user: str | None,
     allow_anonymous: bool,
     primary: str | None,
@@ -478,7 +478,8 @@ def create(
     if is_remote and not json_output:
         click.echo(f"→ Remote mode: {effective_remote_url}")
 
-    if team and visibility == "public":
+    team_list = list(dict.fromkeys(t.strip() for t in team if t and t.strip()))
+    if team_list and visibility == "public":
         click.echo(
             "Error: --team and --visibility public are mutually exclusive — "
             "a team entry is always private to the team. Omit --visibility "
@@ -488,13 +489,13 @@ def create(
         sys.exit(1)
     # --visibility omitted: default public unless --team is used (then the
     # service forces team-private). Explicit --visibility private stays private.
-    effective_visibility = visibility or ("private" if team else "public")
+    effective_visibility = visibility or ("private" if team_list else "public")
 
     # Local mode with --team requires an explicit owner user (team membership /
     # ownership is resolved against that user).
     local_user: User | None = None
     if not is_remote:
-        if team and not user:
+        if team_list and not user:
             click.echo(
                 "Error: --user <username> is required in local mode when --team is used "
                 "(team ownership/membership is resolved per user)",
@@ -565,7 +566,7 @@ def create(
         # No paths provided - create empty entry
         pass
 
-    is_public = None if (is_remote and visibility is None and not team) else (effective_visibility == "public")
+    is_public = None if (is_remote and visibility is None and not team_list) else (effective_visibility == "public")
 
     def _norm_rel(raw: str) -> str:
         cleaned = raw.strip().replace("\\", "/")
@@ -618,12 +619,22 @@ def create(
     try:
         create_kwargs: dict[str, Any] = {}
         if is_remote:
-            create_kwargs["team_id"] = team
+            if len(team_list) > 1:
+                create_kwargs["team_ids"] = team_list
+            elif len(team_list) == 1:
+                create_kwargs["team_id"] = team_list[0]
+            else:
+                create_kwargs["team_id"] = None
         else:
-            create_kwargs["team_id"] = team
+            if len(team_list) > 1:
+                create_kwargs["team_ids"] = team_list
+            elif len(team_list) == 1:
+                create_kwargs["team_id"] = team_list[0]
+            else:
+                create_kwargs["team_id"] = None
             if effective_primary is not None:
                 create_kwargs["primary_path"] = effective_primary
-            if team and local_user is not None:
+            if team_list and local_user is not None:
                 # Team create requires owner attribution so membership/ownership
                 # checks apply; non-team local create keeps legacy owner_id=NULL
                 # behavior (P2 §3.4 — --user alone does not re-attribute).

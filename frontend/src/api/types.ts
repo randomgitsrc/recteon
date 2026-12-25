@@ -17,6 +17,7 @@ export interface EntryListItemResponse {
   updated_at: string
   team_id?: number | null
   team?: TeamRaw | null
+  teams?: TeamRaw[]
   star_count?: number
   is_starred?: boolean
   countdown?: CountdownResponse | null
@@ -52,6 +53,7 @@ export interface EntryResponse {
   updated_at: string
   team_id?: number | null
   team?: TeamRaw | null
+  teams?: TeamRaw[]
   share_context?: {
     is_share_access: boolean
     shared_by: string | null
@@ -199,6 +201,7 @@ export interface StarListItemResponse {
   archived_at: string | null
   team_id?: number | null
   team?: TeamRaw | null
+  teams?: TeamRaw[]
   countdown: CountdownResponse | null
   tombstone: null
 }
@@ -246,6 +249,7 @@ export interface CreateEntryRequestPayload {
   tags?: string[]
   is_public?: boolean
   team_id?: string | null
+  team_ids?: string[]
   expires_in?: string
   files: CreateEntryFilePayload[]
   idempotency_key?: string | null

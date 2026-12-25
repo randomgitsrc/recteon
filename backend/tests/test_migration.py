@@ -50,30 +50,40 @@ except ImportError:
 
 def _create_users_without_is_admin(engine):
     """Create users table without is_admin column (simulate pre-v0.1.26 schema)."""
-    with engine.connect() as conn:
-        conn.execute(text("ALTER TABLE users RENAME TO users_old"))
-        conn.execute(
-            text(
-                "CREATE TABLE users ("
-                "  id INTEGER PRIMARY KEY,"
-                "  username TEXT NOT NULL,"
-                "  password_hash TEXT NOT NULL,"
-                "  display_name TEXT,"
-                "  is_active BOOLEAN DEFAULT 1,"
-                "  created_at TEXT,"
-                "  updated_at TEXT"
-                ")"
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        # Both foreign_keys=OFF (must run outside a transaction) and legacy_alter_table=ON
+        # are required so SQLite >= 3.26 does not rewrite FK references in other tables
+        # (including entry_team_shares) from users(id) to users_old(id).
+        conn.execute(text("PRAGMA foreign_keys = OFF"))
+        conn.execute(text("PRAGMA legacy_alter_table = ON"))
+        try:
+            conn.execute(text("ALTER TABLE users RENAME TO users_old"))
+            conn.execute(
+                text(
+                    "CREATE TABLE users ("
+                    "  id INTEGER PRIMARY KEY,"
+                    "  username TEXT NOT NULL,"
+                    "  password_hash TEXT NOT NULL,"
+                    "  display_name TEXT,"
+                    "  is_active BOOLEAN DEFAULT 1,"
+                    "  created_at TEXT,"
+                    "  updated_at TEXT"
+                    ")"
+                )
             )
-        )
-        conn.execute(
-            text(
-                "INSERT INTO users SELECT id, username, password_hash,"
-                "  display_name, is_active, created_at, updated_at FROM users_old"
+            conn.execute(
+                text(
+                    "INSERT INTO users SELECT id, username, password_hash,"
+                    "  display_name, is_active, created_at, updated_at FROM users_old"
+                )
             )
-        )
-        conn.execute(text("DROP TABLE users_old"))
-        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username)"))
-        conn.commit()
+            conn.execute(text("DROP TABLE users_old"))
+            conn.execute(
+                text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username)")
+            )
+        finally:
+            conn.execute(text("PRAGMA legacy_alter_table = OFF"))
+            conn.execute(text("PRAGMA foreign_keys = ON"))
 
 
 def _create_entries_without_owner_id(engine):

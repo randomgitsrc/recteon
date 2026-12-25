@@ -103,7 +103,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
 
   function syncVisibility(
     slug: string,
-    patch: { isPublic: boolean; teamId: number | null; team: TeamRef | null },
+    patch: { isPublic: boolean; teamId: number | null; team: TeamRef | null; teams?: TeamRef[] },
   ): void {
     if (currentEntry.value?.slug === slug) {
       currentEntry.value = {
@@ -111,6 +111,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
         isPublic: patch.isPublic,
         teamId: patch.teamId,
         team: patch.team,
+        teams: patch.teams ?? (patch.team ? [patch.team] : []),
       }
     }
   }

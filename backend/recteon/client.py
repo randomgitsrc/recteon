@@ -148,6 +148,7 @@ class RecteonClient:
         expires_in: str | None = None,
         is_public: bool | None = None,
         team_id: str | None = None,
+        team_ids: list[str] | None = None,
     ) -> RemoteEntry:
         """POST /api/v1/entries — Create a new entry."""
         payload: dict[str, Any] = {
@@ -159,7 +160,11 @@ class RecteonClient:
             "dirs": dirs_data or [],
             "expires_in": expires_in,
         }
-        if team_id is not None:
+        if team_ids:
+            payload["team_ids"] = list(team_ids)
+            if is_public is not True:
+                payload["is_public"] = False
+        elif team_id is not None:
             payload["team_id"] = team_id
             payload["is_public"] = False
 

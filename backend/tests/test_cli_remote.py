@@ -737,3 +737,122 @@ class TestCLIRemoteFixture:
         assert port_fn("gw0") == 18888
         assert port_fn("gw7") == 18895
         assert port_fn("gw15") == 18903
+
+
+class TestCLIG8MultiTeam:
+    """G8-C2: Repeatable --team option in CLI remote & local modes."""
+
+    def test_remote_create_repeatable_team_passes_team_ids(self, monkeypatch, tmp_path):
+        """Repeatable --team passes deduplicated team_ids via RecteonClient."""
+        from click.testing import CliRunner
+
+        from recteon.cli import cli
+        from recteon.client import RecteonClient, RemoteEntry
+
+        captured: dict = {}
+
+        class StubClient(RecteonClient):
+            def create_entry(self, **kwargs):
+                captured.update(kwargs)
+                return RemoteEntry(
+                    id=1,
+                    slug="g8-multi-remote",
+                    url=f"{self.base_url}/g8-multi-remote",
+                    summary=kwargs.get("summary", ""),
+                    status="active",
+                    tags=[],
+                    files=[],
+                    expires_at=None,
+                    created_at=None,
+                    updated_at=None,
+                )
+
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "http://127.0.0.1:18999")
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "remote-key")
+        monkeypatch.setattr("recteon.cli.RecteonClient", StubClient)
+
+        f = tmp_path / "doc.md"
+        f.write_text("# multi-team")
+        runner = CliRunner()
+        res = runner.invoke(
+            cli,
+            [
+                "create",
+                "-s",
+                "Multi-team remote",
+                "--team",
+                "team-a",
+                "--team",
+                "team-b",
+                "--team",
+                "team-a",
+                str(f),
+            ],
+        )
+        assert res.exit_code == 0, res.output
+        assert captured.get("team_ids") == ["team-a", "team-b"]
+        assert captured.get("is_public") is False
+
+    def test_remote_create_repeatable_team_public_conflict(self, monkeypatch, tmp_path):
+        """Repeatable --team with --visibility public fails fast."""
+        from click.testing import CliRunner
+
+        from recteon.cli import cli
+
+        monkeypatch.setenv("RECTEON_REMOTE__URL", "http://127.0.0.1:18999")
+        monkeypatch.setenv("RECTEON_REMOTE__API_KEY", "remote-key")
+
+        f = tmp_path / "doc.md"
+        f.write_text("# conflict")
+        runner = CliRunner()
+        res = runner.invoke(
+            cli,
+            [
+                "create",
+                "-s",
+                "Conflict",
+                "--team",
+                "team-a",
+                "--team",
+                "team-b",
+                "--visibility",
+                "public",
+                str(f),
+            ],
+        )
+        assert res.exit_code != 0
+        assert "mutually exclusive" in res.output.lower()
+
+    def test_recteon_client_serializes_team_ids_payload(self):
+        """RecteonClient.create_entry sends team_ids array in JSON payload."""
+        from recteon.client import RecteonClient
+
+        captured_json: dict = {}
+
+        class FakeResp:
+            status_code = 201
+
+            def json(self):
+                return {
+                    "id": 9,
+                    "slug": "multi-slug",
+                    "url": "http://127.0.0.1:8000/multi-slug",
+                    "summary": "S",
+                    "status": "active",
+                    "tags": [],
+                    "files": [],
+                }
+
+        def fake_post(url, json=None, headers=None, timeout=None, verify=None):
+            captured_json.update(json or {})
+            return FakeResp()
+
+        client = RecteonClient("http://127.0.0.1:8000", api_key="k")
+        with patch("recteon.client.requests.post", side_effect=fake_post):
+            entry = client.create_entry(
+                summary="S",
+                team_ids=["team-a", "team-b"],
+            )
+        assert entry.slug == "multi-slug"
+        assert captured_json["team_ids"] == ["team-a", "team-b"]
+        assert captured_json["is_public"] is False

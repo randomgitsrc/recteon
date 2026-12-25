@@ -289,6 +289,33 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
         conn.commit()
         logger.info("Migration: ensured teams / team_members tables + team_id column")
 
+        # G8: normalized entry_team_shares join table + idempotent backfill from entries.team_id
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS entry_team_shares (
+                entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+                team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+                shared_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (entry_id, team_id)
+            )
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entry_team_shares_entry_id
+            ON entry_team_shares(entry_id)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_entry_team_shares_team_id
+            ON entry_team_shares(team_id)
+        """))
+        conn.execute(text("""
+            INSERT OR IGNORE INTO entry_team_shares (entry_id, team_id, shared_by, created_at)
+            SELECT id, team_id, owner_id, created_at
+            FROM entries
+            WHERE team_id IS NOT NULL
+        """))
+        conn.commit()
+        logger.info("Migration: ensured entry_team_shares table + backfilled legacy team_id")
+
         # TPV0107: optional scopes column on api_keys (NULL = full privilege)
         apikey_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(api_keys)"))}
         if "scopes" not in apikey_columns:
@@ -882,6 +909,8 @@ def _compute_table_high_water(conn, table_name: str) -> int:
             _collect("SELECT COALESCE(MAX(team_id), 0) FROM entry_audit_events")
         if _table_exists(conn, "team_members"):
             _collect("SELECT COALESCE(MAX(team_id), 0) FROM team_members")
+        if _table_exists(conn, "entry_team_shares"):
+            _collect("SELECT COALESCE(MAX(team_id), 0) FROM entry_team_shares")
         if _table_exists(conn, "api_keys"):
             cols = {row[1] for row in conn.execute(text("PRAGMA table_info(api_keys)"))}
             if "default_team_id" in cols:

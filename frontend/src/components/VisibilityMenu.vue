@@ -94,6 +94,30 @@
             >
               <span class="visibility-item-label">{{ team.name }}</span>
             </button>
+            <div v-if="teams.length > 1" class="visibility-multi-team">
+              <div class="visibility-multi-title">多团队只读共享</div>
+              <label
+                v-for="team in teams"
+                :key="`multi-${team.slug}`"
+                class="visibility-multi-row"
+              >
+                <input
+                  type="checkbox"
+                  :checked="checkedTeamSlugs.includes(team.slug)"
+                  :data-testid="`visibility-team-check-${team.slug}`"
+                  :disabled="disabled"
+                  @change="toggleCheckedTeam(team.slug)"
+                />
+                <span>{{ team.name }}</span>
+              </label>
+              <button
+                type="button"
+                class="visibility-apply-btn"
+                data-testid="visibility-teams-apply"
+                :disabled="disabled || checkedTeamSlugs.length === 0"
+                @click="applyMultiTeams"
+              >应用所选团队 ({{ checkedTeamSlugs.length }})</button>
+            </div>
           </div>
         </div>
       </div>
@@ -147,6 +171,7 @@ const emit = defineEmits<{
 
 const isOpen = ref(false)
 const isTeamSubmenuOpen = ref(false)
+const checkedTeamSlugs = ref<string[]>([])
 const pendingTarget = ref<VisibilityTarget | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
@@ -169,10 +194,36 @@ const showTeam = computed(() => options.value.items.some(i => i.kind === 'team')
 const isConfirming = computed(() => pendingTarget.value !== null)
 
 const stateIcon = computed(() => {
-  if (props.entry.team) return UsersIcon
+  if ((props.entry.teams?.length ?? 0) > 0 || Boolean(props.entry.team)) return UsersIcon
   return props.entry.isPublic ? GlobeIcon : LockIcon
 })
 const iconSize = computed(() => (props.variant === 'inline' ? 14 : 16))
+
+function seedCheckedTeams() {
+  if (props.entry.teams && props.entry.teams.length > 0) {
+    checkedTeamSlugs.value = props.entry.teams.map(t => t.slug)
+  } else if (props.entry.team) {
+    checkedTeamSlugs.value = [props.entry.team.slug]
+  } else {
+    checkedTeamSlugs.value = []
+  }
+}
+
+function toggleCheckedTeam(slug: string) {
+  if (checkedTeamSlugs.value.includes(slug)) {
+    checkedTeamSlugs.value = checkedTeamSlugs.value.filter(s => s !== slug)
+  } else {
+    checkedTeamSlugs.value = [...checkedTeamSlugs.value, slug]
+  }
+}
+
+function applyMultiTeams() {
+  if (props.disabled || checkedTeamSlugs.value.length === 0) return
+  const teamNames = checkedTeamSlugs.value.map(
+    slug => props.teams.find(t => t.slug === slug)?.name ?? slug
+  )
+  choose({ kind: 'teams', teamSlugs: [...checkedTeamSlugs.value], teamNames })
+}
 
 function toggle() {
   if (props.disabled) return
@@ -194,6 +245,7 @@ function close() {
 function toggleTeamSubmenu() {
   if (props.disabled || props.teamsFailed) return
   isTeamSubmenuOpen.value = !isTeamSubmenuOpen.value
+  if (isTeamSubmenuOpen.value) seedCheckedTeams()
 }
 
 function choose(target: VisibilityTarget) {
@@ -357,6 +409,46 @@ onUnmounted(() => {
 
 .visibility-item--sub {
   padding-left: 36px;
+}
+
+.visibility-multi-team {
+  margin-top: var(--space-1);
+  padding: var(--space-2) 12px var(--space-1);
+  border-top: 1px dashed var(--c-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.visibility-multi-title {
+  font-size: 11px;
+  color: var(--c-text-tertiary);
+}
+
+.visibility-multi-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  color: var(--c-text);
+  cursor: pointer;
+}
+
+.visibility-apply-btn {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--c-accent);
+  background: var(--c-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.visibility-apply-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .visibility-backdrop {

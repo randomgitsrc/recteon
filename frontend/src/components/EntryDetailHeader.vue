@@ -77,6 +77,19 @@
         :teams-failed="teamsFailed"
         @select="$emit('select-visibility', $event)"
       />
+      <template v-for="team in entryTeams" :key="team.slug">
+        <span class="detail-team-chip" :data-testid="`detail-team-badge-${team.slug}`">
+          <span class="detail-team-label">仅团队可见 · {{ team.name || team.slug }}</span>
+          <button
+            v-if="ownedTeamSlugs.includes(team.slug)"
+            type="button"
+            class="detail-team-remove"
+            :data-testid="`remove-from-team-${team.slug}`"
+            title="从团队移除"
+            @click="$emit('remove-from-team', team.slug)"
+          >从团队移除</button>
+        </span>
+      </template>
       <BaseTag
         v-for="tag in currentEntry?.tags ?? []"
         :key="tag"
@@ -134,6 +147,7 @@ const props = withDefaults(defineProps<{
   teams?: Team[]
   teamsFailed?: boolean
   isOwner?: boolean
+  ownedTeamSlugs?: string[]
   variant?: 'icon' | 'inline' | 'sheet'
   sourceViewMode?: boolean
   isRichRenderable?: boolean
@@ -143,6 +157,7 @@ const props = withDefaults(defineProps<{
   teams: () => [],
   teamsFailed: false,
   isOwner: false,
+  ownedTeamSlugs: () => [],
   variant: 'inline',
   sourceViewMode: false,
   isRichRenderable: false,
@@ -159,12 +174,19 @@ const emit = defineEmits<{
   'open-login': []
   'star-changed': [data: { starCount: number; isStarred: boolean }]
   'select-visibility': [target: VisibilityTarget]
+  'remove-from-team': [teamSlug: string]
   'fullscreen': []
 }>()
 
 const zenMode = inject(ZenModeKey)!
 const isMobile = inject(IsMobileKey)!
 const isDesktop = computed(() => !isMobile.value)
+
+const entryTeams = computed(() =>
+  props.currentEntry?.teams?.length
+    ? props.currentEntry.teams
+    : (props.currentEntry?.team ? [props.currentEntry.team] : [])
+)
 
 const router = useRouter()
 
@@ -208,4 +230,7 @@ function navigateToTag(href: string) {
 .entry-owner-link:hover { text-decoration: underline; }
 .meta-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--c-text-tertiary); flex-shrink: 0; }
 .status-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--c-tag-bg); color: var(--c-text-tertiary); }
+.detail-team-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; background: var(--c-accent-surface); color: var(--c-accent); font-size: 11px; font-weight: 500; }
+.detail-team-remove { border: none; background: transparent; color: var(--c-error); font-size: 11px; font-weight: 500; padding: 0 2px; cursor: pointer; text-decoration: underline; }
+.detail-team-remove:hover { opacity: 0.8; }
 </style>

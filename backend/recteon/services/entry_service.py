@@ -33,6 +33,7 @@ from recteon.models import (
     EntryResponse,
     EntryStar,
     EntryStatus,
+    EntryTeamShare,
     EntryTombstone,
     File,
     FileResponse,
@@ -60,7 +61,15 @@ from recteon.services.origin_service import (
     touch_credential_usage,
 )
 from recteon.services.star_service import build_countdown, count_live_stars, find_live_star
-from recteon.services.team_membership import team_membership_exists, team_owner_exists
+from recteon.services.team_membership import (
+    entry_has_team_member,
+    entry_has_team_owner,
+    entry_team_ids,
+    sync_entry_primary_team_id,
+    team_membership_exists,
+    visible_entry_team_refs,
+    visible_entry_team_refs_batch,
+)
 from recteon.storage import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -73,13 +82,30 @@ _UNSET = object()
 
 
 def team_visible_expr(user_id: int):
-    """SQLAlchemy condition: entry is in a team the user belongs to or owns.
+    """SQLAlchemy condition: entry is shared with any team the user belongs to or owns.
 
-    The team owner counts as a team-scope reader even when not a member row
-    (方案 A: BDD-1 extends to the member-publishes / owner-reads mirror), so
-    the visible set covers both team_members rows and teams the user owns.
+    Checks normalized entry_team_shares join table plus defensive fallback on
+    legacy Entry.team_id for raw fixtures.
     """
     return or_(
+        exists(
+            select(1)
+            .select_from(EntryTeamShare)
+            .join(TeamMember, TeamMember.team_id == EntryTeamShare.team_id)
+            .where(
+                EntryTeamShare.entry_id == Entry.id,
+                TeamMember.user_id == user_id,
+            )
+        ),
+        exists(
+            select(1)
+            .select_from(EntryTeamShare)
+            .join(Team, Team.id == EntryTeamShare.team_id)
+            .where(
+                EntryTeamShare.entry_id == Entry.id,
+                Team.owner_id == user_id,
+            )
+        ),
         exists(
             select(1)
             .select_from(TeamMember)
@@ -416,6 +442,7 @@ class EntryService:
         current_user_id: int | None = None,
         idempotency_key: str | None = None,
         team_id: str | None = None,
+        team_ids: list[str] | None = None,
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
         primary_path: str | None = None,
@@ -446,9 +473,29 @@ class EntryService:
         """
         effective_user_id = credential.user_id if credential is not None else current_user_id
 
-        # Resolve team_id prior to Container L4 evaluation without folding unknown
-        # team slugs to None (Z4: unknown/non-member team_id must reject 422).
-        has_team_arg = team_id is not None and bool(team_id.strip())
+        # Normalize target team slugs from team_ids + legacy team_id (preserving order, deduplicated).
+        requested_team_slugs: list[str] = []
+        seen_slugs: set[str] = set()
+        used_team_ids_param = team_ids is not None
+        if team_ids is not None:
+            for raw_slug in team_ids:
+                cleaned = raw_slug.strip() if isinstance(raw_slug, str) else ""
+                if cleaned and cleaned not in seen_slugs:
+                    seen_slugs.add(cleaned)
+                    requested_team_slugs.append(cleaned)
+        if team_id is not None and team_id.strip():
+            cleaned = team_id.strip()
+            if cleaned not in seen_slugs:
+                seen_slugs.add(cleaned)
+                requested_team_slugs.append(cleaned)
+
+        # G8-C2: team_ids (non-empty) is mutually exclusive with explicit is_public=True -> 422.
+        if used_team_ids_param and requested_team_slugs and is_public_explicit and is_public:
+            raise ParameterValidationError("Cannot set is_public=true when sharing with teams")
+
+        has_team_arg = bool(requested_team_slugs)
+        resolved_team_ids: list[int] = []
+        resolved_team_refs: list[TeamRef] = []
         entry_team_id: int | None = None
         container_team_id: int | str | None = None
         is_team_member = False
@@ -471,24 +518,53 @@ class EntryService:
                 )
                 resolved_cred.default_visibility = eff_vis
                 resolved_cred.default_team_id = eff_team_id
-                if not has_team_arg and not is_public_explicit and eff_team_id is not None:
+                if (
+                    not has_team_arg
+                    and not used_team_ids_param
+                    and not is_public_explicit
+                    and eff_team_id is not None
+                ):
                     default_team_row = session.get(Team, eff_team_id)
                     if default_team_row is not None:
-                        team_id = default_team_row.slug
+                        requested_team_slugs = [default_team_row.slug]
                         has_team_arg = True
 
+            # Atomic all-or-nothing validation across ALL requested teams (G8-C2).
+            all_teams_accessible = True
             if has_team_arg:
-                team_row = session.exec(select(Team).where(Team.slug == team_id)).first()
-                if team_row is not None:
-                    entry_team_id = team_row.id
-                    container_team_id = team_row.id
-                    if effective_user_id is not None:
-                        is_team_member = team_membership_exists(
-                            session, effective_user_id, team_row.id
-                        )
-                        is_team_owner = team_row.owner_id == effective_user_id
+                for t_slug in requested_team_slugs:
+                    team_row = session.exec(select(Team).where(Team.slug == t_slug)).first()
+                    if team_row is None or team_row.id is None:
+                        all_teams_accessible = False
+                        container_team_id = t_slug
+                        break
+                    t_is_member = (
+                        team_membership_exists(session, effective_user_id, team_row.id)
+                        if effective_user_id is not None
+                        else False
+                    )
+                    t_is_owner = (
+                        team_row.owner_id == effective_user_id
+                        if effective_user_id is not None
+                        else False
+                    )
+                    if not (t_is_member or t_is_owner):
+                        all_teams_accessible = False
+                        container_team_id = team_row.id
+                        break
+                    resolved_team_ids.append(team_row.id)
+                    resolved_team_refs.append(TeamRef(slug=team_row.slug, name=team_row.name))
+                if all_teams_accessible and resolved_team_ids:
+                    entry_team_id = resolved_team_ids[0]
+                    container_team_id = resolved_team_ids[0]
+                    is_team_member = True
+                    is_team_owner = True
                 else:
-                    container_team_id = team_id
+                    resolved_team_ids = []
+                    resolved_team_refs = []
+                    entry_team_id = None
+                    is_team_member = False
+                    is_team_owner = False
 
             if not is_api_key_auth:
                 cred = resolved_cred
@@ -660,6 +736,14 @@ class EntryService:
                 session.flush()
                 session.refresh(entry)
                 entry_id = entry.id
+                for share_tid in resolved_team_ids:
+                    session.add(
+                        EntryTeamShare(
+                            entry_id=entry_id,
+                            team_id=share_tid,
+                            shared_by=effective_user_id,
+                        )
+                    )
                 entry_slug = entry.slug
                 entry_is_public = entry.is_public
                 entry_owner_id = entry.owner_id
@@ -776,6 +860,7 @@ class EntryService:
                 effective_user_id,
                 idempotency_key,
                 team_id,
+                team_ids=team_ids,
                 credential=credential,
                 is_api_key_auth=is_api_key_auth,
                 primary_path=primary_path,
@@ -792,6 +877,9 @@ class EntryService:
             expires_at=expires_at,
             created_at=entry_created_at,
             files=file_responses,
+            team_id=entry_team_id,
+            team=resolved_team_refs[0] if resolved_team_refs else None,
+            teams=resolved_team_refs,
         ), False
 
     def get_entry(
@@ -824,13 +912,13 @@ class EntryService:
                     else _fallback_credential(session, effective_user_id, is_admin=is_admin)
                 )
                 is_team_member = (
-                    team_membership_exists(session, effective_user_id, entry.team_id)
-                    if entry.team_id is not None and effective_user_id is not None
+                    entry_has_team_member(session, effective_user_id, entry.id, entry.team_id)
+                    if effective_user_id is not None
                     else False
                 )
                 is_team_owner = (
-                    team_owner_exists(session, effective_user_id, entry.team_id)
-                    if entry.team_id is not None and effective_user_id is not None
+                    entry_has_team_owner(session, effective_user_id, entry.id, entry.team_id)
+                    if effective_user_id is not None
                     else False
                 )
                 has_live_star = (
@@ -849,9 +937,22 @@ class EntryService:
 
             files = session.exec(_files_of_entry_query(entry.id)).all()
 
-            # Resolve username for owner
+            # Resolve username for owner & caller-scoped teams (anti-enumeration)
             username = self._resolve_username(session, entry.owner_id)
-            team = self._resolve_team_ref(session, entry.team_id)
+            visible_teams = visible_entry_team_refs(
+                session, entry, effective_user_id, is_global_api_key=is_api_key_auth
+            )
+            primary_team_ref = visible_teams[0] if visible_teams else None
+            visible_team_id = entry.team_id if visible_teams else None
+            if visible_teams and entry.team_id is not None:
+                # Ensure legacy team_id matches a team the caller is allowed to see
+                visible_slugs = {t.slug for t in visible_teams}
+                primary_row = session.get(Team, entry.team_id)
+                if primary_row is None or primary_row.slug not in visible_slugs:
+                    first_visible = session.exec(
+                        select(Team).where(Team.slug == visible_teams[0].slug)
+                    ).first()
+                    visible_team_id = first_visible.id if first_visible else None
 
             is_starred = (
                 find_live_star(session, entry.id, effective_user_id) is not None
@@ -865,7 +966,9 @@ class EntryService:
                 include_read_stats=include_read_stats,
                 star_count=count_live_stars(session, entry.id),
                 is_starred=is_starred,
-                team=team,
+                team=primary_team_ref,
+                teams=visible_teams,
+                team_id_override=visible_team_id,
             )
 
     def list_entries(
@@ -1021,8 +1124,19 @@ class EntryService:
                             per_page=per_page,
                             owner_found=owner_found,
                         )
-                    query = query.where(Entry.team_id == team_row.id)
-                    count_query = count_query.where(Entry.team_id == team_row.id)
+                    team_match_expr = or_(
+                        exists(
+                            select(1)
+                            .select_from(EntryTeamShare)
+                            .where(
+                                EntryTeamShare.entry_id == Entry.id,
+                                EntryTeamShare.team_id == team_row.id,
+                            )
+                        ),
+                        Entry.team_id == team_row.id,
+                    )
+                    query = query.where(team_match_expr)
+                    count_query = count_query.where(team_match_expr)
 
             # === Phase 3: Apply visibility filter ===
             if starred:
@@ -1154,12 +1268,10 @@ class EntryService:
                     ).all()
                     starred_ids = set(starred_rows)
 
-            # Batch resolve team refs for the current page
-            page_team_ids = {e.team_id for e in entries if e.team_id is not None}
-            team_map: dict[int, TeamRef] = {}
-            if page_team_ids:
-                team_rows = session.exec(select(Team).where(Team.id.in_(page_team_ids))).all()
-                team_map = {t.id: TeamRef(slug=t.slug, name=t.name) for t in team_rows}
+            # Batch resolve caller-scoped team refs for the current page (anti-enumeration)
+            visible_teams_map = visible_entry_team_refs_batch(
+                session, list(entries), effective_user_id, is_global_api_key=is_api_key_auth
+            )
 
             items = []
             for e in entries:
@@ -1169,6 +1281,7 @@ class EntryService:
                 ).one()
                 username = username_map.get(e.owner_id) if e.owner_id else None
                 is_starred = e.id in starred_ids if effective_user_id is not None else False
+                vis_tid, vis_teams = visible_teams_map.get(e.id, (None, []))
                 items.append(
                     EntryListItem(
                         id=e.id,
@@ -1180,8 +1293,9 @@ class EntryService:
                         is_public=e.is_public,
                         owner_id=e.owner_id,
                         username=username,
-                        team_id=e.team_id,
-                        team=team_map.get(e.team_id),
+                        team_id=vis_tid,
+                        team=vis_teams[0] if vis_teams else None,
+                        teams=vis_teams,
                         expires_at=e.expires_at,
                         archived_at=e.archived_at,
                         created_at=e.created_at,
@@ -1216,6 +1330,8 @@ class EntryService:
         is_api_key_auth: bool = False,
         team_id: str | None = None,
         team_id_set: bool = False,
+        team_ids: list[str] | None = None,
+        team_ids_set: bool = False,
         credential: Credential | None = None,
         declared_context: dict[str, Any] | None = None,
         mcp_tool_name: str | None = None,
@@ -1266,22 +1382,56 @@ class EntryService:
 
             entry_id = entry.id
 
+            prev_team_ids = entry_team_ids(session, entry.id, entry.team_id)
             was_private = not entry.is_public
-            was_team = entry.team_id is not None
+            was_team = bool(prev_team_ids) or entry.team_id is not None
             prev_status = entry.status
             prev_is_public = entry.is_public
             prev_team_id = entry.team_id
 
-            # Team visibility semantics (D2/D3/D4)
-            # team_id_set distinguishes "no team field" from "clear team".
-            if team_id_set:
-                if team_id is not None and team_id.strip():
-                    resolved_team_id = self._resolve_team_for_user(team_id, effective_user_id)
-                    entry.team_id = resolved_team_id
-                    # D1/D3: non-null team forces is_public=false on write
+            # Team visibility semantics (D2/D3/D4 + G8 multi-team)
+            if team_ids_set or team_id_set:
+                desired_slugs: list[str] = []
+                seen_upd: set[str] = set()
+                if team_ids_set:
+                    for raw_s in team_ids or []:
+                        cleaned = raw_s.strip() if isinstance(raw_s, str) else ""
+                        if cleaned and cleaned not in seen_upd:
+                            seen_upd.add(cleaned)
+                            desired_slugs.append(cleaned)
+                elif team_id_set and team_id is not None and team_id.strip():
+                    desired_slugs.append(team_id.strip())
+
+                # G8-C2: non-empty team_ids + is_public=True is mutually exclusive -> 422
+                if team_ids_set and desired_slugs and is_public is True:
+                    raise ParameterValidationError(
+                        "Cannot set is_public=true when sharing with teams"
+                    )
+
+                new_team_ids = self._resolve_teams_for_user(
+                    session, desired_slugs, effective_user_id
+                )
+                # Replace entry_team_shares atomically
+                existing_shares = session.exec(
+                    select(EntryTeamShare).where(EntryTeamShare.entry_id == entry_id)
+                ).all()
+                existing_tids = {s.team_id for s in existing_shares}
+                target_tid_set = set(new_team_ids)
+                for s in existing_shares:
+                    if s.team_id not in target_tid_set:
+                        session.delete(s)
+                for tid in new_team_ids:
+                    if tid not in existing_tids:
+                        session.add(
+                            EntryTeamShare(
+                                entry_id=entry_id,
+                                team_id=tid,
+                                shared_by=effective_user_id,
+                            )
+                        )
+                entry.team_id = new_team_ids[0] if new_team_ids else None
+                if new_team_ids:
                     entry.is_public = False
-                else:
-                    entry.team_id = None
                 entry.updated_at = datetime.now(timezone.utc)
                 session.add(entry)
 
@@ -1471,7 +1621,12 @@ class EntryService:
             session.add(entry)
 
             # Classify audit action
-            visibility_changed = (entry.is_public != prev_is_public) or (entry.team_id != prev_team_id)
+            current_team_ids = entry_team_ids(session, entry.id, entry.team_id)
+            visibility_changed = (
+                (entry.is_public != prev_is_public)
+                or (entry.team_id != prev_team_id)
+                or (current_team_ids != prev_team_ids)
+            )
             if entry.status == EntryStatus.ARCHIVED and prev_status != EntryStatus.ARCHIVED:
                 audit_action = "archive"
             elif prev_status == EntryStatus.ARCHIVED and entry.status == EntryStatus.ACTIVE:
@@ -1531,8 +1686,16 @@ class EntryService:
             # Get all remaining files
             files = session.exec(_files_of_entry_query(entry.id)).all()
 
-            team = self._resolve_team_ref(session, entry.team_id)
-            response = self._build_response(entry, list(files), team=team)
+            visible_teams = visible_entry_team_refs(
+                session, entry, effective_user_id, is_global_api_key=is_api_key_auth
+            )
+            response = self._build_response(
+                entry,
+                list(files),
+                team=visible_teams[0] if visible_teams else None,
+                teams=visible_teams,
+                team_id_override=entry.team_id if visible_teams else None,
+            )
             if revoked_shares is not None:
                 response.revoked_shares = revoked_shares
             return response
@@ -1737,6 +1900,7 @@ class EntryService:
         current_user_id: int | None = None,
         idempotency_key: str | None = None,
         team_id: str | None = None,
+        team_ids: list[str] | None = None,
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
         primary_path: str | None = None,
@@ -1756,6 +1920,7 @@ class EntryService:
                     current_user_id=current_user_id,
                     idempotency_key=idempotency_key,
                     team_id=team_id,
+                    team_ids=team_ids,
                     credential=credential,
                     is_api_key_auth=is_api_key_auth,
                     primary_path=primary_path,
@@ -1970,6 +2135,123 @@ class EntryService:
         user = session.exec(select(User).where(User.id == owner_id)).first()
         return user.username if user else None
 
+    def remove_entry_from_team(
+        self,
+        slug: str,
+        team_slug: str,
+        current_user_id: int | None = None,
+        *,
+        is_api_key_auth: bool = False,
+        credential: Credential | None = None,
+        mcp_tool_name: str | None = None,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Unbind an entry from a single team without deleting the entry (G8-C1).
+
+        Authorized for:
+        - The Team Owner of `team_slug` (revoke-only moderation),
+        - The Entry Owner, or
+        - Instance-level global API key.
+        Non-privileged callers / missing entry / missing team / non-linked team
+        all return 404 NotFoundError (anti-enumeration).
+        """
+        effective_user_id = credential.user_id if credential is not None else current_user_id
+        with Session(self.engine) as session:
+            if not is_api_key_auth:
+                resolved_cred = (
+                    credential
+                    if credential is not None
+                    else _fallback_credential(session, effective_user_id)
+                )
+                hydrate_credential(session, resolved_cred)
+                pre = decide(resolved_cred, "write", None)
+                raise_for_decision(pre, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+            else:
+                resolved_cred = None
+
+            entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            team = session.exec(select(Team).where(Team.slug == team_slug)).first()
+            if entry is None or team is None or entry.id is None or team.id is None:
+                raise NotFoundError(f"Entry or team not found: {slug}")
+
+            is_entry_owner = (
+                effective_user_id is not None and entry.owner_id == effective_user_id
+            )
+            is_team_owner = (
+                effective_user_id is not None and team.owner_id == effective_user_id
+            )
+            if not (is_api_key_auth or is_entry_owner or is_team_owner):
+                raise NotFoundError(f"Entry or team not found: {slug}")
+
+            share = session.exec(
+                select(EntryTeamShare).where(
+                    EntryTeamShare.entry_id == entry.id,
+                    EntryTeamShare.team_id == team.id,
+                )
+            ).first()
+            if share is None:
+                if entry.team_id == team.id:
+                    entry.team_id = None
+                    session.add(entry)
+                else:
+                    raise NotFoundError(f"Entry is not shared with team: {team_slug}")
+            else:
+                session.delete(share)
+                session.flush()
+                sync_entry_primary_team_id(session, entry.id)
+
+            entry.updated_at = datetime.now(timezone.utc)
+            session.add(entry)
+            record_audit_event(
+                session,
+                entry_id=entry.id,
+                entry_slug=entry.slug,
+                team_id=team.id,
+                owner_user_id=entry.owner_id,
+                action="visibility_change",
+                credential=resolved_cred,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+                diff_summary={"removed_team": team.slug, "remaining_team_id": entry.team_id},
+            )
+            session.commit()
+            return {
+                "ok": True,
+                "slug": entry.slug,
+                "removed_team": team.slug,
+                "remaining_team_count": len(entry_team_ids(session, entry.id, entry.team_id)),
+            }
+
+    def _resolve_teams_for_user(
+        self,
+        session: Session,
+        team_slugs: list[str],
+        current_user_id: int | None,
+    ) -> list[int]:
+        """Atomically validate and resolve all team slugs for a user (G8-C2).
+
+        Raises unified 422 ParameterValidationError if ANY slug does not exist
+        or the caller is neither team owner nor member.
+        """
+        if not team_slugs:
+            return []
+        if current_user_id is None:
+            raise ParameterValidationError("Team not found or not accessible")
+        resolved: list[int] = []
+        for t_slug in team_slugs:
+            team = session.exec(select(Team).where(Team.slug == t_slug)).first()
+            if (
+                team is None
+                or team.id is None
+                or not (
+                    team.owner_id == current_user_id
+                    or team_membership_exists(session, current_user_id, team.id)
+                )
+            ):
+                raise ParameterValidationError("Team not found or not accessible")
+            resolved.append(team.id)
+        return resolved
+
     def _resolve_team_ref(self, session: Session, team_id: int | None) -> TeamRef | None:
         """Resolve a team id to its {slug, name} ref (None for no team)."""
         if team_id is None:
@@ -2006,6 +2288,8 @@ class EntryService:
         star_count: int = 0,
         is_starred: bool = False,
         team: TeamRef | None = None,
+        teams: list[TeamRef] | None = None,
+        team_id_override: int | None = _UNSET,
     ) -> EntryResponse:
         """Build EntryResponse from Entry + File records."""
         file_responses = []
@@ -2042,8 +2326,9 @@ class EntryService:
             is_public=entry.is_public,
             owner_id=entry.owner_id,
             username=username,
-            team_id=entry.team_id,
+            team_id=entry.team_id if team_id_override is _UNSET else team_id_override,
             team=team,
+            teams=list(teams) if teams is not None else ([team] if team is not None else []),
             expires_at=entry.expires_at,
             archived_at=entry.archived_at,
             created_at=entry.created_at,
@@ -2102,6 +2387,7 @@ class EntryService:
             # Share access never discloses team membership (shared contract).
             response.team_id = None
             response.team = None
+            response.teams = []
             response.share_context = EntryShareContext(
                 is_share_access=True,
                 shared_by=shared_by,

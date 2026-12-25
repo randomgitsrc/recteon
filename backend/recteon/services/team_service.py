@@ -241,6 +241,26 @@ class TeamService:
                         .where(OAuthGrant.default_team_id == team.id)
                         .values(default_team_id=None, default_visibility="private")
                     )
+            if team.id is not None:
+                from sqlalchemy import delete as sa_delete
+
+                from recteon.models import Entry, EntryTeamShare
+                from recteon.services.team_membership import sync_entry_primary_team_id
+
+                affected_ids = set(
+                    session.exec(
+                        select(EntryTeamShare.entry_id).where(EntryTeamShare.team_id == team.id)
+                    ).all()
+                ) | set(
+                    session.exec(select(Entry.id).where(Entry.team_id == team.id)).all()
+                )
+                session.exec(
+                    sa_delete(EntryTeamShare).where(EntryTeamShare.team_id == team.id)
+                )
+                session.flush()
+                for eid in affected_ids:
+                    if eid is not None:
+                        sync_entry_primary_team_id(session, eid)
             session.delete(team)
             session.commit()
 
@@ -317,6 +337,29 @@ class TeamService:
                         )
                         .values(default_team_id=None, default_visibility="private")
                     )
+            if team.id is not None:
+                from sqlalchemy import delete as sa_delete
+
+                from recteon.models import Entry, EntryTeamShare
+                from recteon.services.team_membership import sync_entry_primary_team_id
+
+                member_entry_ids = [
+                    eid
+                    for eid in session.exec(
+                        select(Entry.id).where(Entry.owner_id == member_user_id)
+                    ).all()
+                    if eid is not None
+                ]
+                if member_entry_ids:
+                    session.exec(
+                        sa_delete(EntryTeamShare).where(
+                            EntryTeamShare.team_id == team.id,
+                            EntryTeamShare.entry_id.in_(member_entry_ids),
+                        )
+                    )
+                    session.flush()
+                    for eid in member_entry_ids:
+                        sync_entry_primary_team_id(session, eid)
             session.delete(membership)
             session.commit()
             session.refresh(team)
@@ -369,6 +412,29 @@ class TeamService:
                         )
                         .values(default_team_id=None, default_visibility="private")
                     )
+            if team.id is not None:
+                from sqlalchemy import delete as sa_delete
+
+                from recteon.models import Entry, EntryTeamShare
+                from recteon.services.team_membership import sync_entry_primary_team_id
+
+                my_entry_ids = [
+                    eid
+                    for eid in session.exec(
+                        select(Entry.id).where(Entry.owner_id == current_user_id)
+                    ).all()
+                    if eid is not None
+                ]
+                if my_entry_ids:
+                    session.exec(
+                        sa_delete(EntryTeamShare).where(
+                            EntryTeamShare.team_id == team.id,
+                            EntryTeamShare.entry_id.in_(my_entry_ids),
+                        )
+                    )
+                    session.flush()
+                    for eid in my_entry_ids:
+                        sync_entry_primary_team_id(session, eid)
             session.delete(membership)
             session.commit()
 

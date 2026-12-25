@@ -11,12 +11,14 @@
       :active-share-count="activeShareCount" :overflow-items="overflowItems"
       :auth-state="authState" :current-entry="currentEntry" :slug="slug"
       :teams="allTeams" :teams-failed="teamsFailed" :is-owner="isOwner"
+      :owned-team-slugs="ownedTeamSlugs"
       :variant="isMobile ? 'sheet' : 'inline'" :visibility-disabled="visibilityDisabled"
       :source-view-mode="sourceViewMode" :is-rich-renderable="isRichRenderable" :active-file="activeFile"
       @toggle-file-tree="isFileTreeOpen = !isFileTreeOpen" @toggle-toc="toggleToc"
       @toggle-source-view="sourceViewMode = !sourceViewMode" @copy-content="copyContent"
       @toggle-share-dialog="shareDialogOpen = $event" @open-login="showLogin = true"
       @star-changed="handleStarChanged" @select-visibility="handleVisibilitySelect"
+      @remove-from-team="handleRemoveFromTeam"
       @fullscreen="handleFullscreen"
     />
 
@@ -130,7 +132,7 @@ const {
 } = useEntryDetailComputed(slug, currentEntry, activeFile)
 
 const actions = useEntryDetailActions(currentEntry, activeFile, downloadFile, downloadPack)
-const { deleteMessage, overflowItems, visibilityDisabled, handleVisibilitySelect } = actions
+const { deleteMessage, overflowItems, visibilityDisabled, handleVisibilitySelect, handleRemoveFromTeam } = actions
 
 const showLogin = ref(false)
 const showFileDrawer = ref(false)
@@ -163,6 +165,7 @@ const showShareButton = computed(() => {
 })
 const isExpiredButActive = computed(() => currentEntry.value ? isExpired(currentEntry.value) : false)
 const allTeams = computed(() => [...(rawTeamOwned?.value ?? []), ...(rawTeamJoined?.value ?? [])])
+const ownedTeamSlugs = computed(() => (rawTeamOwned?.value ?? []).map(t => t.slug))
 const teamsFailed = computed(() => (rawTeamError?.value ?? null) !== null)
 const teamsLoaded = computed(() => rawTeamsLoaded?.value ?? false)
 const isOwner = computed(() => currentEntry.value ? authStore.isOwner(currentEntry.value.ownerId) : false)

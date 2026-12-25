@@ -15,6 +15,7 @@ const schema = z.object({
   auth_type: z.string().min(1).optional(),
   created_by_auth_type: z.string().min(1).optional(),
   created_by_credential_id: z.number().int().positive().optional(),
+  team: z.string().min(1).optional(),
 });
 
 export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
@@ -37,6 +38,7 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
       auth_type: { type: 'string', description: 'Filter by creator auth_type (api_key, oauth, session)' },
       created_by_auth_type: { type: 'string', description: 'Alias for auth_type filter' },
       created_by_credential_id: { type: 'number', description: 'Filter by creator credential id' },
+      team: { type: 'string', description: 'Filter entries shared with a specific team slug' },
     },
   },
   handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
@@ -47,7 +49,8 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
         params.client_type ||
         params.auth_type ||
         params.created_by_auth_type ||
-        params.created_by_credential_id !== undefined,
+        params.created_by_credential_id !== undefined ||
+        params.team,
       );
       const originFilters = hasOriginFilters
         ? {
@@ -56,6 +59,7 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
             auth_type: params.auth_type,
             created_by_auth_type: params.created_by_auth_type,
             created_by_credential_id: params.created_by_credential_id,
+            team: params.team,
           }
         : undefined;
 
@@ -91,7 +95,8 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
             ? e.origin.created_by
             : (e.origin as OriginSummary | null | undefined);
           const originLabel = formatOriginLabel(originObj);
-          return `${i + 1}. ${e.summary} (${e.slug})\n   Files: ${fileCount} | Tags: ${e.tags?.join(', ') || 'none'} | ${e.is_public ? 'public' : 'private'} | Origin: ${originLabel}`;
+          const teamsSuffix = e.teams?.length ? ` | Teams: ${e.teams.map((t) => t.slug).join(', ')}` : '';
+          return `${i + 1}. ${e.summary} (${e.slug})\n   Files: ${fileCount} | Tags: ${e.tags?.join(', ') || 'none'} | ${e.is_public ? 'public' : 'private'}${teamsSuffix} | Origin: ${originLabel}`;
         })
         .join('\n\n');
 

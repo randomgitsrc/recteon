@@ -176,6 +176,7 @@ const schema = z.object({
   is_public: z.boolean().optional(),
   expires_in: z.string().optional(),
   team_id: z.string().optional(),
+  team_ids: z.array(z.string().min(1)).optional(),
   include_patterns: z.array(z.string()).optional(),
   exclude_patterns: z.array(z.string()).optional(),
   primary_path: z.string().min(1).optional(),
@@ -384,7 +385,8 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
       slug: { type: 'string', description: 'Custom URL slug (auto-generated if not provided)' },
       tags: { type: 'array', items: { type: 'string' } },
       is_public: { type: 'boolean', description: 'Whether entry is public. Omit to follow your connected credential default_visibility policy (default: PUBLIC only if unset).' },
-      team_id: { type: 'string', description: 'Team slug to publish to (visible to team members only). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
+      team_id: { type: 'string', description: 'Legacy single team slug alias (prefer team_ids). Omit to follow your credential default_team_id / default_visibility policy (or is_public if explicitly set). Call list_teams to see your teams first.' },
+      team_ids: { type: 'array', items: { type: 'string' }, description: 'List of team slugs to publish to (read-only visible to members of all specified teams; mutually exclusive with is_public=true). Omit to follow credential defaults.' },
       expires_in: { type: 'string', description: 'Expiration duration (e.g., "7d", "1h"). Default: configured on server. Use "0" for no expiration.' },
       include_patterns: {
         type: 'array', items: { type: 'string' },
@@ -602,6 +604,7 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
         is_public: params.is_public,
         expires_in: params.expires_in,
         team_id: params.team_id,
+        ...(params.team_ids !== undefined ? { team_ids: params.team_ids } : {}),
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
       }, ctx.userToken);
 
@@ -623,6 +626,12 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
       }
       text += `Link: ${config.publicUrl}/${entry.slug}`;
       text += `\nRaw URL: ${config.publicUrl}/api/v1/entries/${entry.slug}/raw`;
+      const publishedTeams = entry.teams?.length
+        ? entry.teams.map((t) => t.slug)
+        : (params.team_ids?.length ? params.team_ids : []);
+      if (publishedTeams.length > 0) {
+        text += `\nTeams: ${publishedTeams.join(', ')}`;
+      }
       if (entry.expires_at) {
         const expiresDate = new Date(entry.expires_at);
         text += `\nExpires: ${expiresDate.toISOString().slice(0, 10)}`;

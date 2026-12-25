@@ -40,6 +40,7 @@ interface GetEntryOutput {
   tags: string[];
   files: OutputFile[];
   team: { slug: string; name: string } | null;
+  teams: Array<{ slug: string; name: string }>;
   warning: string | null;
   origin?: {
     created_by: string;
@@ -69,7 +70,8 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
     slug: raw.slug,
     summary: raw.summary,
     tags: raw.tags,
-    team: raw.team ?? null,
+    team: raw.team ?? (raw.teams?.[0] ?? null),
+    teams: raw.teams ?? (raw.team ? [raw.team] : []),
     warning: null as string | null,
   };
 
