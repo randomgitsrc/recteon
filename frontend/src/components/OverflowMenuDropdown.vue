@@ -71,7 +71,7 @@ const dropdownRef = ref<HTMLElement>()
   border: 1px solid var(--c-border-strong);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  z-index: 200;
+  z-index: var(--z-dropdown);
 }
 
 .overflow-item {

@@ -18,7 +18,7 @@
   flex-shrink: 0;
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--z-sticky);
 }
 
 .detail-header .detail-logo {
@@ -213,7 +213,7 @@ body.resize-active {
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,.5);
-  z-index: 100;
+  z-index: var(--z-drawer-backdrop);
 }
 
 .drawer {
@@ -223,7 +223,7 @@ body.resize-active {
   width: 280px;
   max-width: 80vw;
   background: var(--c-surface);
-  z-index: 101;
+  z-index: var(--z-drawer);
   overflow-y: auto;
 }
 
@@ -396,7 +396,7 @@ body.resize-active {
   display: none;
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--z-sticky);
   height: 56px;
   background: var(--c-glass-bg);
   backdrop-filter: blur(16px);
@@ -535,13 +535,14 @@ body.resize-active {
 
 .mobile-bottom-bar {
   display: none;
-  height: 48px;
+  min-height: var(--mobile-bar-height);
   align-items: center;
   padding: 0 12px;
   gap: 4px;
   border-top: 1px solid var(--c-border);
   background: var(--c-surface);
   flex-shrink: 0;
+  z-index: var(--z-mobile-bar);
 }
 
 .mobile-bottom-bar .toggle-btn {
@@ -597,8 +598,8 @@ body.resize-active {
   outline-offset: 2px;
 }
 
-/* Mobile < 768px */
-@media (max-width: 767px) {
+/* Mobile <= 640px (aligned with useResponsiveLayout.ts) */
+@media (max-width: 640px) {
   .mobile-sticky-header {
     display: flex;
   }
@@ -612,8 +613,8 @@ body.resize-active {
   }
 }
 
-/* Desktop >= 768px */
-@media (min-width: 768px) {
+/* Desktop >= 641px (aligned with useResponsiveLayout.ts) */
+@media (min-width: 641px) {
   .detail-header {
     display: flex;
     flex-direction: column;
@@ -656,7 +657,7 @@ body.resize-active {
 }
 
 /* Mobile header scroll shrink */
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .detail-header {
     flex-wrap: wrap;
   }

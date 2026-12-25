@@ -259,7 +259,7 @@ defineExpose({
   margin: 1rem 0;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  overflow: visible;
   background: var(--bg-secondary);
 }
 
@@ -271,6 +271,8 @@ defineExpose({
   padding: 8px 12px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-color);
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
 }
 
 .diagram-block .diagram-label {
@@ -355,7 +357,7 @@ defineExpose({
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  z-index: 100;
+  z-index: var(--z-dropdown);
   display: none;
   overflow: hidden;
 }

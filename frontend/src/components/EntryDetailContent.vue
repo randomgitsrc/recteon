@@ -281,8 +281,8 @@ onUnmounted(() => {
 .share-error { color: var(--c-error); font-size: 15px; text-align: center; padding: 40px 16px; }
 .empty-state { text-align: center; padding: var(--space-7); color: var(--c-text-secondary); }
 .parse-error-banner { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-3); border-radius: var(--radius-md); background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); font-size: var(--font-sm); }
-.drawer-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 200; }
-.drawer { position: fixed; top: 0; bottom: 0; width: 280px; background: var(--c-surface); z-index: 201; overflow-y: auto; }
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: var(--z-drawer-backdrop); }
+.drawer { position: fixed; top: 0; bottom: 0; width: 280px; background: var(--c-surface); z-index: var(--z-drawer); overflow-y: auto; }
 .drawer-left { left: 0; border-right: 1px solid var(--c-border); }
 .drawer-right { right: 0; border-left: 1px solid var(--c-border); }
 .drawer-header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--c-border); font-size: var(--font-sm); font-weight: 600; }

@@ -44,7 +44,7 @@ tasks:
   - id: T102
     milestone: G10
     title: "Stage 2: Unified --z-* scale, watermark & breakpoint fixes, clipping/Teleport fixes, 6-slot EntryDetailMobileBar (Files & TOC separate), and TocNav select close"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - frontend/src/styles/variables.css
       - frontend/src/styles/layout.css

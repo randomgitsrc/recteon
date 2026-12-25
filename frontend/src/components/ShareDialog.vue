@@ -112,19 +112,24 @@ let touchStartY = 0
 const DRAG_THRESHOLD_PX = 6
 
 const popoverStyle = computed(() => {
+  const margin = 8
+  const popoverWidth = Math.min(312, Math.max(200, window.innerWidth - margin * 2))
+  const desiredRight = window.innerWidth - popoverPos.value.right
+  const maxRight = Math.max(margin, window.innerWidth - popoverWidth - margin)
+  const clampedRight = Math.min(Math.max(margin, desiredRight), maxRight)
   if (flipUp.value) {
     return {
       position: 'fixed' as const,
       bottom: `${window.innerHeight - popoverPos.value.top + 4}px`,
-      right: `${window.innerWidth - popoverPos.value.right}px`,
-      width: '312px',
+      right: `${clampedRight}px`,
+      width: `${popoverWidth}px`,
     }
   }
   return {
     position: 'fixed' as const,
     top: `${popoverPos.value.top + 4}px`,
-    right: `${window.innerWidth - popoverPos.value.right}px`,
-    width: '312px',
+    right: `${clampedRight}px`,
+    width: `${popoverWidth}px`,
   }
 })
 
@@ -282,14 +287,14 @@ onBeforeUnmount(() => {
   border: 1px solid var(--c-border-strong);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  z-index: 200;
+  z-index: var(--z-dropdown);
 }
 
 .share-sheet-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 1000;
+  z-index: var(--z-sheet-backdrop);
 }
 
 .share-bottom-sheet {
@@ -299,7 +304,7 @@ onBeforeUnmount(() => {
   right: 0;
   background: var(--c-surface);
   border-radius: 16px 16px 0 0;
-  z-index: 1001;
+  z-index: var(--z-sheet);
   max-height: 70vh;
   display: flex;
   flex-direction: column;

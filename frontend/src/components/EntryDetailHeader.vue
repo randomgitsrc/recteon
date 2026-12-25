@@ -237,7 +237,7 @@ function navigateToTag(href: string) {
 </script>
 
 <style scoped>
-.mobile-sticky-header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--c-surface); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: 50; }
+.mobile-sticky-header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--c-surface); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: var(--z-sticky); }
 .mobile-logo-link { display: inline-flex; flex-shrink: 0; }
 .sticky-title { flex: 1; font-size: var(--font-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-header { background: var(--c-surface); border-bottom: 1px solid var(--c-border); padding: var(--space-3) var(--space-5); }
