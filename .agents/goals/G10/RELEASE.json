@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "goal_id": "G10",
+  "candidate": "a0ba40d5313c9c290e87733089c1362063ed7bc5",
+  "results": {
+    "G10-C1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend/src/__tests__/g10-t101-perf.spec.ts",
+      "observation": "Independently re-ran g10-t101-perf.spec.ts (6/6 passed, 527ms) on candidate a0ba40d5313c9c290e87733089c1362063ed7bc5. verify-T103.json and verify-T998.json both exit 0 with product_tree_digest 2eca5a4372abc15416fa3a69ad9618ddf4e6a4d7813bedd16b73165521b1c0ca matching HEAD and separate built chunks (katex-CaJpJQwg.js, mermaid-DatBXQ2n.js, shiki-BCcvRnzN.js, markdown-DJFpJUQA.js, vue-vendor-CgTidvVN.js).",
+      "producer": "reviewer-g10-t103",
+      "verifier": "validator-g10-t999",
+      "artifact": ".agents/goals/G10/evidence/verify-T103.json",
+      "sha256": "d5617301bc3a0e6bf24df7eb8833bb44a670440c8c4eafd6e3f46f6cbf09981f"
+    },
+    "G10-C2": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend/src/components/__tests__/g10-t102-overlay-mobilebar.spec.ts",
+      "observation": "Independently re-ran g10-t102-overlay-mobilebar.spec.ts (4/4 passed, 67ms) on candidate a0ba40d5313c9c290e87733089c1362063ed7bc5. verify-T103.json and verify-T998.json both exit 0 with product_tree_digest 2eca5a4372abc15416fa3a69ad9618ddf4e6a4d7813bedd16b73165521b1c0ca matching HEAD; no backend files changed in G10 and .venv/bin/ruff check backend/ passed.",
+      "producer": "reviewer-g10-t103",
+      "verifier": "validator-g10-t999",
+      "artifact": ".agents/goals/G10/evidence/verify-T103.json",
+      "sha256": "d5617301bc3a0e6bf24df7eb8833bb44a670440c8c4eafd6e3f46f6cbf09981f"
+    },
+    "G10-C3": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "frontend/src/components/__tests__/g10-t103-multiteam-visibility.spec.ts",
+      "observation": "Independently re-ran g10-t103-multiteam-visibility.spec.ts (4/4 passed, 102ms) on candidate a0ba40d5313c9c290e87733089c1362063ed7bc5. verify-T103.json and verify-T998.json both exit 0 with product_tree_digest 2eca5a4372abc15416fa3a69ad9618ddf4e6a4d7813bedd16b73165521b1c0ca matching HEAD; hygiene_check.py --strict-contracts confirmed 3/3 goal contract clauses mapped to contract tests.",
+      "producer": "reviewer-g10-t103",
+      "verifier": "validator-g10-t999",
+      "artifact": ".agents/goals/G10/evidence/verify-T103.json",
+      "sha256": "d5617301bc3a0e6bf24df7eb8833bb44a670440c8c4eafd6e3f46f6cbf09981f"
+    }
+  }
+}

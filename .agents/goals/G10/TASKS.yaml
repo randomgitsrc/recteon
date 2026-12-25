@@ -118,7 +118,7 @@ tasks:
   - id: T999
     milestone: G10
     title: Validate the release candidate in the target environment
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G10/GOAL.md
       - .agents/RELEASE-ACCEPTANCE.md
