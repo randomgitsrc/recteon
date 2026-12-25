@@ -83,7 +83,7 @@ tasks:
   - id: T998
     milestone: G8
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: BLOCKED
     context_files:
       - .agents/goals/G8/GOAL.md
       - AGENTS.md
@@ -92,7 +92,7 @@ tasks:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
     depends_on: [T000, T002, T003]
-    fail_count: 0
+    fail_count: 1
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
   - id: T999
