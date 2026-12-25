@@ -102,7 +102,7 @@ tasks:
   - id: T005
     milestone: G8
     title: "Remediation: fix legacy migration entry_team_shares backfill (P0), register RESTORE_MERGE_COVERED_TABLES, update naive datetime column count, and fix verify_wheel.py ruff UP015"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/recteon/database.py
       - backend/recteon/services/admin_service.py
