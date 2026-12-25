@@ -21,7 +21,7 @@ tasks:
   - id: T101
     milestone: G9
     title: "Backend: accept expires_in='never' alongside '0' in share creation and add pytest coverage"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/recteon/services/share_service.py
       - backend/recteon/services/file_service.py
