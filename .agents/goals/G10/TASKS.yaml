@@ -98,7 +98,7 @@ tasks:
   - id: T998
     milestone: G10
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G10/GOAL.md
       - frontend/vite.config.ts
