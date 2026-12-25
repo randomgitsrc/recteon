@@ -6,6 +6,7 @@ export type VisibilityTarget =
   | { kind: 'public' }
   | { kind: 'private' }
   | { kind: 'team'; teamSlug: string; teamName: string }
+  | { kind: 'teams'; teamSlugs: string[]; teamNames: string[] }
 
 export type TeamOption = Team
 
@@ -37,6 +38,12 @@ export function buildVisibilityOptions(input: BuildVisibilityOptionsInput): Visi
 }
 
 export function visibilityStatusLabel(entry: Entry): string {
+  if (entry.teams && entry.teams.length > 1) {
+    return `仅团队可见 · ${entry.teams.map(t => t.name).join('、')}`
+  }
+  if (entry.teams && entry.teams.length === 1) {
+    return `仅团队可见 · ${entry.teams[0].name}`
+  }
   if (entry.team) return `仅团队可见 · ${entry.team.name}`
   return entry.isPublic ? 'Public' : 'Private'
 }

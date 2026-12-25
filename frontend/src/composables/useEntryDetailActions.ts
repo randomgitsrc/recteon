@@ -64,11 +64,25 @@ export function useEntryDetailActions(
       }
       return
     }
+    if (target.kind === 'teams') {
+      toast.show(`Shared with ${target.teamNames.join('、')}`, 'success')
+      return
+    }
     if (target.kind === 'team') {
       toast.show(`Shared with Team ${target.teamName}`, 'success')
       return
     }
     toast.show('Now private', 'success')
+  }
+
+  async function handleRemoveFromTeam(teamSlug: string) {
+    if (!currentEntry.value) return
+    const updated = await entryListStore.removeFromTeam(currentEntry.value.slug, teamSlug)
+    if (updated) {
+      toast.show('已从团队移除', 'success')
+    } else {
+      toast.show('从团队移除失败', 'error')
+    }
   }
 
   const overflowItems: ComputedRef<OverflowMenuItem[]> = computed(() => {
@@ -133,6 +147,7 @@ export function useEntryDetailActions(
     handleDelete,
     cancelDelete,
     handleVisibilitySelect,
+    handleRemoveFromTeam,
     visibilityDisabled,
     handleExpiresInUpdated,
     overflowItems,

@@ -65,7 +65,7 @@
           :aria-label="'All tags: ' + entry.tags.join(', ')"
         >+{{ remainingTagCount }}</button>
       </div>
-      <div v-if="isOwner || isExpiredButActive" class="card-footer">
+      <div v-if="isOwner || isExpiredButActive || visibleTeams.length > 0" class="card-footer">
         <template v-if="isExempt">
           <div class="star-exempt-block">
             <span class="star-exempt-label" data-testid="star-exempt-label">
@@ -109,12 +109,12 @@
           <BaseBadge v-if="isExpiredButActive" status="expired" />
           <BaseBadge v-else-if="entry.status === 'archived'" status="archived" />
           <BaseBadge
-            v-else-if="entry.teamId"
+            v-else-if="visibleTeams.length > 0"
             status="team"
-            :label="`仅团队可见 · ${entry.team?.name ?? entry.team?.slug ?? ''}`"
+            :label="teamBadgeLabel"
             data-testid="badge-team"
           />
-          <BaseBadge v-else :status="entry.isPublic ? 'public' : 'private'" />
+          <BaseBadge v-else-if="isOwner" :status="entry.isPublic ? 'public' : 'private'" />
         </template>
       </div>
     </div>
@@ -179,6 +179,16 @@ const visibleTags = computed(() => props.entry.tags.slice(0, TAG_LIMIT))
 const remainingTagCount = computed(() => Math.max(0, props.entry.tags.length - TAG_LIMIT))
 
 const isExpiredButActive = computed(() => isExpired(props.entry))
+
+const visibleTeams = computed(() =>
+  props.entry.teams?.length
+    ? props.entry.teams
+    : (props.entry.team ? [props.entry.team] : [])
+)
+
+const teamBadgeLabel = computed(() =>
+  `仅团队可见 · ${visibleTeams.value.map(t => t.name || t.slug).join('、')}`
+)
 
 const showOriginBadge = computed(() => props.entry.origin !== undefined || props.isOwner)
 const originLabel = computed(() => formatOriginLabel(props.entry.origin))

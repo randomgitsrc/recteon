@@ -112,6 +112,7 @@ export interface Entry {
   updatedAt?: string
   teamId?: number | null
   team?: TeamRef | null
+  teams?: TeamRef[]
   shareContext?: {
     isShareAccess: boolean
     sharedBy: string | null
