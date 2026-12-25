@@ -2,8 +2,9 @@
 # Build: docker build -t recteon:latest .
 # Run:   docker run -p 8080:8080 -v recteon-data:/data recteon:latest
 
-# Stage 1: Build Vue 3 frontend assets
-FROM node:22-alpine AS frontend-builder
+# Stage 1: Build Vue 3 frontend assets natively on the build host ($BUILDPLATFORM)
+# so multi-arch (amd64/arm64) releases avoid slow QEMU emulation for platform-independent static files.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
