@@ -33,7 +33,7 @@ tasks:
   - id: T102
     milestone: G9
     title: "Frontend: redesign Origin & Audit modal/triggers, public Share quick-copy, segmented pills, touch/scroll fixes, and error surfacing"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/views/EntryDetailView.vue
       - frontend/src/components/EntryDetailHeader.vue
