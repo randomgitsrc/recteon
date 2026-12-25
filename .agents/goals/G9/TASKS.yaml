@@ -62,7 +62,7 @@ tasks:
   - id: T998
     milestone: G9
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G9/GOAL.md
       - frontend/src/views/EntryDetailView.vue
