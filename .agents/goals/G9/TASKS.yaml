@@ -47,6 +47,18 @@ tasks:
     fail_count: 0
     review_rounds: 0
     verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T103
+    milestone: G9
+    title: Add G9-C1..G9-C4 contract markers in frontend/backend tests so hygiene_check --strict-contracts passes
+    status: TODO
+    write_scope:
+      - frontend/src/components/__tests__/EntryOriginAuditPanel.spec.ts
+      - frontend/src/components/__tests__/ShareDialog.spec.ts
+      - backend/tests/
+    depends_on: [T101, T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
   - id: T998
     milestone: G9
     title: "Goal convergence audit, integration review, and repository hygiene"
@@ -62,7 +74,7 @@ tasks:
     bdd_criteria:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
-    depends_on: [T101, T102]
+    depends_on: [T101, T102, T103]
     fail_count: 0
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
