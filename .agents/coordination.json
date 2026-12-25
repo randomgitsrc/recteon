@@ -30,7 +30,7 @@
     }
   },
   "max_concurrency": 1,
-  "plan_revision": 5,
+  "plan_revision": 6,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -59,6 +59,13 @@
       "reason": "T998 Round 2 audit caught 5 backend pytest failures (migration users_old, RESTORE_MERGE_COVERED_TABLES, datetime count) and 1 ruff UP015",
       "recorded_at": "2026-12-25T06:59:25Z",
       "revision": 5
+    },
+    {
+      "goal_id": "G9",
+      "previous_revision": 5,
+      "reason": "Fix T102 verify_cmd npm script name (test:unit)",
+      "recorded_at": "2026-12-25T10:40:20Z",
+      "revision": 6
     }
   ],
   "resources": {},

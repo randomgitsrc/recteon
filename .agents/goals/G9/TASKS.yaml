@@ -46,7 +46,7 @@ tasks:
     depends_on: [T000]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:run && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+    verify_cmd: "TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && TZ=Asia/Shanghai PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
   - id: T998
     milestone: G9
     title: "Goal convergence audit, integration review, and repository hygiene"
