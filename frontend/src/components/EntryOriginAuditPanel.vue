@@ -1,80 +1,113 @@
 <template>
-  <section v-if="origin !== undefined" class="origin-audit-panel" data-testid="origin-audit-panel">
-    <details class="origin-audit-details" @toggle="onToggle">
-      <summary class="origin-audit-summary">
-        <span class="origin-audit-title">Origin &amp; Audit Timeline</span>
-        <span class="origin-audit-chip" data-testid="origin-summary-chip">{{ createdByLabel }}</span>
-      </summary>
-
-      <div class="origin-audit-body">
-        <div class="origin-grid">
-          <div class="origin-item">
-            <span class="origin-label">Created by</span>
-            <span class="origin-value" data-testid="origin-created-by">{{ createdByLabel }}</span>
-            <span v-if="createdActor?.auth_type || createdActor?.client_type" class="origin-sub">
-              {{ [createdActor?.auth_type, createdActor?.client_type].filter(Boolean).join(' · ') }}
-            </span>
+  <Teleport to="body">
+    <div
+      v-if="open && origin !== undefined"
+      class="origin-audit-backdrop"
+      data-testid="origin-audit-backdrop"
+      @click.self="close"
+    >
+      <div
+        class="origin-audit-modal"
+        data-testid="origin-audit-panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-labelledby="titleId"
+      >
+        <div class="origin-audit-modal-header">
+          <div class="origin-audit-header-left">
+            <h2 :id="titleId" class="origin-audit-title">Origin &amp; Audit Timeline</h2>
+            <span class="origin-audit-chip" data-testid="origin-summary-chip">{{ createdByLabel }}</span>
           </div>
-          <div class="origin-item">
-            <span class="origin-label">Updated by</span>
-            <span class="origin-value" data-testid="origin-updated-by">{{ updatedByLabel }}</span>
-            <span v-if="updatedActor?.auth_type || updatedActor?.client_type" class="origin-sub">
-              {{ [updatedActor?.auth_type, updatedActor?.client_type].filter(Boolean).join(' · ') }}
-            </span>
-          </div>
+          <button
+            type="button"
+            class="origin-audit-close-btn"
+            aria-label="Close Origin & Audit Timeline"
+            data-testid="origin-audit-close-btn"
+            @click="close"
+          >
+            <XIcon :size="18" />
+          </button>
         </div>
 
-        <div
-          v-if="hasDeclaredContext"
-          class="declared-context-box"
-          data-testid="origin-declared-context"
-        >
-          <span class="declared-context-badge">Unverified declared context</span>
-          <pre class="declared-context-pre">{{ formattedDeclaredContext }}</pre>
-        </div>
-
-        <div class="audit-section">
-          <div class="audit-header">
-            <span class="audit-title">Audit events</span>
-            <button
-              type="button"
-              class="audit-refresh-btn"
-              data-testid="audit-load-btn"
-              :disabled="auditLoading"
-              @click="loadAuditEvents"
-            >
-              {{ auditLoading ? 'Loading…' : auditLoaded ? 'Refresh' : 'Load timeline' }}
-            </button>
+        <div class="origin-audit-body">
+          <div class="origin-grid">
+            <div class="origin-item">
+              <span class="origin-label">Created by</span>
+              <span class="origin-value" data-testid="origin-created-by">{{ createdByLabel }}</span>
+              <span v-if="createdMeta" class="origin-sub">{{ createdMeta }}</span>
+            </div>
+            <div class="origin-item">
+              <span class="origin-label">Updated by</span>
+              <span class="origin-value" data-testid="origin-updated-by">{{ updatedByLabel }}</span>
+              <span v-if="updatedMeta" class="origin-sub">{{ updatedMeta }}</span>
+            </div>
           </div>
-          <p v-if="auditError" class="audit-error">{{ auditError }}</p>
-          <p v-else-if="auditLoaded && auditEvents.length === 0" class="audit-empty">
-            No audit events recorded yet.
-          </p>
-          <ul v-else-if="auditEvents.length > 0" class="audit-list" data-testid="audit-event-list">
-            <li v-for="event in auditEvents" :key="event.id" class="audit-event">
-              <span class="audit-action">{{ event.action }}</span>
-              <span class="audit-actor">{{ formatEventActor(event) }}</span>
-              <span v-if="event.mcp_tool_name" class="audit-tool">{{ event.mcp_tool_name }}</span>
-              <span class="audit-time">{{ formatRelativeTime(event.created_at) }}</span>
-            </li>
-          </ul>
+
+          <div
+            v-if="hasDeclaredContext"
+            class="declared-context-box"
+            data-testid="origin-declared-context"
+          >
+            <span class="declared-context-badge">Unverified declared context</span>
+            <pre class="declared-context-pre">{{ formattedDeclaredContext }}</pre>
+          </div>
+
+          <div class="audit-section">
+            <div class="audit-header">
+              <span class="audit-title">Audit events</span>
+              <button
+                type="button"
+                class="audit-refresh-btn"
+                data-testid="audit-load-btn"
+                :disabled="auditLoading"
+                @click="loadAuditEvents"
+              >
+                {{ auditLoading ? 'Loading…' : auditLoaded ? 'Refresh' : 'Load timeline' }}
+              </button>
+            </div>
+            <p v-if="auditError" class="audit-error">{{ auditError }}</p>
+            <p v-else-if="auditLoading && auditEvents.length === 0" class="audit-empty">
+              Loading audit events…
+            </p>
+            <p v-else-if="auditLoaded && auditEvents.length === 0" class="audit-empty">
+              No audit events recorded yet.
+            </p>
+            <ul v-else-if="auditEvents.length > 0" class="audit-list" data-testid="audit-event-list">
+              <li v-for="event in auditEvents" :key="event.id" class="audit-event">
+                <span class="audit-action">{{ event.action }}</span>
+                <span class="audit-actor">{{ formatEventActor(event) }}</span>
+                <span v-if="event.mcp_tool_name" class="audit-tool">{{ event.mcp_tool_name }}</span>
+                <span class="audit-time">{{ formatRelativeTime(event.created_at) }}</span>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
-    </details>
-  </section>
+    </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { X as XIcon } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import type { EntryAuditEvent, EntryOrigin, OriginActor, OriginSummary } from '@/types'
 import { formatOriginLabel, formatRelativeTime } from '@/utils/origin'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  open?: boolean
   slug: string
   origin?: EntryOrigin | OriginSummary | null
   initialAuditEvents?: EntryAuditEvent[]
+}>(), {
+  open: false,
+})
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
 }>()
+
+const titleId = computed(() => `origin-audit-title-${props.slug || 'entry'}`)
 
 const auditEvents = ref<EntryAuditEvent[]>(props.initialAuditEvents ?? [])
 const auditLoading = ref(false)
@@ -90,6 +123,15 @@ watch(
   },
 )
 
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen && !auditLoaded.value && !auditLoading.value) {
+      void loadAuditEvents()
+    }
+  },
+)
+
 const createdActor = computed<OriginActor | OriginSummary | null>(() => {
   if (!props.origin) return null
   return 'created_by' in props.origin
@@ -102,10 +144,17 @@ const updatedActor = computed(() => {
   return 'updated_by' in props.origin ? props.origin.updated_by ?? null : null
 })
 
+function formatMeta(actor: OriginActor | OriginSummary | null): string {
+  if (!actor) return ''
+  return [actor.auth_type, actor.client_type].filter(Boolean).join(' · ')
+}
+
 const createdByLabel = computed(() => formatOriginLabel(createdActor.value))
 const updatedByLabel = computed(() =>
   updatedActor.value ? formatOriginLabel(updatedActor.value) : '—',
 )
+const createdMeta = computed(() => formatMeta(createdActor.value))
+const updatedMeta = computed(() => formatMeta(updatedActor.value))
 
 const hasDeclaredContext = computed(() => {
   if (!props.origin || !('declared_context' in props.origin)) return false
@@ -143,42 +192,73 @@ async function loadAuditEvents(): Promise<void> {
   }
 }
 
-function onToggle(event: Event): void {
-  const target = event.target as HTMLDetailsElement | null
-  if (target?.open && !auditLoaded.value && !auditLoading.value) {
-    void loadAuditEvents()
+function close(): void {
+  emit('update:open', false)
+}
+
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && props.open) {
+    close()
   }
 }
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <style scoped>
-.origin-audit-panel {
-  max-width: 1120px;
+.origin-audit-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: var(--space-4);
+}
+
+.origin-audit-modal {
   width: 100%;
-  margin: var(--space-3) auto;
-  padding: 0 var(--space-4);
-}
-
-.origin-audit-details {
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
+  max-width: 560px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
   background: var(--c-surface);
-  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
 }
 
-.origin-audit-summary {
+.origin-audit-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--c-border);
+  flex-shrink: 0;
+}
+
+.origin-audit-header-left {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  cursor: pointer;
-  font-size: var(--font-sm);
-  font-weight: 600;
-  color: var(--c-text);
-  list-style: none;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
-.origin-audit-summary::-webkit-details-marker {
-  display: none;
+.origin-audit-title {
+  margin: 0;
+  font-size: var(--font-md);
+  font-weight: 600;
+  color: var(--c-text);
 }
 
 .origin-audit-chip {
@@ -191,16 +271,36 @@ function onToggle(event: Event): void {
   color: var(--c-text-secondary);
 }
 
+.origin-audit-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--c-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.origin-audit-close-btn:hover {
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+}
+
 .origin-audit-body {
-  margin-top: var(--space-3);
+  padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow-y: auto;
 }
 
 .origin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-3);
 }
 
@@ -208,6 +308,10 @@ function onToggle(event: Event): void {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-lower);
+  border: 1px solid var(--c-border);
 }
 
 .origin-label {
@@ -219,6 +323,7 @@ function onToggle(event: Event): void {
   font-size: var(--font-sm);
   font-weight: 600;
   color: var(--c-text);
+  word-break: break-word;
 }
 
 .origin-sub {
@@ -230,7 +335,7 @@ function onToggle(event: Event): void {
 .declared-context-box {
   border: 1px dashed var(--c-border-strong);
   border-radius: var(--radius-sm);
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   background: var(--c-surface-lower);
 }
 
@@ -306,7 +411,7 @@ function onToggle(event: Event): void {
   gap: var(--space-2);
   font-size: var(--font-xs);
   color: var(--c-text-secondary);
-  padding: 4px 6px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--c-surface-lower);
 }
@@ -329,5 +434,20 @@ function onToggle(event: Event): void {
 .audit-time {
   margin-left: auto;
   color: var(--c-text-tertiary);
+}
+
+@media (max-width: 640px) {
+  .origin-audit-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .origin-audit-modal {
+    max-width: 100%;
+    max-height: 78vh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }
 </style>

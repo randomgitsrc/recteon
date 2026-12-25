@@ -12,6 +12,9 @@
         >
           <ShareDialogContent
             :entry-slug="entrySlug"
+            :can-manage-links="resolvedCanManageLinks"
+            :is-public="resolvedIsPublic"
+            :is-expired="resolvedIsExpired"
             @created="onCreated"
             @revoked="onRevoked"
             @close="closeDialog"
@@ -29,13 +32,18 @@
           :class="{ dragging: isDragging, closing: isClosing }"
           :style="sheetStyle"
           ref="sheetRef"
-          @touchstart="onTouchStart"
-          @touchmove="onTouchMove"
-          @touchend="onTouchEnd"
         >
-          <div class="sheet-drag-handle"></div>
+          <div
+            class="sheet-drag-handle"
+            @touchstart="onTouchStart"
+            @touchmove="onTouchMove"
+            @touchend="onTouchEnd"
+          ></div>
           <ShareDialogContent
             :entry-slug="entrySlug"
+            :can-manage-links="resolvedCanManageLinks"
+            :is-public="resolvedIsPublic"
+            :is-expired="resolvedIsExpired"
             @created="onCreated"
             @revoked="onRevoked"
             @close="closeDialog"
@@ -47,16 +55,41 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import ShareDialogContent from '@/components/ShareDialogContent.vue'
+
+interface InjectedShareContext {
+  canManageLinks?: Ref<boolean> | ComputedRef<boolean>
+  isPublic?: Ref<boolean> | ComputedRef<boolean>
+  isExpired?: Ref<boolean> | ComputedRef<boolean>
+}
 
 const props = withDefaults(defineProps<{
   entrySlug: string
   variant?: 'popover' | 'sheet'
   triggerRef?: HTMLElement
+  canManageLinks?: boolean
+  isPublic?: boolean
+  isExpired?: boolean
 }>(), {
   variant: 'popover',
+  canManageLinks: undefined,
+  isPublic: undefined,
+  isExpired: undefined,
 })
+
+const shareContext = inject<InjectedShareContext | null>('recteon:share-context', null)
+
+const resolvedCanManageLinks = computed(() =>
+  props.canManageLinks ?? shareContext?.canManageLinks?.value ?? true
+)
+const resolvedIsPublic = computed(() =>
+  props.isPublic ?? shareContext?.isPublic?.value ?? false
+)
+const resolvedIsExpired = computed(() =>
+  props.isExpired ?? shareContext?.isExpired?.value ?? false
+)
 
 const isOpen = defineModel<boolean>('open', { default: false })
 
@@ -74,7 +107,9 @@ const popoverPos = ref({ top: 0, right: 0 })
 const dragOffsetY = ref(0)
 const isDragging = ref(false)
 const isClosing = ref(false)
+let touchActive = false
 let touchStartY = 0
+const DRAG_THRESHOLD_PX = 6
 
 const popoverStyle = computed(() => {
   if (flipUp.value) {
@@ -82,14 +117,14 @@ const popoverStyle = computed(() => {
       position: 'fixed' as const,
       bottom: `${window.innerHeight - popoverPos.value.top + 4}px`,
       right: `${window.innerWidth - popoverPos.value.right}px`,
-      width: '280px',
+      width: '312px',
     }
   }
   return {
     position: 'fixed' as const,
     top: `${popoverPos.value.top + 4}px`,
     right: `${window.innerWidth - popoverPos.value.right}px`,
-    width: '280px',
+    width: '312px',
   }
 })
 
@@ -151,23 +186,29 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 function onTouchStart(e: TouchEvent) {
+  if (!e.touches.length) return
   touchStartY = e.touches[0].clientY
-  isDragging.value = true
+  touchActive = true
+  isDragging.value = false
+  dragOffsetY.value = 0
 }
 
 function onTouchMove(e: TouchEvent) {
-  if (!isDragging.value) return
+  if (!touchActive || !e.touches.length) return
   const deltaY = e.touches[0].clientY - touchStartY
-  if (deltaY > 0) {
+  if (deltaY > DRAG_THRESHOLD_PX) {
+    isDragging.value = true
     dragOffsetY.value = deltaY
-  } else {
+  } else if (isDragging.value && deltaY <= 0) {
     dragOffsetY.value = 0
   }
 }
 
 function onTouchEnd() {
+  touchActive = false
+  const offset = dragOffsetY.value
   isDragging.value = false
-  if (dragOffsetY.value >= 50) {
+  if (offset >= 50) {
     isClosing.value = true
     setTimeout(() => {
       isClosing.value = false
@@ -195,10 +236,10 @@ function handleClickOutside(e: MouseEvent) {
   closeDialog()
 }
 
-function onScrollClose() {
-  if (isOpen.value && props.variant === 'popover') {
-    closeDialog()
-  }
+function onScrollClose(e: Event) {
+  if (!isOpen.value || props.variant !== 'popover') return
+  if (e.target instanceof Node && popoverRef.value?.contains(e.target)) return
+  closeDialog()
 }
 
 function onResize() {

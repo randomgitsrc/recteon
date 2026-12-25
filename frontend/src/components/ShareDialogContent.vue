@@ -2,83 +2,133 @@
   <div class="share-content">
     <div v-if="currentView === 'list'" class="list-view">
       <div class="share-header">
-        <span class="share-title">Share Links</span>
+        <span class="share-title">{{ canManageLinks ? 'Share Links' : 'Share' }}</span>
         <button class="share-close-btn" @click="emitClose" aria-label="Close">
           <XIcon :size="18" />
         </button>
       </div>
 
-      <div v-if="shareStore.loading" class="share-loading">
-        <span class="loading-spinner"></span>
-        <span>Loading...</span>
-      </div>
-
-      <template v-else>
-        <div v-if="activeShares.length === 0 && expiredShares.length === 0" class="share-empty">
-          <span>No active share links</span>
-          <button class="create-share-btn" @click="currentView = 'create'">Create share link</button>
+      <template v-if="canManageLinks">
+        <div v-if="shareStore.loading" class="share-loading">
+          <span class="loading-spinner"></span>
+          <span>Loading...</span>
         </div>
 
         <template v-else>
-          <div class="share-links">
-            <div
-              v-for="share in activeShares"
-              :key="share.id"
-              class="share-link-row"
-              :class="{ 'new-link': newlyCreatedId === share.id }"
+          <div v-if="activeShares.length === 0 && expiredShares.length === 0" class="share-empty">
+            <span>No active share links</span>
+            <p v-if="isExpired" class="share-expired-hint" data-testid="share-expired-hint">
+              This entry has expired — extend expiry to create new share links.
+            </p>
+            <button
+              class="create-share-btn"
+              :disabled="isExpired"
+              @click="currentView = 'create'"
             >
-              <div class="link-url-row">
-                <div class="link-url-container" :title="displayUrl(share)">
-                  <span class="share-url">{{ displayUrl(share) }}</span>
-                </div>
-                <button
-                  class="copy-btn"
-                  :class="{ copied: copiedId === share.id }"
-                  @click="copyUrl(share)"
-                  aria-label="Copy link"
-                >
-                  <CheckIcon v-if="copiedId === share.id" :size="14" class="copy-success" />
-                  <CopyIcon v-else :size="14" />
-                </button>
-              </div>
-              <div class="link-meta">
-                <span class="share-status">{{ statusText(share) }}</span>
-                <button class="revoke-btn" @click="revokeShare(share.id)">Revoke</button>
-              </div>
-            </div>
+              Create share link
+            </button>
           </div>
 
-          <div v-if="expiredShares.length > 0" class="expired-links-section">
-            <button class="expired-toggle" @click="expiredExpanded = !expiredExpanded">
-              <ChevronRightIcon :size="14" :class="{ expanded: expiredExpanded }" />
-              Expired links ({{ expiredShares.length }})
-            </button>
-            <div v-if="expiredExpanded" class="expired-list">
+          <template v-else>
+            <div class="share-links">
               <div
-                v-for="share in expiredShares"
+                v-for="share in activeShares"
                 :key="share.id"
-                class="share-link-row expired"
+                class="share-link-row"
+                :class="{ 'new-link': newlyCreatedId === share.id }"
               >
                 <div class="link-url-row">
-                  <div class="link-url-container">
-                    <span class="share-url">{{ share.tokenPrefix }}...</span>
+                  <div class="link-url-container" :title="displayUrl(share)">
+                    <span class="share-url">{{ displayUrl(share) }}</span>
                   </div>
+                  <button
+                    class="copy-btn"
+                    :class="{ copied: copiedId === share.id }"
+                    @click="copyUrl(share)"
+                    aria-label="Copy link"
+                  >
+                    <CheckIcon v-if="copiedId === share.id" :size="14" class="copy-success" />
+                    <CopyIcon v-else :size="14" />
+                  </button>
                 </div>
                 <div class="link-meta">
                   <span class="share-status">{{ statusText(share) }}</span>
+                  <button class="revoke-btn" @click="revokeShare(share.id)">Revoke</button>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="share-footer">
-            <button class="create-new-link-btn" @click="currentView = 'create'">+ Create new link</button>
-          </div>
+            <div v-if="expiredShares.length > 0" class="expired-links-section">
+              <button class="expired-toggle" @click="expiredExpanded = !expiredExpanded">
+                <ChevronRightIcon :size="14" :class="{ expanded: expiredExpanded }" />
+                Expired links ({{ expiredShares.length }})
+              </button>
+              <div v-if="expiredExpanded" class="expired-list">
+                <div
+                  v-for="share in expiredShares"
+                  :key="share.id"
+                  class="share-link-row expired"
+                >
+                  <div class="link-url-row">
+                    <div class="link-url-container">
+                      <span class="share-url">{{ share.tokenPrefix }}...</span>
+                    </div>
+                  </div>
+                  <div class="link-meta">
+                    <span class="share-status">{{ statusText(share) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="share-footer">
+              <p v-if="isExpired" class="share-expired-hint" data-testid="share-expired-hint">
+                This entry has expired — extend expiry to create new share links.
+              </p>
+              <button
+                class="create-new-link-btn"
+                :disabled="isExpired"
+                @click="currentView = 'create'"
+              >
+                + Create new link
+              </button>
+            </div>
+          </template>
         </template>
       </template>
+
+      <div v-else class="share-readonly-note" data-testid="share-readonly-note">
+        {{ isPublic ? 'Public entry — anyone with the link can view.' : 'Quick copy links for this entry.' }}
+      </div>
+
+      <div class="quick-copy-section" data-testid="quick-copy-section">
+        <div class="quick-copy-heading">Quick copy</div>
+        <div
+          v-for="item in quickCopyItems"
+          :key="item.key"
+          class="quick-copy-row"
+          :data-testid="`quick-copy-row-${item.key}`"
+        >
+          <span class="quick-copy-label">{{ item.label }}</span>
+          <div class="link-url-container" :title="item.value">
+            <span class="share-url">{{ item.value }}</span>
+          </div>
+          <button
+            type="button"
+            class="quick-copy-btn"
+            :class="{ copied: copiedQuickKey === item.key }"
+            :aria-label="`Copy ${item.label}`"
+            :data-testid="`quick-copy-btn-${item.key}`"
+            @click="copyQuickItem(item.key, item.value)"
+          >
+            <CheckIcon v-if="copiedQuickKey === item.key" :size="14" class="copy-success" />
+            <CopyIcon v-else :size="14" />
+          </button>
+        </div>
+      </div>
     </div>
 
-    <div v-if="currentView === 'create'" class="create-view">
+    <div v-if="canManageLinks && currentView === 'create'" class="create-view">
       <div class="share-header">
         <button class="back-btn" @click="currentView = 'list'">
           <ArrowLeftIcon :size="16" />
@@ -91,28 +141,57 @@
       </div>
 
       <div class="create-form">
-        <label class="form-label">
-          Expires in
-          <select v-model="expiresIn" class="expires-select">
-            <option value="1h">1 hour</option>
-            <option value="1d">1 day</option>
-            <option value="7d">7 days</option>
-            <option value="30d">30 days</option>
-            <option value="never">Never</option>
-          </select>
-        </label>
+        <div class="form-label">
+          <span>Expires in</span>
+          <div class="pill-group expires-select" role="radiogroup" aria-label="Expires in">
+            <button
+              v-for="opt in expiryOptions"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              class="pill-option"
+              :class="{ active: expiresIn === opt.value }"
+              :aria-checked="expiresIn === opt.value"
+              :data-value="opt.value"
+              @click="expiresIn = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
 
-        <label class="form-label">
-          Max views
-          <select v-model="maxViewsOption" class="max-views-select">
-            <option value="unlimited">Unlimited</option>
-            <option value="10">10</option>
-            <option value="50">50</option>
-            <option value="100">100</option>
-          </select>
-        </label>
+        <div class="form-label">
+          <span>Max views</span>
+          <div class="pill-group max-views-select" role="radiogroup" aria-label="Max views">
+            <button
+              v-for="opt in maxViewsOptions"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              class="pill-option"
+              :class="{ active: maxViewsOption === opt.value }"
+              :aria-checked="maxViewsOption === opt.value"
+              :data-value="opt.value"
+              @click="maxViewsOption = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
 
-        <button class="create-link-btn" :disabled="creating" @click="createLink">
+        <p v-if="isExpired" class="share-expired-hint" data-testid="share-expired-hint">
+          This entry has expired — extend expiry to create new share links.
+        </p>
+
+        <p v-if="createError" class="create-error" data-testid="share-create-error">
+          {{ createError }}
+        </p>
+
+        <button
+          class="create-link-btn"
+          :disabled="creating || isExpired"
+          @click="createLink"
+        >
           {{ creating ? 'Creating...' : 'Create link' }}
         </button>
       </div>
@@ -121,7 +200,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useShareStore } from '@/stores/share'
 import { useToast } from '@/composables/useToast'
 import type { ShareInfo } from '@/types'
@@ -133,9 +212,16 @@ import {
   ArrowLeft as ArrowLeftIcon,
 } from 'lucide-vue-next'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   entrySlug: string
-}>()
+  canManageLinks?: boolean
+  isPublic?: boolean
+  isExpired?: boolean
+}>(), {
+  canManageLinks: true,
+  isPublic: false,
+  isExpired: false,
+})
 
 const emit = defineEmits<{
   created: []
@@ -146,15 +232,42 @@ const emit = defineEmits<{
 const shareStore = useShareStore()
 const toast = useToast()
 
+const expiryOptions = [
+  { value: '1h', label: '1h' },
+  { value: '1d', label: '1d' },
+  { value: '7d', label: '7d' },
+  { value: '30d', label: '30d' },
+  { value: 'never', label: 'Never' },
+] as const
+
+const maxViewsOptions = [
+  { value: 'unlimited', label: 'Unlimited' },
+  { value: '10', label: '10' },
+  { value: '50', label: '50' },
+  { value: '100', label: '100' },
+] as const
+
 type ViewMode = 'list' | 'create'
 const currentView = ref<ViewMode>('list')
 const expiresIn = ref('7d')
 const maxViewsOption = ref('unlimited')
 const creating = ref(false)
+const createError = ref('')
 const copiedId = ref<number | null>(null)
+const copiedQuickKey = ref<string | null>(null)
 const newlyCreatedId = ref<number | null>(null)
 const expiredExpanded = ref(false)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let quickCopyTimer: ReturnType<typeof setTimeout> | null = null
+
+const quickCopyItems = computed(() => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  return [
+    { key: 'link', label: 'Link', value: `${origin}/${props.entrySlug}` },
+    { key: 'raw', label: 'Raw', value: `${origin}/${props.entrySlug}/raw` },
+    { key: 'slug', label: 'Slug', value: props.entrySlug },
+  ]
+})
 
 const activeShares = computed(() =>
   shareStore.shares.filter(s => s.revokedAt === null && !isShareExpired(s))
@@ -212,6 +325,19 @@ async function copyUrl(share: ShareInfo) {
   }
 }
 
+async function copyQuickItem(key: string, value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    copiedQuickKey.value = key
+    if (quickCopyTimer) clearTimeout(quickCopyTimer)
+    quickCopyTimer = setTimeout(() => {
+      copiedQuickKey.value = null
+    }, 1500)
+  } catch {
+    toast.show('Failed to copy', 'error')
+  }
+}
+
 async function revokeShare(id: number) {
   try {
     await shareStore.revokeShares(props.entrySlug, [id])
@@ -222,19 +348,37 @@ async function revokeShare(id: number) {
   }
 }
 
+function extractErrorMessage(err: unknown): string {
+  const apiErr = err as {
+    response?: { data?: { error?: { message?: string }; detail?: string } }
+    message?: string
+  } | null
+  return (
+    apiErr?.response?.data?.error?.message ||
+    apiErr?.response?.data?.detail ||
+    apiErr?.message ||
+    'Failed to create link'
+  )
+}
+
 async function createLink() {
+  if (props.isExpired) return
   creating.value = true
+  createError.value = ''
   try {
-    const maxViews = maxViewsOption.value === 'unlimited' ? undefined : parseInt(maxViewsOption.value)
-    const result = await shareStore.createShare(props.entrySlug, expiresIn.value, maxViews)
+    const maxViews = maxViewsOption.value === 'unlimited' ? undefined : parseInt(maxViewsOption.value, 10)
+    const expiresInPayload = expiresIn.value === 'never' ? '0' : expiresIn.value
+    const result = await shareStore.createShare(props.entrySlug, expiresInPayload, maxViews)
     newlyCreatedId.value = result.id
     currentView.value = 'list'
     emit('created')
     setTimeout(() => {
       newlyCreatedId.value = null
     }, 500)
-  } catch {
-    toast.show('Failed to create link', 'error')
+  } catch (err) {
+    const message = extractErrorMessage(err)
+    createError.value = message
+    toast.show(message, 'error')
   } finally {
     creating.value = false
   }
@@ -245,7 +389,14 @@ function emitClose() {
 }
 
 onMounted(() => {
-  shareStore.fetchShares(props.entrySlug)
+  if (props.canManageLinks) {
+    shareStore.fetchShares(props.entrySlug)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer)
+  if (quickCopyTimer) clearTimeout(quickCopyTimer)
 })
 </script>
 
@@ -313,9 +464,29 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 24px 16px;
+  gap: 10px;
+  padding: 16px;
   color: var(--c-text-secondary);
+}
+
+.share-readonly-note {
+  padding: 4px 16px 10px;
+  font-size: 12px;
+  color: var(--c-text-secondary);
+}
+
+.share-expired-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--c-warning, #d97706);
+  text-align: center;
+}
+
+.create-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-error);
+  word-break: break-word;
 }
 
 .create-share-btn,
@@ -339,7 +510,9 @@ onMounted(() => {
   background: var(--c-accent-secondary);
 }
 
-.create-link-btn:disabled {
+.create-share-btn:disabled,
+.create-link-btn:disabled,
+.create-new-link-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -393,7 +566,8 @@ onMounted(() => {
   display: block;
 }
 
-.copy-btn {
+.copy-btn,
+.quick-copy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -407,12 +581,14 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.copy-btn:hover {
+.copy-btn:hover,
+.quick-copy-btn:hover {
   color: var(--c-text);
   background: var(--c-surface-lower);
 }
 
-.copy-btn.copied {
+.copy-btn.copied,
+.quick-copy-btn.copied {
   color: var(--c-success);
 }
 
@@ -483,6 +659,9 @@ onMounted(() => {
 .share-footer {
   padding: 8px 16px;
   border-top: 1px solid var(--c-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .create-new-link-btn {
@@ -492,10 +671,42 @@ onMounted(() => {
   font-size: var(--font-sm);
   cursor: pointer;
   padding: 4px 0;
+  text-align: left;
 }
 
 .create-new-link-btn:hover {
   color: var(--c-accent-secondary);
+}
+
+.quick-copy-section {
+  border-top: 1px solid var(--c-border);
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quick-copy-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.quick-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-copy-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-text-secondary);
+  width: 32px;
+  flex-shrink: 0;
 }
 
 .create-view .share-header {
@@ -521,10 +732,10 @@ onMounted(() => {
 }
 
 .create-form {
-  padding: 16px;
+  padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .form-label {
@@ -536,22 +747,36 @@ onMounted(() => {
   font-weight: 500;
 }
 
-.expires-select,
-.max-views-select {
-  background: var(--c-surface-lower);
-  border: 1px solid var(--c-border);
-  border-radius: 6px;
-  padding: 8px 12px;
-  font-size: var(--font-sm);
-  color: var(--c-text);
-  cursor: pointer;
-  appearance: auto;
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.expires-select:focus,
-.max-views-select:focus {
+.pill-option {
+  flex: 1 1 auto;
+  min-width: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-surface-lower);
+  color: var(--c-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+
+.pill-option:hover {
+  border-color: var(--c-border-strong);
+  color: var(--c-text);
+}
+
+.pill-option.active {
+  background: var(--c-accent);
   border-color: var(--c-accent);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--c-glow);
+  color: var(--text-on-accent);
+  font-weight: 600;
 }
 </style>
