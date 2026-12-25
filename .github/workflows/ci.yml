@@ -15,12 +15,6 @@ on:
     paths-ignore:
       - ".agents/lock.json"
       - ".agents/archive/**"
-  pull_request:
-    branches:
-      - main
-    paths-ignore:
-      - ".agents/lock.json"
-      - ".agents/archive/**"
   workflow_dispatch:
     inputs:
       force_full:
