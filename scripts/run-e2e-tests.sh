@@ -157,6 +157,18 @@ if [ "$HEALTH_OK" -ne 1 ]; then
 fi
 echo "✓ Backend healthy at ${BASE_URL}/health (PID: $SERVER_PID)"
 
+# contract: G11-C3
+# Optionally seed ephemeral backend via scripts/seed-debug.py (alice/bob/carol/dave, teams, sample entries, OAuth client 'mcp')
+if [ "${E2E_SEED:-0}" = "1" ]; then
+    echo "→ Seeding ephemeral backend via scripts/seed-debug.py ${BASE_URL}"
+    if ! "$PYTHON" "$REPO_ROOT/scripts/seed-debug.py" "$BASE_URL"; then
+        echo "FATAL: seed-debug.py failed; server log:" >&2
+        tail -40 "$SERVER_LOG" >&2 || true
+        exit 1
+    fi
+    echo "✓ Ephemeral backend seeded"
+fi
+
 # Build Playwright argument list
 PW_ARGS=()
 if [ -n "${E2E_PROJECT:-}" ]; then
