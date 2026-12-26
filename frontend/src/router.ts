@@ -114,7 +114,7 @@ export function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: 
 }
 
 // contract: G11-C2
-const AUTH_GUARDED_PATHS = new Set(['/publish', '/settings', '/stars', '/teams'])
+export const AUTH_GUARDED_PATHS = new Set(['/publish', '/settings', '/stars', '/teams'])
 
 router.beforeEach(async (to) => {
   isNavigating.value = true
