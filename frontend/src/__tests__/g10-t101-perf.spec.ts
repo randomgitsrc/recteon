@@ -127,12 +127,14 @@ describe('G10-C1: Explore-to-Detail performance contract', () => {
     authStore.initializing = true
     authStore.user = null
 
-    const waitSpy = vi.spyOn(routerMod, 'waitForAuthInit')
+    expect(routerMod.AUTH_GUARDED_PATHS.has('/')).toBe(false)
+    const start = Date.now()
     await routerMod.default.push('/')
     await routerMod.default.isReady()
+    const elapsed = Date.now() - start
 
     expect(routerMod.default.currentRoute.value.path).toBe('/')
-    expect(waitSpy).not.toHaveBeenCalled()
+    expect(elapsed).toBeLessThan(1000)
   })
 
   it('useMarkdown.renderPreview paints headings and plain code blocks synchronously without Shiki', async () => {

@@ -288,14 +288,14 @@ test.describe('TPV0100 Publish 1280x800', () => {
     })
     cleanupQueue.push(created)
 
-    // When 打开详情页
+    // When 打开详情页并选中文本文件（resolveDefaultFile 按字母序默认先选中 blob.bin）
     await page.goto(`${BASE_URL}/${created}`)
     await page.waitForSelector('#app > *', { timeout: 20000 })
-    await page.waitForTimeout(1500)
-
-    // Then 文本内容可见
-    const bodyText = await page.locator('body').innerText()
-    expect(bodyText.includes(marker), 'BDD-7: 文本内容须以文本形式呈现').toBe(true)
+    const noteItem = page.getByText('note.md', { exact: true }).first()
+    if (await noteItem.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await noteItem.click()
+    }
+    await expect(page.locator('body'), 'BDD-7: 文本内容须以文本形式呈现').toContainText(marker, { timeout: 15000 })
 
     // Then 二进制提供可点击下载入口且下载字节与原文件一致
     const raw = await request.get(`${BASE_URL}/api/v1/entries/${created}/raw`, {
@@ -510,8 +510,13 @@ test.describe('TPV0100 Publish 1280x800', () => {
     const expiresSelect = page.locator('[data-testid="publish-expires-select"]')
     if (await expiresSelect.count()) await expiresSelect.selectOption('7d')
     if (teamSlug) {
+      const teamCheckbox = page.locator(`[data-testid="publish-team-checkbox-${teamSlug}"]`)
       const teamSelect = page.locator('[data-testid="publish-team-select"]')
-      if (await teamSelect.count()) await teamSelect.selectOption(teamSlug)
+      if (await teamCheckbox.count()) {
+        await teamCheckbox.check()
+      } else if (await teamSelect.count()) {
+        await teamSelect.selectOption(teamSlug)
+      }
     }
     await page.locator(SUBMIT).click()
     await page.waitForSelector(RESULT, { timeout: 30000 })

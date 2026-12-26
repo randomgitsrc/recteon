@@ -162,9 +162,11 @@ export function buildEntryPayload(
     tags: input.tags ?? [],
     expires_in: expiresIn,
     files: (input.files ?? []).map(f => {
+      const effectivePath = (f.path ?? '').trim() || f.filename
+      const derivedFilename = effectivePath.split('/').filter(Boolean).pop() || f.filename
       const entry: CreateEntryRequestPayload['files'][number] = {
-        filename: f.filename,
-        path: (f.path ?? '').trim() || f.filename,
+        filename: derivedFilename,
+        path: effectivePath,
       }
       if (f.isBinary) {
         entry.content_base64 = f.encoded ?? ''

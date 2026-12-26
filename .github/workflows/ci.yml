@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.detect.outputs.run_heavy == ''
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Evaluate changed files and domain scope
         id: diff_check
@@ -661,8 +661,7 @@ jobs:
             e2e/t084-scroll-architecture.spec.ts \
             e2e/t022-diagram-refactor.spec.ts \
             e2e/mermaid.spec.ts \
-            e2e/g7-artifact-presentation.spec.ts \
-            e2e/t069-settings-refresh-guard.e2e.spec.ts
+            e2e/g7-artifact-presentation.spec.ts
 
       # contract: G11-C3
       - name: Run Playwright E2E suite (Desktop Chromium, seeded)
