@@ -30,7 +30,7 @@ const emit = defineEmits<{
   'navigate-file': [fileId: number]
 }>()
 
-const { render } = useMarkdown()
+const { render, renderPreview } = useMarkdown()
 const themeStore = useThemeStore()
 const { theme } = storeToRefs(themeStore)
 
@@ -104,12 +104,24 @@ async function renderContent() {
   const myToken = ++renderToken
   isLoading.value = true
   try {
+    let needsAsyncHighlight = true
+    if (typeof renderPreview === 'function') {
+      const preview = renderPreview(props.content, props.pathMap ?? null, props.slug ?? '')
+      if (myToken !== renderToken) return
+      headings.value = preview.headings
+      blocks.value = preview.blocks
+      emit('headings', preview.headings)
+      needsAsyncHighlight = preview.hasCodeBlocks
+    }
+    if (!needsAsyncHighlight) return
     const themeName = theme.value === 'dark' ? 'github-dark' : 'github-light'
     const result = await render(props.content, themeName, props.pathMap ?? null, props.slug ?? '')
     if (myToken !== renderToken) return
     headings.value = result.headings
     blocks.value = result.blocks
-    emit('headings', result.headings)
+    if (typeof renderPreview !== 'function') {
+      emit('headings', result.headings)
+    }
   } catch (err) {
     if (myToken === renderToken) console.error('Markdown render failed:', err)
   } finally {

@@ -147,17 +147,72 @@
   </aside>
 </template>
 
+<script lang="ts">
+import { defineAsyncComponent, defineComponent, h } from 'vue'
+import type { AsyncComponentLoader, Component } from 'vue'
+
+const AsyncViewerLoading = defineComponent({
+  name: 'AsyncViewerLoading',
+  setup() {
+    return () =>
+      h('div', { class: 'loading-state', 'data-testid': 'viewer-loading' }, [
+        h('div', { class: 'skeleton-content' }, [
+          h('div', { class: 'skeleton-bar skeleton-content-block' }),
+        ]),
+      ])
+  },
+})
+
+const AsyncViewerError = defineComponent({
+  name: 'AsyncViewerError',
+  setup() {
+    return () =>
+      h('div', { class: 'error-state', role: 'alert', 'data-testid': 'viewer-load-error' }, [
+        h('p', '内容渲染组件加载失败，请检查网络后重试。'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-primary',
+            style: 'margin-top: 12px',
+            onClick: () => window.location.reload(),
+          },
+          '重新加载',
+        ),
+      ])
+  },
+})
+
+function createResilientViewer(loader: AsyncComponentLoader<Component>) {
+  return defineAsyncComponent({
+    loader,
+    loadingComponent: AsyncViewerLoading,
+    errorComponent: AsyncViewerError,
+    delay: 150,
+    timeout: 20000,
+    onError(_error, retry, fail, attempts) {
+      if (attempts <= 2) {
+        setTimeout(() => retry(), 400 * attempts)
+      } else {
+        fail()
+      }
+    },
+  })
+}
+
+const CodeViewer = createResilientViewer(() => import('@/components/CodeViewer.vue'))
+const MarkdownViewer = createResilientViewer(() => import('@/components/MarkdownViewer.vue'))
+const HtmlViewer = createResilientViewer(() => import('@/components/HtmlViewer.vue'))
+const ImageViewer = createResilientViewer(() => import('@/components/ImageViewer.vue'))
+const BinaryFileCard = createResilientViewer(() => import('@/components/BinaryFileCard.vue'))
+const TableView = createResilientViewer(() => import('@/components/TableView.vue'))
+const TreeView = createResilientViewer(() => import('@/components/TreeView.vue'))
+</script>
+
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, inject, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue'
 import FileTree from '@/components/FileTree.vue'
 import TocNav from '@/components/TocNav.vue'
-const CodeViewer = defineAsyncComponent(() => import('@/components/CodeViewer.vue'))
-const MarkdownViewer = defineAsyncComponent(() => import('@/components/MarkdownViewer.vue'))
-const HtmlViewer = defineAsyncComponent(() => import('@/components/HtmlViewer.vue'))
-const ImageViewer = defineAsyncComponent(() => import('@/components/ImageViewer.vue'))
-const BinaryFileCard = defineAsyncComponent(() => import('@/components/BinaryFileCard.vue'))
-const TableView = defineAsyncComponent(() => import('@/components/TableView.vue'))
-const TreeView = defineAsyncComponent(() => import('@/components/TreeView.vue'))
 import EntryMetaTagsBar from '@/components/EntryMetaTagsBar.vue'
 import { AlertCircle as AlertCircleIcon } from 'lucide-vue-next'
 import type { Entry, File, Team, TocHeading } from '@/types'

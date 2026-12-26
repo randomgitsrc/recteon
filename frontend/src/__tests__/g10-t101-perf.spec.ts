@@ -119,6 +119,32 @@ describe('G10-C1: Explore-to-Detail performance contract', () => {
     await expect(promise).resolves.toBeUndefined()
   })
 
+  it('useMarkdown.renderPreview paints headings and plain code blocks synchronously without Shiki', async () => {
+    const { useMarkdown } = await import('@/composables/useMarkdown')
+    const { renderPreview } = useMarkdown()
+
+    const preview = renderPreview('# Title\n\nParagraph text.\n\n```ts\nconst x = 1\n```')
+    expect(preview.hasCodeBlocks).toBe(true)
+    expect(preview.headings.length).toBe(1)
+    expect(preview.headings[0].text).toBe('Title')
+    const html = preview.blocks
+      .filter((b): b is { type: 'html'; html: string } => b.type === 'html')
+      .map((b) => b.html)
+      .join('')
+    expect(html).toContain('Title')
+    expect(html).toContain('Paragraph text.')
+    expect(html).toContain('const x = 1')
+  })
+
+  it('useMarkdown.renderPreview marks hasCodeBlocks=false for prose-only markdown', async () => {
+    const { useMarkdown } = await import('@/composables/useMarkdown')
+    const { renderPreview } = useMarkdown()
+
+    const preview = renderPreview('# Pure Prose\n\nNo fenced code blocks here.')
+    expect(preview.hasCodeBlocks).toBe(false)
+    expect(preview.headings[0].text).toBe('Pure Prose')
+  })
+
   it('DiagramBlock caches getDiagramConfig across multiple mounted diagram blocks', async () => {
     const { api } = await import('@/api/client')
     const spy = vi.spyOn(api, 'getDiagramConfig').mockResolvedValue({ sanitize_enabled: true })

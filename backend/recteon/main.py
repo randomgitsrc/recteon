@@ -335,6 +335,8 @@ def create_app(
         ):
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
+            if path.startswith("/assets/") and response.status_code == 200:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             if has_share_param or is_slug_display_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
                 response.headers["X-Robots-Tag"] = "noindex, nofollow"

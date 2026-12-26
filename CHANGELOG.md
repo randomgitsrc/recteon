@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-26
+
+### Fixed
+- **彻底解决详情页白屏与重型静态依赖阻塞（P0）**：将 `useMermaid.ts`、`useMarkdown.ts` 与 `CodeViewer.vue` 中对 `mermaid` 和 `useShiki` 的静态导入全部改为按需动态 `import()`；`MarkdownViewer` 首屏同步渲染正文、标题、目录、表格、KaTeX 公式与纯文本代码块，Shiki 仅在存在代码块时于后台渐进升级语法高亮，Mermaid 仅在实际包含图表时加载，且所有异步高亮/图表路径均内置异常降级保护，杜绝单块失败导致正文白屏。
+- **详情页异步视图容错与自动重试**：`EntryDetailContent.vue` 将 `defineAsyncComponent` 提升至模块作用域，统一接入 2 次指数退避自动重试、轻量加载骨架与可一键重试的错误回退界面，消除偶发网络抖动或分片加载失败时的静默空白。
+- **修复生产环境 `/assets/*` 缺少不可变缓存头**：后端安全中间件为 HTTP 200 的 `/assets/*` 带哈希静态资源显式附加 `Cache-Control: public, max-age=31536000, immutable`，消除二次访问重复拉取全量 JS/CSS 的带宽开销。
+
+### Improved
+- **公开页面路由零阻塞加载**：`frontend/src/router.ts` 仅对需登录鉴权的路由（`/`、`/publish`、`/settings`、`/stars`、`/teams`）等待 `waitForAuthInit`，`/explore` 与 `/:slug` 详情页不再被 `/api/v1/auth/me` 串行阻塞，首屏立即与鉴权并行拉取业务数据。
+- **升级前端产物门禁（`frontend/scripts/check-bundle-budget.mjs`）**：修正压缩后静态导入正则以精确追踪完整传递依赖图，新增对 `MarkdownViewer-*.js` 与 `CodeViewer-*.js` 的静态导入纯净度校验（严禁静态引入 `shiki` / `zsh` / `mermaid` / `wasm`）及 `MarkdownViewer` gzip 体积预算上限（`<= 150 KB`）。
+
 ## [0.1.10] - 2026-12-26
 
 ### Fixed
