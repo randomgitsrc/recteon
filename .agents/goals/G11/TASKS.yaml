@@ -78,7 +78,7 @@ tasks:
   - id: T114
     milestone: G11
     title: "ISS-05b: Decompose backend/recteon/services/entry_service.py into backend/recteon/services/entry/ modules with full compatibility"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/recteon/services/entry_service.py
       - backend/recteon/services/entry/**
