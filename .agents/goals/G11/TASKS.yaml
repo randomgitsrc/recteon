@@ -37,7 +37,7 @@ tasks:
   - id: T111
     milestone: G11
     title: "ISS-01 & ISS-04: Sync FRONTEND_ROUTES with router contract test and enforce fail-fast RECTEON_IMAGE_TAG"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - backend/recteon/main.py
       - backend/tests/test_tpv0107_fitness.py

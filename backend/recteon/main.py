@@ -24,8 +24,19 @@ from recteon.security.credential import CREDENTIAL_PREFIXES
 
 logger = logging.getLogger(__name__)
 
+# contract: G11-C1
 FRONTEND_ROUTES = frozenset(
-    {"", "explore", "login", "settings", "settings/apikeys", "oauth/authorize"}
+    {
+        "",
+        "explore",
+        "publish",
+        "settings",
+        "settings/apikeys",
+        "stars",
+        "teams",
+        "admin",
+        "oauth/authorize",
+    }
 )
 
 

@@ -139,11 +139,22 @@ def test_bdd_3_security_invariants_and_zero_expired_status():
 
 def test_bdd_43_frontend_routes_contains_settings_and_oauth_authorize():
     """BDD-43: FRONTEND_ROUTES includes both 'settings' and 'oauth/authorize'."""
+    # contract: G11-C1
     from recteon.main import FRONTEND_ROUTES
 
     assert "settings" in FRONTEND_ROUTES, "FRONTEND_ROUTES missing 'settings'"
     assert "oauth/authorize" in FRONTEND_ROUTES, "FRONTEND_ROUTES missing 'oauth/authorize'"
     expected = frozenset(
-        {"", "explore", "login", "settings", "settings/apikeys", "oauth/authorize"}
+        {
+            "",
+            "explore",
+            "publish",
+            "settings",
+            "settings/apikeys",
+            "stars",
+            "teams",
+            "admin",
+            "oauth/authorize",
+        }
     )
     assert expected == FRONTEND_ROUTES

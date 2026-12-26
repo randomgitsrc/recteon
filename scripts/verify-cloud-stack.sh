@@ -35,13 +35,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# contract: G11-C4
 # 1. Generate isolated .env.cloud.verify from the official template
-python3 - "$REPO_ROOT/deploy/.env.cloud.example" "$ENV_FILE" "$BASE_URL" << 'PY'
+python3 - "$REPO_ROOT/deploy/.env.cloud.example" "$ENV_FILE" "$BASE_URL" "$REPO_ROOT/VERSIONS.json" "${RECTEON_IMAGE_TAG:-}" << 'PY'
+import json
+import re
 import secrets
 import sys
 from pathlib import Path
 
-template_path, out_path, base_url = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+template_path, out_path, base_url, versions_path, env_tag = (
+    Path(sys.argv[1]),
+    Path(sys.argv[2]),
+    sys.argv[3],
+    Path(sys.argv[4]),
+    sys.argv[5],
+)
+image_tag = env_tag or json.loads(versions_path.read_text(encoding="utf-8"))["recteon"]
 text = template_path.read_text(encoding="utf-8")
 replacements = {
     "RECTEON_DOMAIN=hub.recteon.com": "RECTEON_DOMAIN=127.0.0.1",
@@ -56,6 +66,10 @@ replacements = {
 for old, new in replacements.items():
     assert old in text, f"Expected template line not found: {old}"
     text = text.replace(old, new, 1)
+if re.search(r"^RECTEON_IMAGE_TAG=.*$", text, re.MULTILINE):
+    text = re.sub(r"^RECTEON_IMAGE_TAG=.*$", f"RECTEON_IMAGE_TAG={image_tag}", text, count=1, flags=re.MULTILINE)
+else:
+    text = f"RECTEON_IMAGE_TAG={image_tag}\n" + text
 out_path.write_text(text, encoding="utf-8")
 PY
 chmod 600 "$ENV_FILE"
