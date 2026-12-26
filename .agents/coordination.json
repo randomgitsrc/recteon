@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G11/T998": {
-      "acquired_at": "2026-12-26T17:15:58Z",
-      "base_sha": "cddaa6c161b8101938c56a4c69242b4ff2a3bc21",
-      "expires_at": "2026-12-26T18:00:58Z",
-      "goal_id": "G11",
-      "heartbeat_at": "2026-12-26T17:15:58Z",
-      "lease_epoch": 212,
-      "owner": "g11-auditor-t998-r2",
-      "plan_revision": 8,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T998"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 8,
   "plan_revisions": [

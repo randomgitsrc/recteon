@@ -125,7 +125,7 @@ tasks:
   - id: T998
     milestone: G11
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G11/GOAL.md
       - README.md
