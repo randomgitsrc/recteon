@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-26
+
+### Improved
+- **详情页首屏性能与导航体验（Explore → Detail）**：重型渲染器改为 `defineAsyncComponent` 懒加载，并在 Vite 中按 Shiki / Mermaid / KaTeX / Markdown / Vue 拆分 `manualChunks`（`EntryDetailView` 主包体积大幅下降）；新增路由切换顶部进度条并修复 `waitForAuthInit` 初始化顺序隐患；Markdown 代码块高亮改为 `Promise.all` 并行执行，缓存 Mermaid 主题初始化与图表配置；Axios 默认超时收敛至 15s。
+- **体系性层级、断点与移动端 6 槽位底栏重构**：建立统一的 `--z-*` CSS 层级标尺并修正分享水印层级与移动端底部避让；统一 `layout.css` 与 `SettingsView` 响应式断点；重构 `EntryDetailMobileBar` 为严格 6 槽位布局（保留 `Files` 与 `TOC` 为两个独立按钮，右侧固定 `More (⋯)` 并将 `Source/Rendered`、`Line Wrap`、`Fullscreen` 收纳至 `OverflowMenu` 抽屉）。
+- **多团队可见性菜单统一交互重构**：`VisibilityMenu` 改为无条件 `<Teleport to="body">`，桌面端支持可视区自动翻转与边界防溢出、面板内容可滚动，并以统一的多团队勾选清单替换重复的单团队按钮；`EntryMetaTagsBar` 补充移动端团队标签与快捷移除操作。
+
+### Fixed
+- **消除详情页无效 404 请求**：加载条目文件前先校验文件索引，消除无意义的 `GET .../files/0/content` 404 请求。
+- **修复移动端遮挡、裁剪与目录抽屉关闭问题**：修复 `DiagramBlock` 裁剪与 `ShareDialog` 左边界溢出；修复 `TocNav` 点击标题后触发 `select` 事件以自动收起移动端目录抽屉。
+- **修复列表页多团队菜单点击穿透与提示缺陷**：移除 `EntryCard` / `EntryListRow` 上阻碍复选框交互的 `.prevent` 修饰符与 `.card-actions` 层叠陷阱；修复 `EntryListView` 在 `kind === 'teams'` 时的 Toast 提示，并为 `removeFromTeam` 补充 `inFlight` 防重入保护与 `teamId` 同步。
+
 ## [0.1.8] - 2026-12-25
 
 ### Added
