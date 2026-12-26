@@ -21,9 +21,21 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick } from 'vue'
-import { useShiki } from '@/composables/useShiki'
 import { useThemeStore } from '@/stores/theme'
 import { storeToRefs } from 'pinia'
+
+let shikiHighlightFnPromise: Promise<(code: string, lang: string, theme: 'github-dark' | 'github-light') => Promise<string>> | null = null
+function loadShikiHighlight() {
+  if (!shikiHighlightFnPromise) {
+    shikiHighlightFnPromise = import('@/composables/useShiki')
+      .then((mod) => mod.useShiki().highlight)
+      .catch((err) => {
+        shikiHighlightFnPromise = null
+        throw err
+      })
+  }
+  return shikiHighlightFnPromise
+}
 
 const props = defineProps<{
   content: string
@@ -38,7 +50,6 @@ defineEmits<{
   'toggle-wrap': []
 }>()
 
-const { highlight } = useShiki()
 const themeStore = useThemeStore()
 const { theme } = storeToRefs(themeStore)
 
@@ -84,24 +95,34 @@ watch(() => highlightedCode.value, () => {
   syncLineHeights()
 })
 
+let highlightToken = 0
+
 async function doHighlight() {
+  const myToken = ++highlightToken
   if (!props.content) {
     highlightedCode.value = ''
     return
   }
 
+  // Render readable plain code immediately so content never blocks on Shiki/WASM
+  highlightedCode.value = `<pre><code>${escapeHtml(props.content)}</code></pre>`
   isHighlighting.value = true
   try {
-    highlightedCode.value = await highlight(
+    const highlight = await loadShikiHighlight()
+    const result = await highlight(
       props.content,
       language.value,
       theme.value === 'dark' ? 'github-dark' : 'github-light'
     )
+    if (myToken !== highlightToken) return
+    highlightedCode.value = result
   } catch (err) {
-    console.error('Highlight error:', err)
-    highlightedCode.value = `<pre><code>${escapeHtml(props.content)}</code></pre>`
+    if (myToken === highlightToken) {
+      console.error('Highlight error:', err)
+      highlightedCode.value = `<pre><code>${escapeHtml(props.content)}</code></pre>`
+    }
   } finally {
-    isHighlighting.value = false
+    if (myToken === highlightToken) isHighlighting.value = false
   }
 }
 

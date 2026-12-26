@@ -113,18 +113,22 @@ export function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: 
   })
 }
 
+const AUTH_GUARDED_PATHS = new Set(['/', '/publish', '/settings', '/stars', '/teams'])
+
 router.beforeEach(async (to) => {
   isNavigating.value = true
   try {
+    if (!AUTH_GUARDED_PATHS.has(to.path)) {
+      return
+    }
     const authStore = useAuthStore()
     if (authStore.authState === 'loading') {
       await waitForAuthInit(authStore, 5000)
     }
     if (to.path === '/') {
       if (authStore.authState === 'authenticated') return { path: '/explore', query: to.query }
-    }
-    if (to.path === '/publish' || to.path === '/settings' || to.path === '/stars' || to.path === '/teams') {
-      if (authStore.authState !== 'authenticated') return '/'
+    } else if (authStore.authState !== 'authenticated') {
+      return '/'
     }
   } catch (err) {
     isNavigating.value = false

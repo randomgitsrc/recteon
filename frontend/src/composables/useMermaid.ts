@@ -1,13 +1,26 @@
-import mermaid from 'mermaid'
 import { ref } from 'vue'
 
 const MERMAID_TIMEOUT = 5000 // 5 seconds
 let lastInitializedTheme: 'dark' | 'light' | null = null
+let mermaidPromise: Promise<typeof import('mermaid')['default']> | null = null
+
+function getMermaid(): Promise<typeof import('mermaid')['default']> {
+  if (!mermaidPromise) {
+    mermaidPromise = import('mermaid')
+      .then((mod) => mod.default)
+      .catch((err) => {
+        mermaidPromise = null
+        throw err
+      })
+  }
+  return mermaidPromise
+}
 
 export function useMermaid() {
   const isInitialized = ref(false)
 
   async function init(theme: 'dark' | 'light') {
+    const mermaid = await getMermaid()
     if (lastInitializedTheme === theme) {
       isInitialized.value = true
       return
@@ -60,6 +73,7 @@ export function useMermaid() {
   }
 
   async function render(id: string, code: string, theme: 'dark' | 'light'): Promise<string> {
+    const mermaid = await getMermaid()
     await init(theme)
 
     return new Promise((resolve, reject) => {

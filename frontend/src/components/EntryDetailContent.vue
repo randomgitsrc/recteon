@@ -148,16 +148,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, inject, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue'
 import FileTree from '@/components/FileTree.vue'
+import {
+  AsyncCodeViewer as CodeViewer,
+  AsyncMarkdownViewer as MarkdownViewer,
+  AsyncHtmlViewer as HtmlViewer,
+  AsyncImageViewer as ImageViewer,
+  AsyncBinaryFileCard as BinaryFileCard,
+  AsyncTableView as TableView,
+  AsyncTreeView as TreeView,
+} from '@/utils/async-viewer'
 import TocNav from '@/components/TocNav.vue'
-const CodeViewer = defineAsyncComponent(() => import('@/components/CodeViewer.vue'))
-const MarkdownViewer = defineAsyncComponent(() => import('@/components/MarkdownViewer.vue'))
-const HtmlViewer = defineAsyncComponent(() => import('@/components/HtmlViewer.vue'))
-const ImageViewer = defineAsyncComponent(() => import('@/components/ImageViewer.vue'))
-const BinaryFileCard = defineAsyncComponent(() => import('@/components/BinaryFileCard.vue'))
-const TableView = defineAsyncComponent(() => import('@/components/TableView.vue'))
-const TreeView = defineAsyncComponent(() => import('@/components/TreeView.vue'))
 import EntryMetaTagsBar from '@/components/EntryMetaTagsBar.vue'
 import { AlertCircle as AlertCircleIcon } from 'lucide-vue-next'
 import type { Entry, File, Team, TocHeading } from '@/types'

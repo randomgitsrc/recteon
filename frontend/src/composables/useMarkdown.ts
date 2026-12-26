@@ -6,7 +6,19 @@ import mkFootnote from 'markdown-it-footnote'
 import mkSub from 'markdown-it-sub'
 import mkSup from 'markdown-it-sup'
 import type { TocHeading, MarkdownBlock, MarkdownBlocksResult } from '@/types'
-import { useShiki } from './useShiki'
+type HighlightCodeFn = (code: string, lang: string, theme: 'github-dark' | 'github-light') => Promise<string>
+let shikiHighlightPromise: Promise<HighlightCodeFn> | null = null
+function loadShikiHighlightCode(): Promise<HighlightCodeFn> {
+  if (!shikiHighlightPromise) {
+    shikiHighlightPromise = import('./useShiki')
+      .then((mod) => mod.useShiki().highlightCode)
+      .catch((err) => {
+        shikiHighlightPromise = null
+        throw err
+      })
+  }
+  return shikiHighlightPromise
+}
 import { resolvePath } from '@/utils/path-map'
 import type { PathMap } from '@/utils/path-map'
 
@@ -58,7 +70,6 @@ export function useMarkdown() {
   md.use(mkFootnote)
   md.use(mkSub)
   md.use(mkSup)
-  const { highlightCode } = useShiki()
 
   // Front matter extraction regex - must be at the very beginning of the file
   // Note: no /m flag so ^ matches only start of string, not each line
@@ -151,12 +162,11 @@ export function useMarkdown() {
     return doc.body.innerHTML
   }
 
-  async function render(
+  function parseMarkdownPass(
     content: string,
-    theme: 'github-dark' | 'github-light',
     pathMap: PathMap | null = null,
     slug: string = '',
-  ): Promise<MarkdownRenderResult> {
+  ) {
     const headings: TocHeading[] = []
     // 全局唯一 ID 分配：记录**最终 ID**而非基础 slug 的次数。
     // 只数基础 slug 会出现「## foo / ## foo / ## foo-1」→ foo / foo-1 / foo-1 的碰撞，
@@ -437,68 +447,18 @@ export function useMarkdown() {
     // Restore fence renderer
     md.renderer.rules.fence = originalFence
 
-    // Second pass: build blocks array from html + placeholders (highlight concurrently)
-    const parts = html.split(/<!--CODE_BLOCK_(\d+)-->/)
-    const blockPromises: Array<Promise<MarkdownBlock[]>> = []
-    for (let i = 0; i < parts.length; i++) {
-      if (i % 2 === 0) {
-        // Re-split each html segment on raw-SVG placeholders so every extracted
-        // <svg> becomes its own html block (individually sanitized, rendered in
-        // place as an inline illustration).
-        const segmentBlocks: MarkdownBlock[] = []
-        const svgParts = parts[i].split(/<!--RAW_SVG_(\d+)-->/)
-        for (let j = 0; j < svgParts.length; j++) {
-          if (j % 2 === 0) {
-            const segment = svgParts[j].trim()
-            if (segment) {
-              segmentBlocks.push({ type: 'html', html: segment })
-            }
-          } else {
-            const svgIdx = parseInt(svgParts[j])
-            const rawSvg = rawSvgChunks[svgIdx]
-            if (rawSvg) {
-              segmentBlocks.push({ type: 'html', html: rawSvg })
-            }
-          }
-        }
-        blockPromises.push(Promise.resolve(segmentBlocks))
-      } else {
-        const blockIdx = parseInt(parts[i])
-        const codeBlock = codeBlocks[blockIdx]
-        if (codeBlock.lang === 'mermaid' || codeBlock.lang === 'plantuml' || codeBlock.lang === 'svg') {
-          const highlightLang = codeBlock.lang === 'svg' ? 'xml' : codeBlock.lang === 'mermaid' ? 'mermaid' : 'text'
-          blockPromises.push(
-            highlightCode(codeBlock.code, highlightLang, theme).then((codeViewHtml): MarkdownBlock[] => [{
-              type: 'diagram',
-              lang: codeBlock.lang as 'mermaid' | 'plantuml' | 'svg',
-              code: codeBlock.code,
-              codeViewHtml,
-              index: codeBlock.index,
-            }]),
-          )
-        } else {
-          blockPromises.push(
-            highlightCode(codeBlock.code, codeBlock.lang, theme)
-              .then((highlighted): MarkdownBlock[] => [{
-                type: 'html',
-                html: buildCodeBlockWrapper(codeBlock.lang, codeBlock.code, highlighted, escapeHtmlAttribute),
-              }])
-              .catch((): MarkdownBlock[] => [{
-                type: 'html',
-                html: buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute),
-              }]),
-          )
-        }
-      }
-    }
-    const blocks: MarkdownBlock[] = (await Promise.all(blockPromises)).flat()
+    return { html, headings, codeBlocks, frontMatterHtml, rawSvgChunks }
+  }
 
-    // Prepend front matter as html block if present
+  function finalizeBlocks(
+    blocks: MarkdownBlock[],
+    frontMatterHtml: string,
+    pathMap: PathMap | null,
+    slug: string,
+  ): MarkdownBlock[] {
     if (frontMatterHtml) {
       blocks.unshift({ type: 'html', html: frontMatterHtml })
     }
-
-    // Sanitize html blocks
     for (const block of blocks) {
       if (block.type === 'html') {
         block.html = DOMPurify.sanitize(block.html, {
@@ -507,8 +467,6 @@ export function useMarkdown() {
         })
       }
     }
-
-    // Post-DOMPurify DOM walk for raw HTML refs
     if (pathMap && slug) {
       for (const block of blocks) {
         if (block.type === 'html') {
@@ -516,9 +474,133 @@ export function useMarkdown() {
         }
       }
     }
+    return blocks
+  }
+
+  function splitHtmlSegments(part: string, rawSvgChunks: string[]): MarkdownBlock[] {
+    const segmentBlocks: MarkdownBlock[] = []
+    const svgParts = part.split(/<!--RAW_SVG_(\d+)-->/)
+    for (let j = 0; j < svgParts.length; j++) {
+      if (j % 2 === 0) {
+        const segment = svgParts[j].trim()
+        if (segment) {
+          segmentBlocks.push({ type: 'html', html: segment })
+        }
+      } else {
+        const svgIdx = parseInt(svgParts[j])
+        const rawSvg = rawSvgChunks[svgIdx]
+        if (rawSvg) {
+          segmentBlocks.push({ type: 'html', html: rawSvg })
+        }
+      }
+    }
+    return segmentBlocks
+  }
+
+  function renderPreview(
+    content: string,
+    pathMap: PathMap | null = null,
+    slug: string = '',
+  ): MarkdownRenderResult & { hasCodeBlocks: boolean } {
+    const { html, headings, codeBlocks, frontMatterHtml, rawSvgChunks } = parseMarkdownPass(content, pathMap, slug)
+    const parts = html.split(/<!--CODE_BLOCK_(\d+)-->/)
+    const blocks: MarkdownBlock[] = []
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 0) {
+        blocks.push(...splitHtmlSegments(parts[i], rawSvgChunks))
+      } else {
+        const blockIdx = parseInt(parts[i])
+        const codeBlock = codeBlocks[blockIdx]
+        if (codeBlock.lang === 'mermaid' || codeBlock.lang === 'plantuml' || codeBlock.lang === 'svg') {
+          blocks.push({
+            type: 'diagram',
+            lang: codeBlock.lang as 'mermaid' | 'plantuml' | 'svg',
+            code: codeBlock.code,
+            codeViewHtml: `<pre><code>${escapeHtml(codeBlock.code)}</code></pre>`,
+            index: codeBlock.index,
+          })
+        } else {
+          blocks.push({
+            type: 'html',
+            html: buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute),
+          })
+        }
+      }
+    }
+    finalizeBlocks(blocks, frontMatterHtml, pathMap, slug)
+    return {
+      blocks,
+      headings,
+      hasCodeBlocks: codeBlocks.length > 0,
+      html: '',
+      mermaidSources: new Map(),
+      plantumlSources: new Map(),
+      svgSources: new Map(),
+    }
+  }
+
+  async function render(
+    content: string,
+    theme: 'github-dark' | 'github-light',
+    pathMap: PathMap | null = null,
+    slug: string = '',
+  ): Promise<MarkdownRenderResult> {
+    const { html, headings, codeBlocks, frontMatterHtml, rawSvgChunks } = parseMarkdownPass(content, pathMap, slug)
+    const parts = html.split(/<!--CODE_BLOCK_(\d+)-->/)
+    let highlightCode: HighlightCodeFn | null = null
+    if (codeBlocks.length > 0) {
+      try {
+        highlightCode = await loadShikiHighlightCode()
+      } catch {
+        highlightCode = null
+      }
+    }
+
+    const blockPromises: Array<Promise<MarkdownBlock[]>> = []
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 0) {
+        blockPromises.push(Promise.resolve(splitHtmlSegments(parts[i], rawSvgChunks)))
+      } else {
+        const blockIdx = parseInt(parts[i])
+        const codeBlock = codeBlocks[blockIdx]
+        if (codeBlock.lang === 'mermaid' || codeBlock.lang === 'plantuml' || codeBlock.lang === 'svg') {
+          const highlightLang = codeBlock.lang === 'svg' ? 'xml' : codeBlock.lang === 'mermaid' ? 'mermaid' : 'text'
+          const fallbackHtml = `<pre><code>${escapeHtml(codeBlock.code)}</code></pre>`
+          blockPromises.push(
+            (highlightCode ? highlightCode(codeBlock.code, highlightLang, theme).catch(() => fallbackHtml) : Promise.resolve(fallbackHtml))
+              .then((codeViewHtml): MarkdownBlock[] => [{
+                type: 'diagram',
+                lang: codeBlock.lang as 'mermaid' | 'plantuml' | 'svg',
+                code: codeBlock.code,
+                codeViewHtml,
+                index: codeBlock.index,
+              }]),
+          )
+        } else {
+          blockPromises.push(
+            (highlightCode
+              ? highlightCode(codeBlock.code, codeBlock.lang, theme)
+                  .then((highlighted): MarkdownBlock[] => [{
+                    type: 'html',
+                    html: buildCodeBlockWrapper(codeBlock.lang, codeBlock.code, highlighted, escapeHtmlAttribute),
+                  }])
+                  .catch((): MarkdownBlock[] => [{
+                    type: 'html',
+                    html: buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute),
+                  }])
+              : Promise.resolve<MarkdownBlock[]>([{
+                  type: 'html',
+                  html: buildFallbackCodeBlock(codeBlock.lang, codeBlock.code, escapeHtmlAttribute),
+                }])),
+          )
+        }
+      }
+    }
+    const blocks: MarkdownBlock[] = (await Promise.all(blockPromises)).flat()
+    finalizeBlocks(blocks, frontMatterHtml, pathMap, slug)
 
     return { blocks, headings, html: '', mermaidSources: new Map(), plantumlSources: new Map(), svgSources: new Map() }
   }
 
-  return { render }
+  return { render, renderPreview }
 }
