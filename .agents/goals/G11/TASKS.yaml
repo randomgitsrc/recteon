@@ -101,7 +101,7 @@ tasks:
   - id: T116
     milestone: G11
     title: "ISS-06: Clean backlog version drift, downgrade local Makefile publish (#6), and remove duplicate MCP purify.ts (#53)"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - docs/roadmap/improvement-backlog.md
       - Makefile
