@@ -89,7 +89,7 @@ tasks:
   - id: T115
     milestone: G11
     title: "ISS-05c: Decompose frontend/src/views/EntryListView.vue into composables and subcomponents with full compatibility"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/views/EntryListView.vue
       - frontend/src/composables/useEntryList*.ts
