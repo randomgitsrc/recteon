@@ -67,7 +67,7 @@ tasks:
   - id: T113
     milestone: G11
     title: "ISS-05a: Decompose backend/recteon/cli.py into backend/recteon/cli/ package with full compatibility"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - backend/recteon/cli.py
       - backend/recteon/cli/**
