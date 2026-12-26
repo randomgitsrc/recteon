@@ -1,8 +1,13 @@
 {
   "active_goals": {
     "G11": {
+      "completed_at": "2026-12-26T17:46:32Z",
+      "delivery_provider": "github",
+      "delivery_ref": "refs/remotes/origin/main",
+      "delivery_sha": "ed9d676355a559ed3bb874688daaa5707c3ef794",
+      "delivery_verification": "ancestry",
       "goal_dir": ".agents/goals/G11",
-      "status": "ACCEPTED",
+      "status": "COMPLETED",
       "umbrella_ref": null
     }
   },
