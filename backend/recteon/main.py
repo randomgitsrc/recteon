@@ -359,7 +359,7 @@ def create_app(
                 "style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' blob: data:; "
                 "media-src 'self' blob: data:; "
-                "font-src 'self'; "
+                "font-src 'self' data:; "
                 "connect-src 'self'; "
                 "frame-src 'self' blob:; "
                 "worker-src blob:; "

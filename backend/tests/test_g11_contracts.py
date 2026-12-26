@@ -116,3 +116,9 @@ def test_g11_c6_backlog_anchors_versions_and_closes_6_and_53() -> None:
     row_53 = next((ln for ln in lines if ln.startswith("| 53 |")), "")
     assert "✅" in row_6, f"Backlog #6 should be marked completed, got: {row_6!r}"
     assert "✅" in row_53, f"Backlog #53 should be marked completed, got: {row_53!r}"
+
+
+def test_csp_allows_data_uri_fonts_for_inlined_katex() -> None:
+    """Vite inlines small KaTeX WOFF2 fonts as data: URIs; CSP font-src must allow data:."""
+    main_src = (REPO_ROOT / "backend" / "recteon" / "main.py").read_text(encoding="utf-8")
+    assert "font-src 'self' data:;" in main_src
