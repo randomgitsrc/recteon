@@ -259,14 +259,6 @@ test.describe('T090 Mobile Detail UX Polish', () => {
       await page.locator('.drawer-overlay').click({ position: { x: 40, y: 400 } })
       await page.waitForTimeout(200)
 
-      // source-toggle
-      const sourceBtn = page.locator('[data-testid="mobile-bar-source-toggle-btn"]')
-      await expect(sourceBtn).toHaveAttribute('aria-pressed', 'false')
-      await sourceBtn.click()
-      await expect(sourceBtn).toHaveAttribute('aria-pressed', 'true')
-      await sourceBtn.click()
-      await expect(sourceBtn).toHaveAttribute('aria-pressed', 'false')
-
       // copy (no toast/visual feedback in current implementation — verify the
       // actual clipboard content instead of waiting for a role="status" toast;
       // see P4-gate-diagnosis.md "追加诊断" for why)
@@ -274,10 +266,18 @@ test.describe('T090 Mobile Detail UX Polish', () => {
       const clipboardText = await page.evaluate(() => navigator.clipboard.readText())
       expect(clipboardText).toContain('Heading 1')
 
-      // overflow (more actions)
+      // overflow (more actions) & source-toggle (moved into overflow sheet in G10-T102)
       const overflowTrigger = page.locator('[data-testid="overflow-menu-trigger"]')
       await overflowTrigger.click()
       await expect(overflowTrigger).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('menu')).toBeVisible()
+      await page.getByRole('menuitem', { name: /Show source code/i }).click()
+      await page.waitForTimeout(200)
+      await overflowTrigger.click()
+      await expect(page.getByRole('menuitem', { name: /Show rendered view/i })).toBeVisible()
+      await page.getByRole('menuitem', { name: /Show rendered view/i }).click()
+      await page.waitForTimeout(200)
+      await overflowTrigger.click()
       await expect(page.getByRole('menu')).toBeVisible()
 
       await page.screenshot({ path: `${EVIDENCE_DIR}/mobile_390x844_bdd6.png` })
@@ -288,17 +288,18 @@ test.describe('T090 Mobile Detail UX Polish', () => {
       await page.waitForLoadState('networkidle')
       await page.waitForTimeout(1000)
 
-      const wrapBtn = page.locator('[data-testid="mobile-bar-wrap-btn"]')
-      await expect(wrapBtn).toBeVisible()
+      // line-wrap toggle moved into overflow sheet in G10-T102
+      const overflowTrigger = page.locator('[data-testid="overflow-menu-trigger"]')
+      await expect(overflowTrigger).toBeVisible()
+      await overflowTrigger.click()
+      const enableWrapItem = page.getByRole('menuitem', { name: /Enable line wrap/i })
+      await expect(enableWrapItem).toBeVisible()
 
-      const classBefore = (await wrapBtn.getAttribute('class')) || ''
-      expect(classBefore).not.toContain('active')
-
-      await wrapBtn.click()
+      await enableWrapItem.click()
       await page.waitForTimeout(200)
 
-      const classAfter = (await wrapBtn.getAttribute('class')) || ''
-      expect(classAfter).toContain('active')
+      await overflowTrigger.click()
+      await expect(page.getByRole('menuitem', { name: /Disable line wrap/i })).toBeVisible()
 
       await page.screenshot({ path: `${EVIDENCE_DIR}/mobile_390x844_bdd7.png` })
     })
