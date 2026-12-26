@@ -110,6 +110,18 @@ tasks:
     fail_count: 0
     review_rounds: 0
     verify_cmd: npm --prefix packages/mcp-server test
+  - id: T117
+    milestone: G11
+    title: "Remediate T998 convergence audit blockers (stale verify-mermaid assertion, broken cli.py doc link, G11-C4/C5/C6 contract tests)"
+    status: TODO
+    write_scope:
+      - backend/tests/test_g3_release_and_ci.py
+      - docs/architecture/artifact-delivery-and-presentation.md
+      - backend/tests/test_g11_contracts.py
+    depends_on: [T111, T112, T113, T114, T115, T116]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .venv/bin/pytest backend/tests/test_g3_release_and_ci.py backend/tests/test_g11_contracts.py -q && python3 .agents/scripts/hygiene_check.py --strict-contracts
   - id: T998
     milestone: G11
     title: "Goal convergence audit, integration review, and repository hygiene"
@@ -122,7 +134,7 @@ tasks:
     bdd_criteria:
       - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
       - hygiene_check.py --strict-contracts passes
-    depends_on: [T111, T112, T113, T114, T115, T116]
+    depends_on: [T111, T112, T113, T114, T115, T116, T117]
     fail_count: 0
     review_rounds: 0
     verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
