@@ -41,11 +41,21 @@ else
     E2E_PORT="$("$PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); p=s.getsockname()[1]; s.close(); print(p)')"
 fi
 
+# contract: G11-C3
 BASE_URL="http://127.0.0.1:${E2E_PORT}"
-if echo "$BASE_URL" | grep -Eq "(:${PRODUCTION_PORT}|recteon\.ai|peek\.gsis\.top)"; then
-    echo "FATAL: BASE_URL points to production ($BASE_URL)" >&2
-    exit 1
-fi
+validate_e2e_base_url() {
+    local url="$1"
+    if ! printf '%s' "$url" | grep -Eq '^http://(127\.0\.0\.1|localhost):[0-9]+$'; then
+        echo "FATAL: BASE_URL must match local loopback whitelist ^http://(127\\.0\\.0\\.1|localhost):[0-9]+$ (got: $url)" >&2
+        return 1
+    fi
+    local port="${url##*:}"
+    if [ "$port" = "$PRODUCTION_PORT" ]; then
+        echo "FATAL: refusing to run E2E against production port $PRODUCTION_PORT ($url)" >&2
+        return 1
+    fi
+}
+validate_e2e_base_url "$BASE_URL" || exit 1
 
 # Verify built frontend assets exist (backend/recteon/main.py serves frontend/dist automatically)
 if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ] && [ ! -f "$REPO_ROOT/backend/recteon/static/index.html" ]; then
@@ -146,6 +156,18 @@ if [ "$HEALTH_OK" -ne 1 ]; then
     exit 1
 fi
 echo "✓ Backend healthy at ${BASE_URL}/health (PID: $SERVER_PID)"
+
+# contract: G11-C3
+# Optionally seed ephemeral backend via scripts/seed-debug.py (alice/bob/carol/dave, teams, sample entries, OAuth client 'mcp')
+if [ "${E2E_SEED:-0}" = "1" ]; then
+    echo "→ Seeding ephemeral backend via scripts/seed-debug.py ${BASE_URL}"
+    if ! "$PYTHON" "$REPO_ROOT/scripts/seed-debug.py" "$BASE_URL"; then
+        echo "FATAL: seed-debug.py failed; server log:" >&2
+        tail -40 "$SERVER_LOG" >&2 || true
+        exit 1
+    fi
+    echo "✓ Ephemeral backend seeded"
+fi
 
 # Build Playwright argument list
 PW_ARGS=()

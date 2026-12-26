@@ -19,12 +19,37 @@ import { test, expect, type Page, type Request } from '@playwright/test'
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
 
+// contract: G11-C3
+const TEAM_SLUG = 'proj-a'
+
 test.beforeAll(async ({ request }) => {
   if (BASE_URL.includes(':8080') || BASE_URL.includes('prod')) {
     throw new Error(`FATAL: E2E tests must NOT run against production (${BASE_URL})`)
   }
   const resp = await request.get('/health')
   if (!resp.ok()) throw new Error(`Health check failed: ${resp.status()}`)
+
+  // Ensure team 'proj-a' exists idempotently (matches scripts/seed-debug.py; duplicate POST returns 400)
+  const token = await apiLoginToken(request, 'alice')
+  const listResp = await request.get('/api/v1/teams', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!listResp.ok()) {
+    throw new Error(`Failed to list teams: ${listResp.status()} ${await listResp.text()}`)
+  }
+  const existing = (await listResp.json()) as { owned?: Array<{ slug?: string; name?: string }> }
+  const alreadyOwned = (existing.owned ?? []).some(
+    (team) => team.slug === TEAM_SLUG || team.name === TEAM_SLUG,
+  )
+  if (!alreadyOwned) {
+    const teamResp = await request.post('/api/v1/teams', {
+      data: { name: TEAM_SLUG },
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!teamResp.ok()) {
+      throw new Error(`Failed to create team '${TEAM_SLUG}': ${teamResp.status()} ${await teamResp.text()}`)
+    }
+  }
 })
 
 test.beforeEach(async ({ context }) => {
@@ -71,7 +96,8 @@ async function ensureTeamEntry(
     },
     headers: { Authorization: `Bearer ${token}` },
   })
-  // team_id 不存在/非成员 → 422；创建成功 → 201（两分支在 P3 期均为红灯占位，P5/P6 实跑断言）
+  // team_id 不存在/非成员 → 422；创建成功 → 201
+  expect(resp.status(), `Failed to create team entry for ${opts.teamSlug}`).toBe(201)
   return resp
 }
 

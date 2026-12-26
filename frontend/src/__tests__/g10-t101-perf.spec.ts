@@ -119,6 +119,22 @@ describe('G10-C1: Explore-to-Detail performance contract', () => {
     await expect(promise).resolves.toBeUndefined()
   })
 
+  // contract: G11-C2
+  it('router does not block landing route "/" on waitForAuthInit while auth initializes', async () => {
+    const routerMod = await import('@/router')
+    const { useAuthStore } = await import('@/stores/auth')
+    const authStore = useAuthStore()
+    authStore.initializing = true
+    authStore.user = null
+
+    const waitSpy = vi.spyOn(routerMod, 'waitForAuthInit')
+    await routerMod.default.push('/')
+    await routerMod.default.isReady()
+
+    expect(routerMod.default.currentRoute.value.path).toBe('/')
+    expect(waitSpy).not.toHaveBeenCalled()
+  })
+
   it('useMarkdown.renderPreview paints headings and plain code blocks synchronously without Shiki', async () => {
     const { useMarkdown } = await import('@/composables/useMarkdown')
     const { renderPreview } = useMarkdown()

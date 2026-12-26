@@ -32,16 +32,26 @@ OAUTH_SECRET="$(gen_hex)"
 cp "$TEMPLATE" "$TARGET"
 chmod 600 "$TARGET"
 
-python3 - "$TARGET" "$AUTH_SECRET" "$CAPTCHA_SECRET" "$OAUTH_SECRET" << 'PY'
+# contract: G11-C4
+python3 - "$TARGET" "$AUTH_SECRET" "$CAPTCHA_SECRET" "$OAUTH_SECRET" "$REPO_ROOT/VERSIONS.json" "${RECTEON_IMAGE_TAG:-}" << 'PY'
+import json
+import re
 import sys
 from pathlib import Path
 
 target = Path(sys.argv[1])
 auth_sec, cap_sec, oauth_sec = sys.argv[2], sys.argv[3], sys.argv[4]
+versions_path = Path(sys.argv[5])
+env_tag = sys.argv[6]
+image_tag = env_tag or json.loads(versions_path.read_text(encoding="utf-8"))["recteon"]
 text = target.read_text(encoding="utf-8")
 text = text.replace("RECTEON_AUTH__SECRET_KEY=CHANGE_ME_32BYTE_HEX", f"RECTEON_AUTH__SECRET_KEY={auth_sec}", 1)
 text = text.replace("RECTEON_AUTH__CAPTCHA_SECRET_KEY=CHANGE_ME_32BYTE_HEX", f"RECTEON_AUTH__CAPTCHA_SECRET_KEY={cap_sec}", 1)
 text = text.replace("RECTEON_OAUTH__SIGNING_SECRET=CHANGE_ME_32BYTE_HEX", f"RECTEON_OAUTH__SIGNING_SECRET={oauth_sec}", 1)
+if re.search(r"^RECTEON_IMAGE_TAG=.*$", text, re.MULTILINE):
+    text = re.sub(r"^RECTEON_IMAGE_TAG=.*$", f"RECTEON_IMAGE_TAG={image_tag}", text, count=1, flags=re.MULTILINE)
+else:
+    text = f"RECTEON_IMAGE_TAG={image_tag}\n" + text
 target.write_text(text, encoding="utf-8")
 PY
 

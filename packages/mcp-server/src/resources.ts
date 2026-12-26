@@ -14,7 +14,7 @@ import {
   ErrorCode,
 } from '@modelcontextprotocol/sdk/types.js';
 import type { RecteonClient } from './client.js';
-import { purifyContent } from './lib/purify.js';
+// contract: G11-C6 — rely solely on backend ?purify=true (duplicate client purify.ts removed)
 import type { EntryRawResponse, RawFileItem, SessionContext, ToolDefinition } from './types.js';
 import { RecteonApiError } from './types.js';
 
@@ -62,7 +62,7 @@ function serializeEntry(raw: EntryRawResponse): string {
         language: f.language,
         is_binary: f.is_binary,
         size: f.size,
-        content: f.content === null ? null : purifyContent(f.content),
+        content: f.content,
         file_url: f.file_url,
       })),
     },
@@ -119,7 +119,7 @@ async function readEntryResource(
 
   const markdown = selectMarkdownFile(raw.files ?? []);
   if (markdown && markdown.content !== null) {
-    return { uri, mimeType: 'text/markdown', text: purifyContent(markdown.content) };
+    return { uri, mimeType: 'text/markdown', text: markdown.content };
   }
   return { uri, mimeType: 'application/json', text: serializeEntry(raw) };
 }

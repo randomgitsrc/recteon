@@ -649,7 +649,8 @@ jobs:
             npx playwright install --with-deps chromium || npx playwright install chromium
           fi
 
-      - name: Run Playwright E2E suite
+      # contract: G11-C3
+      - name: Run Playwright E2E suite (Desktop Chromium)
         if: needs.changes.outputs.run_e2e == 'true'
         env:
           E2E_PROJECT: chromium
@@ -659,8 +660,32 @@ jobs:
             e2e/debug-server.spec.ts \
             e2e/t084-scroll-architecture.spec.ts \
             e2e/t022-diagram-refactor.spec.ts \
-            e2e/verify-mermaid.spec.ts \
-            e2e/g7-artifact-presentation.spec.ts
+            e2e/mermaid.spec.ts \
+            e2e/g7-artifact-presentation.spec.ts \
+            e2e/t069-settings-refresh-guard.e2e.spec.ts
+
+      # contract: G11-C3
+      - name: Run Playwright E2E suite (Desktop Chromium, seeded)
+        if: needs.changes.outputs.run_e2e == 'true'
+        env:
+          E2E_PROJECT: chromium
+          E2E_SEED: "1"
+        run: |
+          bash scripts/run-e2e-tests.sh \
+            e2e/tpv0100-publish.spec.ts \
+            e2e/team-visibility.spec.ts \
+            e2e/tpv0107-auth-oauth.spec.ts
+
+      # contract: G11-C3
+      - name: Run Playwright E2E suite (Mobile Chrome, seeded)
+        if: needs.changes.outputs.run_e2e == 'true'
+        env:
+          E2E_PROJECT: "Mobile Chrome"
+          E2E_SEED: "1"
+        run: |
+          bash scripts/run-e2e-tests.sh \
+            e2e/tpv0104-mobile-bar-widths.spec.ts \
+            e2e/t090-mobile-detail-ux-polish.spec.ts
 
       - name: Upload Playwright report & traces on failure
         if: needs.changes.outputs.run_e2e == 'true' && (failure())

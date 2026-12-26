@@ -370,8 +370,9 @@ test.describe('TPV0100 Publish 1280x800', () => {
     // Then 同时展示页面链接 {origin}/{slug} 与 raw 链接 {origin}/{slug}/raw
     const pageText = (await page.locator(PAGE_LINK).innerText()).trim()
     const rawText = (await page.locator(RAW_LINK).innerText()).trim()
-    expect(pageText, 'BDD-10: 页面链接须为当前源/slug').toBe(`http://127.0.0.1:8888/${actualSlug}`)
-    expect(rawText, 'BDD-10: Raw 链接须为当前源/slug/raw').toBe(`http://127.0.0.1:8888/${actualSlug}/raw`)
+    // contract: G11-C3
+    expect(pageText, 'BDD-10: 页面链接须为当前源/slug').toBe(`${BASE_URL}/${actualSlug}`)
+    expect(rawText, 'BDD-10: Raw 链接须为当前源/slug/raw').toBe(`${BASE_URL}/${actualSlug}/raw`)
 
     // Then 复制按钮点击后剪贴板一致
     await page.locator(COPY_PAGE).click()

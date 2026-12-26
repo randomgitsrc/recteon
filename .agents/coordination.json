@@ -1,16 +1,22 @@
 {
-  "active_goals": {},
+  "active_goals": {
+    "G11": {
+      "goal_dir": ".agents/goals/G11",
+      "status": "ACCEPTED",
+      "umbrella_ref": null
+    }
+  },
   "artifacts": {},
   "committed_tx_ids": [],
   "committed_tx_meta": {},
   "conflict_history": [],
-  "fencing_token": 187,
+  "fencing_token": 213,
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
   "leases": {},
   "max_concurrency": 1,
-  "plan_revision": 7,
+  "plan_revision": 8,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -53,6 +59,13 @@
       "reason": "Add T103 for G9-C1..G9-C4 contract test markers",
       "recorded_at": "2026-12-25T11:00:14Z",
       "revision": 7
+    },
+    {
+      "goal_id": "G11",
+      "previous_revision": 7,
+      "reason": "Remediate T998 convergence audit blockers",
+      "recorded_at": "2026-12-26T17:10:21Z",
+      "revision": 8
     }
   ],
   "resources": {},

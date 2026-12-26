@@ -13,7 +13,8 @@ x-logging: &default-logging
 
 services:
   recteon:
-    image: ghcr.io/randomgitsrc/recteon:${RECTEON_IMAGE_TAG:-0.1.1}
+    # contract: G11-C4
+    image: ghcr.io/randomgitsrc/recteon:${RECTEON_IMAGE_TAG:?RECTEON_IMAGE_TAG must be set}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -34,7 +35,8 @@ services:
     logging: *default-logging
 
   mcp-server:
-    image: ghcr.io/randomgitsrc/recteon-mcp:${RECTEON_IMAGE_TAG:-0.1.1}
+    # contract: G11-C4
+    image: ghcr.io/randomgitsrc/recteon-mcp:${RECTEON_IMAGE_TAG:?RECTEON_IMAGE_TAG must be set}
     build:
       context: ../packages/mcp-server
       dockerfile: Dockerfile

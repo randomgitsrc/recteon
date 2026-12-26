@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "goal_id": "G11",
+  "obligations": {
+    "G11-C1": {
+      "criterion": "backend/recteon/main.py FRONTEND_ROUTES matches all top-level static routes in frontend/src/router.ts (adds publish, stars, teams, admin; removes obsolete login), reserved slug creation rejects each reserved route with InvalidSlugError, SPA catchall skips DB lookup and Private Artifact OG injection for those routes, and backend/tests/test_frontend_routes_contract.py parses frontend/src/router.ts directly and passes alongside updated backend/tests/test_tpv0107_fitness.py and backend/tests/test_entry_service.py.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G11-C2": {
+      "criterion": "Landing route '/' is removed from AUTH_GUARDED_PATHS in frontend/src/router.ts so anonymous visitors render immediately without waiting on waitForAuthInit, while LandingView.vue redirects authenticated users to /explore, verified by router unit tests (frontend/src/__tests__/t069-auth-guard.test.ts and frontend/src/__tests__/g10-t101-perf.spec.ts) and frontend build passing.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G11-C3": {
+      "criterion": "scripts/run-e2e-tests.sh replaces hardcoded domain blacklists with a strict local loopback whitelist (^http://(127\\.0\\.0\\.1|localhost):[0-9]+$ rejecting port 8080 and non-loopback hosts), redundant/debug specs in frontend/e2e/ are cleaned up without dropping active behavioral coverage, and .github/workflows/ci.yml expands Playwright E2E coverage to detail cold-start, publish, multi-team visibility, OAuth, and Mobile Chrome.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G11-C4": {
+      "criterion": "deploy/docker-compose.cloud.yml replaces :-0.1.1 image tag fallbacks on both recteon and mcp-server services with fail-fast ${RECTEON_IMAGE_TAG:?RECTEON_IMAGE_TAG must be set} (so rendering compose without RECTEON_IMAGE_TAG fails immediately), and both scripts/verify-cloud-stack.sh and scripts/init-cloud-env.sh explicitly provide RECTEON_IMAGE_TAG.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G11-C5": {
+      "criterion": "Decompose backend/recteon/cli.py into backend/recteon/cli/, backend/recteon/services/entry_service.py into backend/recteon/services/entry/, and frontend/src/views/EntryListView.vue into focused composables/subcomponents (useEntryList*.ts, EntryList*.vue) while preserving 100% backward-compatible imports, CLI/API/UI behavior, and passing all relevant backend pytest suites and frontend build/tests.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G11-C6": {
+      "criterion": "Clean up legacy version drift in docs/roadmap/improvement-backlog.md referencing VERSIONS.json as the single source of truth, confirm local Makefile publish targets (publish, publish-test, publish-npm, backlog #6) perform local validation/dry-run only with no direct PyPI/npm upload and update backlog status, and remove duplicate MCP purify.ts fallback (backlog #53) so MCP relies solely on backend ?purify=true, verified by npm --prefix packages/mcp-server test.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    }
+  }
+}

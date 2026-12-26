@@ -31,6 +31,9 @@ function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: number)
   })
 }
 
+// contract: G11-C2
+const AUTH_GUARDED_PATHS = new Set(['/publish', '/settings', '/stars', '/teams'])
+
 function createGuardedRouter(authStore: ReturnType<typeof useAuthStore>, timeoutMs = 5000) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -43,14 +46,14 @@ function createGuardedRouter(authStore: ReturnType<typeof useAuthStore>, timeout
   })
 
   router.beforeEach(async (to) => {
+    if (!AUTH_GUARDED_PATHS.has(to.path)) {
+      return
+    }
     if (authStore.authState === 'loading') {
       await waitForAuthInit(authStore, timeoutMs)
     }
-    if (to.path === '/') {
-      if (authStore.authState === 'authenticated') return '/explore'
-    }
-    if (to.path === '/settings') {
-      if (authStore.authState !== 'authenticated') return '/'
+    if (authStore.authState !== 'authenticated') {
+      return '/'
     }
   })
 
@@ -119,8 +122,8 @@ describe('BDD-3: Authenticated user SPA navigation to /settings works', () => {
   })
 })
 
-describe('BDD-4: Authenticated user full-page refresh / redirects to /explore', () => {
-  it('test_bdd_4: when authState transitions from loading→authenticated, guard redirects / to /explore', async () => {
+describe('BDD-4: Landing route / is unblocked while auth initializes (LandingView handles redirect)', () => {
+  it('test_bdd_4: when authState is loading, guard allows / immediately without blocking on waitForAuthInit', async () => {
     setActivePinia(createPinia())
     const authStore = useAuthStore()
     authStore.initializing = true
@@ -128,17 +131,13 @@ describe('BDD-4: Authenticated user full-page refresh / redirects to /explore', 
 
     const router = createGuardedRouter(authStore)
 
-    const pushPromise = router.push('/')
-    await nextTick()
-
-    authStore.user = { id: 1, username: 'alice', displayName: null, isActive: true, isAdmin: false, createdAt: '' }
-    authStore.initializing = false
-    await nextTick()
-
-    await pushPromise
+    const start = Date.now()
+    await router.push('/')
     await router.isReady()
+    const elapsed = Date.now() - start
 
-    expect(router.currentRoute.value.path).toBe('/explore')
+    expect(elapsed).toBeLessThan(1000)
+    expect(router.currentRoute.value.path).toBe('/')
   })
 })
 

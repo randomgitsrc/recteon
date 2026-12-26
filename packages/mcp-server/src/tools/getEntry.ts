@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
 import { parseEntryRef, isTrustedEntryOrigin, EntryRefError, type EntryRefConfig } from '../lib/entryRef.js';
-import { purifyContent } from '../lib/purify.js';
+// contract: G11-C6 — rely solely on backend ?purify=true (duplicate client purify.ts removed)
 import type {
   EntryAuditEvent,
   EntryOrigin,
@@ -54,7 +54,7 @@ interface GetEntryOutput {
 function toOutputFile(f: RawFileItem, snippet: boolean): OutputFile {
   let content: string | null = null;
   if (!f.is_binary && f.content) {
-    content = purifyContent(snippet ? f.content.slice(0, SNIPPET_LEN) : f.content);
+    content = snippet ? f.content.slice(0, SNIPPET_LEN) : f.content;
   }
   return {
     filename: f.filename,
