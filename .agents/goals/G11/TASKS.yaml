@@ -113,7 +113,7 @@ tasks:
   - id: T117
     milestone: G11
     title: "Remediate T998 convergence audit blockers (stale verify-mermaid assertion, broken cli.py doc link, G11-C4/C5/C6 contract tests)"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/tests/test_g3_release_and_ci.py
       - docs/architecture/artifact-delivery-and-presentation.md
