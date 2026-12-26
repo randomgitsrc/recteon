@@ -497,7 +497,7 @@ pre-publish: clean build dev check-version check-changelog test verify-wheel
 	@echo ""
 	@echo "Next: run 'make publish' for local twine check, then push tag ('git tag vX.Y.Z && git push origin vX.Y.Z') for CI OIDC release"
 
-# Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to PyPI)
+# contract: G11-C6 — Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to PyPI)
 publish:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo "🔍 Local Pre-Publish Verification Only (recteon / PyPI)"
@@ -536,7 +536,7 @@ publish:
 	@echo "  git tag vX.Y.Z && git push origin vX.Y.Z"
 	@echo ""
 
-# Pre-publish verification only (downgraded per G3-C8: NEVER uploads to TestPyPI or PyPI)
+# contract: G11-C6 — Pre-publish verification only (downgraded per G3-C8: NEVER uploads to TestPyPI or PyPI)
 publish-test:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo "🔍 Local Pre-Publish Verification Only (publish-test; TestPyPI upload disabled)"
@@ -782,7 +782,7 @@ publish-npm-dry:
 	cd packages/mcp-server && npm run build && npm pack --dry-run
 	@echo "✓ Dry-run pack complete"
 
-# Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to npm)
+# contract: G11-C6 — Pre-publish verification only (downgraded per G3-C8: NEVER uploads directly to npm)
 publish-npm:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo "🔍 Local Pre-Publish Verification Only (@recteon/mcp-server / npm)"

@@ -2,7 +2,7 @@
 
 > 创建：2026-06-09
 > 用途：汇总评审发现的待改进事项，按优先级跟踪
-> 版本真相源：见根目录 `VERSIONS.json`
+> 版本真相源：见根目录 `VERSIONS.json`（<!-- contract: G11-C6 --> 当前版本以 `VERSIONS.json` 为唯一真相源；下文已完成项中的 `v0.x` / `mcp-v0.x` 为历史里程碑标签，不代表当前版本号）
 
 ---
 
@@ -15,7 +15,7 @@
 | 3 | entry 读取路径埋点（谁在读、读频率、是否非创建者） | 产品/探针 | 🔴 立即 | ✅ v0.4.0(T032) |
 | 4 | `verify_share_token` 的 `compare_digest` 永真，误导维护者 | 安全意图噪音 | 🟡 中期 | ✅ v0.4.0(T033) |
 | 5 | `max_views` 语义模糊（"最多发 N 个" vs "最多看 N 次"） | 产品语义 | 🟡 中期 | ✅ v0.4.0(T033) |
-| 6 | 发布通道统一到 CI（本地 publish 降级为验证） | 流程/CI | 🟡 中期 | ⬜ roadmap（CI 已工作，待改 make publish 不上传） |
+| 6 | 发布通道统一到 CI（本地 publish 降级为验证） | 流程/CI | 🟡 中期 | ✅ 已完成（G3/G11-C6：`Makefile` `publish` / `publish-test` / `publish-npm` 仅本地校验/dry-run，不上传） |
 | 7 | `MAX_SHARES` 查询用 `text()` SQL 与同文件 ORM 风格不一致 + `entry.id` type safety | 代码风格 | 🔵 长期 | ✅ v0.6.3(T054) |
 | 8 | `entry_shares` 表无独立 migration，靠 `create_all()` | 运维 | 🔵 长期 | ✅ v0.6.3(T054) |
 | 9 | share cookie 用 `entry_id` 命名，外部可枚举推断 entry 总量 | 信息泄露（低危） | 🔵 长期 | ✅ v0.4.0(T033) |
@@ -59,7 +59,7 @@
 | 50 | E2E 用例可信治理（DEBT0007/0011/0012：CDP 下 18 例预存失败 + 两个死 spec + seed 时序缺条） | 测试/质量 | 🟠 近期 | ✅ 已完成（G3/T008–T010 修复并纳入 CI 全绿） |
 | 51 | E2E 统一入口注册表 + CI E2E job（local/GHA 共用入口，输出用例数与耗时） | 流程/CI | 🟠 近期 | ✅ 已完成（`scripts/run-e2e-tests.sh` + CI `Playwright E2E`） |
 | 52 | 本机 E2E 分片并行 + 硬等待剩余治理（分片策略与 CI 相反，本地自有 CPU 宜少 shard） | 测试/性能 | 🟡 中期 | ✅ 已完成（G3/T008–T010，移除硬等待并统一本地/CI 入口） |
-| 53 | 净化正则双实现漂移（DEBT0004：后端 purify.py + MCP purify.ts 兜底） | 代码质量 | 🔵 长期 | ⬜ roadmap（自然收敛：后端统一支持 ?purify= 后移除 MCP 兜底） |
+| 53 | 净化正则双实现漂移（DEBT0004：后端 purify.py + MCP purify.ts 兜底） | 代码质量 | 🔵 长期 | ✅ 已完成（G11-C6：已移除 `packages/mcp-server/src/lib/purify.ts` 兜底正则，统一依赖后端 `?purify=true`） |
 | 54 | agate BDD 补「测试副作用/环境还原」gate（DEBT0008） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 Agateon Forge，见 `.agents/forge-install.json`；本仓侧 afterEach 清理已落地） |
 | 55 | P1 补「人工体验路径」验收要求（DEBT0009：seed 后页面应有内容类隐性验收项） | 流程 | 🔵 长期 | 🗄️ 已归档（本仓已迁移至 Agateon Forge，见 `.agents/forge-install.json`；本仓侧 seed team 已落地） |
 | 56 | 全屏模式链接 `/{slug}/f`（分享场景直入锁定纯内容视图） | 产品/分享 | 🟠 近期 | ✅ v0.25.0（TPV0099） |
@@ -143,6 +143,8 @@
 - 本地 `make publish-npm` 同理
 - 发布流程标准化为：`bump-version → 填 CHANGELOG → commit → push tag → 等 CI 绿`
 - PyPI 用 OIDC Trusted Publishing（CI 已配置），npm 用 `secrets.NPM_TOKEN`（CI 已配置）
+
+**状态**：✅ 已完成（G3/G11-C6，2026-12-26）：`Makefile` 中 `publish` / `publish-test` / `publish-npm` 均已降级为本地构建/校验/dry-run，无任何直接 PyPI/npm 上传命令；生产发布仅由 tag 驱动 GitHub Actions 执行。
 
 ---
 
@@ -360,7 +362,7 @@
 
 **方案**：不主动立项——属**自然收敛项**：待后端版本统一支持 `?purify=` 后，MCP 兜底路径标记 deprecated 或移除。当前以 P3 正则测试作为双端契约锚点。
 
-**状态**：⬜ roadmap（触发条件：后端全面支持 `?purify=` 或双端测试出现分叉）
+**状态**：✅ 已完成（G11-C6，2026-12-26）：已删除 `packages/mcp-server/src/lib/purify.ts` 及对应双端正则测试，`resources.ts` 与 `tools/getEntry.ts` 统一直接消费后端 `?purify=true` 返回内容。
 
 ---
 
