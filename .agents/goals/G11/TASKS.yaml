@@ -52,7 +52,7 @@ tasks:
   - id: T112
     milestone: G11
     title: "ISS-02 & ISS-03: Unblock '/' in router, switch E2E guard to loopback whitelist, clean e2e specs, expand CI Playwright & Mobile Chrome"
-    status: IN_REVIEW
+    status: TODO
     write_scope:
       - frontend/src/router.ts
       - frontend/src/__tests__/g10-t101-perf.spec.ts
@@ -62,7 +62,7 @@ tasks:
       - .github/workflows/ci.yml
     depends_on: [T001]
     fail_count: 0
-    review_rounds: 1
+    review_rounds: 2
     verify_cmd: npm --prefix frontend run build
   - id: T113
     milestone: G11
