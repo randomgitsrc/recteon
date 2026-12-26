@@ -29,14 +29,26 @@ test.beforeAll(async ({ request }) => {
   const resp = await request.get('/health')
   if (!resp.ok()) throw new Error(`Health check failed: ${resp.status()}`)
 
-  // Ensure team 'proj-a' exists (scripts/seed-debug.py only seeds frontend-team/backend-solo)
+  // Ensure team 'proj-a' exists idempotently (matches scripts/seed-debug.py; duplicate POST returns 400)
   const token = await apiLoginToken(request, 'alice')
-  const teamResp = await request.post('/api/v1/teams', {
-    data: { name: TEAM_SLUG },
+  const listResp = await request.get('/api/v1/teams', {
     headers: { Authorization: `Bearer ${token}` },
   })
-  if (![200, 201, 409].includes(teamResp.status())) {
-    throw new Error(`Failed to ensure team '${TEAM_SLUG}': ${teamResp.status()} ${await teamResp.text()}`)
+  if (!listResp.ok()) {
+    throw new Error(`Failed to list teams: ${listResp.status()} ${await listResp.text()}`)
+  }
+  const existing = (await listResp.json()) as { owned?: Array<{ slug?: string; name?: string }> }
+  const alreadyOwned = (existing.owned ?? []).some(
+    (team) => team.slug === TEAM_SLUG || team.name === TEAM_SLUG,
+  )
+  if (!alreadyOwned) {
+    const teamResp = await request.post('/api/v1/teams', {
+      data: { name: TEAM_SLUG },
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!teamResp.ok()) {
+      throw new Error(`Failed to create team '${TEAM_SLUG}': ${teamResp.status()} ${await teamResp.text()}`)
+    }
   }
 })
 
