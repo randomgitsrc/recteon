@@ -152,20 +152,22 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function loadCurrent(page = currentPage.value, opts?: Record<string, unknown>) {
-    loadEntries(
-      {
-        page,
-        perPage: perPage.value,
-        owner: effectiveOwner.value,
-        status: effectiveStatus.value,
-        starred: effectiveStarred.value,
-        team: effectiveTeam.value,
-        q: searchQuery.value || undefined,
-        tags: currentTags.value.length ? currentTags.value : undefined,
-        ...buildOriginParams(),
-      },
-      opts,
-    )
+    const params = {
+      page,
+      perPage: perPage.value,
+      owner: effectiveOwner.value,
+      status: effectiveStatus.value,
+      starred: effectiveStarred.value,
+      team: effectiveTeam.value,
+      q: searchQuery.value || undefined,
+      tags: currentTags.value.length ? currentTags.value : undefined,
+      ...buildOriginParams(),
+    }
+    if (opts !== undefined) {
+      loadEntries(params, opts)
+    } else {
+      loadEntries(params)
+    }
   }
 
   function loadNow() {
