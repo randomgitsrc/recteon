@@ -12,6 +12,7 @@
 
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import 'katex/dist/katex.min.css'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useThemeStore } from '@/stores/theme'
 import { storeToRefs } from 'pinia'
