@@ -19,12 +19,25 @@ import { test, expect, type Page, type Request } from '@playwright/test'
 
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8888'
 
+// contract: G11-C3
+const TEAM_SLUG = 'proj-a'
+
 test.beforeAll(async ({ request }) => {
   if (BASE_URL.includes(':8080') || BASE_URL.includes('prod')) {
     throw new Error(`FATAL: E2E tests must NOT run against production (${BASE_URL})`)
   }
   const resp = await request.get('/health')
   if (!resp.ok()) throw new Error(`Health check failed: ${resp.status()}`)
+
+  // Ensure team 'proj-a' exists (scripts/seed-debug.py only seeds frontend-team/backend-solo)
+  const token = await apiLoginToken(request, 'alice')
+  const teamResp = await request.post('/api/v1/teams', {
+    data: { name: TEAM_SLUG },
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (![200, 201, 409].includes(teamResp.status())) {
+    throw new Error(`Failed to ensure team '${TEAM_SLUG}': ${teamResp.status()} ${await teamResp.text()}`)
+  }
 })
 
 test.beforeEach(async ({ context }) => {
@@ -71,7 +84,8 @@ async function ensureTeamEntry(
     },
     headers: { Authorization: `Bearer ${token}` },
   })
-  // team_id 不存在/非成员 → 422；创建成功 → 201（两分支在 P3 期均为红灯占位，P5/P6 实跑断言）
+  // team_id 不存在/非成员 → 422；创建成功 → 201
+  expect(resp.status(), `Failed to create team entry for ${opts.teamSlug}`).toBe(201)
   return resp
 }
 
