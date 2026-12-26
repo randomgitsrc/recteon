@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-26
+
+### Fixed
+- **修复 `v0.1.9` 首屏被 9.25 MB `shiki` 单文件阻塞的严重回归（P0）**：移除 `frontend/vite.config.ts` 中对 `shiki`、`@shikijs` 与 `mermaid` 的宽泛 `manualChunks` 合并规则，恢复 Shiki 62 个语言包与 Mermaid 各图表类型的按需动态懒加载，并消除入口 `index.js` 对 `shiki` chunk 的静态依赖；首页关键路径 JS 由 `~1,722 KB gzip` 降至 `66.6 KB gzip`。
+- **消除首页无关 KaTeX 资源预加载**：将 `katex/dist/katex.min.css` 从 `frontend/src/main.ts` 迁入按需加载的 `MarkdownViewer.vue`，避免首页与列表页无故加载 KaTeX 样式与脚本。
+- **修复路由进度条层级与异常重置问题**：将 `App.vue` 中 `.route-progress-bar` 硬编码的 `z-index: 9999` 统一替换为 `var(--z-toast)`，并在 `router.ts` 的 `beforeEach` 异常路径中确保重置 `isNavigating` 状态。
+
+### Added
+- **前端构建产物预算与入口纯净度硬门禁（`frontend/scripts/check-bundle-budget.mjs`）**：接入 `npm run build` 流程，自动校验 `dist/index.html` 与入口 `index-*.js` 严禁静态导入或 `modulepreload` `shiki` / `mermaid` / `katex`，同时强制执行首屏关键路径 JS gzip 体积上限（`<= 150 KB`）与单 chunk 原始体积上限（`<= 1,800 KB`）。
+
 ## [0.1.9] - 2026-12-26
 
 ### Improved

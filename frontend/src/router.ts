@@ -115,24 +115,20 @@ export function waitForAuthInit(authStore: ReturnType<typeof useAuthStore>, ms: 
 
 router.beforeEach(async (to) => {
   isNavigating.value = true
-  const authStore = useAuthStore()
-  if (authStore.authState === 'loading') {
-    await waitForAuthInit(authStore, 5000)
-  }
-  if (to.path === '/') {
-    if (authStore.authState === 'authenticated') return { path: '/explore', query: to.query }
-  }
-  if (to.path === '/publish') {
-    if (authStore.authState !== 'authenticated') return '/'
-  }
-  if (to.path === '/settings') {
-    if (authStore.authState !== 'authenticated') return '/'
-  }
-  if (to.path === '/stars') {
-    if (authStore.authState !== 'authenticated') return '/'
-  }
-  if (to.path === '/teams') {
-    if (authStore.authState !== 'authenticated') return '/'
+  try {
+    const authStore = useAuthStore()
+    if (authStore.authState === 'loading') {
+      await waitForAuthInit(authStore, 5000)
+    }
+    if (to.path === '/') {
+      if (authStore.authState === 'authenticated') return { path: '/explore', query: to.query }
+    }
+    if (to.path === '/publish' || to.path === '/settings' || to.path === '/stars' || to.path === '/teams') {
+      if (authStore.authState !== 'authenticated') return '/'
+    }
+  } catch (err) {
+    isNavigating.value = false
+    throw err
   }
 })
 

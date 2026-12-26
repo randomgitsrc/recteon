@@ -26,7 +26,7 @@ import { isNavigating } from '@/router'
   right: 0;
   height: 2px;
   background: var(--accent, var(--c-primary, #3b82f6));
-  z-index: 9999;
+  z-index: var(--z-toast);
   pointer-events: none;
   transform-origin: left center;
   animation: route-progress 1.2s ease-in-out infinite;

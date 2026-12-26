@@ -32,10 +32,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
-          if (id.includes('/shiki/') || id.includes('/@shikijs/')) return 'shiki'
-          if (id.includes('/mermaid/')) return 'mermaid'
-          if (id.includes('/katex/')) return 'katex'
-          if (id.includes('/markdown-it') || id.includes('/dompurify/')) return 'markdown'
           if (
             id.includes('/vue/') ||
             id.includes('/@vue/') ||
