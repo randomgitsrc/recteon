@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G11/T117": {
-      "acquired_at": "2026-12-26T17:11:12Z",
-      "base_sha": "b3d2eab43cfe992c5fa121090d0015e150c5a2d0",
-      "expires_at": "2026-12-26T17:56:12Z",
-      "goal_id": "G11",
-      "heartbeat_at": "2026-12-26T17:11:12Z",
-      "lease_epoch": 210,
-      "owner": "g11-implementer",
-      "plan_revision": 8,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T117"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 8,
   "plan_revisions": [

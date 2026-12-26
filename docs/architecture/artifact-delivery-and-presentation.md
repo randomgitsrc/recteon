@@ -11,7 +11,7 @@ Recteon 将文件处理严格拆分为四个正交语义层，避免“为了文
    - **判定规则**：采用全缓冲区 NUL 字节检测 + 严格 UTF-8 解码校验，不依赖前 N 字节抽样，也不在上传或下载链路执行隐式转码或换行符归一化。
    - **目录扫描安全与一致性**：CLI 本地模式（`FileService.scan_directory`）与远程上传模式（`cli._scan_directory_local`）遵循统一扫描策略——拒绝符号链接文件、符号链接目录（`followlinks=False`）以及硬链接（`st_nlink > 1`），并在跳过任何文件或目录时向 `stderr` 显式输出跳过清单与原因。
    - **权威实现**：
-     - CLI 本地/远程发布：[`backend/recteon/cli.py`](../../backend/recteon/cli.py)、[`backend/recteon/services/file_service.py`](../../backend/recteon/services/file_service.py)
+     - CLI 本地/远程发布：[`backend/recteon/cli/__init__.py`](../../backend/recteon/cli/__init__.py)、[`backend/recteon/services/file_service.py`](../../backend/recteon/services/file_service.py)
      - Local MCP 批量文件发布：[`packages/mcp-server/src/tools/publishFiles.ts`](../../packages/mcp-server/src/tools/publishFiles.ts)
      - 原始字节下载端点（`/api/v1/entries/{slug}/files/{id}`）：[`backend/recteon/api/files.py`](../../backend/recteon/api/files.py)
      - 前端单文件下载（同源凭据拉取原始字节而非回拼内存文本）：[`frontend/src/composables/useEntryDetailComputed.ts`](../../frontend/src/composables/useEntryDetailComputed.ts)

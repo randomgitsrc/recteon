@@ -88,7 +88,7 @@ class TestG3C7PlaywrightE2eCiGate:
             "debug-server.spec.ts",
             "t084-scroll-architecture.spec.ts",
             "t022-diagram-refactor.spec.ts",
-            "verify-mermaid.spec.ts",
+            "mermaid.spec.ts",
         ):
             assert spec in run_blob, f"ci.yml e2e job must run repaired spec {spec}"
 
