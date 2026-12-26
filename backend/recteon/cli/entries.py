@@ -12,6 +12,7 @@ import click
 
 from recteon.config import RecteonConfig
 from recteon.database import init_db
+from recteon.exceptions import RecteonError
 from recteon.models import User
 from recteon.timefmt import utc_iso_z
 
@@ -563,7 +564,11 @@ def teams_cmd(remote_url: str | None, user: str | None, json_output: bool) -> No
     if _is_remote_mode(backend):
         if not json_output:
             click.echo(f"→ Remote mode: {remote_url or config.remote.url}")
-        result = backend.list_teams()
+        try:
+            result = backend.list_teams()
+        except RecteonError as e:
+            click.echo(f"Error: {e}", err=True)
+            sys.exit(1)
         owned = result.get("owned", [])
         joined = result.get("joined", [])
     else:
