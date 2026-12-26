@@ -5,11 +5,11 @@
   "task_id": "T114",
   "verify_cmd": ".venv/bin/pytest backend/tests/test_entry_service.py backend/tests/test_entry_lifecycle.py backend/tests/test_entry_path_integrity.py backend/tests/test_g8_multi_team_visibility.py backend/tests/test_api.py -q",
   "exit_code": 0,
-  "head_sha": "6d0f624e9cc460bc2338f523110ff5466e8c81b9",
-  "product_tree_digest": "20ce2f92b780d06554443851cdbefc50bc1c1803d6c75484afb7cf96814c526f",
-  "executed_at": "2026-12-26T16:45:51Z",
-  "owner": "g11-reviewer-t114",
-  "fencing_token": 204,
+  "head_sha": "15bd477475f04f0a7c4d428b5b921fdd76018f5c",
+  "product_tree_digest": "11ffa36fbba0add434c0c4865d30bda65486d6b74cabbe343263826f66267354",
+  "executed_at": "2026-12-26T17:28:05Z",
+  "owner": "g11-verifier-t999",
+  "fencing_token": 213,
   "output_sha256": "fa651db69fd38c13ea32381f114f527525aafe6b043cba70ccc023b8e230a953",
   "output_truncated": false,
   "stdout_tail": "........................................................................ [ 81%]\n................                                                         [100%]\n",
@@ -21,5 +21,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "6935a09e32480491e6233b3c1b0c00bbf3d3dff001a48ad7253f68c7c8d1e7d5"
+  "receipt_sha256": "a7ac527a81328e27a1544fd943cda76e41cbe07aa2cee43d477cb06166d18635"
 }

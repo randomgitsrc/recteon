@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "goal_id": "G11",
+  "candidate": "15bd477475f04f0a7c4d428b5b921fdd76018f5c",
+  "verified_by": "g11-verifier-t999",
+  "results": {
+    "G11-C1": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".venv/bin/pytest backend/tests/test_frontend_routes_contract.py backend/tests/test_tpv0107_fitness.py backend/tests/test_g11_contracts.py backend/tests/test_cli.py backend/tests/test_entry_service.py backend/tests/test_g3_release_and_ci.py -q",
+      "observation": "Independently ran backend pytest suites on candidate 15bd477475f04f0a7c4d428b5b921fdd76018f5c: 119 passed (exit 0). .venv/bin/ruff check backend passed with zero issues. FRONTEND_ROUTES matches frontend/src/router.ts (adds publish, stars, teams, admin; removes login), reserved slug creation rejects them, and contract tests pass.",
+      "producer": "g11-reviewer-t111",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T111.json",
+      "sha256": "7279b5ba17168c06aa8241b922c90a946417ca4b35ef45d4ea7a3533dc0c5766"
+    },
+    "G11-C2": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "npm --prefix frontend run build && frontend/src/router.ts",
+      "observation": "Independently verified frontend/src/router.ts line 117 has AUTH_GUARDED_PATHS = new Set(['/publish', '/settings', '/stars', '/teams']) (removing '/'), and LandingView.vue redirects authenticated users to /explore. npm --prefix frontend run build (vue-tsc && vite build && node scripts/check-bundle-budget.mjs) exited 0 (4188 modules, 334 JS chunks, entry critical path 173.9 KB raw / 66.3 KB gzip). Note: local Vitest jsdom run hits Node v18.20.4 require(ESM) incompatibility in @exodus/bytes/encoding-lite.js (CI uses Node 22).",
+      "producer": "g11-reviewer-t112-r4",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T112.json",
+      "sha256": "2263bb59d771d475cdc0603dc9cde1fe098f74388fd73c04543143e69d7be1d0"
+    },
+    "G11-C3": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "bash -n scripts/run-e2e-tests.sh scripts/verify-cloud-stack.sh scripts/init-cloud-env.sh && .venv/bin/pytest backend/tests/test_g3_release_and_ci.py -q",
+      "observation": "Independently verified bash -n passed (exit 0) for scripts/run-e2e-tests.sh, scripts/verify-cloud-stack.sh, and scripts/init-cloud-env.sh. backend/tests/test_g3_release_and_ci.py and test_g11_contracts.py passed as part of the 119-test pytest run (exit 0), confirming loopback whitelist guard, cleaned e2e specs, and expanded CI Playwright/Mobile Chrome coverage.",
+      "producer": "g11-reviewer-t112-r4",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T112.json",
+      "sha256": "2263bb59d771d475cdc0603dc9cde1fe098f74388fd73c04543143e69d7be1d0"
+    },
+    "G11-C4": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".venv/bin/pytest backend/tests/test_g11_contracts.py -q && bash -n scripts/verify-cloud-stack.sh scripts/init-cloud-env.sh",
+      "observation": "Independently verified fail-fast RECTEON_IMAGE_TAG contract via test_g11_contracts.py (passed inside 119-test pytest run, exit 0) and bash -n syntax validation of scripts/verify-cloud-stack.sh and scripts/init-cloud-env.sh (exit 0). hygiene_check.py --strict-contracts confirmed 6/6 Goal contract clauses mapped to contract tests.",
+      "producer": "g11-reviewer-t117",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T117.json",
+      "sha256": "ee799fb45d4ffc5817b30944b24287171fe2db08c6fc6da4b84eb0fc65730629"
+    },
+    "G11-C5": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".venv/bin/pytest backend/tests/test_cli.py backend/tests/test_entry_service.py backend/tests/test_g11_contracts.py -q && npm --prefix frontend run build",
+      "observation": "Independently verified backend CLI/entry_service decomposition and compatibility (119 passed across pytest suites, ruff clean) and frontend EntryListView decomposition (npm --prefix frontend run build exited 0 with vue-tsc, vite build, and bundle-budget check OK). hygiene_check.py --strict-contracts reported 121 Markdown files checked, 0 broken links, 0 stale claims.",
+      "producer": "g11-reviewer-t114",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T114.json",
+      "sha256": "cbfd47e3bbdbd7637bb0f433e4f6ebcca52481a47810fca531ac2446362e6122"
+    },
+    "G11-C6": {
+      "execution": "OBSERVED",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "npm --prefix packages/mcp-server run build && npm --prefix packages/mcp-server test && python3 .agents/scripts/hygiene_check.py --strict-contracts",
+      "observation": "Independently ran npm --prefix packages/mcp-server run build (tsc exit 0) and npm --prefix packages/mcp-server test (vitest: 31 passed | 1 skipped of 32 files, 371 passed | 6 skipped of 377 tests, exit 0), confirming MCP works without duplicate purify.ts fallback. test_g11_contracts.py passed and hygiene_check.py --strict-contracts confirmed 6/6 clauses mapped, 0 broken links, 0 stale claims.",
+      "producer": "g11-reviewer-t116",
+      "verifier": "g11-verifier-t999",
+      "artifact": ".agents/goals/G11/evidence/verify-T116.json",
+      "sha256": "618b22836a30908a4cd8f40481fd845d572145f90ee79aaba0c7b8a9ab99aa27"
+    }
+  }
+}

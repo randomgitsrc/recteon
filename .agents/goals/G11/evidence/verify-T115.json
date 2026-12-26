@@ -5,14 +5,14 @@
   "task_id": "T115",
   "verify_cmd": "npm --prefix frontend run build",
   "exit_code": 0,
-  "head_sha": "8c6e1c8900ffd1b2edc5a248cb9064b109805a70",
-  "product_tree_digest": "ef6aac888ff2971e6be5bdc9cbc430fed331520706dc4c81ba12e9d149c6a607",
-  "executed_at": "2026-12-26T16:54:59Z",
-  "owner": "g11-reviewer-t115",
-  "fencing_token": 206,
-  "output_sha256": "9daeea1b257d1a36025fb09b0257a238a59d9a2e9a043711c38372e8c21c9a63",
+  "head_sha": "15bd477475f04f0a7c4d428b5b921fdd76018f5c",
+  "product_tree_digest": "11ffa36fbba0add434c0c4865d30bda65486d6b74cabbe343263826f66267354",
+  "executed_at": "2026-12-26T17:28:55Z",
+  "owner": "g11-verifier-t999",
+  "fencing_token": 213,
+  "output_sha256": "bae25ca753395f4fac6f4b18633971330812490ba043548b439e050f91530d71",
   "output_truncated": true,
-  "stdout_tail": "zip:  30.86 kB\ndist/assets/tsx-BYLlWtQQ.js                                                198.97 kB │ gzip:  17.67 kB\ndist/assets/jsx-BAng5TT0.js                                                201.01 kB │ gzip:  17.70 kB\ndist/assets/angular-ts-CaLpmB-A.js                                         211.78 kB │ gzip:  17.83 kB\ndist/assets/mermaid.core-DAkpop1X.js                                       239.29 kB │ gzip:  64.31 kB\ndist/assets/katex-C5jXJg4s.js                                              258.49 kB │ gzip:  77.25 kB\ndist/assets/wolfram-DdfhnI4S.js                                            268.80 kB │ gzip:  77.07 kB\ndist/assets/MarkdownViewer-D1ZX9kM5.js                                     418.16 kB │ gzip: 142.71 kB\ndist/assets/mindmap-definition-c873a2c3-BLwDHIDt.js                        543.15 kB │ gzip: 169.50 kB\ndist/assets/wasm-CG6Dc4jp.js                                               622.34 kB │ gzip: 231.16 kB\ndist/assets/emacs-lisp-BX77sIaO.js                                         804.67 kB │ gzip: 197.40 kB\ndist/assets/flowchart-elk-definition-ecf8041a-DQeTBQny.js                1,449.02 kB │ gzip: 443.50 kB\ndist/assets/zsh-8iLtAO2J.js                                              1,790.83 kB │ gzip: 216.81 kB\n✓ built in 32.70s\n[bundle-budget] Entry critical path: index-DMhx3GtV.js, vue-vendor-CgTidvVN.js | 173.9 KB raw / 66.3 KB gzip\n[bundle-budget] MarkdownViewer-D1ZX9kM5.js: 421.9 KB raw / 138.8 KB gzip | static deps: MarkdownViewer-D1ZX9kM5.js, index-DMhx3GtV.js, EntryDetailView-DRP1gNtV.js, ThemeToggle-DtoPbDGb.js, vue-vendor-CgTidvVN.js, expires-B5a1b3zE.js, TimeDisplay-B05P32ni.js, BrandSymbol.vue_vue_type_script_setup_true_lang-DD6mJK1u.js, origin-Y8QzOVgP.js, OverflowMenu-Cqlr54Xd.js, AuthButton.vue_vue_type_script_setup_true_lang-BZ3N31K3.js, UserMenu-CcbDJzUF.js, ConfirmDialog-qJNDyHgS.js, LoginDialog-DIYO71Qg.js, BaseButton-Kpdi7uxs.js\n[bundle-budget] Total JS chunks: 334 | Largest: zsh-8iLtAO2J.js (1749.2 KB raw)\n[bundle-budget] OK\n",
+  "stdout_tail": "zip:  30.86 kB\ndist/assets/tsx-BYLlWtQQ.js                                                198.97 kB │ gzip:  17.67 kB\ndist/assets/jsx-BAng5TT0.js                                                201.01 kB │ gzip:  17.70 kB\ndist/assets/angular-ts-CaLpmB-A.js                                         211.78 kB │ gzip:  17.83 kB\ndist/assets/mermaid.core-DAkpop1X.js                                       239.29 kB │ gzip:  64.31 kB\ndist/assets/katex-C5jXJg4s.js                                              258.49 kB │ gzip:  77.25 kB\ndist/assets/wolfram-DdfhnI4S.js                                            268.80 kB │ gzip:  77.07 kB\ndist/assets/MarkdownViewer-D1ZX9kM5.js                                     418.16 kB │ gzip: 142.71 kB\ndist/assets/mindmap-definition-c873a2c3-BLwDHIDt.js                        543.15 kB │ gzip: 169.50 kB\ndist/assets/wasm-CG6Dc4jp.js                                               622.34 kB │ gzip: 231.16 kB\ndist/assets/emacs-lisp-BX77sIaO.js                                         804.67 kB │ gzip: 197.40 kB\ndist/assets/flowchart-elk-definition-ecf8041a-DQeTBQny.js                1,449.02 kB │ gzip: 443.50 kB\ndist/assets/zsh-8iLtAO2J.js                                              1,790.83 kB │ gzip: 216.81 kB\n✓ built in 33.33s\n[bundle-budget] Entry critical path: index-DMhx3GtV.js, vue-vendor-CgTidvVN.js | 173.9 KB raw / 66.3 KB gzip\n[bundle-budget] MarkdownViewer-D1ZX9kM5.js: 421.9 KB raw / 138.8 KB gzip | static deps: MarkdownViewer-D1ZX9kM5.js, index-DMhx3GtV.js, EntryDetailView-DRP1gNtV.js, ThemeToggle-DtoPbDGb.js, vue-vendor-CgTidvVN.js, expires-B5a1b3zE.js, TimeDisplay-B05P32ni.js, BrandSymbol.vue_vue_type_script_setup_true_lang-DD6mJK1u.js, origin-Y8QzOVgP.js, OverflowMenu-Cqlr54Xd.js, AuthButton.vue_vue_type_script_setup_true_lang-BZ3N31K3.js, UserMenu-CcbDJzUF.js, ConfirmDialog-qJNDyHgS.js, LoginDialog-DIYO71Qg.js, BaseButton-Kpdi7uxs.js\n[bundle-budget] Total JS chunks: 334 | Largest: zsh-8iLtAO2J.js (1749.2 KB raw)\n[bundle-budget] OK\n",
   "stderr_tail": "\n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n",
   "warnings_detected": [
     "(!) Some chunks are larger than 500 kB after minification. Consider:"
@@ -23,5 +23,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "b865192305f5fd35d1129f85699545fb52477e539db439d93e218a1fe2a4aef8"
+  "receipt_sha256": "52b24fca2355b1e3b1dbd01538ff4f85ea39c01eaeb114074d6ea8ca1eaa02e7"
 }
