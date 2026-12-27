@@ -36,7 +36,7 @@ services:
 
   mcp-server:
     # contract: G11-C4
-    image: ghcr.io/randomgitsrc/recteon-mcp:${RECTEON_IMAGE_TAG:?RECTEON_IMAGE_TAG must be set}
+    image: ghcr.io/randomgitsrc/recteon-mcp:${MCP_IMAGE_TAG:?MCP_IMAGE_TAG must be set}
     build:
       context: ../packages/mcp-server
       dockerfile: Dockerfile

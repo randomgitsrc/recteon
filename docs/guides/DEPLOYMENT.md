@@ -67,12 +67,12 @@ recteon serve --host 0.0.0.0 --port 8080
 
 ### 方式二：Docker Compose / GHCR 镜像（服务器与生产推荐）
 
-`.github/workflows/docker-publish.yml` 在 `v*` tag 推送时构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR：
+`.github/workflows/docker-publish.yml` 按组件 tag 分别构建并推送多架构（`linux/amd64,linux/arm64`）镜像到 GHCR，与各组件包仓库版本号严格一致：
 
-- 主程序镜像：`ghcr.io/randomgitsrc/recteon:<version>`
-- MCP Server 镜像：`ghcr.io/randomgitsrc/recteon-mcp:<version>`
+- 主程序镜像：`ghcr.io/randomgitsrc/recteon:<recteon-version>`（由 `v*` tag 触发，与 PyPI `recteon` 同号，对应 `RECTEON_IMAGE_TAG`）
+- MCP Server 镜像：`ghcr.io/randomgitsrc/recteon-mcp:<mcp-version>`（由 `mcp-v*` tag 触发，与 npm `@recteon/mcp-server` 同号，对应 `MCP_IMAGE_TAG`）
 
-> 请从 [GitHub Releases](https://github.com/randomgitsrc/recteon/releases) 或 [`VERSIONS.json`](../../VERSIONS.json) 查看最新 `<version>` 并显式指定版本号拉取（tag 发布不会产生 `latest` 标签）。
+> 请从 [GitHub Releases](https://github.com/randomgitsrc/recteon/releases) 或 [`VERSIONS.json`](../../VERSIONS.json) 查看最新 `recteon` 与 `mcp_server` 版本号并显式指定拉取（tag 发布不会产生 `latest` 标签）。
 
 **Docker Compose 一键启动（主程序 + MCP Server）：**
 
