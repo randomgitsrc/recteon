@@ -94,7 +94,9 @@ function toOutputFile(f: RawFileItem, snippet: boolean, delivery?: DeliveryConte
   if (delivery) {
     const shareQs = delivery.shareToken ? `?share=${encodeURIComponent(delivery.shareToken)}` : '';
     const canon = canonicalizePath(f.filename, f.path);
-    const fileId = delivery.fileIdByCanonicalPath.get(canon);
+    const fileId =
+      delivery.fileIdByCanonicalPath.get(canon) ??
+      (typeof f.id === 'number' ? f.id : undefined);
     const zipUrl = `${delivery.publicBase}/api/v1/entries/${delivery.slug}/download${shareQs}`;
     if (fileId !== undefined) {
       out.download_url = `${delivery.publicBase}/api/v1/entries/${delivery.slug}/files/${fileId}/content${shareQs}`;

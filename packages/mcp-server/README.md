@@ -66,13 +66,15 @@ Besides tools, the server exposes every visible entry as an MCP **resource**, wh
 
 ```bash
 # 1. Start local MCP server scoped to your workspace
+#    (For remote/public deployments, set RECTEON_PUBLIC_URL to your public domain, e.g. https://hub.recteon.com)
 RECTEON_URL=http://127.0.0.1:8080 \
-RECTEON_PUBLIC_URL=https://hub.recteon.com \
+RECTEON_PUBLIC_URL=http://127.0.0.1:8080 \
 MCP_MODE=local \
 MCP_ALLOWED_PATHS="$PWD" \
-npx -y recteon-mcp
+npx -y recteon-mcp serve
 
-# 2. Authenticate MCP client with a Recteon API Key (Authorization: Bearer rc_live_...)
+# 2. Point your MCP HTTP client at http://127.0.0.1:33333/mcp
+#    and authenticate with a Recteon API Key (Authorization: Bearer rc_live_...)
 # 3. Call publish_files with a directory path to preserve nested assets and raw binary bytes:
 #    publish_files({ summary: "Demo bundle", paths: ["./sample"], primary_path: "index.html" })
 ```
