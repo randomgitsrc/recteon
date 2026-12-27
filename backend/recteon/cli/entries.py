@@ -43,7 +43,9 @@ Examples:
 
     recteon create file.txt -s "My code"
 
-    recteon create src/*.py -s "Project" -t python
+    recteon create ./dist -s "HTML bundle" --primary index.html
+
+    recteon create index.html assets/app.js assets/style.css -s "Bundle" --preserve-paths
 
     recteon create -s "From stdin" --from-stdin < code.py
 
@@ -86,6 +88,18 @@ Examples:
     default=None,
     help="Primary file path or filename to display by default in multi-file entries",
 )
+@click.option(
+    "--preserve-paths",
+    is_flag=True,
+    default=False,
+    help="Preserve relative subdirectory paths for explicit file arguments instead of flattening to basenames",
+)
+@click.option(
+    "--base-dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Base directory used to compute relative paths for explicit file arguments (implies --preserve-paths)",
+)
 def create(
     paths: tuple[str, ...],
     summary: str,
@@ -101,6 +115,8 @@ def create(
     user: str | None,
     allow_anonymous: bool,
     primary: str | None,
+    preserve_paths: bool,
+    base_dir: Path | None,
 ) -> None:
     """Create a new entry."""
     config = RecteonConfig()
@@ -172,6 +188,7 @@ def create(
     # Collect files
     files_data: list[dict[str, Any]] = []
     dirs_data: list[dict[str, str]] = []
+    flattened_nested_paths: list[str] = []
 
     if from_stdin:
         # Read from stdin
@@ -212,15 +229,66 @@ def create(
                     _emit_skipped_items_warning(local_skipped)
                     dirs_data.append({"path": str(path.resolve())})
             elif path.is_file():
+                # Compute target relative path: --base-dir / --preserve-paths keep nested structure;
+                # default keeps legacy basename behavior while tracking flattened nested paths for warning.
+                rel_name = path.name
+                if base_dir is not None:
+                    try:
+                        rel_name = path.resolve().relative_to(base_dir.resolve()).as_posix()
+                    except ValueError:
+                        click.echo(
+                            f"Error: File '{path_str}' is outside --base-dir '{base_dir}'.",
+                            err=True,
+                        )
+                        sys.exit(1)
+                elif preserve_paths:
+                    if not path.is_absolute():
+                        norm_parts = [part for part in path.parts if part not in ("", ".")]
+                        if ".." in norm_parts:
+                            try:
+                                rel_name = path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+                            except ValueError:
+                                click.echo(
+                                    f"Error: File '{path_str}' traverses outside current working directory; pass --base-dir explicitly.",
+                                    err=True,
+                                )
+                                sys.exit(1)
+                        elif norm_parts:
+                            rel_name = "/".join(norm_parts)
+                    else:
+                        try:
+                            rel_name = path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+                        except ValueError:
+                            click.echo(
+                                f"Error: Absolute file '{path_str}' is outside current working directory; pass --base-dir explicitly.",
+                                err=True,
+                            )
+                            sys.exit(1)
+                elif not path.is_absolute():
+                    norm_parts = [part for part in path.parts if part not in ("", ".")]
+                    if len(norm_parts) > 1 and ".." not in norm_parts:
+                        flattened_nested_paths.append("/".join(norm_parts))
+
                 # Read raw bytes losslessly (preserves CRLF, GBK/non-UTF-8, and binary)
                 try:
-                    files_data.append(_cli_attr("_read_file_entry", _read_file_entry)(path, path.name))
+                    files_data.append(_cli_attr("_read_file_entry", _read_file_entry)(path, rel_name))
                 except Exception as e:
                     click.echo(f"Error reading {path_str}: {e}", err=True)
                     sys.exit(1)
     else:
         # No paths provided - create empty entry
         pass
+
+    if len(files_data) > 1 and flattened_nested_paths:
+        preview = ", ".join(flattened_nested_paths[:3])
+        if len(flattened_nested_paths) > 3:
+            preview += f" (+{len(flattened_nested_paths) - 3} more)"
+        click.echo(
+            f"Warning: Explicit file path(s) with subdirectories ({preview}) were flattened to basenames. "
+            "For multi-file bundles with relative assets (e.g. HTML + CSS/JS), pass the directory directly "
+            "('recteon create <dir>') or add --preserve-paths / --base-dir.",
+            err=True,
+        )
 
     is_public = None if (is_remote and visibility is None and not team_list) else (effective_visibility == "public")
 

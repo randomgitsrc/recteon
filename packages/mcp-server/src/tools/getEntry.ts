@@ -32,6 +32,18 @@ interface OutputFile {
   is_binary: boolean;
   size: number;
   content: string | null;
+  download_url?: string;
+  download_note?: string;
+}
+
+interface DeliveryContext {
+  publicBase: string;
+  slug: string;
+  shareToken?: string;
+  authRequired: boolean;
+  visibility?: 'public' | 'private';
+  primaryFile?: string | null;
+  fileIdByCanonicalPath: Map<string, number>;
 }
 
 interface GetEntryOutput {
@@ -42,6 +54,12 @@ interface GetEntryOutput {
   team: { slug: string; name: string } | null;
   teams: Array<{ slug: string; name: string }>;
   warning: string | null;
+  view_url?: string;
+  raw_url?: string;
+  zip_url?: string;
+  primary_file?: string | null;
+  visibility?: 'public' | 'private';
+  auth_required?: boolean;
   origin?: {
     created_by: string;
     updated_by: string;
@@ -51,21 +69,59 @@ interface GetEntryOutput {
   audit_events?: EntryAuditEvent[];
 }
 
-function toOutputFile(f: RawFileItem, snippet: boolean): OutputFile {
+function canonicalizePath(filename: string, rawPath?: string | null): string {
+  if (!rawPath) return filename;
+  const cleaned = rawPath.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
+  if (!cleaned) return filename;
+  if (cleaned === filename || cleaned.endsWith('/' + filename)) {
+    return cleaned;
+  }
+  return `${cleaned}/${filename}`;
+}
+
+function toOutputFile(f: RawFileItem, snippet: boolean, delivery?: DeliveryContext): OutputFile {
   let content: string | null = null;
   if (!f.is_binary && f.content) {
     content = snippet ? f.content.slice(0, SNIPPET_LEN) : f.content;
   }
-  return {
+  const out: OutputFile = {
     filename: f.filename,
     path: f.path,
     is_binary: f.is_binary,
     size: f.size,
     content,
   };
+  if (delivery) {
+    const shareQs = delivery.shareToken ? `?share=${encodeURIComponent(delivery.shareToken)}` : '';
+    const canon = canonicalizePath(f.filename, f.path);
+    const fileId = delivery.fileIdByCanonicalPath.get(canon);
+    const zipUrl = `${delivery.publicBase}/api/v1/entries/${delivery.slug}/download${shareQs}`;
+    if (fileId !== undefined) {
+      out.download_url = `${delivery.publicBase}/api/v1/entries/${delivery.slug}/files/${fileId}/content${shareQs}`;
+    } else if (f.is_binary) {
+      out.download_url = zipUrl;
+    }
+    if (f.is_binary) {
+      out.download_note = delivery.authRequired
+        ? 'Binary bytes omitted from text context; fetch raw bytes via download_url or zip_url using authorized Bearer credentials (private/team access boundary preserved).'
+        : 'Binary bytes omitted from text context; fetch raw bytes via download_url or zip_url.';
+    }
+  }
+  return out;
 }
 
-function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
+function buildOutput(raw: EntryRawResponse, file?: string, delivery?: DeliveryContext): GetEntryOutput {
+  const shareQs = delivery?.shareToken ? `?share=${encodeURIComponent(delivery.shareToken)}` : '';
+  const deliveryFields = delivery
+    ? {
+        view_url: `${delivery.publicBase}/${raw.slug}${shareQs}`,
+        raw_url: `${delivery.publicBase}/api/v1/entries/${raw.slug}/raw${shareQs}`,
+        zip_url: `${delivery.publicBase}/api/v1/entries/${raw.slug}/download${shareQs}`,
+        ...(delivery.primaryFile !== undefined ? { primary_file: delivery.primaryFile } : {}),
+        ...(delivery.visibility !== undefined ? { visibility: delivery.visibility } : {}),
+        auth_required: delivery.authRequired,
+      }
+    : {};
   const base = {
     slug: raw.slug,
     summary: raw.summary,
@@ -73,6 +129,7 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
     team: raw.team ?? (raw.teams?.[0] ?? null),
     teams: raw.teams ?? (raw.team ? [raw.team] : []),
     warning: null as string | null,
+    ...deliveryFields,
   };
 
   const canonicalFilePath = (f: RawFileItem): string => {
@@ -103,7 +160,7 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
     }
     return {
       ...base,
-      files: [toOutputFile(matches[0], false)],
+      files: [toOutputFile(matches[0], false, delivery)],
     };
   }
 
@@ -113,7 +170,7 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
 
   if (raw.files.length === 1) {
     const f = raw.files[0];
-    const output = toOutputFile(f, false);
+    const output = toOutputFile(f, false, delivery);
     if (!f.is_binary && f.content && f.content.length > MAX_SINGLE_FULL) {
       return { ...base, files: [output], warning: '文件较大（>200KB），内容已完整返回' };
     }
@@ -122,12 +179,12 @@ function buildOutput(raw: EntryRawResponse, file?: string): GetEntryOutput {
 
   const totalSize = raw.files.reduce((sum, f) => sum + f.size, 0);
   if (totalSize <= MAX_TOTAL_FULL) {
-    return { ...base, files: raw.files.map(f => toOutputFile(f, false)) };
+    return { ...base, files: raw.files.map(f => toOutputFile(f, false, delivery)) };
   }
 
   return {
     ...base,
-    files: raw.files.map(f => toOutputFile(f, true)),
+    files: raw.files.map(f => toOutputFile(f, true, delivery)),
     warning: '多文件总量超过 32KB，已截断为片段。可用 file= 取单个文件全量内容。',
   };
 }
@@ -169,6 +226,9 @@ export const getEntryTool = (
         let raw: EntryRawResponse;
         let detailOrigin: EntryOrigin | OriginSummary | null | undefined;
         let auditEvents: EntryAuditEvent[] | undefined;
+        let detailIsPublic: boolean | undefined;
+        let primaryFile: string | null | undefined;
+        const fileIdByCanonicalPath = new Map<string, number>();
 
         const trusted = isTrustedEntryOrigin(parsed, effectiveConfig);
         if (trusted && !parsed.shareToken) {
@@ -183,6 +243,20 @@ export const getEntryTool = (
                 include_audit ? { includeAudit: true } : undefined,
               );
               detailOrigin = detail?.origin;
+              if (typeof detail?.is_public === 'boolean') {
+                detailIsPublic = detail.is_public;
+              }
+              if (Array.isArray(detail?.files)) {
+                for (const df of detail.files) {
+                  const canon = canonicalizePath(df.filename, df.path);
+                  if (typeof df.id === 'number') {
+                    fileIdByCanonicalPath.set(canon, df.id);
+                  }
+                  if ((df as { is_primary?: boolean }).is_primary && primaryFile === undefined) {
+                    primaryFile = canon;
+                  }
+                }
+              }
               if (include_audit && Array.isArray(detail?.audit_events)) {
                 auditEvents = detail.audit_events;
               }
@@ -203,7 +277,30 @@ export const getEntryTool = (
           });
         }
 
-        const output = buildOutput(raw, file);
+        const publicBase = (
+          trusted
+            ? (effectiveConfig.publicUrl || effectiveConfig.recteonUrl)
+            : parsed.host
+        ).replace(/\/+$/, '');
+        const hasTeam = Boolean(raw.team || (raw.teams && raw.teams.length > 0));
+        const inferredVisibility: 'public' | 'private' | undefined =
+          detailIsPublic !== undefined
+            ? (detailIsPublic ? 'public' : 'private')
+            : (hasTeam ? 'private' : undefined);
+        const authRequired = Boolean(
+          trusted && !parsed.shareToken && (detailIsPublic === false || hasTeam)
+        );
+
+        const delivery: DeliveryContext = {
+          publicBase,
+          slug: raw.slug,
+          shareToken: parsed.shareToken,
+          authRequired,
+          visibility: inferredVisibility,
+          primaryFile,
+          fileIdByCanonicalPath,
+        };
+        const output = buildOutput(raw, file, delivery);
         if (detailOrigin !== undefined || include_audit) {
           const isFullOrigin = (o: EntryOrigin | OriginSummary | null | undefined): o is EntryOrigin =>
             Boolean(o && 'created_by' in o);

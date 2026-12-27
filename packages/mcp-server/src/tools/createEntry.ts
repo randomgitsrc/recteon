@@ -189,11 +189,14 @@ TEAM VISIBILITY:
       const createdByLine = entry.origin?.created_by
         ? `\nCreated By: ${formatOriginLabel(entry.origin.created_by)}`
         : '';
+      const primaryLine = params.primary_path ? `\nPrimary: ${params.primary_path}` : '';
       let responseText = `✓ Entry created successfully
 
 ${titleLine}URL: ${publicUrl}/${entry.slug}
+Raw URL: ${publicUrl}/api/v1/entries/${entry.slug}/raw
+ZIP Download: ${publicUrl}/api/v1/entries/${entry.slug}/download
 Slug: ${entry.slug}
-Files: ${entry.files.length}
+Files: ${entry.files.length}${primaryLine}
 Visibility: ${entry.is_public ? 'public' : 'private'}${teamLine}${createdByLine}
 Created: ${entry.created_at}`;
 

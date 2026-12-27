@@ -14,7 +14,7 @@
  * P4 改造 HtmlViewer.vue 为 :src="renderUrl" 后转 GREEN。
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import HtmlViewer from '../HtmlViewer.vue'
 import { HTML_VIEWER_TEST_SIZE_KEY } from '../HtmlViewerTestKeys'
@@ -301,6 +301,53 @@ describe('相对路径检测警告', () => {
     const warning = wrapper.find('[data-testid="relative-path-warning"]')
     expect(warning.exists()).toBe(true)
     expect(warning.text()).toContain('3')
+  })
+
+  it('服务端 render-report 确认全部引用已内联时隐藏黄色警告条，保留沙箱顶栏', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ version: 1, requested: 3, inlined: 3, skipped: [] }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const wrapper = mount(HtmlViewer, {
+        props: {
+          ...DEFAULT_PROPS,
+          content: HTML_WITH_RELATIVE_PATHS,
+          siblingFileIds: [10, 20, 30],
+        },
+      })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="relative-path-warning"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="sandbox-top-bar"]').exists()).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('服务端 render-report 仅部分内联时仅提示剩余未内联数量', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ version: 1, requested: 2, inlined: 2, skipped: [] }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const wrapper = mount(HtmlViewer, {
+        props: {
+          ...DEFAULT_PROPS,
+          content: HTML_WITH_RELATIVE_PATHS,
+          siblingFileIds: [10, 20],
+        },
+      })
+      await flushPromises()
+
+      const warning = wrapper.find('[data-testid="relative-path-warning"]')
+      expect(warning.exists()).toBe(true)
+      expect(warning.text()).toContain('1')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

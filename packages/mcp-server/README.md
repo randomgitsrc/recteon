@@ -54,6 +54,34 @@ Besides tools, the server exposes every visible entry as an MCP **resource**, wh
 | `get_profile` | Return stable authenticated user profile (supports ChatGPT multi-account identification) |
 | `delete_entry` | Delete an entry (requires `delete` scope under OAuth) |
 
+## First Delivery Playbook (Choose the Right Entrypoint)
+
+| Scenario | Recommended Tool | Binary / Nested Paths |
+|---|---|---|
+| **Local workstation / CI agent** with files on disk (HTML + CSS/JS/SVG + binaries) | Local MCP `publish_files` (`MCP_MODE=local`) or CLI `recteon create <dir> --primary index.html` | Native raw bytes & full relative directory structure preserved |
+| **Remote OAuth connector** (e.g. ChatGPT / Claude cloud) with text/source in context | Remote MCP `create_entry` (`MCP_MODE=remote`) | String `files[].content` only (no native model-sandbox binary transfer); pass nested `path` per file |
+| **CLI explicit file list** (e.g. `index.html assets/app.js`) | Prefer passing the folder `recteon create ./bundle --primary index.html`, or add `--preserve-paths` / `--base-dir` | Without `--preserve-paths`, explicit file arguments flatten to basenames (CLI emits a stderr warning) |
+
+### Copy-Pasteable Local MCP (`publish_files`) Startup
+
+```bash
+# 1. Start local MCP server scoped to your workspace
+RECTEON_URL=http://127.0.0.1:8080 \
+RECTEON_PUBLIC_URL=https://hub.recteon.com \
+MCP_MODE=local \
+MCP_ALLOWED_PATHS="$PWD" \
+npx -y recteon-mcp
+
+# 2. Authenticate MCP client with a Recteon API Key (Authorization: Bearer rc_live_...)
+# 3. Call publish_files with a directory path to preserve nested assets and raw binary bytes:
+#    publish_files({ summary: "Demo bundle", paths: ["./sample"], primary_path: "index.html" })
+```
+
+### Reading Back & Binary Downloads
+
+- `get_entry` returns structured JSON with `view_url`, `raw_url`, `zip_url`, `primary_file`, `visibility`, and `auth_required`.
+- Binary files stay `content: null` in text context and include `download_url` (authenticated `/api/v1/entries/{slug}/files/{id}/content` or `/download` ZIP) plus `download_note`. Private/team entries never expose unauthenticated download links.
+
 ## Quick Start
 
 > **Install choice**: Use **npm** (`@recteon/mcp-server` / `npx -y recteon-mcp`) on your workstation when running `local` mode (`publish_files` reads host files directly). Use **Docker Compose** (`docker-compose.yml` or `deploy/docker-compose.cloud.yml`) on servers running `remote` mode / OAuth 2.1.
