@@ -13,6 +13,24 @@ fi
 
 if [ -f "$TARGET" ]; then
   echo "deploy/.env.cloud already exists — refusing to overwrite."
+  python3 - "$TARGET" "$REPO_ROOT/VERSIONS.json" << 'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+versions = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+text = target.read_text(encoding="utf-8")
+missing = []
+for key, ver_key in (("RECTEON_IMAGE_TAG", "recteon"), ("MCP_IMAGE_TAG", "mcp_server")):
+    if not re.search(rf"^{key}=.+$", text, re.MULTILINE):
+        missing.append((key, versions[ver_key]))
+if missing:
+    print("Lossless upgrade hint: append missing image tag(s) without regenerating secrets:")
+    for key, val in missing:
+        print(f"  echo '{key}={val}' >> deploy/.env.cloud")
+PY
   echo "Edit it directly or remove it first if you want to regenerate secrets."
   exit 0
 fi

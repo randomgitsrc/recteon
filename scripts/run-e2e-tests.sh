@@ -2,11 +2,11 @@
 # Unified Recteon Playwright E2E runner (works identically locally and in GitHub Actions).
 #
 # Lifecycle:
-#   1. Creates an isolated temporary data directory (never touches ~/.recteon or :8080).
+#   1. Creates an isolated temporary data directory and temporary HOME (never touches caller ~/.recteon or :8080).
 #   2. Starts an ephemeral backend serving built frontend/dist on a clean localhost port.
 #   3. Waits for GET /health to return 200.
 #   4. Runs headless Playwright E2E specs against http://127.0.0.1:<PORT>.
-#   5. Always tears down the backend and temporary data directory via trap, exiting with Playwright's status code.
+#   5. Always tears down the backend and temporary data/HOME directory via trap, exiting with Playwright's status code.
 #
 # Usage:
 #   bash scripts/run-e2e-tests.sh [playwright args / spec paths...]
@@ -63,8 +63,11 @@ if [ ! -f "$REPO_ROOT/frontend/dist/index.html" ] && [ ! -f "$REPO_ROOT/backend/
     exit 1
 fi
 
-# Auto-detect system Chromium when Playwright's managed browser cache is absent
+# Preserve Playwright browser cache path before isolating backend HOME
 PLAYWRIGHT_CACHE_DIR="${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}"
+if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d "$PLAYWRIGHT_CACHE_DIR" ]; then
+    export PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_CACHE_DIR"
+fi
 if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ] && [ ! -d "$PLAYWRIGHT_CACHE_DIR" ]; then
     for candidate in chromium chromium-browser google-chrome; do
         if command -v "$candidate" > /dev/null 2>&1; then
@@ -74,9 +77,10 @@ if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ] && [ ! -d "$PLAYWRIGHT_CACH
     done
 fi
 
-# Create isolated temp data directory and register teardown trap
+# Create isolated temp data directory and isolated temp HOME, registering teardown trap
 DATA_DIR="$(mktemp -d "${TMPDIR:-/tmp}/recteon-e2e-XXXXXX")"
-mkdir -p "$DATA_DIR/data" /tmp/e2e-results
+E2E_HOME="$DATA_DIR/home"
+mkdir -p "$DATA_DIR/data" "$E2E_HOME" /tmp/e2e-results
 DB_PATH="$DATA_DIR/recteon.db"
 SERVER_LOG="$DATA_DIR/server.log"
 SERVER_PID=""
@@ -106,14 +110,18 @@ echo "  Repo:     $REPO_ROOT"
 echo "  Python:   $PYTHON"
 echo "  Base URL: $BASE_URL"
 echo "  Data dir: $DATA_DIR"
+echo "  E2E HOME: $E2E_HOME"
 if [ -n "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]; then
     echo "  Browser:  $PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"
 fi
 
-# Start isolated ephemeral backend serving built frontend/dist
+# Start isolated ephemeral backend serving built frontend/dist (isolated HOME prevents reading/writing caller ~/.recteon)
 (
     cd "$REPO_ROOT/backend"
     unset PYTHONPATH
+    HOME="$E2E_HOME" \
+    XDG_CONFIG_HOME="$E2E_HOME/.config" \
+    XDG_DATA_HOME="$E2E_HOME/.local/share" \
     RECTEON_STORAGE__DATA_DIR="$DATA_DIR/data" \
     RECTEON_STORAGE__DB_PATH="$DB_PATH" \
     RECTEON_PORT="$E2E_PORT" \
@@ -161,7 +169,8 @@ echo "✓ Backend healthy at ${BASE_URL}/health (PID: $SERVER_PID)"
 # Optionally seed ephemeral backend via scripts/seed-debug.py (alice/bob/carol/dave, teams, sample entries, OAuth client 'mcp')
 if [ "${E2E_SEED:-0}" = "1" ]; then
     echo "→ Seeding ephemeral backend via scripts/seed-debug.py ${BASE_URL}"
-    if ! "$PYTHON" "$REPO_ROOT/scripts/seed-debug.py" "$BASE_URL"; then
+    if ! HOME="$E2E_HOME" XDG_CONFIG_HOME="$E2E_HOME/.config" XDG_DATA_HOME="$E2E_HOME/.local/share" \
+        "$PYTHON" "$REPO_ROOT/scripts/seed-debug.py" "$BASE_URL"; then
         echo "FATAL: seed-debug.py failed; server log:" >&2
         tail -40 "$SERVER_LOG" >&2 || true
         exit 1

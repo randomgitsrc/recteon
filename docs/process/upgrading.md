@@ -8,6 +8,30 @@
 
 ---
 
+## v0.1.12 / v0.1.13 + mcp-v0.1.5（云端 Docker Compose 拆分 `RECTEON_IMAGE_TAG` 与 `MCP_IMAGE_TAG`）
+
+**适用范围**：使用 `deploy/docker-compose.cloud.yml` 和 `deploy/.env.cloud` 的云端 Docker 部署（`pipx` / `npm` 单组件独立部署不受影响）。
+
+**变更说明**：
+- GHCR 双镜像已按组件独立版本发布：`recteon` 对应 `RECTEON_IMAGE_TAG`，`recteon-mcp` 对应 `MCP_IMAGE_TAG`（详见 `VERSIONS.json`）。
+- `deploy/docker-compose.cloud.yml` 强制要求两个环境变量同时显式设置，任一缺失会 fail-fast 报错，避免隐式拉取错版本镜像。
+- 历史遗留说明：GHCR 上早期发布的 `recteon-mcp:0.1.4` 实际打包了旧版 `0.1.2` 代码；云端升级 MCP 请直接使用 `MCP_IMAGE_TAG=0.1.5`（或 `VERSIONS.json` 中的最新 `mcp_server` 版本）。
+
+**存量 `deploy/.env.cloud` 无损迁移步骤（无需删除文件或重置密钥）**：
+
+```bash
+# 1. 保留既有密钥，仅追加缺失的 MCP_IMAGE_TAG（并按需更新 RECTEON_IMAGE_TAG）
+grep -q '^MCP_IMAGE_TAG=' deploy/.env.cloud || echo 'MCP_IMAGE_TAG=0.1.5' >> deploy/.env.cloud
+
+# 2. 拉取镜像并平滑重建容器
+docker compose --env-file deploy/.env.cloud -f deploy/docker-compose.cloud.yml pull
+docker compose --env-file deploy/.env.cloud -f deploy/docker-compose.cloud.yml up -d
+```
+
+也可执行 `bash scripts/init-cloud-env.sh` 检查存量 `deploy/.env.cloud` 是否缺少必填镜像标签（脚本不会覆盖已有密钥，仅输出待追加的环境变量提示）。
+
+---
+
 ## v0.28.0 → v0.29.0（非成员 admin 不再绕过团队资源可见性；MCP 可用 OAuth 接入）
 
 **升级顺序：任意顺序**。后端（recteon 0.29.0）与 MCP（0.13.0）之间**无强版本协同**——MCP 的 `rc_live_` 模式行为完全不变；OAuth 接入是可选新能力，不开启即与旧版一致。
