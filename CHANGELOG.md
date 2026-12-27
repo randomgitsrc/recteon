@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.5] - 2026-12-27
+
+### Fixed
+- **对齐 GHCR `recteon-mcp` 镜像版本并加固手动发布门禁（P0）**：以独立标签 `mcp-v0.1.5` 重新发布多架构 GHCR `recteon-mcp` 与 npm `@recteon/mcp-server` / `recteon-mcp` 产物，消除历史 `recteon-mcp:0.1.4` 实际打包旧版 `0.1.2` 的错位问题；在 `.github/workflows/docker-publish.yml` 的 `workflow_dispatch` 中强制校验 semver 标签与 `VERSIONS.json` / `package.json` 一致，防止跨组件覆盖历史版本或 `X.Y` 标签。
+- **补充云端 `.env.cloud` 无损迁移指引**：在 `docs/process/upgrading.md` 与 `scripts/init-cloud-env.sh` 明确存量 `deploy/.env.cloud` 追加 `MCP_IMAGE_TAG` 的无损步骤，无需重置既有密钥。
+- **隔离 E2E 运行器临时 `HOME` 目录（P1）**：`scripts/run-e2e-tests.sh` 在保留 `PLAYWRIGHT_BROWSERS_PATH` 的前提下为临时后端与 `seed-debug.py` 注入独立临时 `HOME`（退出自动清理），避免读取或写入调用方 `~/.recteon/config.yaml` 与 `~/.recteon/.secret_key`。
+
 ## [0.1.13] - 2026-12-27
 
 ### Release

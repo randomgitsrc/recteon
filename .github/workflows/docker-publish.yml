@@ -17,7 +17,7 @@ on:
           - recteon
           - mcp
       tag:
-        description: "Optional image tag override (e.g. 0.1.13 or edge)"
+        description: "Optional non-semver tag (e.g. edge) or exact component semver matching VERSIONS.json"
         required: false
         type: string
 
@@ -52,17 +52,21 @@ jobs:
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
+          EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])")
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
-            EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])")
             if [ "$VER" != "$EXPECTED" ]; then
               echo "ERROR: Tag version ($VER) != VERSIONS.json recteon ($EXPECTED)"
               exit 1
             fi
           elif [ -n "${INPUT_TAG}" ]; then
             VER="${INPUT_TAG}"
+            if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$VER" != "$EXPECTED" ]; then
+              echo "ERROR: workflow_dispatch semver tag ($VER) != VERSIONS.json recteon ($EXPECTED)"
+              exit 1
+            fi
           else
-            VER=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])")
+            VER="$EXPECTED"
           fi
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -133,18 +137,22 @@ jobs:
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
+          EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])")
+          PKG_VER=$(python3 -c "import json; print(json.load(open('packages/mcp-server/package.json'))['version'])")
           if [[ "${GITHUB_REF}" == refs/tags/mcp-v* ]]; then
             VER="${GITHUB_REF_NAME#mcp-v}"
-            EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])")
-            PKG_VER=$(python3 -c "import json; print(json.load(open('packages/mcp-server/package.json'))['version'])")
             if [ "$VER" != "$EXPECTED" ] || [ "$VER" != "$PKG_VER" ]; then
               echo "ERROR: Tag version ($VER) != VERSIONS.json mcp_server ($EXPECTED) / package.json ($PKG_VER)"
               exit 1
             fi
           elif [ -n "${INPUT_TAG}" ]; then
             VER="${INPUT_TAG}"
+            if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ "$VER" != "$EXPECTED" ] || [ "$VER" != "$PKG_VER" ]; }; then
+              echo "ERROR: workflow_dispatch semver tag ($VER) != VERSIONS.json mcp_server ($EXPECTED) / package.json ($PKG_VER)"
+              exit 1
+            fi
           else
-            VER=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])")
+            VER="$EXPECTED"
           fi
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
