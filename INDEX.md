@@ -26,7 +26,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
    - 执行入口与意图路由：[`.agents/skills/autodev-protocol/SKILL.md`](.agents/skills/autodev-protocol/SKILL.md)
    - 协议全文与配置：[`.agents/PROTOCOL.md`](.agents/PROTOCOL.md) · [`.agents/config.json`](.agents/config.json)（集成分支 `dev/auto-dev`）
    - 活体工程手册与踩坑记录：[`.agents/PLAYBOOK.md`](.agents/PLAYBOOK.md)
-   - 当前目标与协调状态：[`.agents/archive/G4/GOAL.md`](.agents/archive/G4/GOAL.md) · [`.agents/archive/G4/HANDOFF.md`](.agents/archive/G4/HANDOFF.md) · [`.agents/archive/G4/TASKS.yaml`](.agents/archive/G4/TASKS.yaml) · [`.agents/coordination.json`](.agents/coordination.json)
+   - 当前目标与协调状态：[`.agents/coordination.json`](.agents/coordination.json) · 活跃目标见 `.agents/goals/`（历史里程碑见 `.agents/archive/`）
 3. **本地调试与前端设计**：[docs/guides/DEBUGGING.md](docs/guides/DEBUGGING.md) · [docs/process/debug-workflow.md](docs/process/debug-workflow.md) · [DESIGN.md](DESIGN.md)。
 
 ## 3. 专题指南与工程文档
@@ -56,7 +56,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 
 | 目录 / 文件 | 说明 |
 |-------------|------|
-| `docs/architecture/` | 架构边界与安全模型：[authz-model.md](docs/architecture/authz-model.md)、[html-preview-security-modes.md](docs/architecture/html-preview-security-modes.md)、[sqlite-concurrency.md](docs/architecture/sqlite-concurrency.md) |
+| `docs/architecture/` | 架构边界与安全模型：[artifact-delivery-and-presentation.md](docs/architecture/artifact-delivery-and-presentation.md)、[authz-model.md](docs/architecture/authz-model.md)、[html-preview-security-modes.md](docs/architecture/html-preview-security-modes.md)、[sqlite-concurrency.md](docs/architecture/sqlite-concurrency.md) |
 | `docs/decisions/` | 架构决策记录 ADR：[health-check-200-vs-503.md](docs/decisions/health-check-200-vs-503.md)、[mcp-no-update-entry.md](docs/decisions/mcp-no-update-entry.md)、[mcp-vs-cli-positioning.md](docs/decisions/mcp-vs-cli-positioning.md) |
 | `docs/design-notes/` | 功能与品牌视觉设计说明：[team-visibility.md](docs/design-notes/team-visibility.md)、[identity-redesign.md](docs/design-notes/identity-redesign.md)、[brand-v1/ecosystem-review.md](docs/design-notes/brand-v1/ecosystem-review.md)、[brand-v1/portal-design.md](docs/design-notes/brand-v1/portal-design.md)、[brand-v1/visual-review.md](docs/design-notes/brand-v1/visual-review.md) |
 | `docs/specs/` | 生效中的契约规格：[authz-spec.yaml](docs/specs/authz-spec.yaml) |

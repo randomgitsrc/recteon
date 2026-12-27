@@ -73,10 +73,10 @@ git tag -f vX.Y.Z HEAD && git push origin main && git push origin vX.Y.Z
 
 两个产品**版本独立、渠道不同、tag 前缀不同**：
 
-| 产品 | 渠道 | 包名 | tag 格式 | 对应 workflow |
+| 产品 | 渠道 | 包名 / 镜像 | tag 格式 | 对应 workflow |
 |---|---|---|---|---|
-| Recteon | PyPI | `recteon` | `v0.28.0` | `publish.yml` |
-| MCP Server | npm | `@recteon/mcp-server` | `mcp-v0.12.0` | `publish-npm.yml` |
+| Recteon | PyPI + GHCR + Release | `recteon` / `ghcr.io/randomgitsrc/recteon` | `vX.Y.Z` | `publish.yml` + `docker-publish.yml` (`publish-recteon`) |
+| MCP Server | npm + GHCR | `@recteon/mcp-server`、`recteon-mcp` / `ghcr.io/randomgitsrc/recteon-mcp` | `mcp-vA.B.C` | `publish-npm.yml` + `docker-publish.yml` (`publish-mcp-server`) |
 
 `make ship` 会**自上一个基线以来各自的产品目录是否有改动**，自动决定发哪个（或都发、都不发）：
 
@@ -93,8 +93,9 @@ make ship           # 交互式：只对有改动的产品询问新版本号
 
 | 通道 / 命令 | 行为 | 认证 | 说明 |
 |---|---|---|---|
-| **PyPI 生产发布**（`.github/workflows/publish.yml`） | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub OIDC Trusted Publishing（`id-token: write`，无需长期 Token） | **✅ 唯一 PyPI 生产发布路径** |
-| **npm 生产发布**（`.github/workflows/publish-npm.yml`） | `git tag mcp-vX.Y.Z && git push origin mcp-vX.Y.Z` | GitHub Actions `npm` environment | **✅ 唯一 npm 生产发布路径** |
+| **PyPI & Release 生产发布**（`.github/workflows/publish.yml`） | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub OIDC Trusted Publishing（`id-token: write`，无需长期 Token） | **✅ 唯一 PyPI 生产发布路径**（同 tag 同步触发 GHCR `recteon:X.Y.Z`） |
+| **npm 生产发布**（`.github/workflows/publish-npm.yml`） | `git tag mcp-vA.B.C && git push origin mcp-vA.B.C` | GitHub Actions `npm` environment | **✅ 唯一 npm 生产发布路径**（同 tag 同步触发 GHCR `recteon-mcp:A.B.C`） |
+| **GHCR 双镜像发布**（`.github/workflows/docker-publish.yml`） | `vX.Y.Z` → `recteon:X.Y.Z`；`mcp-vA.B.C` → `recteon-mcp:A.B.C` | `GITHUB_TOKEN` (`packages: write`) | **✅ 按组件独立打标**，与 `deploy/docker-compose.cloud.yml` 的 `RECTEON_IMAGE_TAG` / `MCP_IMAGE_TAG` 一一对应 |
 | 本地 `make publish` | 仅执行本地构建 + `verify-wheel` + `twine check dist/*` | 无需上传凭证 | **仅本地预发布 dry-run 校验**（永不运行 `twine upload`） |
 | 本地 `make publish-npm` | 仅执行本地构建 + `test:unit` + `npm pack --dry-run` | 无需上传凭证 | **仅本地预发布 dry-run 校验**（永不运行 `npm publish`） |
 
@@ -153,7 +154,7 @@ make update-docs
 ```
 
 **手动检查清单**:
-- [ ] README.md 版本号已更新
+- [ ] `VERSIONS.json` 与各包清单已通过 `make check-version` 校验（README 不硬编码版本号）
 - [ ] CHANGELOG.md `[Unreleased]` 内容已归集到新版本号下，`[Unreleased]` 区域为空
 - [ ] 有破坏性变更 / 升级顺序要求时，`docs/process/upgrading.md` 已同步（**勿**写进 `[Unreleased]` 或 README，避免 bump 滚动错位 / 版本信号过时遗留）
 - [ ] API 路径示例正确 (`/api/v1/entries`)

@@ -27,24 +27,24 @@
   - **DSH**：支持 `&&`/`|`/`workdir`；`workspace-write` 下 `/tmp` 为**每次 `bash` 调用独立 tmpfs**，跨调用持久工作区复用 `.agate-tmp/autodev-repo`；严禁触碰 `:8080` 生产服务、`~/.recteon/` 或系统 Python。
 - **公共禁用命令**：`git push --force`、`git push origin main`、`git branch -D`、`rm -rf`、`git credential fill` 及任何 GitHub 写 API；严禁在定时回合内创建子定时器或 `create_goal`。
 - **零拉取锁预检 + Git Ref CAS 抢锁铁律**：
-  1. 拉库前先读远端 `.agents/lock.json`（禁用带缓存的 raw URL）；未过期 `locked` 直接 `SKIP`。
+  1. 拉库前先读远端 `.agents/coordination.json`（禁用带缓存的 raw URL）；未过期 `locked` 直接 `SKIP`。
   2. 仅当 `unlocked` 或过期时同步仓库并抢锁前置（未持锁前不跑构建/测试）。
   3. 唯一持锁真源是非强推 `git push origin dev/auto-dev` 返回 `0`：冲突时严禁 `git pull`/`rebase`/`merge`/重提交，立刻放弃并 `SKIP`。
 - **防僵尸守卫与优雅退出**：终推前 `git fetch origin dev/auto-dev` 核对远端 `fencing_token` 与 `owner` 未被接管；解锁时保留 `fencing_token` 不归零。
 
 ## 4. 已验证环境踩坑与经验教训（精简保留高价值项）
 - **PYTHONPATH 冲突**：容器全局 `/opt/spark/...` 带有旧版 `typing_extensions`，未 `unset PYTHONPATH` 会导致 FastAPI 导入崩溃。
-- **SPA 测试前提**：后端 32 个 SPA catch-all 测试依赖 `frontend/dist/index.html`（最小 HTML 桩或完整构建产物）。
+- **SPA 测试前提**：后端 SPA catch-all 测试依赖 `frontend/dist/index.html`（最小 HTML 桩或完整构建产物）。
 - **沙盒 SQLite / Node 版本**：Debian 沙盒自带 SQLite < 3.43，`TestFTS5ContentlessProbe.test_probe_true_on_modern_sqlite` 仅本地失败，CI Ubuntu 正常；Node 18 环境下 `jsdom@29` 需 Node >= 20（CI 使用 Node 22）。
 - **CI 防锁空跑与 Forge 门禁**：`.github/workflows/ci.yml` 配置了 `paths-ignore: [".agents/lock.json", ".agents/archive/**"]`、`concurrency: cancel-in-progress` 与 `protocol-gate`，修改 CI 时不可误删。
-- **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（当前 61），新增非 OAuth 路由后需同步更新。
+- **新增 HTTP 端点注意**：`backend/tests/test_tpv0107_oauth_lifecycle.py` 对 OAuth 关闭时的 OpenAPI operation 总数有断言（具体基线见该测试文件），新增非 OAuth 路由后需同步更新。
 - **HTTPS Cookie 测试前提**：全站 Cookie 强制 `__Host-` 与 `Secure`，依赖 `httpx.AsyncClient` 自动回传 Cookie 的测试须使用 `base_url="https://test"`。
 - **模块级 `Path.home()` 常量隔离（T019）**：`from X import CONST` 会复制导入期快照；新增模块级 `Path.home()` 派生常量时必须同步在 `tests/conftest.py`（`isolate_user_home`）与 `test_home_isolation.py` 中逐模块重绑。
 - **全局 API key 中间件豁免**：`main.py` 的 `api_key_auth` 只放行白名单路径，新增免认证短链（如 `/{slug}.md`）必须加入豁免并补带 `RECTEON_SERVER__API_KEY` 的测试。
 - **依赖锁定与上界守卫（T021 / G2）**：CI 与 `Dockerfile` 均强制使用 `backend/requirements.lock`（含 `opentelemetry-api>=1.44.0,<1.46.0` 等兼容上界），变更依赖须同步刷新锁文件并过 `test_g2_dependency_lock.py`。
-- **`GITHUB_TOKEN` 合并与 `auto-pr.yml` 门禁（T020 / G2）**：`GITHUB_TOKEN` 合并会抑制 `main` push 事件，因此 `auto-pr.yml` 在合流后按 `mergeCommit.oid` 显式派发并等待 `ci.yml`（`workflow_dispatch`）6 个命名 Job 全绿；校验 job 数前必须先拒绝非数字/0 值防 fail-open。
+- **`GITHUB_TOKEN` 合并与 `auto-pr.yml` 门禁（T020 / G2）**：`GITHUB_TOKEN` 合并会抑制 `main` push 事件，因此 `auto-pr.yml` 在合流后按 `mergeCommit.oid` 显式派发并等待 `ci.yml`（`workflow_dispatch`）全部命名 Job 全绿（清单以 `.github/workflows/auto-pr.yml` 为准）；校验 job 数前必须先拒绝非数字/0 值防 fail-open。
 - **G2 复盘铁律**：合并恢复（`_restore_merge`）须由 AST 与端到端测试校验关键安全字段（`ApiKey.scopes`、`EntryShare.revoked_at`、`Entry.team_id`）及文件字节级 SHA-256；`/health` 对 `database_error`/`storage_error` 必须返回 HTTP `503`；官方 Cloud 栈由 `scripts/verify-cloud-stack.sh` 持续守卫。
 
 ## 5. 领域技能索引（`.agents/skills/`）
-- **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（来自 `agateon/forge@v0.5.4`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/TEMPLATES.md`、`.agents/adapters/`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh,forge_lib/}`）。
+- **`.agents/PROTOCOL.md`**：《AutoDev Protocol》（当前版本见 `.agents/forge-install.json`，配合 `.agents/RELEASE-ACCEPTANCE.md`、`.agents/TEMPLATES.md`、`.agents/adapters/`、`.agents/config.json` 与 `.agents/scripts/{proto.py,hygiene_check.py,forge-loop.sh,connector_turn.py,init.sh,forge_lib/}`）。
 - **`.agents/skills/autodev-protocol/SKILL.md`**：AAIF 渐进披露执行入口（所有兼容 Harness 按需加载）。

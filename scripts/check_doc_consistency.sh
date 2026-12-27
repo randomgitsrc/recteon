@@ -14,19 +14,19 @@ cd "$(dirname "$0")/.."
 # 检查代码中是否存在旧格式（单下划线）
 OLD_PATTERNS_FOUND=0
 
-# 检查 cli.py 中的 service install 配置
-if grep -n "RECTEON_HOST=" backend/recteon/cli.py | grep -v "SERVER__HOST" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_HOST，应改为 RECTEON_SERVER__HOST"
+# 检查 cli/ 包中的 service install 配置
+if grep -rn "RECTEON_HOST=" backend/recteon/cli/ | grep -v "SERVER__HOST" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli/: 发现旧格式 RECTEON_HOST，应改为 RECTEON_SERVER__HOST"
     OLD_PATTERNS_FOUND=1
 fi
 
-if grep -n "RECTEON_PORT=" backend/recteon/cli.py | grep -v "SERVER__PORT" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_PORT，应改为 RECTEON_SERVER__PORT"
+if grep -rn "RECTEON_PORT=" backend/recteon/cli/ | grep -v "SERVER__PORT" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli/: 发现旧格式 RECTEON_PORT，应改为 RECTEON_SERVER__PORT"
     OLD_PATTERNS_FOUND=1
 fi
 
-if grep -n "RECTEON_DATA_DIR=" backend/recteon/cli.py | grep -v "STORAGE__DATA_DIR" | grep -v "^#" > /dev/null 2>&1; then
-    echo "  ✗ backend/recteon/cli.py: 发现旧格式 RECTEON_DATA_DIR，应改为 RECTEON_STORAGE__DATA_DIR"
+if grep -rn "RECTEON_DATA_DIR=" backend/recteon/cli/ | grep -v "STORAGE__DATA_DIR" | grep -v "^#" > /dev/null 2>&1; then
+    echo "  ✗ backend/recteon/cli/: 发现旧格式 RECTEON_DATA_DIR，应改为 RECTEON_STORAGE__DATA_DIR"
     OLD_PATTERNS_FOUND=1
 fi
 

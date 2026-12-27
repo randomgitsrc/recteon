@@ -1,6 +1,6 @@
 # OAuth 部署与运维指南（TPV0107）
 
-> 适用版本：Recteon ≥ 0.28.0，`@recteon/mcp-server` ≥ 0.12.0。
+> 适用范围：当前主线版本内置 OAuth 2.1 与远程 MCP 支持（权威版本号见 [`VERSIONS.json`](../../VERSIONS.json)）。
 > 目标：让自部署实例在**不依赖任何中心服务**的前提下，按需启用 OAuth 2.1，支持第三方 MCP Client（含 Google Gemini 与 OpenAI ChatGPT）以多用户身份安全访问，并明确升级、回滚、密钥风险与排障路径。
 
 ## 1. 架构概览与后端配置

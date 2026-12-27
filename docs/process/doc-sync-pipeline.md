@@ -24,9 +24,9 @@ make bump-version NEW_VERSION=x.y.z  # bump 版本并自动同步所有文档
 
 | 变更类型 | 触发文件 | 必须更新的文档 |
 |---------|---------|-------------|
-| 版本号 | `VERSIONS.json` / `pyproject.toml` / `__init__.py` / `package.json` | README / README.zh-CN.md / INDEX.md / CHANGELOG / backend/README.md |
+| 版本号 | `VERSIONS.json` / `pyproject.toml` / `__init__.py` / `package.json` | `CHANGELOG.md`（正文文档遵循「代码即事实」，不硬编码版本号） |
 | API 端点 | `backend/recteon/api/*.py` | backend/README.md / CHANGELOG |
-| CLI 命令 | `backend/recteon/cli.py` | README / CLAUDE.md / backend/README.md |
+| CLI 命令 | `backend/recteon/cli/` | `README.md` / `backend/README.md` |
 | 配置/环境变量 | `backend/recteon/config.py` | README / DEPLOYMENT.md / DEBUGGING.md |
 | 前端功能 | `frontend/src/**` | CHANGELOG |
 | 依赖 | `pyproject.toml` / `package.json` | DEPLOYMENT.md |
@@ -39,17 +39,13 @@ make bump-version NEW_VERSION=x.y.z  # bump 版本并自动同步所有文档
 
 ```
 VERSIONS.json (权威)
-  ├── backend/pyproject.toml / backend/recteon/__init__.py  (源码版本)
-  ├── frontend/package.json                                 (前端版本)
-  ├── packages/mcp-server/package.json / packages/recteon-mcp/package.json (MCP 版本)
-  ├── README.md / README.zh-CN.md                            (badge)
-  ├── INDEX.md                                              (当前版本)
-  ├── docs/roadmap/improvement-backlog.md                    (版本引用)
-  ├── backend/README.md                                      (health 示例)
-  └── CHANGELOG.md                                           (版本记录)
+  ├── backend/pyproject.toml / backend/recteon/__init__.py                 (recteon 源码版本)
+  ├── frontend/package.json                                                (recteon 前端版本)
+  ├── packages/mcp-server/package.json / packages/recteon-mcp/package.json (mcp_server 源码版本)
+  └── CHANGELOG.md                                                         (对应版本节校验)
 ```
 
-校验入口：`make check-version`（CI 的 `doc-consistency` job 与 `.agents/scripts/init.sh` 均调用它）。新增文档若要携带版本号，须同时登记进 `scripts/sync_versions.py` 的 `DOC_SLOTS`，否则会静默漂移。
+校验入口：`make check-version`（CI 的 `doc-consistency` job 与 `.agents/scripts/init.sh` 均调用它）。文档遵循「代码即事实」纪律，不在 Markdown 正文硬编码版本号，统一链接 `VERSIONS.json` 或 GitHub Releases。
 
 ## 安装本地 hook
 

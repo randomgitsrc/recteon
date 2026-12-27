@@ -1,6 +1,6 @@
 # Cap Captcha 集成与测试总结
 
-> 适用版本：Recteon v0.1.52+（内置 Cap-compatible 引擎）
+> 适用范围：当前主线版本内置 Cap-compatible 验证码引擎（权威版本号见 [`VERSIONS.json`](../../VERSIONS.json)）。
 > 前端依赖：`@cap.js/widget`
 > 撰写日期：2026-06-11
 

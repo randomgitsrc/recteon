@@ -47,7 +47,7 @@ help:
 	@echo "       git tag -f vx.y.z HEAD      # amend 后必须重指（DEBT0021）"
 	@echo "  4. git push && git push --tags   - CI 自动发布到 PyPI / npm"
 	@echo ""
-	@echo "  两个产品：recteon → PyPI（tag v*）；@recteon/mcp-server → npm（tag mcp-v*）"
+	@echo "  两个产品：recteon → PyPI + GHCR recteon（tag v*）；@recteon/mcp-server → npm + GHCR recteon-mcp（tag mcp-v*）"
 	@echo ""
 	@echo "  本地预发布校验（仅校验，不执行实际上传；实际发布一律走 Git Tag + CI OIDC）:"
 	@echo "    make publish      - 本地构建 + verify-wheel + twine check dist/*"
@@ -384,8 +384,8 @@ ship:
 	fi; \
 	if [ -n "$(DRY)" ]; then \
 		echo "[DRY] 将执行："; \
-		[ $$RC_CHANGED = 1 ] && echo "  · bump-version → push v 格式 tag → CI publish.yml → PyPI"; \
-		[ $$MCP_CHANGED = 1 ] && echo "  · bump-mcp-version → push mcp-v 格式 tag → CI publish-npm.yml → npm"; \
+		[ $$RC_CHANGED = 1 ] && echo "  · bump-version → push v 格式 tag → CI publish.yml + docker-publish.yml → PyPI + GHCR(recteon)"; \
+		[ $$MCP_CHANGED = 1 ] && echo "  · bump-mcp-version → push mcp-v 格式 tag → CI publish-npm.yml + docker-publish.yml → npm + GHCR(recteon-mcp)"; \
 		exit 0; \
 	fi; \
 	if [ $$RC_CHANGED = 1 ]; then \
@@ -861,7 +861,8 @@ setup-hooks:
 	@echo ""
 	@echo "云端保护（GitHub Actions，push 后自动触发）："
 	@echo "  - ci.yml: 后端测试 + 前端构建 + 文档一致性"
-	@echo "  - publish.yml: push vX.Y.Z tag 时自动发布"
+	@echo "  - publish.yml / docker-publish.yml: push vX.Y.Z tag 时发布 PyPI、Release 与 GHCR(recteon)"
+	@echo "  - publish-npm.yml / docker-publish.yml: push mcp-vA.B.C tag 时发布 npm 与 GHCR(recteon-mcp)"
 
 # Fast 5s local gate before git push
 pre-push:
