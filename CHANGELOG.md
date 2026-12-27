@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-27
+
+### Fixed
+- **修复详情页 CSP 拦截内联 KaTeX 字体**：`backend/recteon/main.py` 将 `Content-Security-Policy` 的 `font-src` 由 `'self'` 扩展为 `'self' data:`，消除 Vite 内联 `data:font/woff2` 字体在 Markdown 公式页触发的浏览器 CSP 报错。
+- **修复前后端路由表漂移与首页首屏鉴权阻塞**：同步 `backend/recteon/main.py` `FRONTEND_ROUTES` 与 `frontend/src/router.ts` 并补充契约测试；从 `AUTH_GUARDED_PATHS` 移除 `'/'`，避免未登录访问首页时串行阻塞等待鉴权初始化。
+- **修复发布页嵌套相对路径文件名拼接**：`usePublishValidation.ts` 按用户编辑后的相对路径末段派生 `filename`，避免后端将 `src/b.cs` 重复拼为 `src/b.cs/bdd9-b.cs`。
+- **修复云端 Docker Compose 镜像版本隐式回退**：`deploy/docker-compose.cloud.yml` 将 `:-0.1.1` 回退改为 fail-fast 必填校验 `${RECTEON_IMAGE_TAG:?RECTEON_IMAGE_TAG must be set}`，同步更新 `scripts/init-cloud-env.sh` 与 `scripts/verify-cloud-stack.sh`。
+- **修复 `recteon teams` 远端鉴权失败未捕获异常**：`backend/recteon/cli/entries.py` 捕获 `RecteonError` 并输出整洁错误信息，不再打印未捕获的 Python 堆栈。
+
+### Improved
+- **核心超大模块拆分与清理**：将 `backend/recteon/cli.py` 拆分为 `backend/recteon/cli/` 包、`backend/recteon/services/entry_service.py` 拆分为 `backend/recteon/services/entry/` 模块（保留薄门面兼容）、`frontend/src/views/EntryListView.vue` 拆出独立过滤/滚动 composables 与工具栏/页脚子组件；移除 `packages/mcp-server` 重复的 `purify.ts`。
+- **加固 E2E 与 CI 变更检测门禁**：`scripts/run-e2e-tests.sh` 改为严格本地回环白名单（拒绝 `:8080`）并支持 `E2E_SEED=1`；`.github/workflows/ci.yml` 的 `Detect Change Scope` 改为 `fetch-depth: 0` 以防多提交分支跳过前端/E2E 门禁，同时完善桌面端与移动端 Playwright E2E 及 Vitest 单测覆盖。
+
 ## [0.1.11] - 2026-12-26
 
 ### Fixed
