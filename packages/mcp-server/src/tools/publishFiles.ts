@@ -626,6 +626,11 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
       }
       text += `Link: ${config.publicUrl}/${entry.slug}`;
       text += `\nRaw URL: ${config.publicUrl}/api/v1/entries/${entry.slug}/raw`;
+      text += `\nZIP Download: ${config.publicUrl}/api/v1/entries/${entry.slug}/download`;
+      if (params.primary_path) {
+        text += `\nPrimary: ${params.primary_path}`;
+      }
+      text += `\nVisibility: ${entry.is_public ? 'public' : 'private'}`;
       const publishedTeams = entry.teams?.length
         ? entry.teams.map((t) => t.slug)
         : (params.team_ids?.length ? params.team_ids : []);

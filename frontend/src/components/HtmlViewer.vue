@@ -29,7 +29,7 @@
     >
       <span class="warning-icon">⚠️</span>
       <span class="warning-text">
-        此 HTML 含 {{ relativePathWarningCount }} 个本地资源引用，Recteon 将尝试自动注入。部分引用可能无法注入（如动态加载、嵌套 iframe 等）。
+        此 HTML 含 {{ unresolvedRelativePathCount }} 个未内联的本地资源引用，Recteon 将尝试自动注入。部分引用可能无法注入（如动态加载、嵌套 iframe 等）。
       </span>
       <button
         data-testid="relative-path-warning-close"
@@ -194,8 +194,15 @@ watch(() => props.content, () => {
   relativePathWarningDismissed.value = false
 })
 
+const unresolvedRelativePathCount = computed(() => {
+  if (injectReport.value !== null) {
+    return Math.max(0, relativePathWarningCount.value - injectReport.value.inlined)
+  }
+  return relativePathWarningCount.value
+})
+
 const showRelativePathWarning = computed(() =>
-  relativePathWarningCount.value > 0 && !relativePathWarningDismissed.value
+  unresolvedRelativePathCount.value > 0 && !relativePathWarningDismissed.value
 )
 
 // ── 服务端权威注入报表与跨文件导航通道 ──────────────────────────────────
