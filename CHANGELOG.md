@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-27
+
+### Release
+- **对齐发布产物与 GHCR 镜像**：同步发布 `recteon` `0.1.13`（PyPI、GitHub Release 与 GHCR 主镜像/MCP 镜像）及 `mcp_server` `0.1.4`（npm `@recteon/mcp-server` 与 `recteon-mcp`），确保全渠道版本与双镜像产物一致完整。
+
+## [mcp-v0.1.4] - 2026-12-27
+
+### Added
+- **多团队共享契约支持**：`create_entry`、`publish_files`、`get_entry` 与 `list_entries` 全面支持多团队 `team_ids` / `teams` 参数与返回契约，并补齐单元测试覆盖。
+
+### Improved
+- **移除重复客户端净化回退**：删除 `packages/mcp-server/src/lib/purify.ts` 与冗余单测，`resources.ts` 和 `getEntry.ts` 统一依赖后端 `?purify=true`。
+- **优化多架构镜像构建**：`packages/mcp-server/Dockerfile` 在 `$BUILDPLATFORM` 原生执行 TypeScript 构建并启用 BuildKit npm 缓存挂载。
+
 ## [0.1.12] - 2026-12-27
 
 ### Fixed
