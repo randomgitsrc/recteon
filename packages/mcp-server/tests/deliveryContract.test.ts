@@ -14,6 +14,7 @@ describe('Unified minimal delivery contract in get_entry', () => {
         teams: [{ slug: 'javis-lab', name: 'javis-lab' }],
         files: [
           {
+            id: 101,
             filename: 'index.html',
             path: 'index.html',
             is_binary: false,
@@ -21,6 +22,7 @@ describe('Unified minimal delivery contract in get_entry', () => {
             content: '<html><body>ok</body></html>',
           },
           {
+            id: 102,
             filename: 'attachment.bin',
             path: 'attachment.bin',
             is_binary: true,
@@ -61,7 +63,7 @@ describe('Unified minimal delivery contract in get_entry', () => {
     expect(binFile.download_note).toContain('authorized Bearer credentials');
   });
 
-  it('preserves share token on delivery URLs without requiring Bearer auth', async () => {
+  it('preserves share token and uses RawFileItem.id for direct per-file download_url without Bearer auth', async () => {
     const mockClient = {
       getBaseUrl: () => 'http://127.0.0.1:8080',
       fetchEntryRaw: vi.fn().mockResolvedValue({
@@ -72,6 +74,7 @@ describe('Unified minimal delivery contract in get_entry', () => {
         teams: [],
         files: [
           {
+            id: 205,
             filename: 'report.pdf',
             path: 'report.pdf',
             is_binary: true,
@@ -94,6 +97,45 @@ describe('Unified minimal delivery contract in get_entry', () => {
     const payload = JSON.parse(result.content[0].text);
     expect(payload.auth_required).toBe(false);
     expect(payload.zip_url).toBe('https://hub.recteon.com/api/v1/entries/shared-bin/download?share=tok_abc');
-    expect(payload.files[0].download_url).toBe('https://hub.recteon.com/api/v1/entries/shared-bin/download?share=tok_abc');
+    expect(payload.files[0].download_url).toBe(
+      'https://hub.recteon.com/api/v1/entries/shared-bin/files/205/content?share=tok_abc',
+    );
+  });
+
+  it('falls back to zip_url for binary files on share links only when RawFileItem.id is absent', async () => {
+    const mockClient = {
+      getBaseUrl: () => 'http://127.0.0.1:8080',
+      fetchEntryRaw: vi.fn().mockResolvedValue({
+        slug: 'legacy-shared',
+        summary: 'Legacy shared pack',
+        tags: [],
+        team: null,
+        teams: [],
+        files: [
+          {
+            filename: 'report.pdf',
+            path: 'report.pdf',
+            is_binary: true,
+            size: 4096,
+            content: null,
+          },
+        ],
+      }),
+    } as unknown as RecteonClient;
+
+    const tool = getEntryTool(mockClient, {
+      recteonUrl: 'http://127.0.0.1:8080',
+      publicUrl: 'https://hub.recteon.com',
+    });
+
+    const result = await tool.handler(
+      { ref: 'https://hub.recteon.com/legacy-shared?share=tok_legacy' },
+      { userToken: 'rc_live_test' },
+    );
+    const payload = JSON.parse(result.content[0].text);
+    expect(payload.auth_required).toBe(false);
+    expect(payload.files[0].download_url).toBe(
+      'https://hub.recteon.com/api/v1/entries/legacy-shared/download?share=tok_legacy',
+    );
   });
 });

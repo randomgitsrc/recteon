@@ -266,9 +266,15 @@ def _resolve_entry_access(
     raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
 
-def _resolve_entry(request: Request, slug: str, principal: Credential | None) -> int:
-    """Resolve entry ID with unified access decision and share-cookie fallback."""
-    entry, _team_ref = _resolve_entry_access(request, slug, principal)
+def _resolve_entry(
+    request: Request,
+    slug: str,
+    principal: Credential | None,
+    *,
+    share: str | None = None,
+) -> int:
+    """Resolve entry ID with unified access decision, share-token, and share-cookie fallback."""
+    entry, _team_ref = _resolve_entry_access(request, slug, principal, share=share)
     return entry.id
 
 
@@ -277,12 +283,13 @@ async def download_file(
     slug: str,
     file_id: int,
     request: Request,
+    share: str | None = Query(default=None, max_length=64),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Download a single file (with Content-Disposition: attachment)."""
     service = request.app.state.entry_service
 
-    entry_id = _resolve_entry(request, slug, principal)
+    entry_id = _resolve_entry(request, slug, principal, share=share)
 
     file_record = service.get_file_record(entry_id, file_id)
     if not file_record:
@@ -306,10 +313,13 @@ async def download_file(
         )
     )
 
+    headers = {"Content-Disposition": _build_content_disposition(file_record.filename)}
+    if share:
+        headers["Referrer-Policy"] = "no-referrer"
     return Response(
         content=content,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": _build_content_disposition(file_record.filename)},
+        headers=headers,
     )
 
 
@@ -318,6 +328,7 @@ async def get_file_content(
     slug: str,
     file_id: int,
     request: Request,
+    share: str | None = Query(default=None, max_length=64),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Get file content inline (raw text, no Content-Disposition).
@@ -327,7 +338,7 @@ async def get_file_content(
     """
     service = request.app.state.entry_service
 
-    entry_id = _resolve_entry(request, slug, principal)
+    entry_id = _resolve_entry(request, slug, principal, share=share)
 
     file_record = service.get_file_record(entry_id, file_id)
     if not file_record:
@@ -352,9 +363,11 @@ async def get_file_content(
     )
 
     content_type = _determine_content_type(file_record)
+    headers = {"Referrer-Policy": "no-referrer"} if share else None
     return Response(
         content=content,
         media_type=content_type,
+        headers=headers,
     )
 
 

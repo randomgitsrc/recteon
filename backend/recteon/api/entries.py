@@ -1109,6 +1109,7 @@ async def unstar_entry(
 async def download_entry_files(
     slug: str,
     request: Request,
+    share: str | None = Query(default=None, max_length=64),
     current_user: User | None = Depends(get_current_user),
 ):
     """Download all entry files as a zip archive."""
@@ -1131,10 +1132,43 @@ async def download_entry_files(
                 action="download",
             )
         except NotFoundError:
-            cookie_result = _check_share_cookie(request, slug, service, current_user)
-            if cookie_result is None:
-                raise
-            entry = cookie_result
+            if share:
+                entry_record = service.get_entry_by_slug(slug)
+                if entry_record is None:
+                    raise
+                # Anti-enumeration (BDD-2 / R11): deny team entries to logged-in
+                # non-privileged users via share tokens.
+                if entry_record.team_id is not None and current_user_id is not None:
+                    raise
+                share_service = request.app.state.share_service
+                share_result = service.get_entry_with_share(slug, share, share_service)
+                if share_result is None:
+                    raise
+                entry_response, entry_share = share_result
+                adapter = EntryShareAdapter(entry_share)
+                share_cred = Credential(
+                    kind=CredentialKind.SHARE_TOKEN,
+                    material=share,
+                    scopes=adapter.scopes,
+                    resource_keys=frozenset({adapter.resource_key}),
+                )
+                grant_resource = Resource(
+                    kind=ResourceKind.ENTRY,
+                    key=entry_record.id,
+                    owner_id=entry_record.owner_id,
+                    team_id=entry_record.team_id,
+                    is_public=entry_record.is_public,
+                )
+                share_decision = decide(share_cred, "read", grant_resource)
+                raise_for_decision(
+                    share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
+                )
+                entry = entry_response
+            else:
+                cookie_result = _check_share_cookie(request, slug, service, current_user)
+                if cookie_result is None:
+                    raise
+                entry = cookie_result
 
     # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
     def _build_entry_zip() -> io.BytesIO:
@@ -1175,8 +1209,11 @@ async def download_entry_files(
         )
     )
 
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if share:
+        headers["Referrer-Policy"] = "no-referrer"
     return StreamingResponse(
         zip_buffer,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=headers,
     )

@@ -189,6 +189,7 @@ def create(
     files_data: list[dict[str, Any]] = []
     dirs_data: list[dict[str, str]] = []
     flattened_nested_paths: list[str] = []
+    explicit_default_files: list[tuple[str, Path]] = []
 
     if from_stdin:
         # Read from stdin
@@ -264,10 +265,12 @@ def create(
                                 err=True,
                             )
                             sys.exit(1)
-                elif not path.is_absolute():
-                    norm_parts = [part for part in path.parts if part not in ("", ".")]
-                    if len(norm_parts) > 1 and ".." not in norm_parts:
-                        flattened_nested_paths.append("/".join(norm_parts))
+                else:
+                    explicit_default_files.append((path_str, path))
+                    if not path.is_absolute():
+                        norm_parts = [part for part in path.parts if part not in ("", ".")]
+                        if len(norm_parts) > 1 and ".." not in norm_parts:
+                            flattened_nested_paths.append("/".join(norm_parts))
 
                 # Read raw bytes losslessly (preserves CRLF, GBK/non-UTF-8, and binary)
                 try:
@@ -278,6 +281,23 @@ def create(
     else:
         # No paths provided - create empty entry
         pass
+
+    if len(files_data) > 1 and len(explicit_default_files) > 1:
+        resolved_explicit = [(raw_p, p.resolve()) for raw_p, p in explicit_default_files]
+        try:
+            common_parent = Path(os.path.commonpath([str(rp.parent) for _, rp in resolved_explicit]))
+        except ValueError:
+            common_parent = None
+        if common_parent is not None:
+            for raw_p, rp in resolved_explicit:
+                if rp.parent != common_parent:
+                    rel_display = rp.relative_to(common_parent).as_posix()
+                    if rel_display not in flattened_nested_paths:
+                        flattened_nested_paths.append(rel_display)
+        elif len({rp.parent for _, rp in resolved_explicit}) > 1:
+            for raw_p, _rp in resolved_explicit:
+                if raw_p not in flattened_nested_paths:
+                    flattened_nested_paths.append(raw_p)
 
     if len(files_data) > 1 and flattened_nested_paths:
         preview = ", ".join(flattened_nested_paths[:3])
