@@ -14,6 +14,9 @@ def test_g11_c4_cloud_compose_requires_explicit_image_tag() -> None:
     assert "${RECTEON_IMAGE_TAG:?" in compose, (
         "docker-compose.cloud.yml must fail fast when RECTEON_IMAGE_TAG is unset"
     )
+    assert "${MCP_IMAGE_TAG:?" in compose, (
+        "docker-compose.cloud.yml must fail fast when MCP_IMAGE_TAG is unset"
+    )
     assert ":-0.1.1" not in compose, (
         "docker-compose.cloud.yml must not fall back to a stale hardcoded tag (:-0.1.1)"
     )
@@ -21,6 +24,7 @@ def test_g11_c4_cloud_compose_requires_explicit_image_tag() -> None:
     for rel in ("scripts/init-cloud-env.sh", "scripts/verify-cloud-stack.sh"):
         content = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "RECTEON_IMAGE_TAG" in content, f"{rel} must set or validate RECTEON_IMAGE_TAG"
+        assert "MCP_IMAGE_TAG" in content, f"{rel} must set or validate MCP_IMAGE_TAG"
 
 
 # contract: G11-C5

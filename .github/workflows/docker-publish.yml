@@ -4,10 +4,20 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+      - "mcp-v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
+      target:
+        description: "Target image to build (both, recteon, mcp)"
+        required: false
+        default: "both"
+        type: choice
+        options:
+          - both
+          - recteon
+          - mcp
       tag:
-        description: "Optional image tag override (e.g. edge)"
+        description: "Optional image tag override (e.g. 0.1.13 or edge)"
         required: false
         type: string
 
@@ -25,6 +35,9 @@ env:
 jobs:
   publish-recteon:
     name: Build & Push Recteon Image (GHCR)
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'both' || inputs.target == 'recteon' || inputs.target == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -33,6 +46,38 @@ jobs:
 
       - name: Check version consistency
         run: python3 scripts/sync_versions.py --check
+
+      - name: Resolve Recteon image version
+        id: ver
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])")
+            if [ "$VER" != "$EXPECTED" ]; then
+              echo "ERROR: Tag version ($VER) != VERSIONS.json recteon ($EXPECTED)"
+              exit 1
+            fi
+          elif [ -n "${INPUT_TAG}" ]; then
+            VER="${INPUT_TAG}"
+          else
+            VER=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['recteon'])")
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "minor=${VER%.*}" >> "$GITHUB_OUTPUT"
+          else
+            echo "minor=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pre-pull QEMU binfmt image with retry
+        run: |
+          for attempt in 1 2 3; do
+            docker pull tonistiigi/binfmt:latest && break
+            echo "docker pull tonistiigi/binfmt:latest failed (attempt ${attempt}/3), retrying in 5s..."
+            sleep 5
+          done
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -53,10 +98,9 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ steps.ver.outputs.version }}
+            type=raw,value=${{ steps.ver.outputs.minor }},enable=${{ steps.ver.outputs.minor != '' }}
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
 
       - name: Build and push Recteon image
         uses: docker/build-push-action@v6
@@ -72,11 +116,50 @@ jobs:
 
   publish-mcp-server:
     name: Build & Push Recteon MCP Image (GHCR)
+    if: >-
+      startsWith(github.ref, 'refs/tags/mcp-v') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'both' || inputs.target == 'mcp' || inputs.target == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Check version consistency
+        run: python3 scripts/sync_versions.py --check
+
+      - name: Resolve MCP Server image version
+        id: ver
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/mcp-v* ]]; then
+            VER="${GITHUB_REF_NAME#mcp-v}"
+            EXPECTED=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])")
+            PKG_VER=$(python3 -c "import json; print(json.load(open('packages/mcp-server/package.json'))['version'])")
+            if [ "$VER" != "$EXPECTED" ] || [ "$VER" != "$PKG_VER" ]; then
+              echo "ERROR: Tag version ($VER) != VERSIONS.json mcp_server ($EXPECTED) / package.json ($PKG_VER)"
+              exit 1
+            fi
+          elif [ -n "${INPUT_TAG}" ]; then
+            VER="${INPUT_TAG}"
+          else
+            VER=$(python3 -c "import json; print(json.load(open('VERSIONS.json'))['mcp_server'])")
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "minor=${VER%.*}" >> "$GITHUB_OUTPUT"
+          else
+            echo "minor=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pre-pull QEMU binfmt image with retry
+        run: |
+          for attempt in 1 2 3; do
+            docker pull tonistiigi/binfmt:latest && break
+            echo "docker pull tonistiigi/binfmt:latest failed (attempt ${attempt}/3), retrying in 5s..."
+            sleep 5
+          done
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -97,10 +180,9 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}-mcp
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ steps.ver.outputs.version }}
+            type=raw,value=${{ steps.ver.outputs.minor }},enable=${{ steps.ver.outputs.minor != '' }}
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
 
       - name: Build and push MCP Server image
         uses: docker/build-push-action@v6

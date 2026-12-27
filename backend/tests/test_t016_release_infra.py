@@ -42,6 +42,12 @@ class TestT016ReleaseInfraAndSecurityTxt:
         assert "linux/amd64,linux/arm64" in wf_raw
         assert "packages: write" in wf_raw
         assert "packages/mcp-server/Dockerfile" in wf_raw
+        push_tags = triggers["push"]["tags"]
+        assert any(tag.startswith("v[") for tag in push_tags), "docker-publish.yml must trigger on v* tags"
+        assert any(tag.startswith("mcp-v[") for tag in push_tags), "docker-publish.yml must trigger on mcp-v* tags"
+        jobs = wf["jobs"]
+        assert "refs/tags/v" in jobs["publish-recteon"]["if"]
+        assert "refs/tags/mcp-v" in jobs["publish-mcp-server"]["if"]
 
     def test_bdd_2_cloudflare_pages_portal_config(self):
         """Given Cloudflare Pages static portal config, Then wrangler.toml, independent portal, _headers, robots.txt, and security.txt exist."""
