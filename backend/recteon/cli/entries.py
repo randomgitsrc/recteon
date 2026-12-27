@@ -289,7 +289,7 @@ def create(
         except ValueError:
             common_parent = None
         if common_parent is not None:
-            for raw_p, rp in resolved_explicit:
+            for _raw_p, rp in resolved_explicit:
                 if rp.parent != common_parent:
                     rel_display = rp.relative_to(common_parent).as_posix()
                     if rel_display not in flattened_nested_paths:
