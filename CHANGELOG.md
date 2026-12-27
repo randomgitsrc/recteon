@@ -7,6 +7,24 @@
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-28
+
+### Added
+- **CLI 显式多文件保留目录结构**：`recteon create` 新增 `--preserve-paths` 与 `--base-dir` 选项；在未开启保留选项且显式传入跨嵌套子目录的多文件参数（含相对、绝对与混合路径）时，向 `stderr` 输出扁平化告警并保留默认 basename 兼容（单文件与同目录多文件保持静默）。
+
+### Fixed
+- **分享链接直接下载与单文件直链闭环（P1）**：`GET /api/v1/entries/{slug}/download`、`GET /api/v1/entries/{slug}/files/{file_id}` 与 `GET /api/v1/entries/{slug}/files/{file_id}/content` 现均支持 `?share=TOKEN` 鉴权并附带 `Referrer-Policy: no-referrer`，无需预先持有 share cookie；完整保留无效、已撤销、已过期、超 `max_views` 次数上限及已登录非团队成员防枚举（均返回 `404`）等全部安全边界。
+- **消除 HTML 预览页误报相对路径横幅**：当 `/render-report` 确认所有本地相对资源均已内联时，`HtmlViewer.vue` 不再弹出误导性的黄色相对路径告警横幅。
+
+## [mcp-v0.1.6] - 2026-12-28
+
+### Added
+- **统一交付契约字段**：`get_entry`、`create_entry` 与 `publish_files` 统一输出 `view_url`、`raw_url`、`zip_url`、`primary_file`、`visibility`、`auth_required`，并为二进制文件返回明确的 `download_url` 与 `download_note`。
+
+### Fixed
+- **分享链接单文件直链解析**：`get_entry` 在分享链接场景下优先使用 `RawFileItem.id` 生成精确的单文件 `download_url`（`/api/v1/entries/{slug}/files/{id}/content?share=...`），不再无条件回退到 `zip_url`。
+- **完善本地快速上手文档**：`packages/mcp-server/README.md` 新增 First Delivery Playbook，修正本地启动示例中的 `RECTEON_PUBLIC_URL=http://127.0.0.1:8080`、`npx -y recteon-mcp serve` 与客户端接入端点 `http://127.0.0.1:33333/mcp`。
+
 ## [mcp-v0.1.5] - 2026-12-27
 
 ### Fixed
