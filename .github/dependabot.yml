@@ -19,9 +19,9 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
-    labels:
-      - "dependencies"
-      - "python"
+      - dependency-name: "opentelemetry-api"
+        versions:
+          - ">=1.46.0"
     commit-message:
       prefix: "chore(deps)"
 
@@ -44,9 +44,6 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
-    labels:
-      - "dependencies"
-      - "frontend"
     commit-message:
       prefix: "chore(deps)"
 
@@ -69,9 +66,6 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
-    labels:
-      - "dependencies"
-      - "mcp"
     commit-message:
       prefix: "chore(deps)"
 
@@ -94,8 +88,5 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
-    labels:
-      - "dependencies"
-      - "ci"
     commit-message:
       prefix: "chore(ci)"
