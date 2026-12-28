@@ -12,6 +12,7 @@ on:
       - "docs/**"
       - "dev/**"
       - "design/auto-dev"
+      - "dependabot/**"
     paths-ignore:
       - ".agents/lock.json"
       - ".agents/archive/**"
