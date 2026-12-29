@@ -53,6 +53,8 @@ tasks:
     write_scope:
       - packages/mcp-server/src/server.ts
       - packages/mcp-server/src/config.ts
+      - packages/mcp-server/src/config/merge.ts
+      - packages/mcp-server/src/config/file.ts
       - packages/mcp-server/src/types.ts
       - packages/mcp-server/src/tools/createEntry.ts
       - packages/mcp-server/tests/g12_mcp_body_and_honest_delivery.test.ts

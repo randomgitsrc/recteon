@@ -16,7 +16,7 @@
   "integration_queue": [],
   "leases": {},
   "max_concurrency": 1,
-  "plan_revision": 8,
+  "plan_revision": 9,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -66,6 +66,13 @@
       "reason": "Remediate T998 convergence audit blockers",
       "recorded_at": "2026-12-26T17:10:21Z",
       "revision": 8
+    },
+    {
+      "goal_id": "G12",
+      "previous_revision": 8,
+      "reason": "Add config/merge.ts and config/file.ts to T122 write_scope per T001 kickoff review finding",
+      "recorded_at": "2026-12-29T13:30:40Z",
+      "revision": 9
     }
   ],
   "resources": {},
