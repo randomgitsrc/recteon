@@ -21,7 +21,7 @@ from datetime import date
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "VERSIONS.json"
-SEMVER = r"\d+\.\d+\.\d+"
+SEMVER = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?"
 
 
 def read_versions() -> dict:
@@ -148,7 +148,7 @@ def bump_version(key: str, new_version: str):
 
 
 def verify_semver(version: str) -> bool:
-    return bool(re.fullmatch(r"\d+\.\d+\.\d+", version))
+    return bool(re.fullmatch(SEMVER, version))
 
 
 # ─────────────────────────────────────────────

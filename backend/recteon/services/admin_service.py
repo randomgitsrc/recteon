@@ -79,6 +79,8 @@ RESTORE_MERGE_EXCLUDED_TABLES: dict[str, str] = {
     "oauth_tokens": "Ephemeral OAuth 2.1 access/refresh tokens are intentionally not merged across instances.",
     "oauth_consent_pending": "Short-lived pending OAuth consent and single-use auth-code state is ephemeral.",
     "entry_audit_events": "Append-only instance-scoped audit events reference local entry/credential IDs and are intentionally not merged across instances.",
+    "upload_sessions": "Short-lived single-entry upload sessions are ephemeral and instance-scoped.",
+    "upload_session_idempotency": "Short-lived upload-session idempotency receipts are ephemeral and instance-scoped.",
 }
 
 

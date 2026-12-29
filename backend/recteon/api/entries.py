@@ -57,11 +57,14 @@ from recteon.security.credential import (
 )
 from recteon.security.grant_model import EntryShareAdapter, GrantLifecycle, GrantState
 from recteon.security.resource_policy import Resource, ResourceKind
+from recteon.services.entry.append_core import _ENTRY_APPEND_LOCK, ensure_entry_appendable
+from recteon.services.entry.helpers import _fallback_credential
 from recteon.services.entry_service import EntryService
 from recteon.services.origin_service import (
     build_entry_origin_payload,
     build_entry_origin_summary,
     entry_matches_origin_filters,
+    hydrate_credential,
     sanitize_declared_context,
     serialize_audit_event,
 )
@@ -377,6 +380,9 @@ async def create_entry(
 
     current_user_id = current_user.id if current_user else None
 
+    if data.request_upload_session and current_user is None and not global_key_auth:
+        raise AuthenticationError("Authentication required to request an upload session")
+
     result, is_idempotent = service.create_entry(
         summary=data.summary,
         slug=data.slug,
@@ -396,7 +402,27 @@ async def create_entry(
         is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
         mcp_tool_name=mcp_tool_name,
         request_id=request_id,
+        allow_empty_files=bool(data.request_upload_session),
     )
+    if data.request_upload_session and not is_idempotent:
+        upload_svc = request.app.state.upload_session_service
+        public_url = (
+            getattr(cfg.server, "public_url", None)
+            or getattr(cfg.oauth, "issuer_url", None)
+            or str(request.base_url)
+        )
+        result.upload_session = upload_svc.create_session(
+            slug=result.slug,
+            public_base_url=str(public_url),
+            ttl_seconds=data.upload_session_ttl_seconds or 600,
+            max_requests=data.upload_session_max_requests or 10,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            is_admin=current_user.is_admin if current_user else False,
+            credential=cred,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+        )
     if is_idempotent:
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
     return result
@@ -979,7 +1005,7 @@ async def update_entry(
 
 _APPEND_IDEMPOTENCY_LOCK = threading.Lock()
 _APPEND_IDEMPOTENCY_MAX = 1024
-_APPEND_IDEMPOTENCY_CACHE: OrderedDict[tuple[str, str, str], tuple[str, dict]] = OrderedDict()
+_APPEND_IDEMPOTENCY_CACHE: OrderedDict[tuple[int, str, str], tuple[str, dict]] = OrderedDict()
 
 
 def _validate_upload_rel_path(raw: str, *, field_name: str) -> str:
@@ -1014,8 +1040,6 @@ async def append_entry_files(
         raise AuthenticationError("Authentication required to append files")
 
     raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip()
-    actor_scope = "global_key" if global_key_auth else f"user:{current_user.id}"
-    idem_cache_key = (slug, actor_scope, raw_idem_key) if raw_idem_key else None
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" not in content_type:
         raise ParameterValidationError("Content-Type must be multipart/form-data")
@@ -1078,8 +1102,17 @@ async def append_entry_files(
             file_entry["is_primary"] = True
         add_files.append(file_entry)
 
+    service = request.app.state.entry_service
+    cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    request_id = request.headers.get("X-Request-Id")
+
     payload_fingerprint: str | None = None
-    if idem_cache_key is not None:
+    if raw_idem_key:
         hasher = hashlib.sha256()
         hasher.update((clean_prefix or "").encode("utf-8"))
         for fitem in sorted(add_files, key=lambda d: str(d["path"])):
@@ -1096,48 +1129,82 @@ async def append_entry_files(
                 hasher.update(str(fitem.get("content", "")).encode("utf-8"))
         payload_fingerprint = hasher.hexdigest()
 
-        with _APPEND_IDEMPOTENCY_LOCK:
-            cached_pair = _APPEND_IDEMPOTENCY_CACHE.get(idem_cache_key)
-            if cached_pair is not None:
-                cached_fp, cached_payload = cached_pair
-                if cached_fp != payload_fingerprint:
-                    raise ConflictError(
-                        "Idempotency-Key was already used with a different upload payload"
+    # G13-W0: Serialize same-key concurrent appends and enforce write auth, ownership,
+    # active non-expired status, and immutable entry_id binding BEFORE idempotency replay.
+    def _execute_append():
+        idem_cache_key: tuple[int, str, str] | None = None
+        if raw_idem_key:
+            with Session(service.engine) as sess:
+                entry = sess.exec(select(Entry).where(Entry.slug == slug)).first()
+                if not entry:
+                    raise NotFoundError(f"Entry not found: {slug}")
+                resolved_cred = (
+                    cred
+                    if cred is not None
+                    else _fallback_credential(
+                        sess,
+                        current_user.id if current_user else None,
+                        is_admin=current_user.is_admin if current_user else False,
                     )
+                )
+                hydrate_credential(sess, resolved_cred)
+                if not global_key_auth:
+                    decision = decide(resolved_cred, "write", Resource.for_entry(entry))
+                    raise_for_decision(
+                        decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
+                    )
+                ensure_entry_appendable(entry, slug)
+                cred_scope = (
+                    "global_key"
+                    if global_key_auth
+                    else (
+                        f"user:{current_user.id}:cred:{resolved_cred.effective_auth_type}:{resolved_cred.effective_credential_id}"
+                        if resolved_cred is not None
+                        else f"user:{current_user.id}"
+                    )
+                )
+                idem_cache_key = (entry.id, cred_scope, raw_idem_key)
+
+            with _APPEND_IDEMPOTENCY_LOCK:
+                cached_pair = _APPEND_IDEMPOTENCY_CACHE.get(idem_cache_key)
+                if cached_pair is not None:
+                    cached_fp, cached_payload = cached_pair
+                    if cached_fp != payload_fingerprint:
+                        raise ConflictError(
+                            "Idempotency-Key was already used with a different upload payload"
+                        )
+                    _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
+                    return JSONResponse(status_code=200, content=cached_payload)
+
+        result = service.update_entry(
+            slug=slug,
+            add_files=add_files,
+            current_user_id=current_user.id if current_user else None,
+            is_api_key_auth=global_key_auth,
+            is_admin=current_user.is_admin if current_user else False,
+            credential=cred,
+            declared_context=declared_context,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+        )
+
+        if idem_cache_key is not None:
+            payload = (
+                result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+            )
+            with _APPEND_IDEMPOTENCY_LOCK:
+                _APPEND_IDEMPOTENCY_CACHE[idem_cache_key] = (payload_fingerprint or "", payload)
                 _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
-                return JSONResponse(status_code=200, content=cached_payload)
+                while len(_APPEND_IDEMPOTENCY_CACHE) > _APPEND_IDEMPOTENCY_MAX:
+                    _APPEND_IDEMPOTENCY_CACHE.popitem(last=False)
+            return JSONResponse(status_code=200, content=payload)
 
-    service = request.app.state.entry_service
-    cred = _user_or_master_credential(request, current_user)
-    mcp_tool_name = (
-        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
-        if cred is not None
-        else None
-    )
-    request_id = request.headers.get("X-Request-Id")
+        return result
 
-    result = service.update_entry(
-        slug=slug,
-        add_files=add_files,
-        current_user_id=current_user.id if current_user else None,
-        is_api_key_auth=global_key_auth,
-        is_admin=current_user.is_admin if current_user else False,
-        credential=cred,
-        declared_context=declared_context,
-        mcp_tool_name=mcp_tool_name,
-        request_id=request_id,
-    )
-
-    if idem_cache_key is not None:
-        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
-        with _APPEND_IDEMPOTENCY_LOCK:
-            _APPEND_IDEMPOTENCY_CACHE[idem_cache_key] = (payload_fingerprint or '', payload)
-            _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
-            while len(_APPEND_IDEMPOTENCY_CACHE) > _APPEND_IDEMPOTENCY_MAX:
-                _APPEND_IDEMPOTENCY_CACHE.popitem(last=False)
-        return JSONResponse(status_code=200, content=payload)
-
-    return result
+    if raw_idem_key:
+        with _ENTRY_APPEND_LOCK:
+            return _execute_append()
+    return _execute_append()
 
 
 @router.delete("/{slug}")

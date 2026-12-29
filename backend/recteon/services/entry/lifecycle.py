@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import contextlib
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,7 +15,6 @@ from sqlmodel import Session, select
 
 from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE
 from recteon.exceptions import (
-    ConflictError,
     NotFoundError,
     ParameterValidationError,
 )
@@ -48,15 +46,18 @@ from recteon.services.team_membership import (
     visible_entry_team_refs,
 )
 
+from .append_core import (
+    _ENTRY_APPEND_LOCK,
+    append_files_in_session,
+    cleanup_entry_upload_sessions,
+    ensure_entry_appendable,
+)
 from .helpers import (
     _fallback_credential,
     _files_of_entry_query,
     logger,
     rollback_written_files,
-    validate_entry_append_limits,
 )
-
-_ENTRY_APPEND_LOCK = threading.RLock()
 
 
 class EntryLifecycleMixin:
@@ -186,18 +187,9 @@ class EntryLifecycleMixin:
 
             entry_id = entry.id
 
-            # G12-C1: Block appending files to ARCHIVED or expired entries.
+            # G12-C1 / G13-W1: Block appending files to ARCHIVED or expired entries.
             if has_file_appends:
-                if entry.status == EntryStatus.ARCHIVED:
-                    raise ConflictError(f"Cannot append files to archived entry: {slug}")
-                if entry.expires_at is not None:
-                    exp = (
-                        entry.expires_at.replace(tzinfo=timezone.utc)
-                        if entry.expires_at.tzinfo is None
-                        else entry.expires_at
-                    )
-                    if exp <= datetime.now(timezone.utc):
-                        raise ConflictError(f"Cannot append files to expired entry: {slug}")
+                ensure_entry_appendable(entry, slug)
 
             prev_team_ids = entry_team_ids(session, entry.id, entry.team_id)
             was_private = not entry.is_public
@@ -338,27 +330,9 @@ class EntryLifecycleMixin:
                         removed_count += 1
                         removed_bytes += fr.size or 0
 
-            if all_new_files:
-                existing_files = session.exec(select(File).where(File.entry_id == entry_id)).all()
-                added_bytes_total, _ = validate_entry_append_limits(
-                    all_new_files=all_new_files,
-                    existing_files=existing_files,
-                    removed_ids_set=removed_ids_set,
-                    limits=self.config.limits,
-                )
-                if entry.owner_id is not None and not is_api_key_auth:
-                    self._validate_user_quota(
-                        user_id=entry.owner_id,
-                        added_entries=0,
-                        added_files=len(all_new_files) - removed_count,
-                        added_bytes=added_bytes_total - removed_bytes,
-                        session=session,
-                    )
-
             # Remove files (DB records + disk)
             if removed_records:
                 for file_record in removed_records:
-                    # Delete from disk
                     try:
                         disk_path = self.storage.get_disk_path(
                             entry_id, file_record.filename, file_record.path
@@ -370,74 +344,29 @@ class EntryLifecycleMixin:
                         logger.warning("Failed to delete disk file: %s", e)
                     session.delete(file_record)
 
-            # Track every newly written disk file for atomic rollback on any mid-batch error.
             written_disk_paths: list[Path] = []
             added_file_paths: list[str] = []
             entry_dir = self.storage.get_entry_data_dir(entry_id) if all_new_files else None
 
             try:
-                # Add new files (preserve existing is_primary unless a new file explicitly sets is_primary=True)
-                if processed_add_files:
-                    session.flush()
-                    if primary_count == 1:
-                        for existing_file in session.exec(
-                            select(File).where(File.entry_id == entry_id, File.is_primary.is_(True))
-                        ).all():
-                            existing_file.is_primary = False
-                            session.add(existing_file)
-                    for file_info in processed_add_files:
-                        content = file_info.get("content_bytes", b"")
-                        file_path = file_info.get("path")
-                        filename = file_info["filename"]
-                        is_binary = file_info.get("is_binary", False)
-                        lang = file_info.get("language")
-
-                        disk_path = self.storage.write_file(
-                            entry_id=entry_id,
-                            filename=filename,
-                            content=content,
-                            file_path=file_path,
-                        )
-                        written_disk_paths.append(Path(disk_path))
-                        added_file_paths.append(file_path or filename)
-
-                        file_record = File(
-                            entry_id=entry_id,
-                            path=file_path,
-                            filename=filename,
-                            language=lang,
-                            is_binary=is_binary,
-                            is_primary=bool(file_info.get("is_primary", False)),
-                            size=len(content),
-                            sha256=self.storage.compute_sha256(content) if content else None,
-                        )
-                        session.add(file_record)
-
-                # Add directories
-                if processed_add_dirs_files:
-                    for file_info in processed_add_dirs_files:
-                        content = file_info.get("content_bytes", b"")
-                        file_path = file_info.get("path")
-                        filename = file_info["filename"]
-                        disk_path = self.storage.write_file(
-                            entry_id=entry_id,
-                            filename=filename,
-                            content=content,
-                            file_path=file_path,
-                        )
-                        written_disk_paths.append(Path(disk_path))
-                        added_file_paths.append(file_path or filename)
-
-                        file_record = File(
-                            entry_id=entry_id,
-                            path=file_path or filename,
-                            filename=filename,
-                            language=file_info.get("language"),
-                            is_binary=file_info.get("is_binary", False),
-                            size=len(content),
-                            sha256=self.storage.compute_sha256(content) if content else None,
-                        )
-                        session.add(file_record)
+                if all_new_files:
+                    added_descriptors, written_disk_paths = append_files_in_session(
+                        session=session,
+                        entry=entry,
+                        processed_add_files=processed_add_files,
+                        processed_add_dirs_files=processed_add_dirs_files,
+                        removed_ids_set=removed_ids_set,
+                        removed_count=removed_count,
+                        removed_bytes=removed_bytes,
+                        storage=self.storage,
+                        limits=self.config.limits,
+                        validate_user_quota_fn=self._validate_user_quota,
+                        is_api_key_auth=is_api_key_auth,
+                        allow_primary_override=True,
+                        auto_primary_if_empty=True,
+                        written_disk_paths=written_disk_paths,
+                    )
+                    added_file_paths = [d["path"] for d in added_descriptors]
 
                 # Stamp server-side updated_by origin (never modifies created_by_*)
                 if resolved_cred is not None:
@@ -688,6 +617,7 @@ class EntryLifecycleMixin:
                 star.tombstone_id = tombstone.id
                 session.add(star)
 
+        cleanup_entry_upload_sessions(session, entry_id)
         session.delete(entry)
         session.commit()
 

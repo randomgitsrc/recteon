@@ -2,6 +2,7 @@ import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
 import type { ToolDefinition } from '../types.js';
 import { createEntryTool } from './createEntry.js';
+import { createUploadSessionTool } from './createUploadSession.js';
 import { publishFilesTool } from './publishFiles.js';
 import { getEntryTool } from './getEntry.js';
 import { listEntriesTool } from './listEntries.js';
@@ -44,11 +45,12 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   if (config.mode === 'local') {
     return [publishFilesTool(client, config), ...common];
   }
-  return [createEntryTool(client, config.publicUrl), ...common];
+  return [createEntryTool(client, config.publicUrl), createUploadSessionTool(client, config.publicUrl), ...common];
 }
 
 export {
   createEntryTool,
+  createUploadSessionTool,
   publishFilesTool,
   getEntryTool,
   listEntriesTool,

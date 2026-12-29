@@ -102,10 +102,24 @@ export interface ListAuditEventsParams {
   offset?: number;
 }
 
+export interface UploadSessionCreatedResponse {
+  session_id: number;
+  entry_slug: string;
+  token_prefix: string;
+  upload_token: string;
+  api_upload_url: string;
+  complete_url: string;
+  status: string;
+  max_requests: number;
+  request_count: number;
+  created_at: string;
+  expires_at: string;
+}
+
 export interface CreateEntryRequest {
   slug?: string;
   summary: string;
-  files: EntryFile[];
+  files?: EntryFile[];
   tags?: string[];
   expires_in?: string;
   is_public?: boolean;
@@ -113,6 +127,9 @@ export interface CreateEntryRequest {
   team_id?: string;
   team_ids?: string[];
   client_ref?: string;
+  request_upload_session?: boolean;
+  upload_session_ttl_seconds?: number;
+  upload_session_max_requests?: number;
 }
 
 export interface Team {
@@ -149,6 +166,7 @@ export interface CreateEntryResponse {
   team?: TeamRef | null;
   teams?: TeamRef[];
   origin?: EntryOrigin | null;
+  upload_session?: UploadSessionCreatedResponse | null;
 }
 
 export interface EntryResponse {

@@ -288,6 +288,9 @@ def create_app(
         star_service=star_service,
     )
     app.state.entry_service = entry_service
+    from recteon.services.upload_session_service import UploadSessionService
+
+    app.state.upload_session_service = UploadSessionService(engine, entry_service)
     app.state.apikey_service = apikey_service
     app.state.admin_service = admin_service
     app.state.share_service = share_service
@@ -513,6 +516,7 @@ def create_app(
     from recteon.api.shares import router as shares_router
     from recteon.api.stars import router as stars_router
     from recteon.api.teams import router as teams_router
+    from recteon.api.upload_sessions import router as upload_sessions_router
 
     app.include_router(auth_router)
     app.include_router(apikeys_router)
@@ -524,6 +528,7 @@ def create_app(
     app.include_router(shares_router)
     app.include_router(stars_router)
     app.include_router(teams_router)
+    app.include_router(upload_sessions_router)
 
     # --- Rate limit binding (dynamic, respects config values) ---
     from recteon.api.rate_limit import (

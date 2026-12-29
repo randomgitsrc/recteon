@@ -73,7 +73,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     currentEntry.value = updatedEntry
     error.value = null
     const targetFile =
-      (selectFirstNewPath ? updatedEntry.files.find(f => f.path === selectFirstNewPath) : undefined) ??
+      (selectFirstNewPath ? updatedEntry.files.find(f => (f.path ?? f.filename) === selectFirstNewPath) : undefined) ??
       (activeFile.value ? updatedEntry.files.find(f => f.id === activeFile.value!.id) : undefined) ??
       updatedEntry.files[updatedEntry.files.length - 1] ?? null
     const changed = activeFile.value?.id !== targetFile?.id

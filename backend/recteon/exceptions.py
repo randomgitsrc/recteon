@@ -249,3 +249,17 @@ class InvalidPasswordError(RecteonError):
 
     status_code = 400
     error_code = "INVALID_PASSWORD"
+
+
+class GoneError(RecteonError):
+    """Resource or upload session is permanently unavailable (410)."""
+
+    status_code = 410
+    error_code = "GONE"
+
+
+class TooManyRequestsError(RecteonError):
+    """Request quota or rate limit exceeded (429)."""
+
+    status_code = 429
+    error_code = "TOO_MANY_REQUESTS"

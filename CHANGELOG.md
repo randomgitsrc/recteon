@@ -7,6 +7,27 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.8-beta.1] - 2026-12-29
+
+### Added
+- **有状态短效上传会话与纯二进制条目支持（G13-W2）**：
+  - `create_entry` 新增可选参数 `request_upload_session`（默认 `false`），开启时允许 `files: []` 或省略 `files` 以创建纯二进制条目并一次性签发短效上传令牌，返回标准 `Authorization: Bearer` + `curl -F ... -F "finalize=true"` 上传示例及禁止在对话中明文泄露令牌的安全约束。
+  - 新增最小化 MCP 工具 `create_upload_session(slug, ttl_seconds?, max_requests?)`，支持为已有活跃条目按需签发短效单条目仅追加上传会话。
+- **0 文件条目兼容**：`RecteonClient.fetchEntryRaw` 移除 `files.length === 0` 拒绝限制，兼容纯二进制条目在文件上传前的读取。
+
+## [0.1.16-beta.1] - 2026-12-29
+
+### Added
+- **有状态短效上传会话与共享原子追加核心（G13-W1）**：
+  - 新增持久化表 `upload_sessions` 与 `upload_session_idempotency`，仅存储 SHA-256 令牌哈希与前缀，严禁明文落盘或写入日志。
+  - 新增 5 个上传会话 API：`POST/GET /api/v1/entries/{slug}/upload-sessions`、`DELETE /api/v1/entries/{slug}/upload-sessions/{session_id}`、`POST /api/v1/upload-sessions/files`、`POST /api/v1/upload-sessions/complete`；支持固定 URL + `Authorization: Bearer <upload_token>`、解析前令牌/状态/预算/体积预检（含流式字节上限）、云端 HTTPS 强制、`finalize=true` 单事务原子封口、最小回执（不泄露条目私有元数据）以及完整审计溯源字段。
+  - 抽出共享单事务原子追加核心 `append_core.py`，供 `update_entry` 与上传会话共用；支持 0 文件条目首个上传文件自动设为 `is_primary=True`，已有主文件条目保持原主文件与分享链接不变。
+  - `POST /api/v1/entries` 新增可选 `request_upload_session` 字段，支持创建纯二进制条目时一并签发上传会话。
+
+### Fixed
+- **修复 G12 幂等缓存绕过写权限与条目状态校验（G13-W0）**：`POST /api/v1/entries/{slug}/files` 的幂等缓存键改绑不可变 `entry_id` + 凭证作用域 + 请求体 SHA-256 指纹，并在回放前强制执行写权限、所有权与活跃/未过期状态校验及同键并发串行化。
+- **版本同步脚本支持 SemVer 预发布后缀**：`scripts/sync_versions.py` 支持 `-beta.1` 等 SemVer prerelease 版本校验与同步。
+
 ## [0.1.14] - 2026-12-28
 
 ### Added

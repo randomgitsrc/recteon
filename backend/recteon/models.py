@@ -13,7 +13,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from pydantic import field_serializer, field_validator
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Text, text
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Text, UniqueConstraint, text
 from sqlalchemy.dialects.sqlite import JSON
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -1284,6 +1284,22 @@ class CreateEntryRequest(SQLModel):
         max_length=128,
         description="Idempotency key for safe retries. Same key + same owner returns existing entry (200). Cross-owner key returns 409.",
     )
+    request_upload_session: bool = Field(
+        default=False,
+        description="When true, allows creating an entry with empty files and immediately issues a short-lived upload session.",
+    )
+    upload_session_ttl_seconds: int | None = Field(
+        default=None,
+        ge=60,
+        le=1800,
+        description="Optional upload session TTL in seconds (60-1800, default 600) when request_upload_session=true.",
+    )
+    upload_session_max_requests: int | None = Field(
+        default=None,
+        ge=1,
+        le=30,
+        description="Optional upload session max requests (1-30, default 10) when request_upload_session=true.",
+    )
 
     @field_validator("idempotency_key")
     @classmethod
@@ -1307,6 +1323,7 @@ class CreateEntryResponse(UtcSerializeMixin):
     team_id: int | None = None
     team: TeamRef | None = None
     teams: list[TeamRef] = Field(default_factory=list)
+    upload_session: "UploadSessionCreatedResponse | None" = None
 
 
 # Team schemas
@@ -1673,3 +1690,145 @@ class AdminTakedownResponse(UtcSerializeMixin):
     revoked_shares: int = 0
     deleted_files: int = 0
     takedown_at: datetime
+
+
+class UploadSessionStatus(str, Enum):
+    """Lifecycle status of a stateful short-lived upload session (G13-W1)."""
+
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
+class UploadSession(SQLModel, table=True):
+    """Stateful short-lived single-entry append-only upload session (G13-W1)."""
+
+    __tablename__ = "upload_sessions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    created_by: int | None = Field(default=None, foreign_key="users.id", index=True)
+    credential_id: int | None = Field(default=None)
+    token_prefix: str = Field(max_length=24, index=True)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    status: str = Field(default=UploadSessionStatus.ACTIVE.value, max_length=20, index=True)
+    max_requests: int = Field(default=10)
+    request_count: int = Field(default=0)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=False), nullable=False),
+    )
+    completed_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+    revoked_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+
+
+class UploadSessionIdempotency(SQLModel, table=True):
+    """Per-session idempotency record bound to payload fingerprint (G13-W1)."""
+
+    __tablename__ = "upload_session_idempotency"
+    __table_args__ = (
+        UniqueConstraint("session_id", "idempotency_key", name="uq_upload_session_idem_key"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: int = Field(foreign_key="upload_sessions.id", index=True)
+    idempotency_key: str = Field(max_length=128)
+    payload_fingerprint: str = Field(max_length=64)
+    response_json: str
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+
+
+class CreateUploadSessionRequest(SQLModel):
+    """Request body for POST /api/v1/entries/{slug}/upload-sessions."""
+
+    ttl_seconds: int = Field(default=600, ge=60, le=1800)
+    max_requests: int = Field(default=10, ge=1, le=30)
+
+
+class UploadSessionCreatedResponse(UtcSerializeMixin):
+    """One-time response when issuing a short-lived upload session."""
+
+    session_id: int
+    entry_slug: str
+    token_prefix: str
+    upload_token: str
+    api_upload_url: str
+    complete_url: str
+    status: str
+    max_requests: int
+    request_count: int
+    created_at: datetime
+    expires_at: datetime
+
+
+class UploadSessionMetadataResponse(UtcSerializeMixin):
+    """Non-secret metadata for an upload session (never exposes plaintext token)."""
+
+    session_id: int
+    token_prefix: str
+    status: str
+    max_requests: int
+    request_count: int
+    created_at: datetime
+    expires_at: datetime
+    completed_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
+class UploadSessionListResponse(SQLModel):
+    """List response for GET /api/v1/entries/{slug}/upload-sessions."""
+
+    items: list[UploadSessionMetadataResponse]
+    total: int
+
+
+class UploadSessionAddedFile(SQLModel):
+    """Minimal added file descriptor in upload session receipt."""
+
+    path: str
+    filename: str
+    size: int
+    sha256: str
+
+
+class UploadSessionUploadReceipt(SQLModel):
+    """Minimal receipt for POST /api/v1/upload-sessions/files (no private entry leak)."""
+
+    entry_slug: str
+    entry_url: str
+    session_status: str
+    remaining_requests: int
+    added_files: list[UploadSessionAddedFile]
+
+
+class UploadSessionCompleteResponse(UtcSerializeMixin):
+    """Response for POST /api/v1/upload-sessions/complete."""
+
+    session_id: int
+    entry_slug: str
+    status: str
+    completed_at: datetime
+
+
+CreateEntryResponse.model_rebuild()
