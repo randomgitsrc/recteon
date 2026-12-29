@@ -90,7 +90,7 @@ npx -y recteon-mcp serve
 |---|---|---|
 | **Reverse proxy** | `deploy/Caddyfile` | No explicit `request_body` cap by default (streams directly to upstream) |
 | **MCP HTTP Server** | `packages/mcp-server/src/server.ts` (`MCP_JSON_BODY_LIMIT`) | `10mb` JSON body limit on `POST /mcp`, parsed **after** Origin (403) and auth (401); oversize returns structured JSON `413` (`PAYLOAD_TOO_LARGE`) with no stack trace |
-| **MCP → Backend client** | `packages/mcp-server/src/client.ts` | `AbortController` fetch timeout (`3000ms` OAuth metadata discovery; backend HTTP requests bounded by client timeout) |
+| **MCP → Backend client** | `packages/mcp-server/src/client.ts` | `AbortController` fetch timeout (`30s` / `30000ms` on backend HTTP requests at `src/client.ts:629`; `3000ms` on OAuth metadata discovery) |
 | **FastAPI Backend** | `POST /api/v1/entries` & `POST /api/v1/entries/{slug}/files` | Per-entry `max_entry_files` (default `50`), `max_entry_size` (default `100 MB`), `max_file_size` enforced before disk/DB mutation; binary/nested files supported via multipart upload or `<publicUrl>/<slug>?action=upload` |
 
 ## Quick Start

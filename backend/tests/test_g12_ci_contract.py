@@ -2,6 +2,7 @@
 """CI gate and E2E contract tests for G12-C5."""
 
 from pathlib import Path
+
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

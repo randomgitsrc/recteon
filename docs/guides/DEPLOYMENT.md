@@ -725,7 +725,7 @@ bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com
 |---|---|---|
 | **反向代理** | `deploy/Caddyfile` | 默认不设显式 `request_body` 上限，流式转发至上游 |
 | **MCP 服务** | `packages/mcp-server/src/server.ts`（`MCP_JSON_BODY_LIMIT`） | `POST /mcp` 默认 `10mb`；严格在 Origin 校验（403）与认证（401）通过后才解析 JSON；超限返回结构化 JSON `413`（`PAYLOAD_TOO_LARGE`），不泄露 HTML/堆栈 |
-| **MCP → 后端客户端** | `packages/mcp-server/src/client.ts` | 使用 `AbortController` 控制下游请求超时（OAuth 元数据探测 `3s`） |
+| **MCP → 后端客户端** | `packages/mcp-server/src/client.ts` | 使用 `AbortController` 控制下游请求超时（后端 HTTP 请求 `30s` / `30000ms`，见 `src/client.ts:629`；OAuth 元数据探测 `3s`） |
 | **FastAPI 后端** | `POST /api/v1/entries` / `POST /api/v1/entries/{slug}/files` | 单条目默认 `max_entry_files=50`、`max_entry_size=100 MB`；二进制及多文件嵌套目录请使用 multipart 接口或 `<publicUrl>/<slug>?action=upload` |
 
 ## 获取帮助
