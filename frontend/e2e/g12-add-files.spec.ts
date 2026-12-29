@@ -120,12 +120,14 @@ test.describe('G12 Add Files E2E', () => {
       .poll(() => new URL(page.url()).searchParams.has('action'), { timeout: 10000 })
       .toBe(false)
 
-    // Track navigation count to verify in-place tree refresh without full page reload.
-    let mainFrameNavigations = 0
-    page.on('framenavigated', (frame) => {
-      if (frame === page.mainFrame()) {
-        mainFrameNavigations += 1
-      }
+    // Set a window sentinel and track document 'load' events to prove zero full page reload
+    // (framenavigated also fires on history.replaceState when activeFile URL sync runs).
+    await page.evaluate(() => {
+      ;(window as unknown as Record<string, string>).__g12NoReloadSentinel = 'alive'
+    })
+    let loadEvents = 0
+    page.on('load', () => {
+      loadEvents += 1
     })
 
     // 2. Upload real binary PNG with Unicode filename under subdirectory prefix.
@@ -137,9 +139,6 @@ test.describe('G12 Add Files E2E', () => {
     await expect(dialog, 'AddFilesDialog must close after upload completes').toBeHidden({
       timeout: 20000,
     })
-    expect(mainFrameNavigations, 'file upload must refresh tree in-place without full reload').toBe(
-      0,
-    )
 
     // Handle Mobile Chrome drawer vs Desktop sidebar before asserting file tree contents.
     const mobileFileTreeBtn = page.locator(MOBILE_FILETREE_BTN)
@@ -147,6 +146,12 @@ test.describe('G12 Add Files E2E', () => {
       await mobileFileTreeBtn.click()
     }
     await expect(page.locator('body')).toContainText(UNICODE_PNG_NAME, { timeout: 15000 })
+
+    const sentinel = await page.evaluate(
+      () => (window as unknown as Record<string, string>).__g12NoReloadSentinel,
+    )
+    expect(sentinel, 'file upload must refresh tree in-place without full reload').toBe('alive')
+    expect(loadEvents, 'file upload must not trigger a document load event').toBe(0)
 
     // 3. Download uploaded binary file back via API and verify exact SHA-256 match.
     const rawRes = await request.get(`${BASE_URL}/api/v1/entries/${createdSlug}/raw`, {

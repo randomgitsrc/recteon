@@ -5,11 +5,11 @@
   "task_id": "T124",
   "verify_cmd": ".tmp/venv/bin/pytest -q backend/tests/test_g12_ci_contract.py && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run check:bundle",
   "exit_code": 0,
-  "head_sha": "baabd9e75ef51fd5d4f61bc19cb1d06e58e86b42",
-  "product_tree_digest": "8938b538d914bab4d02e0f9b5b5d18e043bd5c75af4cf450673a4f5b69491bea",
-  "executed_at": "2026-12-29T14:20:43Z",
+  "head_sha": "b6889ca9238ebd32f05deecac2246a3ffef793d5",
+  "product_tree_digest": "43cf0b855b4644fdab9d20c74eda6b96a2ef5656b2639df4efeb176ec1c62f1f",
+  "executed_at": "2026-12-29T14:25:43Z",
   "owner": "g12-impl-1",
-  "fencing_token": 223,
+  "fencing_token": 225,
   "output_sha256": "372f411d33280ba6f61e91703f0600c264885aea067761c6b7dd5a9b24494b20",
   "output_truncated": false,
   "stdout_tail": "....                                                                     [100%]\n\n> recteon-frontend@0.1.14 check:bundle\n> node scripts/check-bundle-budget.mjs\n\n[bundle-budget] Entry critical path: index-BlrdRCmY.js, vue-vendor-CgTidvVN.js | 174.7 KB raw / 66.7 KB gzip\n[bundle-budget] MarkdownViewer-DIEdygwl.js: 421.9 KB raw / 140.2 KB gzip | static deps: MarkdownViewer-DIEdygwl.js, index-BlrdRCmY.js, EntryDetailView-Io41heZh.js, ThemeToggle-CkHNEObj.js, vue-vendor-CgTidvVN.js, expires-wuNuzd-D.js, TimeDisplay-ChGAoCvP.js, BrandSymbol.vue_vue_type_script_setup_true_lang-DD6mJK1u.js, origin-Y8QzOVgP.js, OverflowMenu-DPoM0q0N.js, AuthButton.vue_vue_type_script_setup_true_lang-DofWEyMa.js, UserMenu-CHJK6Dwv.js, ConfirmDialog-CUigDL3z.js, FileDropZone-CRqjOdsw.js, LoginDialog-Bu-gqyYg.js, BaseButton-prfUp4OF.js\n[bundle-budget] Total JS chunks: 335 | Largest: zsh-BaCRtUZ4.js (1749.2 KB raw)\n[bundle-budget] OK\n",
@@ -20,8 +20,6 @@
   "warning_config_sha256": "86512d0fa6ffad3e6040a2437bb6e0b03164a6a79dad767458b54bc782d8207f",
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
-  "blast_radius_hits": [
-    ".github/workflows/ci.yml"
-  ],
-  "receipt_sha256": "914f3d2673dfac67baa8a00819306454d13377efe051a6036663eef7cfe34ca0"
+  "blast_radius_hits": [],
+  "receipt_sha256": "270ed56411eacca536f1aaa20ba172e7a64edc963b69c771342c39633a241ec2"
 }
