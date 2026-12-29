@@ -10,11 +10,25 @@
   "committed_tx_ids": [],
   "committed_tx_meta": {},
   "conflict_history": [],
-  "fencing_token": 224,
+  "fencing_token": 225,
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {},
+  "leases": {
+    "G12/T124": {
+      "acquired_at": "2026-12-29T14:24:22Z",
+      "base_sha": "f5556da161998ce35067a465a16d48dd8ea96eca",
+      "expires_at": "2026-12-29T15:09:22Z",
+      "goal_id": "G12",
+      "heartbeat_at": "2026-12-29T14:24:22Z",
+      "lease_epoch": 225,
+      "owner": "g12-impl-1",
+      "plan_revision": 9,
+      "resources": [],
+      "state": "ACTIVE",
+      "task_id": "T124"
+    }
+  },
   "max_concurrency": 1,
   "plan_revision": 9,
   "plan_revisions": [
