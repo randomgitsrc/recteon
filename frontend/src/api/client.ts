@@ -264,6 +264,7 @@ class RecteonAPI {
       formData,
       {
         headers,
+        timeout: 120_000,
         onUploadProgress: (progressEvent) => {
           if (!options?.onUploadProgress) return
           const total = progressEvent.total ?? 0

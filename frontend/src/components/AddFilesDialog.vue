@@ -13,6 +13,10 @@
           <h2 id="add-files-dialog-title">添加文件</h2>
           <p class="add-files-subtitle">上传图片、文档或二进制文件并追加到当前条目。</p>
 
+          <div v-if="duplicatePaths.length > 0" class="add-files__error" data-testid="add-files-duplicate-error" role="alert">
+            <span>文件已存在，请移除或更改子目录前缀：{{ duplicatePaths.join('、') }}</span>
+          </div>
+
           <div v-if="error" class="add-files__error" data-testid="add-files-error" role="alert">
             <span>{{ error }}</span>
             <button
@@ -81,7 +85,7 @@
               type="button"
               class="add-files__submit"
               data-testid="add-files-submit-btn"
-              :disabled="uploading || selectedFiles.length === 0"
+              :disabled="uploading || selectedFiles.length === 0 || duplicatePaths.length > 0"
               @click="handleSubmit"
             >
               {{ uploading ? `上传中... ${uploadPercent}%` : `上传 ${selectedFiles.length > 0 ? `(${selectedFiles.length})` : ''}` }}
@@ -97,7 +101,7 @@
 
 <script setup lang="ts">
 // contract: G12-C2
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api, extractApiErrorMessage } from '@/api/client'
 import FileDropZone from '@/components/FileDropZone.vue'
 import type { Entry } from '@/types'
@@ -149,6 +153,20 @@ function sanitizePrefix(raw: string): string {
     .replace(/^\/+|\/+$/g, '')
 }
 
+const duplicatePaths = computed<string[]>(() => {
+  const existing = new Set(props.existingPaths ?? [])
+  if (existing.size === 0 || selectedFiles.value.length === 0) return []
+  const cleanPrefix = sanitizePrefix(pathPrefix.value)
+  const dups: string[] = []
+  for (const file of selectedFiles.value) {
+    const targetPath = cleanPrefix ? `${cleanPrefix}/${file.name}` : file.name
+    if (existing.has(targetPath)) {
+      dups.push(targetPath)
+    }
+  }
+  return dups
+})
+
 function onPrefixInput(): void {
   idempotencyKey.value = null
 }
@@ -182,7 +200,7 @@ function formatSize(bytes: number): string {
 }
 
 async function handleSubmit(): Promise<void> {
-  if (uploading.value || selectedFiles.value.length === 0) return
+  if (uploading.value || selectedFiles.value.length === 0 || duplicatePaths.value.length > 0) return
   uploading.value = true
   error.value = null
   uploadPercent.value = 0
@@ -204,8 +222,8 @@ async function handleSubmit(): Promise<void> {
     })
     uploadPercent.value = 100
     const addedPaths = updatedEntry.files
-      .map(f => f.path)
-      .filter((p): p is string => typeof p === 'string' && !beforePaths.has(p))
+      .map(f => f.path ?? f.filename)
+      .filter((p): p is string => typeof p === 'string' && p.length > 0 && !beforePaths.has(p))
     emit('uploaded', { entry: updatedEntry, addedPaths })
     visible.value = false
   } catch (err) {

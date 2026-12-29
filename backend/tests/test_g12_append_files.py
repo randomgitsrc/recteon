@@ -456,3 +456,43 @@ async def test_append_preserves_existing_share_link(tmp_path: Path):
         assert shared_view.status_code == 200
         names = {f["filename"] for f in shared_view.json()["files"]}
         assert names == {"orig.txt", "extra.png"}
+
+
+@pytest.mark.asyncio
+async def test_append_idempotency_key_checks_payload_fingerprint(tmp_path: Path):
+    """Same Idempotency-Key with same payload replays 200; different payload returns 409."""
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "summary": "G12 idempotency fingerprint",
+                "files": [{"filename": "seed.md", "content": "# seed"}],
+            },
+        )
+        assert created.status_code == 201
+        slug = created.json()["slug"]
+        headers = {**owner_headers, "Idempotency-Key": "g12-fp-key-1"}
+
+        first = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers=headers,
+            files=[("files", ("note.txt", b"same-content", "text/plain"))],
+        )
+        assert first.status_code == 200
+
+        replay = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers=headers,
+            files=[("files", ("note.txt", b"same-content", "text/plain"))],
+        )
+        assert replay.status_code == 200
+        assert replay.json()["files"] == first.json()["files"]
+
+        mismatch = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers=headers,
+            files=[("files", ("note.txt", b"different-content", "text/plain"))],
+        )
+        assert mismatch.status_code == 409
