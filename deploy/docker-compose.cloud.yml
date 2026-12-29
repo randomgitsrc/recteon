@@ -52,6 +52,7 @@ services:
       - MCP_OAUTH_SCOPES=${MCP_OAUTH_SCOPES:-read,write,delete}
       - MCP_CORS_ORIGINS=${MCP_CORS_ORIGINS:-https://claude.ai,https://cursor.sh,https://chatgpt.com,https://gemini.google.com,https://hub.recteon.com}
       - MCP_LOG_LEVEL=info
+      - MCP_JSON_BODY_LIMIT=${MCP_JSON_BODY_LIMIT:-10mb}
     depends_on:
       recteon:
         condition: service_healthy

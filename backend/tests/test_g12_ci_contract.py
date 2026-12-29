@@ -62,3 +62,12 @@ def test_g12_e2e_spec_contract_markers() -> None:
     assert "action=upload" in text
     assert "sha256" in text.lower()
     assert "设计稿_验收.png" in text
+
+
+def test_cloud_compose_passes_mcp_json_body_limit() -> None:
+    compose_path = REPO_ROOT / "deploy" / "docker-compose.cloud.yml"
+    compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    env_list = compose["services"]["mcp-server"]["environment"]
+    assert any(str(item).startswith("MCP_JSON_BODY_LIMIT=") for item in env_list), (
+        "deploy/docker-compose.cloud.yml mcp-server must pass MCP_JSON_BODY_LIMIT"
+    )

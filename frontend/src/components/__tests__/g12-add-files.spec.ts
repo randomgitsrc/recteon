@@ -179,6 +179,86 @@ describe('AddFilesDialog (G12-C2)', () => {
 
     wrapper.unmount()
   })
+
+  it('detects root-level duplicate files when existing entry has path: null', async () => {
+    const wrapper = mount(AddFilesDialog, {
+      props: {
+        visible: true,
+        entrySlug: 'demo-entry',
+        existingPaths: ['index.md'],
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const fileInput = document.body.querySelector('[data-testid="publish-file-input"]') as HTMLInputElement
+    const dupFile = new File(['duplicate'], 'index.md', { type: 'text/markdown' })
+    Object.defineProperty(fileInput, 'files', { value: [dupFile], configurable: true })
+    fileInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+
+    const submitBtn = document.body.querySelector('[data-testid="add-files-submit-btn"]') as HTMLButtonElement
+    expect(submitBtn.disabled).toBe(true)
+    expect(document.body.textContent).toContain('index.md')
+    wrapper.unmount()
+  })
+
+  it('computes addedPaths using filename fallback when backend returns path: null', async () => {
+    const updatedEntry = makeEntry({
+      files: [
+        {
+          id: 10,
+          path: null,
+          filename: 'index.md',
+          language: 'markdown',
+          isBinary: false,
+          size: 12,
+          lineCount: 1,
+          is_primary: true,
+          isPrimary: true,
+        },
+        {
+          id: 13,
+          path: null,
+          filename: 'cover.png',
+          language: null,
+          isBinary: true,
+          size: 64,
+          lineCount: 0,
+          is_primary: false,
+          isPrimary: false,
+        },
+      ],
+    })
+    vi.spyOn(api, 'appendEntryFiles').mockResolvedValue(updatedEntry)
+
+    const wrapper = mount(AddFilesDialog, {
+      props: {
+        visible: true,
+        entrySlug: 'demo-entry',
+        existingPaths: ['index.md'],
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const fileInput = document.body.querySelector('[data-testid="publish-file-input"]') as HTMLInputElement
+    const pngFile = new File([new Uint8Array([1, 2, 3])], 'cover.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [pngFile], configurable: true })
+    fileInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+
+    ;(document.body.querySelector('[data-testid="add-files-submit-btn"]') as HTMLButtonElement).click()
+    await flushPromises()
+
+    const emitted = wrapper.emitted('uploaded')
+    expect(emitted).toHaveLength(1)
+    expect(emitted?.[0]?.[0]).toEqual({
+      entry: updatedEntry,
+      addedPaths: ['cover.png'],
+    })
+    wrapper.unmount()
+  })
 })
 
 describe('EntryDetailView Add Files & ?action=upload (G12-C2)', () => {
@@ -305,5 +385,56 @@ describe('EntryDetailView Add Files & ?action=upload (G12-C2)', () => {
     expect(store.isMultiFile).toBe(true)
     expect(store.activeFile?.path).toBe('assets/logo.png')
     expect(store.fileContent).toBe('')
+  })
+
+  it('passes filename fallback in existingPaths when entry files have path: null', async () => {
+    const entryWithNullPath = makeEntry({
+      files: [
+        {
+          id: 10,
+          path: null,
+          filename: 'root-readme.md',
+          language: 'markdown',
+          isBinary: false,
+          size: 12,
+          lineCount: 1,
+          is_primary: true,
+          isPrimary: true,
+        },
+      ],
+    })
+    const { wrapper } = await mountDetail(entryWithNullPath, {
+      isOwner: true,
+      query: { action: 'upload' },
+    })
+
+    const dialog = wrapper.findComponent(AddFilesDialog)
+    expect(dialog.props('existingPaths')).toEqual(['root-readme.md'])
+    wrapper.unmount()
+  })
+
+  it('uses extended 120s timeout for appendEntryFiles multipart upload', async () => {
+    const axiosClient = (api as unknown as { client: { post: (...args: unknown[]) => Promise<unknown> } }).client
+    const postSpy = vi.spyOn(axiosClient, 'post').mockResolvedValue({
+      data: {
+        id: 1,
+        slug: 'demo-entry',
+        summary: 'Demo',
+        tags: [],
+        status: 'active',
+        is_public: true,
+        owner_id: 42,
+        username: 'alice',
+        expires_at: null,
+        archived_at: null,
+        created_at: '2026-12-29T00:00:00Z',
+        files: [],
+      },
+    })
+
+    await api.appendEntryFiles('demo-entry', [new File(['abc'], 'a.txt', { type: 'text/plain' })])
+    expect(postSpy).toHaveBeenCalledTimes(1)
+    const config = postSpy.mock.calls[0][2] as { timeout?: number }
+    expect(config.timeout).toBe(120_000)
   })
 })

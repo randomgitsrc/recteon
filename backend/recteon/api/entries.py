@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -32,6 +33,7 @@ from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, l
 from recteon.auth import get_current_user, require_auth
 from recteon.exceptions import (
     AuthenticationError,
+    ConflictError,
     ForbiddenPathError,
     NotFoundError,
     ParameterValidationError,
@@ -977,7 +979,7 @@ async def update_entry(
 
 _APPEND_IDEMPOTENCY_LOCK = threading.Lock()
 _APPEND_IDEMPOTENCY_MAX = 1024
-_APPEND_IDEMPOTENCY_CACHE: OrderedDict[tuple[str, str, str], dict] = OrderedDict()
+_APPEND_IDEMPOTENCY_CACHE: OrderedDict[tuple[str, str, str], tuple[str, dict]] = OrderedDict()
 
 
 def _validate_upload_rel_path(raw: str, *, field_name: str) -> str:
@@ -1014,13 +1016,6 @@ async def append_entry_files(
     raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip()
     actor_scope = "global_key" if global_key_auth else f"user:{current_user.id}"
     idem_cache_key = (slug, actor_scope, raw_idem_key) if raw_idem_key else None
-    if idem_cache_key is not None:
-        with _APPEND_IDEMPOTENCY_LOCK:
-            cached = _APPEND_IDEMPOTENCY_CACHE.get(idem_cache_key)
-            if cached is not None:
-                _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
-                return JSONResponse(status_code=200, content=cached)
-
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" not in content_type:
         raise ParameterValidationError("Content-Type must be multipart/form-data")
@@ -1083,6 +1078,35 @@ async def append_entry_files(
             file_entry["is_primary"] = True
         add_files.append(file_entry)
 
+    payload_fingerprint: str | None = None
+    if idem_cache_key is not None:
+        hasher = hashlib.sha256()
+        hasher.update((clean_prefix or "").encode("utf-8"))
+        for fitem in sorted(add_files, key=lambda d: str(d["path"])):
+            hasher.update(b"\x00")
+            hasher.update(str(fitem["path"]).encode("utf-8"))
+            hasher.update(b"\x00")
+            hasher.update(b"1" if fitem.get("is_primary") else b"0")
+            hasher.update(b"\x00")
+            if "content_base64" in fitem:
+                hasher.update(b"b64:")
+                hasher.update(str(fitem["content_base64"]).encode("ascii"))
+            else:
+                hasher.update(b"txt:")
+                hasher.update(str(fitem.get("content", "")).encode("utf-8"))
+        payload_fingerprint = hasher.hexdigest()
+
+        with _APPEND_IDEMPOTENCY_LOCK:
+            cached_pair = _APPEND_IDEMPOTENCY_CACHE.get(idem_cache_key)
+            if cached_pair is not None:
+                cached_fp, cached_payload = cached_pair
+                if cached_fp != payload_fingerprint:
+                    raise ConflictError(
+                        "Idempotency-Key was already used with a different upload payload"
+                    )
+                _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
+                return JSONResponse(status_code=200, content=cached_payload)
+
     service = request.app.state.entry_service
     cred = _user_or_master_credential(request, current_user)
     mcp_tool_name = (
@@ -1107,7 +1131,7 @@ async def append_entry_files(
     if idem_cache_key is not None:
         payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
         with _APPEND_IDEMPOTENCY_LOCK:
-            _APPEND_IDEMPOTENCY_CACHE[idem_cache_key] = payload
+            _APPEND_IDEMPOTENCY_CACHE[idem_cache_key] = (payload_fingerprint or '', payload)
             _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
             while len(_APPEND_IDEMPOTENCY_CACHE) > _APPEND_IDEMPOTENCY_MAX:
                 _APPEND_IDEMPOTENCY_CACHE.popitem(last=False)
