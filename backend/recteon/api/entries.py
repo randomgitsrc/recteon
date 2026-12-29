@@ -1,5 +1,7 @@
 """Entry CRUD API routes."""
 
+# contract: G12-C1
+
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +9,9 @@ import base64
 import io
 import json
 import logging
+import threading
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -26,7 +30,12 @@ from recteon.api._shared import (
 from recteon.api.files import _sanitize_filename
 from recteon.api.rate_limit import entries_rate_limit, entries_rate_limit_key, limiter
 from recteon.auth import get_current_user, require_auth
-from recteon.exceptions import AuthenticationError, NotFoundError, ParameterValidationError
+from recteon.exceptions import (
+    AuthenticationError,
+    ForbiddenPathError,
+    NotFoundError,
+    ParameterValidationError,
+)
 from recteon.language import is_binary_content
 from recteon.models import (
     CreateEntryRequest,
@@ -964,6 +973,147 @@ async def update_entry(
         mcp_tool_name=mcp_tool_name,
         request_id=request_id,
     )
+
+
+_APPEND_IDEMPOTENCY_LOCK = threading.Lock()
+_APPEND_IDEMPOTENCY_MAX = 1024
+_APPEND_IDEMPOTENCY_CACHE: OrderedDict[tuple[str, str, str], dict] = OrderedDict()
+
+
+def _validate_upload_rel_path(raw: str, *, field_name: str) -> str:
+    """Validate relative upload path, rejecting NUL bytes, absolute paths, and traversal."""
+    if "\x00" in raw:
+        raise ParameterValidationError(f"Invalid NUL byte in {field_name}: {raw!r}")
+    normalized = raw.strip().replace("\\", "/")
+    if not normalized:
+        raise ParameterValidationError(f"Invalid empty {field_name}")
+    if normalized.startswith("/"):
+        raise ForbiddenPathError(f"Absolute path not allowed: {raw}")
+    parts = normalized.split("/")
+    for seg in parts:
+        if seg == "..":
+            raise ForbiddenPathError(f"Path traversal (..) not allowed: {raw}")
+    cleaned = [seg for seg in parts if seg and seg != "."]
+    if not cleaned:
+        raise ParameterValidationError(f"Invalid empty {field_name}: {raw!r}")
+    return "/".join(cleaned)
+
+
+@router.post("/{slug}/files")
+@limiter.shared_limit(entries_rate_limit, scope="entries_write", key_func=entries_rate_limit_key, override_defaults=False)
+async def append_entry_files(
+    slug: str,
+    request: Request,
+    current_user: User | None = Depends(get_current_user),
+):
+    """Append one or more files to an existing entry via multipart/form-data (G12-C1)."""
+    global_key_auth = _is_global_api_key_auth(request, current_user)
+    if current_user is None and not global_key_auth:
+        raise AuthenticationError("Authentication required to append files")
+
+    raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip()
+    actor_scope = "global_key" if global_key_auth else f"user:{current_user.id}"
+    idem_cache_key = (slug, actor_scope, raw_idem_key) if raw_idem_key else None
+    if idem_cache_key is not None:
+        with _APPEND_IDEMPOTENCY_LOCK:
+            cached = _APPEND_IDEMPOTENCY_CACHE.get(idem_cache_key)
+            if cached is not None:
+                _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
+                return JSONResponse(status_code=200, content=cached)
+
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" not in content_type:
+        raise ParameterValidationError("Content-Type must be multipart/form-data")
+
+    form = await request.form()
+    uploads = [
+        item
+        for key, item in form.multi_items()
+        if key in {"files", "file"} and hasattr(item, "read")
+    ]
+    if not uploads:
+        raise ParameterValidationError("At least one file is required")
+
+    raw_prefix = form.get("path_prefix")
+    clean_prefix = (
+        _validate_upload_rel_path(raw_prefix, field_name="path_prefix")
+        if isinstance(raw_prefix, str) and raw_prefix.strip()
+        else None
+    )
+    explicit_paths = [
+        str(item)
+        for key, item in form.multi_items()
+        if key in {"file_paths", "paths"} and isinstance(item, str)
+    ]
+    raw_is_primary = form.get("is_primary")
+    declared_context = sanitize_declared_context(
+        None,
+        client_ref=form.get("client_ref")
+        if isinstance(form.get("client_ref"), str) and form.get("client_ref").strip()
+        else None,
+    )
+
+    add_files: list[dict[str, object]] = []
+    for idx, upload in enumerate(uploads):
+        raw_bytes = await upload.read()
+        upload_name = getattr(upload, "filename", None) or "untitled"
+        raw_explicit = (
+            explicit_paths[idx]
+            if idx < len(explicit_paths) and explicit_paths[idx].strip()
+            else None
+        )
+        candidate = raw_explicit if raw_explicit is not None else upload_name
+        rel_path = _validate_upload_rel_path(candidate, field_name="path")
+        if clean_prefix:
+            rel_path = f"{clean_prefix}/{rel_path}"
+        filename = rel_path.rsplit("/", 1)[-1] or "untitled"
+        file_entry: dict[str, object] = {
+            "path": rel_path,
+            "filename": filename,
+        }
+        if is_binary_content(raw_bytes):
+            file_entry["content_base64"] = base64.b64encode(raw_bytes).decode("ascii")
+        else:
+            file_entry["content"] = raw_bytes.decode("utf-8", errors="replace")
+        if (
+            raw_is_primary is not None
+            and len(uploads) == 1
+            and _parse_bool_form(raw_is_primary, False)
+        ):
+            file_entry["is_primary"] = True
+        add_files.append(file_entry)
+
+    service = request.app.state.entry_service
+    cred = _user_or_master_credential(request, current_user)
+    mcp_tool_name = (
+        sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+        if cred is not None
+        else None
+    )
+    request_id = request.headers.get("X-Request-Id")
+
+    result = service.update_entry(
+        slug=slug,
+        add_files=add_files,
+        current_user_id=current_user.id if current_user else None,
+        is_api_key_auth=global_key_auth,
+        is_admin=current_user.is_admin if current_user else False,
+        credential=cred,
+        declared_context=declared_context,
+        mcp_tool_name=mcp_tool_name,
+        request_id=request_id,
+    )
+
+    if idem_cache_key is not None:
+        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+        with _APPEND_IDEMPOTENCY_LOCK:
+            _APPEND_IDEMPOTENCY_CACHE[idem_cache_key] = payload
+            _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
+            while len(_APPEND_IDEMPOTENCY_CACHE) > _APPEND_IDEMPOTENCY_MAX:
+                _APPEND_IDEMPOTENCY_CACHE.popitem(last=False)
+        return JSONResponse(status_code=200, content=payload)
+
+    return result
 
 
 @router.delete("/{slug}")

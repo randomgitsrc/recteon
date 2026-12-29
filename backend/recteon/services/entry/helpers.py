@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import re
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import exists, func, or_
@@ -313,3 +314,69 @@ def _files_of_entry_query(entry_id: int):
         .where(File.entry_id == entry_id)
         .order_by(func.coalesce(File.path, File.filename), File.id)
     )
+
+
+def validate_entry_append_limits(
+    *,
+    all_new_files: list[dict[str, Any]],
+    existing_files: list[File],
+    removed_ids_set: set[int],
+    limits: Any,
+) -> tuple[int, int]:
+    """Validate per-file, per-entry count/size limits, and unique anti-traversal paths.
+
+    Returns ``(added_bytes_total, removed_count)`` for downstream tenant quota checks.
+    """
+    from recteon.exceptions import PayloadTooLargeError
+
+    for fi in all_new_files:
+        if fi.get("size", 0) > limits.max_file_size:
+            raise PayloadTooLargeError(
+                f"File too large: {fi['filename']} ({fi['size']} > {limits.max_file_size})",
+                limit_type="max_file_size",
+                max_bytes=limits.max_file_size,
+                actual_bytes=fi["size"],
+            )
+
+    remaining_files = [f for f in existing_files if f.id not in removed_ids_set]
+    remaining_count = len(remaining_files)
+    remaining_bytes = sum(f.size or 0 for f in remaining_files)
+    added_bytes_total = sum(f.get("size", 0) for f in all_new_files)
+
+    new_total_files = remaining_count + len(all_new_files)
+    if new_total_files > limits.max_entry_files:
+        raise PayloadTooLargeError(
+            f"Too many files: {new_total_files} > {limits.max_entry_files}",
+            limit_type="max_entry_files",
+            max_bytes=limits.max_entry_files,
+            actual_bytes=new_total_files,
+        )
+    new_total_bytes = remaining_bytes + added_bytes_total
+    if new_total_bytes > limits.max_entry_size:
+        raise PayloadTooLargeError(
+            f"Entry total size exceeded: {new_total_bytes} > {limits.max_entry_size}",
+            limit_type="max_entry_size",
+            max_bytes=limits.max_entry_size,
+            actual_bytes=new_total_bytes,
+        )
+
+    existing_eff_paths = [f.path or f.filename for f in remaining_files]
+    validate_unique_entry_file_paths(all_new_files, existing_paths=existing_eff_paths)
+    return added_bytes_total, len(existing_files) - remaining_count
+
+
+def rollback_written_files(written_disk_paths: list[Path], entry_dir: Path | None) -> None:
+    """Best-effort unlink of newly written files and any empty parent dirs created in-batch."""
+    import contextlib
+
+    for wp in written_disk_paths:
+        with contextlib.suppress(OSError):
+            wp.unlink(missing_ok=True)
+        if entry_dir is not None:
+            parent = wp.parent
+            while parent != entry_dir and entry_dir in parent.parents:
+                try:
+                    parent.rmdir()
+                except OSError:
+                    break
+                parent = parent.parent

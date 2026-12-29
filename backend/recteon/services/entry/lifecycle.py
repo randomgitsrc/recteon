@@ -1,10 +1,14 @@
 """Entry update, deletion, tombstone handling, read cleanup, and FTS indexing."""
 
 # contract: G11-C5
+# contract: G12-C1
 
 from __future__ import annotations
 
+import contextlib
+import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -12,9 +16,9 @@ from sqlmodel import Session, select
 
 from recteon.database import FTS_CONTENT_MAX_PER_ENTRY, FTS_CONTENT_TRUNCATE
 from recteon.exceptions import (
+    ConflictError,
     NotFoundError,
     ParameterValidationError,
-    PayloadTooLargeError,
 )
 from recteon.models import (
     Entry,
@@ -48,8 +52,11 @@ from .helpers import (
     _fallback_credential,
     _files_of_entry_query,
     logger,
-    validate_unique_entry_file_paths,
+    rollback_written_files,
+    validate_entry_append_limits,
 )
+
+_ENTRY_APPEND_LOCK = threading.RLock()
 
 
 class EntryLifecycleMixin:
@@ -143,8 +150,10 @@ class EntryLifecycleMixin:
         member). team_id_set=True with team_id=None clears team ownership.
         """
         effective_user_id = credential.user_id if credential is not None else current_user_id
+        has_file_appends = bool(add_files) or bool(add_dirs)
+        lock_ctx = _ENTRY_APPEND_LOCK if has_file_appends else contextlib.nullcontext()
 
-        with Session(self.engine) as session:
+        with lock_ctx, Session(self.engine) as session:
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
@@ -176,6 +185,19 @@ class EntryLifecycleMixin:
                 raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
             entry_id = entry.id
+
+            # G12-C1: Block appending files to ARCHIVED or expired entries.
+            if has_file_appends:
+                if entry.status == EntryStatus.ARCHIVED:
+                    raise ConflictError(f"Cannot append files to archived entry: {slug}")
+                if entry.expires_at is not None:
+                    exp = (
+                        entry.expires_at.replace(tzinfo=timezone.utc)
+                        if entry.expires_at.tzinfo is None
+                        else entry.expires_at
+                    )
+                    if exp <= datetime.now(timezone.utc):
+                        raise ConflictError(f"Cannot append files to expired entry: {slug}")
 
             prev_team_ids = entry_team_ids(session, entry.id, entry.team_id)
             was_private = not entry.is_public
@@ -277,101 +299,14 @@ class EntryLifecycleMixin:
                 share_service = self._get_share_service()
                 revoked_shares = share_service.revoke_all_for_entry(entry_id, session=session)
 
-            # Pre-collect files to add and validate tenant quota before mutating disk/DB
-            pending_add_infos = self._collect_files(add_files or [], add_dirs or [])
-            if pending_add_infos:
-                for fi in pending_add_infos:
-                    if fi.get("size", 0) > self.config.limits.max_file_size:
-                        raise PayloadTooLargeError(
-                            f"File too large: {fi['filename']} ({fi['size']} > {self.config.limits.max_file_size})"
-                        )
-                removed_count = 0
-                removed_bytes = 0
-                if remove_file_ids:
-                    for fid in remove_file_ids:
-                        fr = session.exec(
-                            select(File).where(File.id == fid, File.entry_id == entry_id)
-                        ).first()
-                        if fr:
-                            removed_count += 1
-                            removed_bytes += fr.size or 0
-                if entry.owner_id is not None and not is_api_key_auth:
-                    self._validate_user_quota(
-                        user_id=entry.owner_id,
-                        added_entries=0,
-                        added_files=len(pending_add_infos) - removed_count,
-                        added_bytes=sum(f.get("size", 0) for f in pending_add_infos) - removed_bytes,
-                        session=session,
-                    )
-
-            # Remove files (DB records + disk)
-            if remove_file_ids:
-                for fid in remove_file_ids:
-                    file_record = session.exec(
-                        select(File).where(File.id == fid, File.entry_id == entry_id)
-                    ).first()
-                    if file_record:
-                        # Delete from disk
-                        try:
-                            disk_path = self.storage.get_disk_path(
-                                entry_id, file_record.filename, file_record.path
-                            )
-                            if disk_path.exists():
-                                disk_path.unlink()
-                                logger.info("Deleted disk file: %s", disk_path)
-                        except Exception as e:
-                            logger.warning("Failed to delete disk file: %s", e)
-                        session.delete(file_record)
-
-            # Add new files
-            if add_files:
-                primary_count = sum(1 for fd in add_files if fd.get("is_primary"))
-                if primary_count > 1:
-                    raise ParameterValidationError("At most one file can be marked as primary")
-                processed_add_files = [
-                    fi for fi in (self._process_file_input(fd) for fd in add_files) if fi
-                ]
-                session.flush()
-                remaining_files = session.exec(
-                    select(File).where(File.entry_id == entry_id)
-                ).all()
-                existing_eff_paths = [f.path or f.filename for f in remaining_files]
-                validate_unique_entry_file_paths(
-                    processed_add_files, existing_paths=existing_eff_paths
-                )
-                if primary_count == 1:
-                    for existing_file in session.exec(
-                        select(File).where(File.entry_id == entry_id, File.is_primary.is_(True))
-                    ).all():
-                        existing_file.is_primary = False
-                        session.add(existing_file)
-                for file_info in processed_add_files:
-                    content = file_info.get("content_bytes", b"")
-                    file_path = file_info.get("path")
-                    filename = file_info["filename"]
-                    is_binary = file_info.get("is_binary", False)
-                    lang = file_info.get("language")
-
-                    self.storage.write_file(
-                        entry_id=entry_id,
-                        filename=filename,
-                        content=content,
-                        file_path=file_path,
-                    )
-
-                    file_record = File(
-                        entry_id=entry_id,
-                        path=file_path,
-                        filename=filename,
-                        language=lang,
-                        is_binary=is_binary,
-                        is_primary=bool(file_info.get("is_primary", False)),
-                        size=len(content),
-                        sha256=self.storage.compute_sha256(content) if content else None,
-                    )
-                    session.add(file_record)
-
-            # Add directories
+            # Pre-collect files to add and validate per-entry + tenant limits before mutating disk/DB
+            primary_count = sum(1 for fd in (add_files or []) if fd.get("is_primary"))
+            if primary_count > 1:
+                raise ParameterValidationError("At most one file can be marked as primary")
+            processed_add_files = [
+                fi for fi in (self._process_file_input(fd) for fd in (add_files or [])) if fi
+            ]
+            processed_add_dirs_files: list[dict[str, Any]] = []
             if add_dirs:
                 for dd in add_dirs:
                     scanned = scan_directory(
@@ -380,100 +315,211 @@ class EntryLifecycleMixin:
                         ignored_dirs=self.config.ignored_dirs,
                     )
                     for sf in scanned:
-                        from pathlib import Path
-
                         content = Path(sf.local_path).read_bytes()
-                        self.storage.write_file(
-                            entry_id=entry_id,
-                            filename=sf.filename,
-                            content=content,
-                            file_path=sf.path,
+                        processed_add_dirs_files.append({
+                            "path": sf.path or sf.filename, "filename": sf.filename,
+                            "content_bytes": content, "language": sf.language,
+                            "is_binary": sf.is_binary, "is_primary": False, "size": len(content),
+                        })
+
+            all_new_files = processed_add_files + processed_add_dirs_files
+            removed_records: list[File] = []
+            removed_ids_set: set[int] = set()
+            removed_count = 0
+            removed_bytes = 0
+            if remove_file_ids:
+                for fid in remove_file_ids:
+                    fr = session.exec(
+                        select(File).where(File.id == fid, File.entry_id == entry_id)
+                    ).first()
+                    if fr and fr.id not in removed_ids_set:
+                        removed_ids_set.add(fr.id)
+                        removed_records.append(fr)
+                        removed_count += 1
+                        removed_bytes += fr.size or 0
+
+            if all_new_files:
+                existing_files = session.exec(select(File).where(File.entry_id == entry_id)).all()
+                added_bytes_total, _ = validate_entry_append_limits(
+                    all_new_files=all_new_files,
+                    existing_files=existing_files,
+                    removed_ids_set=removed_ids_set,
+                    limits=self.config.limits,
+                )
+                if entry.owner_id is not None and not is_api_key_auth:
+                    self._validate_user_quota(
+                        user_id=entry.owner_id,
+                        added_entries=0,
+                        added_files=len(all_new_files) - removed_count,
+                        added_bytes=added_bytes_total - removed_bytes,
+                        session=session,
+                    )
+
+            # Remove files (DB records + disk)
+            if removed_records:
+                for file_record in removed_records:
+                    # Delete from disk
+                    try:
+                        disk_path = self.storage.get_disk_path(
+                            entry_id, file_record.filename, file_record.path
                         )
+                        if disk_path.exists():
+                            disk_path.unlink()
+                            logger.info("Deleted disk file: %s", disk_path)
+                    except Exception as e:
+                        logger.warning("Failed to delete disk file: %s", e)
+                    session.delete(file_record)
+
+            # Track every newly written disk file for atomic rollback on any mid-batch error.
+            written_disk_paths: list[Path] = []
+            added_file_paths: list[str] = []
+            entry_dir = self.storage.get_entry_data_dir(entry_id) if all_new_files else None
+
+            try:
+                # Add new files (preserve existing is_primary unless a new file explicitly sets is_primary=True)
+                if processed_add_files:
+                    session.flush()
+                    if primary_count == 1:
+                        for existing_file in session.exec(
+                            select(File).where(File.entry_id == entry_id, File.is_primary.is_(True))
+                        ).all():
+                            existing_file.is_primary = False
+                            session.add(existing_file)
+                    for file_info in processed_add_files:
+                        content = file_info.get("content_bytes", b"")
+                        file_path = file_info.get("path")
+                        filename = file_info["filename"]
+                        is_binary = file_info.get("is_binary", False)
+                        lang = file_info.get("language")
+
+                        disk_path = self.storage.write_file(
+                            entry_id=entry_id,
+                            filename=filename,
+                            content=content,
+                            file_path=file_path,
+                        )
+                        written_disk_paths.append(Path(disk_path))
+                        added_file_paths.append(file_path or filename)
+
                         file_record = File(
                             entry_id=entry_id,
-                            path=sf.path or sf.filename,
-                            filename=sf.filename,
-                            language=sf.language,
-                            is_binary=sf.is_binary,
+                            path=file_path,
+                            filename=filename,
+                            language=lang,
+                            is_binary=is_binary,
+                            is_primary=bool(file_info.get("is_primary", False)),
                             size=len(content),
                             sha256=self.storage.compute_sha256(content) if content else None,
                         )
                         session.add(file_record)
 
-            # Stamp server-side updated_by origin (never modifies created_by_*)
-            if resolved_cred is not None:
-                entry.updated_by_auth_type = resolved_cred.effective_auth_type
-                entry.updated_by_credential_id = resolved_cred.effective_credential_id
-                entry.updated_by_snapshot = resolved_cred.build_origin_snapshot()
-            safe_declared = sanitize_declared_context(declared_context)
-            declared_session_ref = (
-                safe_declared.get("client_ref")
-                if isinstance(safe_declared, dict) and isinstance(safe_declared.get("client_ref"), str)
-                else None
-            )
-            if safe_declared is not None:
-                entry.declared_context = safe_declared
-            session.add(entry)
+                # Add directories
+                if processed_add_dirs_files:
+                    for file_info in processed_add_dirs_files:
+                        content = file_info.get("content_bytes", b"")
+                        file_path = file_info.get("path")
+                        filename = file_info["filename"]
+                        disk_path = self.storage.write_file(
+                            entry_id=entry_id,
+                            filename=filename,
+                            content=content,
+                            file_path=file_path,
+                        )
+                        written_disk_paths.append(Path(disk_path))
+                        added_file_paths.append(file_path or filename)
 
-            # Classify audit action
-            current_team_ids = entry_team_ids(session, entry.id, entry.team_id)
-            visibility_changed = (
-                (entry.is_public != prev_is_public)
-                or (entry.team_id != prev_team_id)
-                or (current_team_ids != prev_team_ids)
-            )
-            if entry.status == EntryStatus.ARCHIVED and prev_status != EntryStatus.ARCHIVED:
-                audit_action = "archive"
-            elif prev_status == EntryStatus.ARCHIVED and entry.status == EntryStatus.ACTIVE:
-                audit_action = "restore"
-            elif (
-                visibility_changed
-                and summary is None
-                and tags is None
-                and not add_files
-                and not remove_file_ids
-                and not add_dirs
-                and expires_in is None
-            ):
-                audit_action = "visibility_change"
-            else:
-                audit_action = "update"
+                        file_record = File(
+                            entry_id=entry_id,
+                            path=file_path or filename,
+                            filename=filename,
+                            language=file_info.get("language"),
+                            is_binary=file_info.get("is_binary", False),
+                            size=len(content),
+                            sha256=self.storage.compute_sha256(content) if content else None,
+                        )
+                        session.add(file_record)
 
-            diff_summary: dict[str, Any] = {}
-            if summary is not None:
-                diff_summary["summary_updated"] = True
-            if tags is not None:
-                diff_summary["tags_updated"] = True
-            if entry.status != prev_status:
-                diff_summary["status"] = {"from": str(prev_status), "to": str(entry.status)}
-            if visibility_changed:
-                diff_summary["is_public"] = {"from": prev_is_public, "to": entry.is_public}
-                diff_summary["team_id"] = {"from": prev_team_id, "to": entry.team_id}
-            if add_files:
-                diff_summary["files_added"] = len(add_files)
-            if remove_file_ids:
-                diff_summary["files_removed"] = len(remove_file_ids)
+                # Stamp server-side updated_by origin (never modifies created_by_*)
+                if resolved_cred is not None:
+                    entry.updated_by_auth_type = resolved_cred.effective_auth_type
+                    entry.updated_by_credential_id = resolved_cred.effective_credential_id
+                    entry.updated_by_snapshot = resolved_cred.build_origin_snapshot()
+                safe_declared = sanitize_declared_context(declared_context)
+                declared_session_ref = (
+                    safe_declared.get("client_ref")
+                    if isinstance(safe_declared, dict)
+                    and isinstance(safe_declared.get("client_ref"), str)
+                    else None
+                )
+                if safe_declared is not None:
+                    entry.declared_context = safe_declared
+                session.add(entry)
 
-            touch_credential_usage(
-                session,
-                resolved_cred,
-                mcp_tool_name=mcp_tool_name,
-            )
-            record_audit_event(
-                session,
-                entry_id=entry.id,
-                entry_slug=entry.slug,
-                team_id=entry.team_id,
-                owner_user_id=entry.owner_id,
-                action=audit_action,
-                credential=resolved_cred,
-                mcp_tool_name=mcp_tool_name,
-                request_id=request_id,
-                declared_session_ref=declared_session_ref,
-                diff_summary=diff_summary or None,
-            )
+                # Classify audit action
+                current_team_ids = entry_team_ids(session, entry.id, entry.team_id)
+                visibility_changed = (
+                    (entry.is_public != prev_is_public)
+                    or (entry.team_id != prev_team_id)
+                    or (current_team_ids != prev_team_ids)
+                )
+                if entry.status == EntryStatus.ARCHIVED and prev_status != EntryStatus.ARCHIVED:
+                    audit_action = "archive"
+                elif prev_status == EntryStatus.ARCHIVED and entry.status == EntryStatus.ACTIVE:
+                    audit_action = "restore"
+                elif (
+                    visibility_changed
+                    and summary is None
+                    and tags is None
+                    and not add_files
+                    and not remove_file_ids
+                    and not add_dirs
+                    and expires_in is None
+                ):
+                    audit_action = "visibility_change"
+                else:
+                    audit_action = "update"
 
-            session.commit()
+                diff_summary: dict[str, Any] = {}
+                if summary is not None:
+                    diff_summary["summary_updated"] = True
+                if tags is not None:
+                    diff_summary["tags_updated"] = True
+                if entry.status != prev_status:
+                    diff_summary["status"] = {"from": str(prev_status), "to": str(entry.status)}
+                if visibility_changed:
+                    diff_summary["is_public"] = {"from": prev_is_public, "to": entry.is_public}
+                    diff_summary["team_id"] = {"from": prev_team_id, "to": entry.team_id}
+                if added_file_paths:
+                    diff_summary["files_added"] = len(added_file_paths)
+                    diff_summary["added_paths"] = added_file_paths[:50]
+                if removed_count:
+                    diff_summary["files_removed"] = removed_count
+
+                touch_credential_usage(
+                    session,
+                    resolved_cred,
+                    mcp_tool_name=mcp_tool_name,
+                )
+                record_audit_event(
+                    session,
+                    entry_id=entry.id,
+                    entry_slug=entry.slug,
+                    team_id=entry.team_id,
+                    owner_user_id=entry.owner_id,
+                    action=audit_action,
+                    credential=resolved_cred,
+                    mcp_tool_name=mcp_tool_name,
+                    request_id=request_id,
+                    declared_session_ref=declared_session_ref,
+                    diff_summary=diff_summary or None,
+                )
+
+                session.commit()
+            except Exception:
+                rollback_written_files(written_disk_paths, entry_dir)
+                session.rollback()
+                raise
+
             session.refresh(entry)
 
             self._update_fts_content(entry_id)

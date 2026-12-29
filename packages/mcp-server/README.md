@@ -84,6 +84,15 @@ npx -y recteon-mcp serve
 - `get_entry` returns structured JSON with `view_url`, `raw_url`, `zip_url`, `primary_file`, `visibility`, and `auth_required`.
 - Binary files stay `content: null` in text context and include `download_url` (authenticated `/api/v1/entries/{slug}/files/{id}/content` or `/download` ZIP) plus `download_note`. Private/team entries never expose unauthenticated download links.
 
+### Full-Chain Body & Timeout Limits
+
+| Layer | File / Config | Default Limit / Behavior |
+|---|---|---|
+| **Reverse proxy** | `deploy/Caddyfile` | No explicit `request_body` cap by default (streams directly to upstream) |
+| **MCP HTTP Server** | `packages/mcp-server/src/server.ts` (`MCP_JSON_BODY_LIMIT`) | `10mb` JSON body limit on `POST /mcp`, parsed **after** Origin (403) and auth (401); oversize returns structured JSON `413` (`PAYLOAD_TOO_LARGE`) with no stack trace |
+| **MCP → Backend client** | `packages/mcp-server/src/client.ts` | `AbortController` fetch timeout (`30s` / `30000ms` on backend HTTP requests at `src/client.ts:629`; `3000ms` on OAuth metadata discovery) |
+| **FastAPI Backend** | `POST /api/v1/entries` & `POST /api/v1/entries/{slug}/files` | Per-entry `max_entry_files` (default `50`), `max_entry_size` (default `100 MB`), `max_file_size` enforced before disk/DB mutation; binary/nested files supported via multipart upload or `<publicUrl>/<slug>?action=upload` |
+
 ## Quick Start
 
 > **Install choice**: Use **npm** (`@recteon/mcp-server` / `npx -y recteon-mcp`) on your workstation when running `local` mode (`publish_files` reads host files directly). Use **Docker Compose** (`docker-compose.yml` or `deploy/docker-compose.cloud.yml`) on servers running `remote` mode / OAuth 2.1.

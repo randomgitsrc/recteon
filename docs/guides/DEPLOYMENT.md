@@ -719,6 +719,15 @@ bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com
   3. 配置真实 Cloudflare R2 桶与凭证，启动 `--profile backup` 并验证一次真实远端 WAL 恢复。
   4. 对真实公网域名执行 `bash scripts/smoke-cloud.sh https://hub.recteon.com https://recteon.com` 确认全部 `PASS`。
 
+### 4. 全链路请求体与超时限制（Full-Chain Limits）
+
+| 层级 | 配置位置 | 默认限制与行为 |
+|---|---|---|
+| **反向代理** | `deploy/Caddyfile` | 默认不设显式 `request_body` 上限，流式转发至上游 |
+| **MCP 服务** | `packages/mcp-server/src/server.ts`（`MCP_JSON_BODY_LIMIT`） | `POST /mcp` 默认 `10mb`；严格在 Origin 校验（403）与认证（401）通过后才解析 JSON；超限返回结构化 JSON `413`（`PAYLOAD_TOO_LARGE`），不泄露 HTML/堆栈 |
+| **MCP → 后端客户端** | `packages/mcp-server/src/client.ts` | 使用 `AbortController` 控制下游请求超时（后端 HTTP 请求 `30s` / `30000ms`，见 `src/client.ts:629`；OAuth 元数据探测 `3s`） |
+| **FastAPI 后端** | `POST /api/v1/entries` / `POST /api/v1/entries/{slug}/files` | 单条目默认 `max_entry_files=50`、`max_entry_size=100 MB`；二进制及多文件嵌套目录请使用 multipart 接口或 `<publicUrl>/<slug>?action=upload` |
+
 ## 获取帮助
 
 - **CLI 帮助**: `recteon --help` 或 `peek <command> --help`
