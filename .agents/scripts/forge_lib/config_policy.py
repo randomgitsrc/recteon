@@ -21,6 +21,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "project_name": "YourProject",
     "default_branch": "main",
     "integration_branch": "dev/auto-dev",
+    "integration_branch_patterns": ["dev/goal/*"],
     "local_tmp_dir": ".tmp",
     "protocol": {
         "lease_minutes": 45,
@@ -116,6 +117,7 @@ GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 VALID_SOURCE_DISPOSITIONS = {
     "accepted_current",
     "queued_next",
+    "needs_clarification",
     "rejected_duplicate",
     "rejected_invalid",
     "out_of_scope",
@@ -140,6 +142,53 @@ def get_allowed_integration_branches(cfg: dict[str, Any]) -> list[str]:
     return allowed
 
 
+GOAL_BRANCH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def get_integration_branch_patterns(cfg: dict[str, Any]) -> list[str]:
+    """Return normalized list of on-demand integration branch patterns (default: ['dev/goal/*'])."""
+    raw = cfg.get("integration_branch_patterns")
+    patterns: list[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            pat = str(item or "").strip()
+            if pat and pat not in patterns:
+                patterns.append(pat)
+    if not patterns:
+        patterns.append("dev/goal/*")
+    return patterns
+
+
+def extract_goal_id_from_branch(branch: str, patterns: list[str] | None = None) -> str | None:
+    """Extract a single valid Goal ID segment from an on-demand branch name matching `patterns`."""
+    br = str(branch or "").strip()
+    if not br:
+        return None
+    for pat in (patterns or ["dev/goal/*"]):
+        if pat.endswith("/*"):
+            prefix = pat[:-1]  # keeps trailing '/'
+            if br.startswith(prefix):
+                seg = br[len(prefix):]
+                if "/" not in seg and ".." not in seg and GOAL_BRANCH_SEGMENT_RE.fullmatch(seg):
+                    return seg
+    return None
+
+
+def match_integration_branch(branch: str | None, cfg: dict[str, Any]) -> tuple[bool, str | None]:
+    """Return (matched, goal_id_or_none) for exact allowed branches or single-segment patterns."""
+    br = str(branch or "").strip()
+    if not br:
+        return False, None
+    patterns = get_integration_branch_patterns(cfg)
+    gid = extract_goal_id_from_branch(br, patterns)
+    if gid:
+        return True, gid
+    allowed = get_allowed_integration_branches(cfg)
+    if br in allowed:
+        return True, None
+    return False, None
+
+
 def get_local_integration_branch_override(repo_root: Path, *, env_branch: str = "") -> tuple[str, str]:
     """Return (branch, source) for non-tracked local workline binding.
 
@@ -157,6 +206,8 @@ def get_local_integration_branch_override(repo_root: Path, *, env_branch: str = 
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode == 0:
@@ -166,6 +217,56 @@ def get_local_integration_branch_override(repo_root: Path, *, env_branch: str = 
     except OSError:
         pass
     return "", ""
+
+
+def resolve_effective_integration_branch(
+    repo_root: Path,
+    cfg: dict[str, Any] | None = None,
+    *,
+    explicit_branch: str = "",
+    env_branch: str = "",
+) -> str:
+    """Resolve the concrete active integration branch for `repo_root`.
+
+    Priority:
+      1. Caller-supplied `explicit_branch`
+      2. Current checked-out Git branch if it matches `integration_branch_patterns` (e.g. `dev/goal/<id>`)
+      3. Non-tracked local override (`FORGE_INTEGRATION_BRANCH` or `git config --local forge.integrationBranch`)
+      4. Current checked-out Git branch if it is in `allowed_integration_branches` (legacy compatibility)
+      5. Configured `integration_branch` fallback (default `dev/auto-dev`)
+    """
+    exp = str(explicit_branch or "").strip()
+    if exp:
+        return exp
+    loaded = cfg if isinstance(cfg, dict) else load_config(repo_root)
+    cur_branch = ""
+    try:
+        proc = subprocess.run(
+            ["git", "symbolic-ref", "--short", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if proc.returncode == 0:
+            cur_branch = proc.stdout.strip()
+    except OSError:
+        cur_branch = ""
+    patterns = get_integration_branch_patterns(loaded)
+    if cur_branch and extract_goal_id_from_branch(cur_branch, patterns):
+        return cur_branch
+    ov_branch, _ov_src = get_local_integration_branch_override(
+        repo_root,
+        env_branch=env_branch,
+    )
+    if ov_branch:
+        return ov_branch
+    allowed = get_allowed_integration_branches(loaded)
+    if cur_branch and cur_branch in allowed:
+        return cur_branch
+    return str(loaded.get("integration_branch") or "dev/auto-dev").strip()
 
 
 def load_config(repo_root: Path) -> dict[str, Any]:
@@ -489,6 +590,8 @@ def _run_readonly(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=timeout,
         )
@@ -503,6 +606,7 @@ def probe_capabilities(
     check_remote: bool = True,
     run_cmd_fn: Callable[..., subprocess.CompletedProcess[str] | None] | None = None,
     custom_harness_cmd: str | None = None,
+    is_windows: bool | None = None,
 ) -> dict[str, Any]:
     """Probe local host trigger & execution capabilities honestly (never inspects env tokens/secrets).
 
@@ -513,6 +617,7 @@ def probe_capabilities(
       - tier_4: interactive (no verified background programmatic trigger)
     """
     runner = run_cmd_fn or _run_readonly
+    eff_win = (os.name == "nt") if is_windows is None else bool(is_windows)
     policy = load_project_policy(repo_root)
     input_sources = policy.get("input_sources") or {}
 
@@ -529,8 +634,20 @@ def probe_capabilities(
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     py_ok = sys.version_info >= (3, 11)
     gh_available = which_fn("gh") is not None
-    forge_loop_rel = ".agents/scripts/forge-loop.sh"
-    forge_loop_available = (repo_root / forge_loop_rel).is_file()
+    forge_loop_py_rel = ".agents/scripts/forge-loop.py"
+    forge_loop_sh_rel = ".agents/scripts/forge-loop.sh"
+    forge_loop_py_available = (repo_root / forge_loop_py_rel).is_file()
+    forge_loop_sh_available = (repo_root / forge_loop_sh_rel).is_file()
+    posix_shell_available = (which_fn("sh") is not None) or (which_fn("bash") is not None)
+    if eff_win:
+        use_python_loop = forge_loop_py_available
+        forge_loop_available = bool(
+            forge_loop_py_available or (forge_loop_sh_available and posix_shell_available)
+        )
+    else:
+        use_python_loop = bool(forge_loop_py_available and not forge_loop_sh_available)
+        forge_loop_available = bool(forge_loop_py_available or forge_loop_sh_available)
+    forge_loop_rel = forge_loop_py_rel if use_python_loop else forge_loop_sh_rel
     crontab_available = which_fn("crontab") is not None
     systemctl_available = which_fn("systemctl") is not None
 
@@ -575,7 +692,10 @@ def probe_capabilities(
     if not py_ok:
         missing.append("python>=3.11")
     if not forge_loop_available:
-        missing.append("forge-loop.sh")
+        if forge_loop_sh_available and eff_win and not posix_shell_available:
+            missing.append("posix_shell(sh|bash)")
+        else:
+            missing.append("forge-loop.py|forge-loop.sh")
     if not gh_available:
         missing.append("gh_cli")
     if not has_cli_harness:
@@ -594,7 +714,8 @@ def probe_capabilities(
         tier = "tier_2"
         label = "program_scheduled"
         zero_idle = True
-        degradation = "No verified Tier 1 event-trigger workflow; using Tier 2 program-scheduled trigger (cron/systemd + forge-loop.sh) with zero idle model cost."
+        loop_name = Path(forge_loop_rel).name
+        degradation = f"No verified Tier 1 event-trigger workflow; using Tier 2 program-scheduled trigger (cron/systemd + {loop_name}) with zero idle model cost."
     elif git_bin and in_repo and py_ok and forge_loop_available and (has_scheduler or scheduled_workflow_configured):
         tier = "tier_3"
         label = "agent_scheduled"
@@ -766,11 +887,32 @@ def probe_capabilities(
     elif cli_harnesses:
         selected_harness = cli_harnesses[0]
 
+    if eff_win:
+        exe = str(sys.executable or "").strip()
+        if exe and "windowsapps" not in exe.lower():
+            raw_py = exe
+        else:
+            raw_py = next(
+                (
+                    cand
+                    for name in ("python", "python3", "py")
+                    for cand in [which_fn(name)]
+                    if cand and "windowsapps" not in cand.lower()
+                ),
+                exe or "python",
+            )
+        py_cmd = (
+            raw_py
+            if (raw_py.startswith('"') and raw_py.endswith('"') and len(raw_py) >= 2)
+            else (f'"{raw_py}"' if any(ch.isspace() for ch in raw_py) else raw_py)
+        )
+    else:
+        py_cmd = "python3"
     resolution_degradations: list[str] = []
     if resolved_transport == "connector_3d":
         resolved_control_plane = "connector_ci"
         resolved_adapter = "connector-3d"
-        resolved_driver_cmd = "python3 .agents/scripts/connector_turn.py propose --help"
+        resolved_driver_cmd = f"{py_cmd} .agents/scripts/connector_turn.py propose --help"
         resolution_degradations.append("Configured for connector-3d transport; use trusted transaction CI path.")
     elif git_bin and in_repo and py_ok and forge_loop_available and has_cli_harness:
         resolved_control_plane = "external_loop"
@@ -780,7 +922,10 @@ def probe_capabilities(
             resolved_adapter = "dsh"
         else:
             resolved_adapter = "local-cli"
-        resolved_driver_cmd = f"sh .agents/scripts/forge-loop.sh --driver-managed --harness {selected_harness}"
+        if use_python_loop:
+            resolved_driver_cmd = f"{py_cmd} {forge_loop_py_rel} --driver-managed --harness {selected_harness}"
+        else:
+            resolved_driver_cmd = f"sh {forge_loop_sh_rel} --driver-managed --harness {selected_harness}"
     elif git_bin and in_repo and py_ok and forge_protocol_ready:
         resolved_control_plane = "host_driver"
         if default_adapter_cfg in {"local-cli", "dsh", "gemini-task-sandbox"}:
@@ -789,15 +934,18 @@ def probe_capabilities(
             resolved_adapter = "dsh"
         else:
             resolved_adapter = "gemini-task-sandbox"
-        resolved_driver_cmd = "python3 .agents/scripts/proto.py driver-begin --host-driver --owner <WORKER_ID> --json"
+        resolved_driver_cmd = f"{py_cmd} .agents/scripts/proto.py driver-begin --host-driver --owner <WORKER_ID> --json"
         if not has_cli_harness:
             resolution_degradations.append("No native CLI harness (codex/claude/opencode) or FORGE_HARNESS_CMD detected; using host_driver control plane (main session acts as lightweight Driver and delegates REVIEW/T001/T998/T999 to fresh independent SubAgents).")
         if not forge_loop_available:
-            resolution_degradations.append("Missing .agents/scripts/forge-loop.sh; using host-session driver-begin/driver-settle control plane.")
+            if forge_loop_sh_available and eff_win and not posix_shell_available:
+                resolution_degradations.append("Only .agents/scripts/forge-loop.sh is present, but no POSIX shell (sh/bash) was found; using host-session driver-begin/driver-settle control plane.")
+            else:
+                resolution_degradations.append("Missing .agents/scripts/forge-loop.py / .agents/scripts/forge-loop.sh; using host-session driver-begin/driver-settle control plane.")
     else:
         resolved_control_plane = "interactive_fallback"
         resolved_adapter = default_adapter_cfg or "local-cli"
-        resolved_driver_cmd = "python3 .agents/scripts/proto.py check"
+        resolved_driver_cmd = f"{py_cmd} .agents/scripts/proto.py check"
         resolution_degradations.append("Missing core Forge runtime prerequisites (git/python>=3.11/.agents/scripts/proto.py); cannot start automated driver.")
 
     if tier == "tier_1":
@@ -832,7 +980,13 @@ def probe_capabilities(
             "git": {"available": git_bin, "in_repo": in_repo, "has_origin": has_origin},
             "python": {"version": py_ver, "meets_minimum": py_ok},
             "gh_cli": {"available": gh_available},
-            "forge_loop": {"available": forge_loop_available, "path": forge_loop_rel},
+            "forge_loop": {
+                "available": forge_loop_available,
+                "path": forge_loop_rel,
+                "py_available": forge_loop_py_available,
+                "sh_available": forge_loop_sh_available,
+                "posix_shell_available": posix_shell_available,
+            },
             "crontab": {"available": crontab_available},
             "systemctl": {"available": systemctl_available},
             "github_workflows": {

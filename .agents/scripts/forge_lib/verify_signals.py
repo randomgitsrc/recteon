@@ -3,10 +3,19 @@
 
 from __future__ import annotations
 
+# contract: V518-C2
+import ctypes
 import hashlib
 import json
+import os
 import re
+import shlex
+import shutil
+import signal
 import subprocess
+import sys
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +23,296 @@ from . import config_policy
 
 # Full CSI ANSI escape sequence pattern (colors, cursor movement, line erase, etc.)
 ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+# Microsoft Store Python execution alias placeholder pattern (WindowsApps\python*.exe)
+_WINDOWS_STORE_PY_RE = re.compile(
+    r"(?:^|[/\\])windowsapps[/\\]python(?:\d+(?:\.\d+)*)?\.exe$",
+    re.IGNORECASE,
+)
+
+
+def is_windows() -> bool:
+    """Return True when running on native Windows."""
+    return os.name == "nt"
+
+
+def normalize_rel_path(path: str | Path) -> str:
+    """Normalize a relative path to POSIX forward slashes without a leading './'."""
+    text = str(path or "").replace("\\", "/").strip()
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def is_windows_store_python_stub(path: str | Path | None) -> bool:
+    """Detect Microsoft Store execution alias placeholder executables under WindowsApps."""
+    if not path:
+        return False
+    return bool(_WINDOWS_STORE_PY_RE.search(str(path).strip()))
+
+
+def resolve_python_executable(
+    env: Mapping[str, str] | None = None,
+    *,
+    which_fn: Callable[[str], str | None] = shutil.which,
+    is_windows_fn: Callable[[], bool] | None = None,
+    executable_override: str | None = None,
+) -> str:
+    """Resolve a usable Python executable, honoring FORGE_PYTHON and skipping Windows Store stubs."""
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    eff_env = os.environ if env is None else env
+    override = str(eff_env.get("FORGE_PYTHON") or "").strip()
+    if override:
+        return override
+
+    current = str(executable_override if executable_override is not None else (sys.executable or "")).strip()
+    if current and not (eff_win and is_windows_store_python_stub(current)):
+        return current
+
+    candidates = ("python", "python3", "py") if eff_win else ("python3", "python")
+    for name in candidates:
+        found = which_fn(name)
+        if not found:
+            continue
+        if eff_win and is_windows_store_python_stub(found):
+            continue
+        return found
+
+    if current:
+        return current
+    return "python" if eff_win else "python3"
+
+
+def _quote_python_cmd(exe: str, *, is_windows_flag: bool) -> str:
+    """Quote a Python executable path when it contains whitespace or shell metacharacters."""
+    token = str(exe or "").strip()
+    if not token:
+        return "python" if is_windows_flag else "python3"
+    if is_windows_flag:
+        if token.startswith('"') and token.endswith('"') and len(token) >= 2:
+            return token
+        if any(ch.isspace() for ch in token):
+            return f'"{token}"'
+        return token
+    return shlex.quote(token)
+
+
+def default_python_cmd(
+    env: Mapping[str, str] | None = None,
+    *,
+    is_windows_fn: Callable[[], bool] | None = None,
+    which_fn: Callable[[str], str | None] = shutil.which,
+) -> str:
+    """Return the Python command token for generated CLI hints and default verify_cmd strings.
+
+    Honors FORGE_PYTHON when set, resolves a Windows Store-stub-safe interpreter on
+    Windows, quotes paths containing whitespace/metacharacters, and keeps 'python3'
+    on POSIX for backward-compatible generated commands.
+    """
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    eff_env = os.environ if env is None else env
+    override = str(eff_env.get("FORGE_PYTHON") or "").strip()
+    if override:
+        return _quote_python_cmd(override, is_windows_flag=eff_win)
+    if eff_win:
+        resolved = resolve_python_executable(
+            env=eff_env,
+            which_fn=which_fn,
+            is_windows_fn=is_windows_fn,
+        )
+        return _quote_python_cmd(resolved, is_windows_flag=True)
+    return "python3"
+
+
+def build_shell_argv(
+    cmd: str,
+    *,
+    is_windows_fn: Callable[[], bool] | None = None,
+    env: Mapping[str, str] | None = None,
+    which_fn: Callable[[str], str | None] = shutil.which,
+) -> list[str]:
+    """Build a cross-platform shell argv list without hardcoding POSIX ['sh', '-c', ...]."""
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    if eff_win:
+        eff_env = os.environ if env is None else env
+        comspec = str(eff_env.get("COMSPEC") or "").strip() or "cmd.exe"
+        return [comspec, "/d", "/c", cmd]
+    shell_bin = which_fn("sh") or "sh"
+    return [shell_bin, "-c", cmd]
+
+
+def terminate_process_tree(
+    proc: subprocess.Popen[Any],
+    grace_secs: float = 5.0,
+    *,
+    is_windows_fn: Callable[[], bool] | None = None,
+    run_fn: Callable[..., Any] | None = None,
+) -> None:
+    """Terminate a process and its descendants cleanly on both Windows and POSIX."""
+    if proc.poll() is not None:
+        return
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    if eff_win:
+        runner = run_fn or subprocess.run
+        try:
+            runner(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=max(2.0, float(grace_secs)),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        try:
+            proc.wait(timeout=2.0)
+        except Exception:
+            pass
+        return
+
+    try:
+        pgid = os.getpgid(proc.pid)
+    except OSError:
+        pgid = -1
+    try:
+        if pgid > 0:
+            os.killpg(pgid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    except OSError:
+        pass
+    deadline = time.monotonic() + max(0.2, float(grace_secs))
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            return
+        time.sleep(0.05)
+    try:
+        if pgid > 0:
+            os.killpg(pgid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=2.0)
+    except Exception:
+        pass
+
+
+def run_shell_command(
+    cmd: str,
+    *,
+    cwd: Path | str,
+    env: Mapping[str, str] | None = None,
+    timeout: float | None = None,
+    capture_output: bool = True,
+    is_windows_fn: Callable[[], bool] | None = None,
+    grace_secs: float = 2.0,
+) -> subprocess.CompletedProcess[str]:
+    """Execute a shell command cross-platform with UTF-8 decoding and process-tree timeout cleanup."""
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    child_env = dict(os.environ if env is None else env)
+    child_env.setdefault("PYTHONIOENCODING", "utf-8")
+    popen_kwargs: dict[str, Any] = {
+        "cwd": cwd,
+        "env": child_env,
+        "stdout": subprocess.PIPE if capture_output else None,
+        "stderr": subprocess.PIPE if capture_output else None,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    popen_args: str | list[str]
+    if eff_win:
+        popen_args = cmd
+        popen_kwargs["shell"] = True
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+    else:
+        popen_args = build_shell_argv(cmd, is_windows_fn=is_windows_fn, env=child_env)
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(popen_args, **popen_kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(proc, grace_secs=grace_secs, is_windows_fn=is_windows_fn)
+        try:
+            stdout, stderr = proc.communicate(timeout=2.0)
+        except Exception:
+            stdout, stderr = "", ""
+        raise subprocess.TimeoutExpired(popen_args, timeout, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(
+        args=popen_args,
+        returncode=int(proc.returncode if proc.returncode is not None else 1),
+        stdout=stdout or "",
+        stderr=stderr or "",
+    )
+
+
+def is_pid_running(pid: int, *, is_windows_fn: Callable[[], bool] | None = None) -> bool:
+    """Check whether a process ID is alive cross-platform without POSIX-only os.kill assumptions."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    eff_win = is_windows() if is_windows_fn is None else bool(is_windows_fn())
+    if eff_win:
+        process_query_limited = 0x1000
+        still_active = 259
+        error_access_denied = 5
+        try:
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            handle = kernel32.OpenProcess(process_query_limited, False, int(pid))
+            if not handle:
+                return int(kernel32.GetLastError()) == error_access_denied
+            try:
+                exit_code = ctypes.c_ulong()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return False
+                return int(exit_code.value) == still_active
+            finally:
+                kernel32.CloseHandle(handle)
+        except (OSError, AttributeError, ValueError):
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def link_or_copy(
+    src: Path,
+    dst: Path,
+    *,
+    symlink_fn: Callable[[Path, Path], None] | None = None,
+) -> str:
+    """Create a symlink at dst pointing to src, falling back to copy when symlinks are disallowed."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.is_symlink() or dst.is_file():
+        dst.unlink()
+    elif dst.is_dir():
+        shutil.rmtree(dst)
+    try:
+        if symlink_fn is not None:
+            symlink_fn(src, dst)
+        else:
+            os.symlink(src, dst)
+        return "symlink"
+    except (OSError, NotImplementedError):
+        if src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
+        return "copy"
+
 
 DEFAULT_VERIFY_WARNING_PATTERNS: tuple[str, ...] = (
     r"(?i)^\s*WARN(?:ING)?[:\s\[]",
@@ -58,9 +357,35 @@ def _normalize_str_list(val: Any, default: tuple[str, ...] = ()) -> list[str]:
     return list(default)
 
 
-def get_signal_config(repo_root: Path) -> dict[str, Any]:
-    """Load protocol verification-signal and invariant settings from repo config."""
-    cfg = config_policy.load_config(repo_root)
+def _load_config_at_ref(repo_root: Path, ref: str | None = None) -> dict[str, Any]:
+    """Load config from working tree (ref=None/'WORKTREE') or from git show <ref>:.agents/config.json."""
+    if ref is None or not str(ref).strip() or str(ref).strip().upper() == "WORKTREE":
+        return config_policy.load_config(repo_root)
+    rref = str(ref).strip()
+    proc = subprocess.run(
+        ["git", "show", f"{rref}:.agents/config.json"],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return config_policy.build_default_config()
+    try:
+        loaded = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+    except ValueError:
+        return config_policy.build_default_config()
+    if not isinstance(loaded, dict):
+        return config_policy.build_default_config()
+    base = config_policy.build_default_config()
+    loaded_proto = loaded.get("protocol")
+    if isinstance(loaded_proto, dict):
+        base["protocol"].update(loaded_proto)
+    return base
+
+
+def get_signal_config(repo_root: Path, *, ref: str | None = None) -> dict[str, Any]:
+    """Load protocol verification-signal and invariant settings from repo config (worktree or historical ref)."""
+    cfg = _load_config_at_ref(repo_root, ref=ref)
     proto = cfg.get("protocol") if isinstance(cfg.get("protocol"), dict) else {}
 
     if "verify_warning_patterns" in proto and isinstance(proto.get("verify_warning_patterns"), list):
@@ -122,6 +447,19 @@ def compute_invariant_config_sha256(
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def find_invalid_regex_patterns(patterns: list[str]) -> list[str]:
+    """Return error descriptions for any invalid regular expressions in patterns."""
+    bad: list[str] = []
+    for pat in patterns:
+        if not isinstance(pat, str) or not pat:
+            continue
+        try:
+            re.compile(pat)
+        except re.error as exc:
+            bad.append(f"{pat!r}: {exc}")
+    return bad
+
+
 def _compile_patterns(patterns: list[str]) -> list[re.Pattern[str]]:
     compiled: list[re.Pattern[str]] = []
     for pat in patterns:
@@ -144,12 +482,14 @@ def scan_warnings(
     max_line_len: int = 200,
 ) -> dict[str, Any]:
     """Scan ANSI/CR-cleaned stdout & stderr for warning patterns and fail-on-warning triggers."""
+    invalid_fail = find_invalid_regex_patterns(fail_on_patterns)
     warn_res = _compile_patterns(warning_patterns)
     fail_res = _compile_patterns(fail_on_patterns)
 
     warnings_detected: list[str] = []
+    seen_warnings: set[str] = set()
     warnings_count = 0
-    warning_gate_failed = False
+    warning_gate_failed = bool(invalid_fail)
 
     cleaned_chunks = []
     if stdout:
@@ -167,15 +507,21 @@ def scan_warnings(
                 warning_gate_failed = True
             if matched_warn:
                 warnings_count += 1
-                if len(warnings_detected) < max_lines:
-                    warnings_detected.append(line.strip()[:max_line_len])
+                norm_line = line.strip()[:max_line_len]
+                if norm_line not in seen_warnings:
+                    seen_warnings.add(norm_line)
+                    if len(warnings_detected) < max_lines:
+                        warnings_detected.append(norm_line)
 
-    return {
+    out: dict[str, Any] = {
         "warnings_detected": warnings_detected,
         "warnings_count": warnings_count,
         "warning_gate_failed": warning_gate_failed,
         "warning_config_sha256": compute_warning_config_sha256(warning_patterns, fail_on_patterns),
     }
+    if invalid_fail:
+        out["invalid_fail_on_patterns"] = invalid_fail
+    return out
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -236,13 +582,207 @@ def filter_blast_radius_paths(paths: list[str], globs: list[str]) -> list[str]:
     return sorted(hits)
 
 
+def check_invariant_results_complete(
+    invariant_cmds: list[str],
+    invariant_results: Any,
+    task_id: str,
+) -> list[str]:
+    """Verify every required invariant_cmd is present in invariant_results and exited 0."""
+    tid = str(task_id or "").strip()
+    if not isinstance(invariant_results, list):
+        return [f"verify-proof: missing or invalid invariant_results list in verify-{tid}.json"]
+
+    by_cmd: dict[str, dict[str, Any]] = {}
+    errors: list[str] = []
+    for entry in invariant_results:
+        if not isinstance(entry, dict):
+            errors.append(f"verify-proof: malformed invariant_results entry in verify-{tid}.json")
+            continue
+        c = str(entry.get("cmd") or "").strip()
+        if c:
+            by_cmd[c] = entry
+        if type(entry.get("exit_code")) is not int or entry.get("exit_code") != 0 or entry.get("error"):
+            errors.append(
+                f"verify-proof: invariant_cmd failed in verify-{tid}.json "
+                f"(cmd={c!r}, exit_code={entry.get('exit_code')}, error={entry.get('error')!r})"
+            )
+
+    for req_cmd in invariant_cmds:
+        rc = str(req_cmd or "").strip()
+        if not rc:
+            continue
+        if rc not in by_cmd:
+            errors.append(
+                f"verify-proof: missing required invariant_cmd result {rc!r} in verify-{tid}.json "
+                f"(re-run `{default_python_cmd()} .agents/scripts/proto.py run-verify --task-id {tid}`)"
+            )
+    return errors
+
+
+def _git_diff_names_between(repo_root: Path, base_ref: str, target_ref: str) -> list[str]:
+    """Return paths changed between base_ref and target_ref, or [] if refs are invalid."""
+    b = str(base_ref or "").strip()
+    t = str(target_ref or "").strip()
+    if not b or not t:
+        return []
+    for candidate in (b, t):
+        chk = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{candidate}^{{commit}}"],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if chk.returncode != 0:
+            return []
+    df = subprocess.run(
+        ["git", "diff", "--name-only", "--no-renames", "-z", b, t, "--"],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if df.returncode != 0 or not df.stdout:
+        return []
+    out: list[str] = []
+    for raw in df.stdout.split(b"\0"):
+        if raw:
+            p = raw.decode("utf-8", errors="replace").replace("\\", "/").strip()
+            if p:
+                out.append(p)
+    return out
+
+
+def _git_commit_touched_paths(repo_root: Path, commit_ref: str, *, include_root: bool = False) -> list[str]:
+    """Return paths modified by a single git commit."""
+    cref = str(commit_ref or "").strip()
+    if not cref:
+        return []
+    chk = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{cref}^{{commit}}"],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if chk.returncode != 0:
+        return []
+    if not include_root:
+        parent = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{cref}^"],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+        if parent.returncode != 0:
+            return []
+    cmd = ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "-z"]
+    if include_root:
+        cmd.append("--root")
+    cmd.append(cref)
+    proc = subprocess.run(cmd, cwd=repo_root, capture_output=True, check=False)
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    out: list[str] = []
+    for raw in proc.stdout.split(b"\0"):
+        if raw:
+            p = raw.decode("utf-8", errors="replace").replace("\\", "/").strip()
+            if p:
+                out.append(p)
+    return out
+
+
+def _read_lock_base_sha(repo_root: Path, task_id: str, *, ref: str | None = None) -> str:
+    """Read trusted lock base_sha for task_id from coordination.json or legacy lock.json."""
+    tid = str(task_id or "").strip()
+    if not tid:
+        return ""
+    candidates = (".agents/coordination.json", ".agents/lock.json")
+    for rel in candidates:
+        raw_text = ""
+        if ref is not None and str(ref).strip() and str(ref).strip().upper() != "WORKTREE":
+            proc = subprocess.run(
+                ["git", "show", f"{str(ref).strip()}:{rel}"],
+                cwd=repo_root,
+                capture_output=True,
+                check=False,
+            )
+            if proc.returncode != 0 or not proc.stdout:
+                continue
+            raw_text = proc.stdout.decode("utf-8", errors="replace")
+        else:
+            p = repo_root / rel
+            if not p.is_file() or p.is_symlink():
+                continue
+            try:
+                raw_text = p.read_text(encoding="utf-8")
+            except OSError:
+                continue
+        try:
+            data = json.loads(raw_text)
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        lock_obj = data.get("lock") if isinstance(data.get("lock"), dict) else data
+        if not isinstance(lock_obj, dict):
+            continue
+        if str(lock_obj.get("task_id") or "").strip() != tid:
+            continue
+        base_sha = str(lock_obj.get("base_sha") or "").strip()
+        if base_sha:
+            return base_sha
+    return ""
+
+
+def recompute_blast_radius_hits(
+    repo_root: Path,
+    *,
+    task_id: str,
+    globs: list[str],
+    ref: str | None = None,
+    base_ref: str | None = None,
+    goal_rel: str | None = None,
+    receipt_head_sha: str | None = None,
+) -> list[str]:
+    """Independently recompute blast-radius hits from trusted git/worktree evidence (never trusting receipt fields)."""
+    if not globs:
+        return []
+    tid = str(task_id or "").strip()
+    is_historical = ref is not None and bool(str(ref).strip()) and str(ref).strip().upper() != "WORKTREE"
+    paths: set[str] = set()
+
+    if is_historical:
+        rref = str(ref).strip()
+        if base_ref:
+            paths.update(_git_diff_names_between(repo_root, str(base_ref).strip(), rref))
+        paths.update(_git_commit_touched_paths(repo_root, rref, include_root=True))
+        for lock_ref in (rref, f"{rref}^"):
+            lock_base = _read_lock_base_sha(repo_root, tid, ref=lock_ref)
+            if lock_base:
+                paths.update(_git_diff_names_between(repo_root, lock_base, rref))
+    else:
+        eff_base = str(base_ref or "").strip() or _read_lock_base_sha(repo_root, tid, ref=None)
+        paths.update(collect_changed_paths_for_verify(repo_root, lock_base_sha=eff_base))
+        if goal_rel:
+            goal_dir = repo_root / str(goal_rel).rstrip("/")
+            if goal_dir.is_dir() and not goal_dir.is_symlink():
+                paths.update(resolve_task_blast_radius_files(repo_root, goal_dir, tid, globs))
+        if not paths and receipt_head_sha:
+            paths.update(_git_commit_touched_paths(repo_root, str(receipt_head_sha).strip(), include_root=False))
+
+    return filter_blast_radius_paths(sorted(paths), globs)
+
+
 def validate_receipt_signals(
     repo_root: Path,
     receipt: dict[str, Any],
     task_id: str,
+    *,
+    ref: str | None = None,
+    base_ref: str | None = None,
+    goal_rel: str | None = None,
 ) -> list[str]:
-    """Validate warning_gate_failed, warning_config_sha256, and invariant_config_sha256 in a receipt.
+    """Validate warning_gate_failed, warning_config_sha256, invalid regexes, independent blast-radius recomputation, and invariant_results completeness.
 
+    When ref is a historical git commit, config and blast-radius diffs are read from git.
     100% backward-compatible with legacy receipts when fail_on_warning_patterns and
     invariant_cmds are both empty.
     """
@@ -255,7 +795,7 @@ def validate_receipt_signals(
             f"(fail_on_warning_patterns triggered)"
         )
 
-    sig_cfg = get_signal_config(repo_root)
+    sig_cfg = get_signal_config(repo_root, ref=ref)
     fail_on_patterns = sig_cfg["fail_on_warning_patterns"]
     warning_patterns = sig_cfg["verify_warning_patterns"]
     invariant_cmds = sig_cfg["invariant_cmds"]
@@ -263,13 +803,18 @@ def validate_receipt_signals(
     timeout_sec = sig_cfg["invariant_timeout_seconds"]
 
     if fail_on_patterns:
+        bad_regexes = find_invalid_regex_patterns(fail_on_patterns)
+        for bad in bad_regexes:
+            errors.append(
+                f"verify-proof: invalid regex in protocol.fail_on_warning_patterns ({bad})"
+            )
         expected_w_sha = compute_warning_config_sha256(warning_patterns, fail_on_patterns)
         recorded_w_sha = str(receipt.get("warning_config_sha256") or "").strip()
         if not recorded_w_sha or recorded_w_sha != expected_w_sha:
             errors.append(
                 f"verify-proof: stale or missing warning_config_sha256 in verify-{tid}.json "
                 f"(recorded={recorded_w_sha[:12] or 'missing'} != expected={expected_w_sha[:12]}; "
-                f"re-run `python3 .agents/scripts/proto.py run-verify --task-id {tid}`)"
+                f"re-run `{default_python_cmd()} .agents/scripts/proto.py run-verify --task-id {tid}`)"
             )
 
     if invariant_cmds:
@@ -279,10 +824,36 @@ def validate_receipt_signals(
             errors.append(
                 f"verify-proof: stale or missing invariant_config_sha256 in verify-{tid}.json "
                 f"(recorded={recorded_i_sha[:12] or 'missing'} != expected={expected_i_sha[:12]}; "
-                f"re-run `python3 .agents/scripts/proto.py run-verify --task-id {tid}`)"
+                f"re-run `{default_python_cmd()} .agents/scripts/proto.py run-verify --task-id {tid}`)"
             )
         inv_results = receipt.get("invariant_results")
-        if isinstance(inv_results, list):
+        if not isinstance(inv_results, list):
+            errors.append(f"verify-proof: missing invariant_results list in verify-{tid}.json")
+        blast_hits = receipt.get("blast_radius_hits")
+        if not isinstance(blast_hits, list):
+            errors.append(f"verify-proof: missing blast_radius_hits list in verify-{tid}.json")
+            blast_hits = []
+        recorded_hits = [str(p).strip() for p in blast_hits if isinstance(p, str) and p.strip()]
+        expected_hits = recompute_blast_radius_hits(
+            repo_root,
+            task_id=tid,
+            globs=blast_globs,
+            ref=ref,
+            base_ref=base_ref,
+            goal_rel=goal_rel,
+            receipt_head_sha=str(receipt.get("head_sha") or "").strip() or None,
+        )
+        missing_hits = sorted(set(expected_hits) - set(recorded_hits))
+        if missing_hits:
+            errors.append(
+                f"verify-proof: tampered or incomplete blast_radius_hits in verify-{tid}.json "
+                f"(missing independently computed hits: {', '.join(missing_hits)}; "
+                f"re-run `{default_python_cmd()} .agents/scripts/proto.py run-verify --task-id {tid}`)"
+            )
+        triggered = (tid in {"T998", "T999"}) or bool(recorded_hits) or bool(expected_hits)
+        if triggered:
+            errors.extend(check_invariant_results_complete(invariant_cmds, inv_results, tid))
+        elif isinstance(inv_results, list):
             for entry in inv_results:
                 if isinstance(entry, dict) and entry.get("exit_code") not in (0, None):
                     cmd_str = str(entry.get("cmd") or "").strip()
@@ -294,8 +865,37 @@ def validate_receipt_signals(
     return errors
 
 
+def _extract_receipt_warnings(data: dict[str, Any]) -> list[str]:
+    """Extract deduplicated warnings from top-level warnings_detected and invariant_results[].warnings_detected."""
+    out: list[str] = []
+    seen: set[str] = set()
+    raw = data.get("warnings_detected")
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, str):
+                cleaned = item.strip()
+                if cleaned and cleaned not in seen:
+                    seen.add(cleaned)
+                    out.append(cleaned)
+    inv_results = data.get("invariant_results")
+    if isinstance(inv_results, list):
+        for entry in inv_results:
+            if not isinstance(entry, dict):
+                continue
+            inv_warns = entry.get("warnings_detected")
+            if not isinstance(inv_warns, list):
+                continue
+            for item in inv_warns:
+                if isinstance(item, str):
+                    cleaned = item.strip()
+                    if cleaned and cleaned not in seen:
+                        seen.add(cleaned)
+                        out.append(cleaned)
+    return out
+
+
 def load_task_verify_warnings(repo_root: Path, goal_rel: str, task_id: str) -> list[str]:
-    """Load non-empty warnings_detected from a task's verify receipt if present."""
+    """Load non-empty warnings_detected (top-level + invariant_results) from a task's verify receipt."""
     tid = str(task_id or "").strip()
     if not tid or not goal_rel:
         return []
@@ -308,10 +908,41 @@ def load_task_verify_warnings(repo_root: Path, goal_rel: str, task_id: str) -> l
         return []
     if not isinstance(data, dict):
         return []
-    raw = data.get("warnings_detected")
-    if not isinstance(raw, list):
+    return _extract_receipt_warnings(data)
+
+
+def load_goal_verify_warnings(
+    repo_root: Path,
+    goal_dir: Path,
+    *,
+    max_lines: int = 10,
+) -> list[str]:
+    """Aggregate deduplicated warnings (top-level + invariant_results) across prior-task verify receipts with source task IDs."""
+    ev_dir = goal_dir / "evidence"
+    if not ev_dir.is_dir() or ev_dir.is_symlink():
         return []
-    return [str(x).strip() for x in raw if isinstance(x, str) and x.strip()]
+    aggregated: list[str] = []
+    seen: set[str] = set()
+    for path in sorted(ev_dir.glob("verify-*.json")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        tid = path.stem[len("verify-"):].strip()
+        if not tid or tid in {"T998", "T999"}:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        for cleaned in _extract_receipt_warnings(data):
+            if cleaned in seen:
+                continue
+            seen.add(cleaned)
+            aggregated.append(f"[{tid}] {cleaned}")
+            if len(aggregated) >= max_lines:
+                return aggregated
+    return aggregated
 
 
 def format_verify_warnings_line(warnings: list[str], *, max_show: int = 3) -> str:
@@ -398,14 +1029,12 @@ def run_invariant_cmds(
         if not cmd_str:
             continue
         try:
-            proc = subprocess.run(
-                ["sh", "-c", cmd_str],
+            proc = run_shell_command(
+                cmd_str,
                 cwd=repo_root,
                 env=env,
-                capture_output=True,
-                text=True,
                 timeout=eff_timeout,
-                check=False,
+                capture_output=True,
             )
         except subprocess.TimeoutExpired:
             results.append(
@@ -492,6 +1121,8 @@ def resolve_task_blast_radius_files(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode == 0 and proc.stdout:
@@ -531,6 +1162,8 @@ def compute_goal_diff_anchor(
                     cwd=repo_root,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 if chk.returncode == 0 and chk.stdout.strip():
@@ -547,6 +1180,8 @@ def compute_goal_diff_anchor(
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if mb.returncode == 0 and mb.stdout.strip():
@@ -598,3 +1233,184 @@ def format_goal_diff_anchor_line(anchor: dict[str, Any] | None) -> str:
         return ""
     cnt = int(anchor.get("changed_files_count", 0) or 0)
     return f"- Whole-goal diff: git diff --stat {base[:12]}..HEAD ({cnt} files)"
+
+
+_NON_PASS_STRUCTURED_STATES = frozenset(
+    {"NOT_RUN", "UNKNOWN", "BLOCKED", "UNAVAILABLE", "NOT_INSTALLED", "SKIPPED", "FAIL", "FAILED", "PARTIAL", "PARTIAL_WITH_GAPS"}
+)
+_STRUCTURED_STATE_KEYS = ("status", "verdict", "execution", "availability")
+
+
+def validate_structured_evidence_contract(
+    repo_root: Path,
+    obligation: dict[str, Any],
+    result: dict[str, Any],
+    *,
+    expected_candidate_sha: str,
+) -> str | None:
+    """Validate OBSERVED/PASS against structured evidence schema and obligation contract (no prose regex matching)."""
+    req_ev = obligation.get("required_evidence")
+    req_ev_dict = req_ev if isinstance(req_ev, dict) else {}
+
+    art_rel = str(result.get("artifact") or "").strip()
+    if not art_rel:
+        return "missing artifact path for structured evidence validation" if req_ev_dict else None
+
+    art_path = (repo_root / art_rel).resolve()
+    try:
+        art_path.relative_to(repo_root.resolve())
+    except ValueError:
+        return None
+    if not art_path.is_file():
+        return None
+
+    suffix = art_path.suffix.lower()
+    if req_ev_dict.get("require_structured_artifact") is True and suffix != ".json":
+        return f"obligation requires structured JSON evidence artifact, got {art_rel!r}"
+
+    if suffix != ".json" or art_path.name.startswith("verify-"):
+        return None
+
+    try:
+        doc = json.loads(art_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return f"cited JSON artifact {art_rel} is unreadable/invalid JSON: {exc}"
+    if not isinstance(doc, dict):
+        return f"cited JSON artifact {art_rel} must be a JSON object"
+
+    for key in _STRUCTURED_STATE_KEYS:
+        val = doc.get(key)
+        if isinstance(val, str) and val.strip().upper() in _NON_PASS_STRUCTURED_STATES:
+            return f"cited artifact {art_rel} declares {key}={val!r}, which contradicts OBSERVED/PASS"
+
+    summary = doc.get("summary")
+    if isinstance(summary, dict):
+        for key in _STRUCTURED_STATE_KEYS:
+            val = summary.get(key)
+            if isinstance(val, str) and val.strip().upper() in _NON_PASS_STRUCTURED_STATES:
+                return f"cited artifact {art_rel} declares summary.{key}={val!r}, which contradicts OBSERVED/PASS"
+
+    def _failing_rc_signals(obj: Any, prefix: str = "") -> list[str]:
+        bad: list[str] = []
+        if isinstance(obj, dict):
+            if obj.get("expected_failure") is True or obj.get("negative_test") is True:
+                return bad
+            for k, v in obj.items():
+                ks = str(k)
+                p = f"{prefix}.{ks}" if prefix else ks
+                if isinstance(v, int) and not isinstance(v, bool):
+                    if (ks.endswith("_rc") or ks in {"exit_code", "returncode", "rc"}) and v != 0:
+                        bad.append(f"{p}={v}")
+                    elif ks == "failed" and v > 0:
+                        bad.append(f"{p}={v}")
+                elif isinstance(v, (dict, list)):
+                    bad.extend(_failing_rc_signals(v, p))
+        elif isinstance(obj, list):
+            for idx, item in enumerate(obj):
+                bad.extend(_failing_rc_signals(item, f"{prefix}[{idx}]"))
+        return bad
+
+    ev_cand = doc.get("candidate_sha")
+    if req_ev_dict and expected_candidate_sha and (ev_cand is None or not str(ev_cand).strip()):
+        return f"cited artifact {art_rel} missing required candidate_sha (expected {expected_candidate_sha!r})"
+    if ev_cand is not None and str(ev_cand).strip() != expected_candidate_sha:
+        return f"cited artifact {art_rel} candidate_sha={ev_cand!r} != release candidate {expected_candidate_sha!r}"
+
+    # Reject any structured JSON claiming PASS when nested/top-level required exit codes are non-zero.
+    top_claims_pass = any(
+        isinstance(doc.get(k), str) and doc.get(k).strip().upper() in {"PASS", "PASSED", "OK", "OBSERVED"}
+        for k in _STRUCTURED_STATE_KEYS
+    )
+    top_rc_failures = _failing_rc_signals(doc)
+    if top_rc_failures and (top_claims_pass or req_ev_dict):
+        return (
+            f"cited artifact {art_rel} claims PASS/satisfies contract but contains non-zero exit/failure signals: "
+            f"{', '.join(top_rc_failures[:6])}"
+        )
+
+    req_keys = req_ev_dict.get("required_keys")
+    if isinstance(req_keys, list):
+        missing = [str(k) for k in req_keys if k not in doc or doc.get(k) in (None, "", [], {})]
+        if missing:
+            return f"cited artifact {art_rel} missing required contract keys: {', '.join(missing)}"
+
+    min_h = req_ev_dict.get("min_distinct_harnesses")
+    if isinstance(min_h, int) and min_h > 0:
+        runs = doc.get("harness_runs")
+        if not isinstance(runs, list):
+            return f"cited artifact {art_rel} missing structured harness_runs list (need >= {min_h})"
+        passing_harnesses: set[str] = set()
+        for r in runs:
+            if not isinstance(r, dict):
+                continue
+            hname = str(r.get("harness") or "").strip().lower()
+            if not hname:
+                continue
+            if r.get("executed") is not True or str(r.get("status") or "").strip().upper() != "PASS":
+                continue
+            run_rc_failures = _failing_rc_signals(r)
+            if run_rc_failures:
+                return (
+                    f"cited artifact {art_rel} harness_run {hname!r} declares PASS with non-zero exit/failure signals: "
+                    f"{', '.join(run_rc_failures)}"
+                )
+            passing_harnesses.add(hname)
+        if len(passing_harnesses) < min_h:
+            return (
+                f"cited artifact {art_rel} proves only {len(passing_harnesses)} passing harness(es) "
+                f"{sorted(passing_harnesses)}, obligation requires >= {min_h}"
+            )
+
+    return None
+
+
+def validate_release_result_evidence(
+    repo_root: Path,
+    obligation_id: str,
+    obligation: dict[str, Any],
+    result: dict[str, Any],
+    *,
+    expected_candidate_sha: str,
+    shared_non_json_counts: dict[str, int],
+) -> list[str]:
+    """Check structured evidence contracts and reject unattributed shared non-JSON rubber-stamp logs."""
+    prefix = f"release: {obligation_id}"
+    errs: list[str] = []
+    contract_err = validate_structured_evidence_contract(
+        repo_root, obligation, result, expected_candidate_sha=expected_candidate_sha
+    )
+    if contract_err:
+        errs.append(f"{prefix}: evidence contract mismatch: {contract_err}")
+
+    supp = result.get("supporting_artifacts")
+    has_structured_supporting = False
+    if isinstance(supp, list):
+        for srel in supp:
+            if not isinstance(srel, str) or not srel.strip():
+                continue
+            sp = Path(srel.strip())
+            if sp.suffix.lower() == ".json" and not sp.name.startswith("verify-"):
+                has_structured_supporting = True
+                s_err = validate_structured_evidence_contract(
+                    repo_root,
+                    obligation,
+                    {**result, "artifact": srel.strip()},
+                    expected_candidate_sha=expected_candidate_sha,
+                )
+                if s_err:
+                    errs.append(f"{prefix}: supporting evidence contract mismatch: {s_err}")
+
+    art_rel = str(result.get("artifact") or "").strip()
+    if (
+        obligation.get("environment") == "TARGET"
+        and shared_non_json_counts.get(art_rel, 0) >= 2
+        and not has_structured_supporting
+    ):
+        art_p = (repo_root / art_rel).resolve()
+        art_txt = art_p.read_text(encoding="utf-8", errors="ignore") if art_p.is_file() else ""
+        if obligation_id not in art_txt:
+            errs.append(
+                f"{prefix}: shared non-JSON artifact {art_rel!r} (reused across {shared_non_json_counts[art_rel]} obligations) "
+                f"does not record an explicit entry for {obligation_id} and no dedicated structured JSON proof is attached"
+            )
+    return errs

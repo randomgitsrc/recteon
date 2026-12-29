@@ -380,6 +380,8 @@ def _current_branch(repo_root: Path) -> str | None:
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode == 0:
@@ -396,6 +398,8 @@ def _current_head_sha(repo_root: Path) -> str:
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode == 0:
@@ -418,8 +422,30 @@ def _branch_exists(repo_root: Path, branch: str) -> bool:
 
 def check_integration_branch(repo_root: Path) -> tuple[bool, str | None, str]:
     current = _current_branch(repo_root)
+    full_cfg = load_config(repo_root)
+    patterns = config_policy.get_integration_branch_patterns(full_cfg)
+
+    # On-demand Goal branch pattern match (`dev/goal/<goal_id>`) binds directly to this
+    # worktree's concrete HEAD branch without consulting worktree-shared `git config --local`.
+    env_branch = str(os.environ.get("FORGE_INTEGRATION_BRANCH") or "").strip()
+    if env_branch:
+        if current is None or current == env_branch:
+            return True, current, env_branch
+        if _branch_exists(repo_root, env_branch):
+            return False, current, env_branch
+        return True, current, env_branch
+
+    if current is not None:
+        gid = config_policy.extract_goal_id_from_branch(current, patterns)
+        if gid:
+            return True, current, current
+        # Reject malformed multi-segment `dev/goal/a/b` explicitly
+        for pat in patterns:
+            if pat.endswith("/*") and current.startswith(pat[:-1]):
+                return False, current, pat
+
     local_override, _local_src = config_policy.get_local_integration_branch_override(
-        repo_root, env_branch=str(os.environ.get("FORGE_INTEGRATION_BRANCH") or "")
+        repo_root, env_branch=""
     )
     if local_override:
         if current is None or current == local_override:
@@ -428,7 +454,6 @@ def check_integration_branch(repo_root: Path) -> tuple[bool, str | None, str]:
             return False, current, local_override
         return True, current, local_override
 
-    full_cfg = load_config(repo_root)
     allowed = config_policy.get_allowed_integration_branches(full_cfg)
     primary = allowed[0] if allowed else str(full_cfg.get("integration_branch") or "dev/auto-dev").strip()
     if current is None or not allowed:
@@ -497,6 +522,38 @@ def compute_next(
 
     if not _has_lock_state(repo_root):
         return {"decision": "ERROR", "reason": "Missing .agents/lock.json"}
+    if coordination.is_unified_state(repo_root):
+        _coord_next = coordination.load_coordination(repo_root)
+        _cur_gids = coordination.state_store.list_current_goal_ids(_coord_next)
+        if len(_cur_gids) > 1:
+            return {
+                "decision": "HALT",
+                "reason": f"MULTIPLE_CURRENT_GOALS: branch has concurrent current goals {_cur_gids}; resolve before dispatching.",
+                "current_goals": _cur_gids,
+            }
+        if not _cur_gids:
+            _paused = sorted(
+                g for g, e in (_coord_next.get("active_goals") or {}).items()
+                if isinstance(e, dict) and str(e.get("status", "")).strip().upper() == "PAUSED"
+            )
+            return {
+                "decision": "IDLE",
+                "reason": (
+                    f"No ACTIVE goal on this branch (PAUSED goals {_paused} are frozen and require explicit resume)."
+                    if _paused
+                    else "No ACTIVE goal on this branch."
+                ),
+                "paused_goals": _paused,
+            }
+        _only_gid = _cur_gids[0]
+        _only_status = str(((_coord_next.get("active_goals") or {}).get(_only_gid) or {}).get("status", "")).strip().upper()
+        if _only_status in {"ACCEPTED", "COMPLETED"}:
+            return {
+                "decision": "SKIP",
+                "goal_id": _only_gid,
+                "goal_status": _only_status,
+                "reason": f"Current Goal {_only_gid!r} is {_only_status}; complete delivery/archival before starting new work.",
+            }
     lock, is_unified = _load_lock_state(repo_root, now=now_utc)
     status = str(lock.get("status", ""))
     epoch = int(lock.get("fencing_token", 0))
@@ -946,17 +1003,19 @@ def validate_verify_receipt(
             check=False,
         )
         if show_proc.returncode != 0:
+            py_cmd = verify_signals.default_python_cmd()
             return [
                 f"verify-proof: missing execution receipt {rel_receipt} at ref {rref[:12]} "
-                f"(run `python3 .agents/scripts/proto.py run-verify --task-id {tid}`)"
+                f"(run `{py_cmd} .agents/scripts/proto.py run-verify --task-id {tid}`)"
             ]
         raw_text = show_proc.stdout.decode("utf-8", errors="replace")
     else:
         receipt_path = repo_root / rel_receipt
         if receipt_path.is_symlink() or not receipt_path.is_file():
+            py_cmd = verify_signals.default_python_cmd()
             return [
                 f"verify-proof: missing execution receipt {rel_receipt} "
-                f"(run `python3 .agents/scripts/proto.py run-verify --task-id {tid}`)"
+                f"(run `{py_cmd} .agents/scripts/proto.py run-verify --task-id {tid}`)"
             ]
         try:
             raw_text = receipt_path.read_text(encoding="utf-8")
@@ -1049,6 +1108,16 @@ def validate_verify_receipt(
                 f"verify-proof: stale product_tree_digest in verify-{tid}.json "
                 f"(receipt={rec_tree[:12]}, current={actual_tree[:12]})"
             )
+    errors.extend(
+        verify_signals.validate_receipt_signals(
+            repo_root,
+            receipt,
+            tid,
+            ref=ref,
+            base_ref=require_head_descendant_of,
+            goal_rel=effective_goal_rel,
+        )
+    )
     return errors
 
 def cmd_run_verify(
@@ -1193,10 +1262,20 @@ def cmd_run_verify(
         sig_cfg["high_blast_radius_globs"],
         sig_cfg["invariant_timeout_seconds"],
     )
+    has_invalid_fail_regex = bool(
+        verify_signals.find_invalid_regex_patterns(sig_cfg["fail_on_warning_patterns"])
+    )
+    lock_base_sha = str(lock_data.get("base_sha") or "").strip() if isinstance(lock_data, dict) else ""
+    changed_paths = verify_signals.collect_changed_paths_for_verify(repo_root, lock_base_sha)
+    blast_radius_hits = verify_signals.filter_blast_radius_paths(
+        changed_paths,
+        sig_cfg["high_blast_radius_globs"],
+    )
 
     if (
         allow_reuse
         and explicit_deterministic
+        and not has_invalid_fail_regex
         and not _is_reuse_disqualified(tid, task_obj, verify_cmd)
         and ev_dir.is_dir()
     ):
@@ -1237,8 +1316,17 @@ def cmd_run_verify(
                     continue
                 if sig_cfg["fail_on_warning_patterns"] and str(other_rec.get("warning_config_sha256") or "").strip() != current_w_sha:
                     continue
-                if sig_cfg["invariant_cmds"] and str(other_rec.get("invariant_config_sha256") or "").strip() != current_i_sha:
-                    continue
+                if sig_cfg["invariant_cmds"]:
+                    if str(other_rec.get("invariant_config_sha256") or "").strip() != current_i_sha:
+                        continue
+                    if (
+                        blast_radius_hits
+                        or bool(other_rec.get("blast_radius_hits"))
+                        or tid in {"T998", "T999"}
+                    ) and verify_signals.check_invariant_results_complete(
+                        sig_cfg["invariant_cmds"], other_rec.get("invariant_results"), other_tid
+                    ):
+                        continue
                 now_utc = (now or datetime.now(UTC)).astimezone(UTC)
                 head_sha = _current_head_sha(repo_root)
                 receipt = {
@@ -1263,7 +1351,7 @@ def cmd_run_verify(
                     "warning_config_sha256": str(other_rec.get("warning_config_sha256") or current_w_sha),
                     "invariant_results": list(other_rec.get("invariant_results") or []),
                     "invariant_config_sha256": str(other_rec.get("invariant_config_sha256") or current_i_sha),
-                    "blast_radius_hits": list(other_rec.get("blast_radius_hits") or []),
+                    "blast_radius_hits": list(blast_radius_hits) if blast_radius_hits else list(other_rec.get("blast_radius_hits") or []),
                     "reused_at": _format_iso_utc(now_utc),
                     "reused_by": lock_owner,
                     "reused_fencing_token": eff_fencing_token,
@@ -1287,13 +1375,11 @@ def cmd_run_verify(
                 return 0
 
     verify_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    proc = subprocess.run(
-        ["sh", "-c", verify_cmd],
+    proc = verify_signals.run_shell_command(
+        verify_cmd,
         cwd=repo_root,
         env=verify_env,
         capture_output=True,
-        text=True,
-        check=False,
     )
     now_utc = (now or datetime.now(UTC)).astimezone(UTC)
     tree_digest = compute_product_tree_digest(repo_root)
@@ -1313,12 +1399,6 @@ def cmd_run_verify(
     if effective_exit_code == 0 and warn_sig["warning_gate_failed"]:
         effective_exit_code = 1
 
-    lock_base_sha = str(lock_data.get("base_sha") or "").strip() if isinstance(lock_data, dict) else ""
-    changed_paths = verify_signals.collect_changed_paths_for_verify(repo_root, lock_base_sha)
-    blast_radius_hits = verify_signals.filter_blast_radius_paths(
-        changed_paths,
-        sig_cfg["high_blast_radius_globs"],
-    )
     invariant_results: list[dict[str, Any]] = []
     if (
         effective_exit_code == 0
@@ -1360,6 +1440,8 @@ def cmd_run_verify(
         "invariant_config_sha256": current_i_sha,
         "blast_radius_hits": blast_radius_hits,
     }
+    if warn_sig.get("invalid_fail_on_patterns"):
+        receipt["invalid_fail_on_patterns"] = warn_sig["invalid_fail_on_patterns"]
     receipt["receipt_sha256"] = compute_verify_receipt_digest(receipt)
     ev_dir = goal_dir / "evidence"
     ev_dir.mkdir(parents=True, exist_ok=True)

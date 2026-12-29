@@ -168,6 +168,9 @@ enqueue_fair_cas_waiter = coordination_integration.enqueue_fair_cas_waiter
 _reconcile_committed_tx_lease = coordination_integration._reconcile_committed_tx_lease
 confirm_committed_tx = coordination_integration.confirm_committed_tx
 integrate_work_unit = coordination_integration.integrate_work_unit
+preserve_worker_commit = coordination_integration.preserve_worker_commit
+stage_scoped_worktree_paths = coordination_integration.stage_scoped_worktree_paths
+reverify_and_integrate_unit = coordination_integration.reverify_and_integrate_unit
 _scopes_overlap = coordination_integration._scopes_overlap
 are_task_scopes_disjoint = coordination_integration.are_task_scopes_disjoint
 recommend_execution_mode = coordination_integration.recommend_execution_mode
@@ -201,3 +204,6 @@ coordination_evidence.bind_facade(_SELF)
 coordination_leases.bind_facade(_SELF)
 coordination_integration.bind_facade(_SELF)
 coordination_goals.bind_facade(_SELF)
+
+pause_goal = coordination_goals.pause_goal
+resume_goal = coordination_goals.resume_goal

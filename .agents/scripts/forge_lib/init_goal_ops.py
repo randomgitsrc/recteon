@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import auto_exec, config_policy, coordination, hosting, research_evidence, state_store
+    from . import auto_exec, config_policy, coordination, hosting, research_evidence, state_store, verify_signals
 else:
     import importlib.util as _importlib_util
     from pathlib import Path as _Path
@@ -42,6 +42,7 @@ else:
     hosting = _load_sibling('hosting')
     research_evidence = _load_sibling('research_evidence')
     state_store = _load_sibling('state_store')
+    verify_signals = _load_sibling('verify_signals')
 
 _PROTO: Any = None
 
@@ -412,7 +413,7 @@ def cmd_archive(
                 print(
                     f"[proto] FAIL: Release-gated Goal {goal_id!r} must reach lock status 'completed' "
                     f"(formal delivery verified) before archival; current status is {status!r}. "
-                    f"Run `python3 .agents/scripts/proto.py complete-release` first."
+                    f"Run `{verify_signals.default_python_cmd()} .agents/scripts/proto.py complete-release` first."
                 )
             for err in release_errors:
                 print(f"[proto] FAIL: {err}")
@@ -522,11 +523,18 @@ _INIT_GOAL_SPEC_SCHEMA_EXAMPLE: dict[str, Any] = {
     "tasks": [
         {
             "id": "T101",
-            "title": "Implement feature and unit tests",
-            "write_scope": ["src/module.py", "tests/test_module.py"],
-            "verify_cmd": "python3 -m unittest discover -s tests",
+            "title": "Implement feature and targeted tests",
+            "write_scope": ["src/<module>", "tests/<module_test>"],
+            "verify_cmd": "<project-native-targeted-verify-cmd>",
         }
     ],
+    "verify_cmd_examples": {
+        "c": "cc -Wall -Wextra -o app_test src/main.c src/lib.c && ./app_test",
+        "go": "go test ./pkg/feature",
+        "rust": "cargo test --package app feature::tests",
+        "js": "npm test -- feature.test.js",
+        "python": "pytest -q tests/test_feature.py",
+    },
 }
 
 _INIT_GOAL_SCHEMA_HINT = "Hint: run `python3 .agents/scripts/proto.py init-goal --schema` to print a minimal valid JSON spec template."
@@ -632,14 +640,14 @@ def cmd_init_goal(
         if existing.get("tasks"):
             print(
                 f"[proto] FAIL: {target_goal_rel}/TASKS.yaml still contains an unarchived Goal. "
-                "Run `python3 .agents/scripts/proto.py archive` first."
+                f"Run `{verify_signals.default_python_cmd()} .agents/scripts/proto.py archive` first."
             )
             return 1
     for leftover in ("ACCEPTANCE.json", "RELEASE.json"):
         if (current_dir / leftover).exists():
             print(
                 f"[proto] FAIL: {target_goal_rel}/{leftover} still exists from a previous Goal. "
-                "Run `python3 .agents/scripts/proto.py archive` first."
+                f"Run `{verify_signals.default_python_cmd()} .agents/scripts/proto.py archive` first."
             )
             return 1
 
@@ -768,7 +776,7 @@ def cmd_init_goal(
             "depends_on": [],
             "fail_count": 0,
             "review_rounds": 0,
-            "verify_cmd": "python3 .agents/scripts/proto.py check",
+            "verify_cmd": f"{verify_signals.default_python_cmd()} .agents/scripts/proto.py check",
         })
         provided_ids.add("T000")
 
@@ -792,7 +800,7 @@ def cmd_init_goal(
                 "depends_on": ["T000"],
                 "fail_count": 0,
                 "review_rounds": 0,
-                "verify_cmd": "python3 .agents/scripts/proto.py check",
+                "verify_cmd": f"{verify_signals.default_python_cmd()} .agents/scripts/proto.py check",
             })
             provided_ids.add("T001")
 
@@ -817,7 +825,7 @@ def cmd_init_goal(
     ] or [kickoff_gate_id]
 
     if "T998" not in provided_ids:
-        default_hygiene_cmd = "python3 .agents/scripts/hygiene_check.py --strict-contracts"
+        default_hygiene_cmd = f"{verify_signals.default_python_cmd()} .agents/scripts/hygiene_check.py --strict-contracts"
         explicit_t998_cmd = str(spec.get("t998_verify_cmd") or "").strip()
         if explicit_t998_cmd:
             t998_verify_cmd = explicit_t998_cmd
@@ -861,7 +869,7 @@ def cmd_init_goal(
             "id": "T999",
             "milestone": goal_id,
             "title": "Validate the release candidate in the target environment",
-            "context_files": [f"{target_goal_rel}/GOAL.md", ".agents/RELEASE-ACCEPTANCE.md"],
+            "context_files": [f"{target_goal_rel}/GOAL.md", ".agents/RELEASE-ACCEPTANCE.md", *clean_refs],
             "write_scope": [f"{target_goal_rel}/RELEASE.json"],
             "bdd_criteria": [
                 "All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json"
@@ -870,7 +878,7 @@ def cmd_init_goal(
             "depends_on": ["T998"],
             "fail_count": 0,
             "review_rounds": 0,
-            "verify_cmd": "python3 .agents/scripts/proto.py check --require-release",
+            "verify_cmd": f"{verify_signals.default_python_cmd()} .agents/scripts/proto.py check --require-release",
         })
 
     # Validate DAG & dependencies before writing anything
@@ -924,6 +932,20 @@ def cmd_init_goal(
         goal_lines.append("")
         for ref in clean_refs:
             goal_lines.append(f"- [`{ref}`]({ref_rel_prefix}{ref})")
+        goal_lines.append("")
+    rel_spec = spec.get("release") if isinstance(spec.get("release"), dict) else {}
+    delivery_intent = str(rel_spec.get("delivery_intent") or spec.get("delivery_intent") or "").strip()
+    target_version = str(rel_spec.get("target_version") or spec.get("target_version") or "").strip()
+    release_auth = str(rel_spec.get("release_authorization") or spec.get("release_authorization") or "").strip()
+    if delivery_intent or target_version or release_auth:
+        goal_lines.append("## Delivery & Release Intent")
+        goal_lines.append("")
+        if delivery_intent:
+            goal_lines.append(f"- **Delivery Intent**: `{delivery_intent}`")
+        if target_version:
+            goal_lines.append(f"- **Planned Target Version**: `{target_version}`")
+        if release_auth:
+            goal_lines.append(f"- **Release Authorization**: `{release_auth}`")
         goal_lines.append("")
     goal_lines.append("## Acceptance Clauses")
     goal_lines.append("")
@@ -1085,6 +1107,8 @@ def detect_pre_claim_anomaly(repo_root: Path) -> dict[str, Any]:
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError:
@@ -1258,6 +1282,8 @@ def cmd_recover_preclaim(
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if proc.returncode != 0:
@@ -1339,6 +1365,9 @@ def _build_next_action(
     else:
         orch_mode = "harness_session"
 
+    from . import verify_signals
+
+    py_cmd = verify_signals.default_python_cmd()
     slot_owner = owner.strip() if owner.strip() else "<SLOT_ID>"
 
     if project_action == "WRONG_BRANCH":
@@ -1347,7 +1376,7 @@ def _build_next_action(
         act_reason = reason or f"Switch to integration branch {expected_branch} before running Forge commands."
     elif project_action == "STOP_REVOKED":
         action = "STOP_REVOKED"
-        cmd = "python3 .agents/scripts/proto.py configure --resume --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py configure --resume --json"
         act_reason = reason or "Project operation is stopped or revoked; resume only when explicitly authorized."
     elif (
         isinstance(pre_claim_anomaly, dict)
@@ -1355,39 +1384,39 @@ def _build_next_action(
         and pre_claim_anomaly.get("safe_auto_recoverable")
     ):
         action = "RECOVER_PRECLAIM"
-        cmd = "python3 .agents/scripts/proto.py recover-preclaim"
+        cmd = f"{py_cmd} .agents/scripts/proto.py recover-preclaim"
         act_reason = "Uncommitted coordination/lock file detected from a stalled pre-claim; recover safely before dispatching."
     elif execution_mode == "AUTO":
         action = "RUN_AUTO"
-        cmd = "python3 .agents/scripts/proto.py run-auto --apply --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py run-auto --apply --json"
         act_reason = reason or "Deterministic AUTO action available without waking an LLM."
     elif project_action == "EXECUTE_SLICE":
         action = "DISPATCH_SLICE"
-        cmd = f"python3 .agents/scripts/proto.py dispatch --owner {slot_owner} --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py dispatch --owner {slot_owner} --json"
         act_reason = reason or (f"Claim and execute slice {task_id}." if task_id else "Claim and execute the next ready slice.")
     elif project_action == "RELEASE_OR_RECOVER":
         action = "RELEASE_OR_RECOVER"
-        cmd = "python3 .agents/scripts/proto.py check --require-release"
+        cmd = f"{py_cmd} .agents/scripts/proto.py check --require-release"
         act_reason = reason or "Goal is ready for release or recovery; verify release gates."
     elif project_action == "TRIAGE_AND_INIT_GOAL":
         action = "TRIAGE_AND_INIT_GOAL"
-        cmd = "python3 .agents/scripts/proto.py discover-inputs --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py discover-inputs --json"
         act_reason = reason or "Actionable inputs detected; discover, triage, and initialize the next Goal."
     elif project_action == "WAIT_ACTIVE_LEASE":
         action = "WAIT_ACTIVE_LEASE"
-        cmd = "python3 .agents/scripts/proto.py status --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py status --json"
         act_reason = reason or "Active lease held by another worker; wait or re-check status."
     elif project_action == "BLOCKED_GOAL":
         action = "BLOCKED_GOAL"
-        cmd = "python3 .agents/scripts/proto.py check"
+        cmd = f"{py_cmd} .agents/scripts/proto.py check"
         act_reason = reason or "Active Goal is blocked; inspect check diagnostics and unresolved blockers."
     elif project_action in {"STOP_GOAL_COMPLETED", "WAIT_FOR_WORK"}:
         action = project_action
-        cmd = "python3 .agents/scripts/proto.py status --json"
+        cmd = f"{py_cmd} .agents/scripts/proto.py status --json"
         act_reason = reason or "No runnable work right now; await new Goal authorization or inputs."
     else:
         action = project_action or "CHECK_STATUS"
-        cmd = "python3 .agents/scripts/proto.py check"
+        cmd = f"{py_cmd} .agents/scripts/proto.py check"
         act_reason = reason or "Inspect Forge state-machine invariants."
 
     rr = runtime_resolution if isinstance(runtime_resolution, dict) else {}
@@ -1400,13 +1429,13 @@ def _build_next_action(
     )
     entry_hint = ""
     if action == "DISPATCH_SLICE":
-        driver_cmd = rr_driver_cmd or f"python3 .agents/scripts/proto.py driver-begin --owner {slot_owner} --json"
+        driver_cmd = rr_driver_cmd or f"{py_cmd} .agents/scripts/proto.py driver-begin --owner {slot_owner} --json"
     elif action in {"STOP_GOAL_COMPLETED", "WAIT_FOR_WORK"}:
-        driver_cmd = "python3 .agents/scripts/proto.py init-goal --from-json <spec.json>"
+        driver_cmd = f"{py_cmd} .agents/scripts/proto.py init-goal --from-json <spec.json>"
         entry_hint = (
             "No active Goal is running. If the user authorized a new development objective, "
-            "run `python3 .agents/scripts/proto.py init-goal --schema` for the spec template, "
-            "initialize a Forge Goal via `python3 .agents/scripts/proto.py init-goal --from-json <spec.json>`, "
+            f"run `{py_cmd} .agents/scripts/proto.py init-goal --schema` for the spec template, "
+            f"initialize a Forge Goal via `{py_cmd} .agents/scripts/proto.py init-goal --from-json <spec.json>`, "
             "and re-run `project-decide --json` instead of bypassing Forge with ad-hoc coding."
         )
     else:
@@ -1518,7 +1547,7 @@ def cmd_status(repo_root: Path, *, capabilities: set[str], as_json: bool) -> int
             if anomaly["safe_auto_recoverable"]:
                 print(
                     "[forge:status] pre_claim_anomaly=true safe_auto_recoverable=true "
-                    f"(uncommitted {coordination.COORDINATION_REL if coordination.is_unified_state(repo_root) else '.agents/lock.json'} only; run: python3 .agents/scripts/proto.py recover-preclaim)"
+                    f"(uncommitted {coordination.COORDINATION_REL if coordination.is_unified_state(repo_root) else '.agents/lock.json'} only; run: {verify_signals.default_python_cmd()} .agents/scripts/proto.py recover-preclaim)"
                 )
             else:
                 print(

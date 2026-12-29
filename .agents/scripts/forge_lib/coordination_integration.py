@@ -754,7 +754,66 @@ def integrate_work_unit(
                 }
 
             explicit_base = str(verified_base_sha or "").strip()
-            lease_base = explicit_base or str(lease.get("base_sha") or "").strip()
+            orig_lease_base = str(lease.get("base_sha") or "").strip()
+            if explicit_base:
+                if (
+                    _COORD._git_run(root, "cat-file", "-e", f"{explicit_base}^{{commit}}").returncode != 0
+                    or _COORD._git_run(root, "merge-base", "--is-ancestor", explicit_base, target_worker_sha).returncode != 0
+                ):
+                    return {
+                        "ok": False,
+                        "code": "INVALID_VERIFIED_BASE_SHA",
+                        "unit_key": unit_key,
+                        "verified_base_sha": explicit_base,
+                        "worker_commit": target_worker_sha,
+                        "remote": norm_remote,
+                        "branch": norm_branch,
+                        "remote_head": remote_tip,
+                        "verification_reused": False,
+                        "requires_reverify": True,
+                        "error": (
+                            f"verified_base_sha {explicit_base[:12]} is not a valid ancestor of "
+                            f"worker commit {target_worker_sha[:12]}."
+                        ),
+                    }
+                if orig_lease_base and explicit_base != orig_lease_base:
+                    tasks_rel = f"{_COORD.GOALS_DIR_REL}/{gid}/TASKS.yaml"
+                    raw_tasks = _COORD._git_output(root, "show", f"{target_worker_sha}:{tasks_rel}")
+                    if raw_tasks.strip():
+                        from . import auto_exec, fsm_ops
+                        parsed_t = fsm_ops.parse_tasks_yaml(raw_tasks)
+                        t_obj = next(
+                            (t for t in (parsed_t.get("tasks") or []) if str(t.get("id") or "").strip() == tid),
+                            None,
+                        )
+                        if isinstance(t_obj, dict) and str(t_obj.get("verify_cmd") or "").strip():
+                            v_errors = auto_exec.validate_verify_receipt(
+                                root,
+                                task_id=tid,
+                                task_obj=t_obj,
+                                goal_id=gid,
+                                ref=target_worker_sha,
+                                check_digest=True,
+                                expected_fencing_token=int(lease_epoch),
+                                expected_owner=own,
+                                require_head_descendant_of=explicit_base,
+                            )
+                            if v_errors:
+                                return {
+                                    "ok": False,
+                                    "code": "REVERIFY_RECEIPT_INVALID",
+                                    "unit_key": unit_key,
+                                    "verified_base_sha": explicit_base,
+                                    "worker_commit": target_worker_sha,
+                                    "remote": norm_remote,
+                                    "branch": norm_branch,
+                                    "remote_head": remote_tip,
+                                    "verification_reused": False,
+                                    "requires_reverify": True,
+                                    "errors": v_errors,
+                                    "error": "; ".join(v_errors),
+                                }
+            lease_base = explicit_base or orig_lease_base
             if lease_base == remote_tip:
                 worker_base_sha = remote_tip
             elif lease_base and _COORD._git_run(root, "cat-file", "-e", f"{lease_base}^{{commit}}").returncode == 0:
@@ -908,9 +967,55 @@ def integrate_work_unit(
                             for u in _COORD._git_output(wt_dir, "diff", "--name-only", "--diff-filter=U").splitlines()
                             if u.strip()
                         ]
-                        if unmerged and all(u == _COORD.COORDINATION_REL for u in unmerged):
-                            (wt_dir / _COORD.COORDINATION_REL).write_bytes(updated_coord_bytes)
-                            _COORD._git_run(wt_dir, "add", _COORD.COORDINATION_REL)
+                        _g_prog = f"{_COORD.GOALS_DIR_REL}/{gid}/PROGRESS.jsonl"
+                        _g_tasks = f"{_COORD.GOALS_DIR_REL}/{gid}/TASKS.yaml"
+                        _g_handoff = f"{_COORD.GOALS_DIR_REL}/{gid}/HANDOFF.md"
+                        _allowed_auto = {_COORD.COORDINATION_REL, _g_prog, _g_tasks, _g_handoff}
+                        if unmerged and all(u in _allowed_auto for u in unmerged):
+                            for u in unmerged:
+                                if u == _COORD.COORDINATION_REL:
+                                    (wt_dir / u).write_bytes(updated_coord_bytes)
+                                elif u == _g_handoff:
+                                    ours_h = _COORD._git_output(wt_dir, "show", f":2:{u}")
+                                    theirs_h = _COORD._git_output(wt_dir, "show", f":3:{u}")
+                                    (wt_dir / u).write_text(theirs_h if len(theirs_h) >= len(ours_h) else ours_h, encoding="utf-8")
+                                elif u == _g_prog:
+                                    ours_lines = [l for l in _COORD._git_output(wt_dir, "show", f":2:{u}").splitlines() if l.strip()]
+                                    theirs_lines = [l for l in _COORD._git_output(wt_dir, "show", f":3:{u}").splitlines() if l.strip()]
+                                    seen_l = set(ours_lines)
+                                    merged_l = list(ours_lines) + [l for l in theirs_lines if l not in seen_l]
+                                    (wt_dir / u).write_text(("\n".join(merged_l) + "\n") if merged_l else "", encoding="utf-8")
+                                elif u == _g_tasks:
+                                    ours_txt = _COORD._git_output(wt_dir, "show", f":2:{u}")
+                                    theirs_txt = _COORD._git_output(wt_dir, "show", f":3:{u}")
+                                    # Extract tid's status from theirs and apply ONLY to tid in ours
+                                    t_status = ""
+                                    in_t = False
+                                    for tl in theirs_txt.splitlines():
+                                        if tl.strip().startswith("- id:") and tl.split(":", 1)[1].strip() == tid:
+                                            in_t = True
+                                        elif tl.strip().startswith("- id:"):
+                                            in_t = False
+                                        elif in_t and tl.strip().startswith("status:"):
+                                            t_status = tl.split(":", 1)[1].strip()
+                                            break
+                                    if t_status:
+                                        out_lines = []
+                                        in_o = False
+                                        for ol in ours_txt.splitlines():
+                                            if ol.strip().startswith("- id:") and ol.split(":", 1)[1].strip() == tid:
+                                                in_o = True
+                                            elif ol.strip().startswith("- id:"):
+                                                in_o = False
+                                            if in_o and ol.strip().startswith("status:"):
+                                                indent = ol[: len(ol) - len(ol.lstrip())]
+                                                out_lines.append(f"{indent}status: {t_status}")
+                                                continue
+                                            out_lines.append(ol)
+                                        (wt_dir / u).write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+                                    else:
+                                        (wt_dir / u).write_text(ours_txt, encoding="utf-8")
+                                _COORD._git_run(wt_dir, "add", u)
                         else:
                             _COORD._git_run(wt_dir, "cherry-pick", "--abort")
                             return {
@@ -1171,7 +1276,7 @@ def integrate_work_unit(
             "error": classification.get("error") or f"Integration conflict: {classification['category']}",
         }
 
-    # 5. Verification digest & product/contract drift check (with U6-C4 scoped disjoint reuse)
+    # 5. Verification digest & product/contract drift check (sound full-digest reuse only)
     b_dig = str(base_digest or "").strip()
     c_dig = str(current_digest or "").strip()
     prod_drift = [p for p in _normalize_str_list(product_changed_files, as_paths=True) if not _is_coordination_churn_path(p)]
@@ -1194,72 +1299,27 @@ def integrate_work_unit(
         drift_files = sorted(set(sib_prod_drift) | set(prod_drift))
         overlapping_scope = [p for p in drift_files if _COORD._path_matches_any_scope(p, norm_scope)]
         overlapping_shared = [p for p in drift_files if _COORD._path_matches_any_scope(p, eff_shared)]
-        cross_module_overlap: list[str] = []
-        if norm_scope and drift_files:
-            current_base_sha = _COORD._git_output(root, "rev-parse", "HEAD").strip()
-            semantic_deps = _COORD.extract_static_import_dependencies(root, current_base_sha, norm_scope)
-            if verified_base_sha and verified_base_sha != current_base_sha:
-                semantic_deps |= _COORD.extract_static_import_dependencies(root, verified_base_sha, norm_scope)
-            cross_module_overlap = sorted(set(drift_files) & semantic_deps)
-            if cross_module_overlap:
-                return {
-                    "ok": False,
-                    "code": "VERIFICATION_DIGEST_DRIFT",
-                    "reason": "CROSS_MODULE_DEPENDENCY_DRIFT",
-                    "unit_key": unit_key,
-                    "base_digest": b_dig,
-                    "current_digest": c_dig,
-                    "base_scoped_digest": b_scoped,
-                    "current_scoped_digest": c_scoped,
-                    "product_changed_files": prod_drift,
-                    "contract_changed_files": contract_drift,
-                    "sibling_changed_files": sib_prod_drift,
-                    "overlapping_scope_files": overlapping_scope,
-                    "overlapping_shared_contract_files": overlapping_shared,
-                    "cross_module_dependency_drift": cross_module_overlap,
-                    "verification_reused": False,
-                    "verification_reuse": "rejected",
-                    "requires_reverify": True,
-                    "error": (
-                        f"Verification reuse rejected due to cross-module static dependency drift "
-                        f"({', '.join(cross_module_overlap)}); fresh re-verification required."
-                    ),
-                }
-        scoped_disjoint_ok = bool(
-            norm_scope
-            and not contract_drift
-            and b_scoped
-            and c_scoped
-            and b_scoped == c_scoped
-            and not overlapping_scope
-            and not overlapping_shared
-            and not cross_module_overlap
-        )
-        if scoped_disjoint_ok:
-            verification_reuse_mode = "scoped_disjoint"
-        else:
-            return {
-                "ok": False,
-                "code": "VERIFICATION_DIGEST_DRIFT",
-                "unit_key": unit_key,
-                "base_digest": b_dig,
-                "current_digest": c_dig,
-                "base_scoped_digest": b_scoped,
-                "current_scoped_digest": c_scoped,
-                "product_changed_files": prod_drift,
-                "contract_changed_files": contract_drift,
-                "sibling_changed_files": sib_prod_drift,
-                "overlapping_scope_files": overlapping_scope,
-                "overlapping_shared_contract_files": overlapping_shared,
-                "cross_module_dependency_drift": cross_module_overlap,
-                "verification_reused": False,
-                "verification_reuse": "rejected",
-                "requires_reverify": True,
-                "error": (
-                    "Verification reuse rejected due to digest or product/contract drift; "
-                    "fresh re-verification required."
-                ),
-            }
+        return {
+            "ok": False,
+            "code": "VERIFICATION_DIGEST_DRIFT",
+            "unit_key": unit_key,
+            "base_digest": b_dig,
+            "current_digest": c_dig,
+            "base_scoped_digest": b_scoped,
+            "current_scoped_digest": c_scoped,
+            "product_changed_files": prod_drift,
+            "contract_changed_files": contract_drift,
+            "sibling_changed_files": sib_prod_drift,
+            "overlapping_scope_files": overlapping_scope,
+            "overlapping_shared_contract_files": overlapping_shared,
+            "verification_reused": False,
+            "verification_reuse": "rejected",
+            "requires_reverify": True,
+            "error": (
+                "Verification reuse rejected due to digest or product/contract drift; "
+                "fresh re-verification required."
+            ),
+        }
 
     # 6. Deterministic verification reuse & commit (preserving all sibling leases/state)
     released_resources = list(lease.get("resources") or [])
@@ -1431,3 +1491,384 @@ def recommend_execution_mode(
         ),
         "factors": factors,
     }
+
+
+def preserve_worker_commit(
+    repo_root: Path,
+    *,
+    gid: str,
+    tid: str,
+    lease_epoch: int,
+    worker_sha: str,
+    wt: Path | None = None,
+) -> str:
+    """Pin a completed worker commit to a durable ref before worktree cleanup."""
+    sha = str(worker_sha or "").strip()
+    if not sha:
+        return ""
+    if subprocess.run(["git", "-C", str(repo_root), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, check=False).returncode != 0:
+        if wt is not None:
+            subprocess.run(["git", "-C", str(repo_root), "fetch", "--no-tags", str(wt), sha], capture_output=True, check=False)
+    if subprocess.run(["git", "-C", str(repo_root), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, check=False).returncode != 0:
+        return ""
+    safe_gid = re.sub(r"[^A-Za-z0-9._-]+", "_", gid)
+    safe_tid = re.sub(r"[^A-Za-z0-9._-]+", "_", tid)
+    ref_name = f"refs/forge/preserved/{safe_gid}/{safe_tid}-e{lease_epoch}"
+    upd = subprocess.run(
+        ["git", "-C", str(repo_root), "update-ref", ref_name, sha],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return ref_name if upd.returncode == 0 else ""
+
+
+def _resolve_metadata_conflict_in_wt(wt: Path, *, gid: str, tid: str) -> bool:
+    """Resolve conflicts ONLY when all unmerged paths are Forge goal metadata files."""
+    unmerged_proc = subprocess.run(
+        ["git", "-C", str(wt), "diff", "--name-only", "--diff-filter=U"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    unmerged = [u.strip() for u in (unmerged_proc.stdout or "").splitlines() if u.strip()]
+    g_prog = f".agents/goals/{gid}/PROGRESS.jsonl"
+    g_tasks = f".agents/goals/{gid}/TASKS.yaml"
+    g_handoff = f".agents/goals/{gid}/HANDOFF.md"
+    allowed = {".agents/coordination.json", g_prog, g_tasks, g_handoff}
+    if not unmerged or not all(u in allowed for u in unmerged):
+        return False
+
+    def _git_show(spec_ref: str) -> str:
+        p = subprocess.run(
+            ["git", "-C", str(wt), "show", spec_ref],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        return p.stdout or ""
+
+    for u in unmerged:
+        if u == ".agents/coordination.json":
+            (wt / u).write_text(_git_show(f":2:{u}"), encoding="utf-8")
+        elif u == g_handoff:
+            ours_h = _git_show(f":2:{u}")
+            theirs_h = _git_show(f":3:{u}")
+            (wt / u).write_text(theirs_h if len(theirs_h) >= len(ours_h) else ours_h, encoding="utf-8")
+        elif u == g_prog:
+            ours_l = [l for l in _git_show(f":2:{u}").splitlines() if l.strip()]
+            theirs_l = [l for l in _git_show(f":3:{u}").splitlines() if l.strip()]
+            seen = set(ours_l)
+            merged = list(ours_l) + [l for l in theirs_l if l not in seen]
+            (wt / u).write_text(("\n".join(merged) + "\n") if merged else "", encoding="utf-8")
+        elif u == g_tasks:
+            ours_txt = _git_show(f":2:{u}")
+            theirs_txt = _git_show(f":3:{u}")
+            t_status = ""
+            in_t = False
+            for tl in theirs_txt.splitlines():
+                if tl.strip().startswith("- id:") and tl.split(":", 1)[1].strip() == tid:
+                    in_t = True
+                elif tl.strip().startswith("- id:"):
+                    in_t = False
+                elif in_t and tl.strip().startswith("status:"):
+                    t_status = tl.split(":", 1)[1].strip()
+                    break
+            if t_status:
+                out_lines = []
+                in_o = False
+                for ol in ours_txt.splitlines():
+                    if ol.strip().startswith("- id:") and ol.split(":", 1)[1].strip() == tid:
+                        in_o = True
+                    elif ol.strip().startswith("- id:"):
+                        in_o = False
+                    if in_o and ol.strip().startswith("status:"):
+                        indent = ol[: len(ol) - len(ol.lstrip())]
+                        out_lines.append(f"{indent}status: {t_status}")
+                        continue
+                    out_lines.append(ol)
+                (wt / u).write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+            else:
+                (wt / u).write_text(ours_txt, encoding="utf-8")
+        subprocess.run(["git", "-C", str(wt), "add", "--", u], capture_output=True, check=False)
+    return True
+
+
+def stage_scoped_worktree_paths(
+    wt: Path,
+    *,
+    gid: str,
+    scope_list: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Stage only authoritative Forge files, evidence, and paths allowed by task write_scope.
+
+    Returns (staged_paths, skipped_product_paths). Never runs blind `git add -A`.
+    """
+    grel = f".agents/goals/{gid}"
+    auth_set = {
+        ".agents/coordination.json",
+        f"{grel}/TASKS.yaml",
+        f"{grel}/PROGRESS.jsonl",
+        f"{grel}/HANDOFF.md",
+        f"{grel}/RELEASE.json",
+    }
+    norm_scope = [str(p).strip() for p in (scope_list or []) if str(p).strip()]
+    st_u = subprocess.run(
+        ["git", "-C", str(wt), "status", "--porcelain", "-uall"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    stage_paths: list[str] = []
+    skipped_product: list[str] = []
+    for ln in (st_u.stdout or "").splitlines():
+        if len(ln) < 4:
+            continue
+        code_xy = ln[:2]
+        raw_f = ln[3:].strip()
+        candidates: list[str] = []
+        if " -> " in raw_f:
+            old_p, new_p = raw_f.split(" -> ", 1)
+            candidates.extend([old_p.strip().strip('"'), new_p.strip().strip('"')])
+        else:
+            candidates.append(raw_f.strip('"'))
+        for rel_f in candidates:
+            rel_norm = rel_f.replace("\\", "/")
+            while rel_norm.startswith("./"):
+                rel_norm = rel_norm[2:]
+            if rel_norm in auth_set or rel_norm.startswith(f"{grel}/evidence/"):
+                stage_paths.append(rel_f)
+            elif norm_scope and _COORD._path_matches_any_scope(rel_norm, norm_scope):
+                stage_paths.append(rel_f)
+            elif not norm_scope and code_xy != "??":
+                stage_paths.append(rel_f)
+            elif not rel_norm.startswith(".agents/"):
+                skipped_product.append(rel_norm)
+    dedup_stage = list(dict.fromkeys(stage_paths))
+    if dedup_stage:
+        subprocess.run(["git", "-C", str(wt), "add", "--", *dedup_stage], capture_output=True, check=False)
+    return dedup_stage, list(dict.fromkeys(skipped_product))
+
+
+def reverify_and_integrate_unit(
+    repo_root: Path,
+    *,
+    wt: Path,
+    gid: str,
+    tid: str,
+    uk: str,
+    w_owner: str,
+    lease_epoch: int,
+    tx_id: str,
+    branch: str,
+    scope_list: list[str],
+    orig_base_sha: str,
+    orig_worker_sha: str,
+    max_attempts: int = 3,
+) -> tuple[bool, str, str, int]:
+    """Rebase a completed worker commit onto latest origin/<branch>, re-run native verify_cmd, and integrate."""
+    from . import auto_exec, fsm_ops
+
+    rev_proc = subprocess.run(
+        ["git", "-C", str(wt), "rev-list", "--reverse", "--first-parent", f"{orig_base_sha}..{orig_worker_sha}"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    commits_to_replay = [c.strip() for c in (rev_proc.stdout or "").splitlines() if c.strip()]
+    if not commits_to_replay:
+        ref = preserve_worker_commit(repo_root, gid=gid, tid=tid, lease_epoch=lease_epoch, worker_sha=orig_worker_sha, wt=wt)
+        return False, "reverify_no_commits", ref, 1
+
+    # Capture VERIFIED artifacts published by (gid, tid) in orig_worker_sha before resetting coordination.json
+    worker_artifacts: list[dict[str, Any]] = []
+    raw_orig_coord = _COORD._git_output(wt, "show", f"{orig_worker_sha}:{_COORD.COORDINATION_REL}")
+    if raw_orig_coord.strip():
+        try:
+            orig_coord_obj = _COORD._ensure_coord_defaults(json.loads(raw_orig_coord))
+            for _a_key, a_val in (orig_coord_obj.get("artifacts") or {}).items():
+                if not isinstance(a_val, dict):
+                    continue
+                if (
+                    str(a_val.get("goal_id") or a_val.get("producer_goal") or "").strip() == gid
+                    and str(a_val.get("producer_task") or "").strip() == tid
+                    and str(a_val.get("status") or "").strip().upper() == "VERIFIED"
+                ):
+                    worker_artifacts.append(a_val)
+        except ValueError:
+            pass
+
+    last_reason = "reverify_exhausted"
+    last_rc = 1
+    for attempt in range(1, max(1, max_attempts) + 1):
+        fetch_p = subprocess.run(
+            ["git", "-C", str(wt), "fetch", "--no-tags", "origin", f"refs/heads/{branch}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if fetch_p.returncode != 0:
+            last_reason, last_rc = "reverify_fetch_failed", fetch_p.returncode or 1
+            break
+        new_base_sha = subprocess.run(
+            ["git", "-C", str(wt), "rev-parse", "FETCH_HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        ).stdout.strip()
+        if not new_base_sha:
+            last_reason, last_rc = "reverify_fetch_failed", 1
+            break
+
+        subprocess.run(["git", "-C", str(wt), "cherry-pick", "--abort"], capture_output=True, check=False)
+        co_p = subprocess.run(
+            ["git", "-C", str(wt), "checkout", "--detach", "--force", new_base_sha],
+            capture_output=True,
+            check=False,
+        )
+        subprocess.run(["git", "-C", str(wt), "clean", "-fd", "-e", ".tmp"], capture_output=True, check=False)
+        if co_p.returncode != 0:
+            last_reason, last_rc = "reverify_checkout_failed", co_p.returncode or 1
+            break
+
+        conflict_hit = False
+        for csha in commits_to_replay:
+            cp = subprocess.run(
+                ["git", "-C", str(wt), "cherry-pick", "--no-commit", csha],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            if cp.returncode != 0:
+                if not _resolve_metadata_conflict_in_wt(wt, gid=gid, tid=tid):
+                    subprocess.run(["git", "-C", str(wt), "cherry-pick", "--abort"], capture_output=True, check=False)
+                    conflict_hit = True
+                    break
+        if conflict_hit:
+            last_reason, last_rc = "reverify_git_conflict", 1
+            break
+
+        subprocess.run(["git", "-C", str(wt), "checkout", "HEAD", "--", ".agents/coordination.json"], capture_output=True, check=False)
+
+        pre_verify_digest = auto_exec.compute_product_tree_digest(wt)
+        tasks_p = wt / ".agents" / "goals" / gid / "TASKS.yaml"
+        verify_cmd = ""
+        if tasks_p.is_file():
+            parsed_t = fsm_ops.parse_tasks_yaml(tasks_p.read_text(encoding="utf-8"))
+            t_obj = next((t for t in (parsed_t.get("tasks") or []) if str(t.get("id") or "").strip() == tid), None)
+            if isinstance(t_obj, dict):
+                verify_cmd = str(t_obj.get("verify_cmd") or "").strip()
+        if verify_cmd:
+            vrc = fsm_ops.cmd_run_verify(
+                wt,
+                task_id=tid,
+                goal_id=gid,
+                owner=w_owner,
+                fencing_token=lease_epoch,
+                allow_reuse=False,
+                as_json=True,
+            )
+            if vrc != 0:
+                last_reason, last_rc = "reverify_failed", vrc or 1
+                break
+            post_verify_digest = auto_exec.compute_product_tree_digest(wt)
+            if post_verify_digest != pre_verify_digest:
+                last_reason, last_rc = "reverify_dirty_worktree", 1
+                break
+
+        # Re-bind this task's published artifacts onto latest coordination.json without restoring stale state
+        art_failed = False
+        for a_val in worker_artifacts:
+            aid = str(a_val.get("artifact_id") or "").strip()
+            if not aid:
+                continue
+            ap = str(a_val.get("artifact_path") or "").strip()
+            adigest = str(a_val.get("artifact_digest") or "").strip()
+            vby = str(a_val.get("verified_by") or w_owner).strip()
+            meta = a_val.get("metadata") if isinstance(a_val.get("metadata"), dict) else None
+            pub = (
+                _COORD.publish_artifact(wt, goal_id=gid, producer_task=tid, artifact_id=aid, artifact_path=ap, verified_by=vby, metadata=meta)
+                if ap
+                else _COORD.publish_artifact(wt, goal_id=gid, producer_task=tid, artifact_id=aid, artifact_digest=adigest, verified_by=vby, metadata=meta)
+            )
+            if not pub.get("ok"):
+                art_failed = True
+                last_reason, last_rc = str(pub.get("code") or "reverify_artifact_invalid").lower(), 1
+                break
+        if art_failed:
+            break
+
+        _staged, skipped_product = stage_scoped_worktree_paths(wt, gid=gid, scope_list=scope_list)
+        if skipped_product:
+            last_reason, last_rc = "reverify_scope_violation", 1
+            break
+
+        commit_p = subprocess.run(
+            ["git", "-C", str(wt), "commit", "-m", f"forge(reverify): {uk} [epoch={lease_epoch} attempt={attempt}]"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if commit_p.returncode != 0:
+            last_reason, last_rc = "reverify_commit_failed", commit_p.returncode or 1
+            break
+        reverified_sha = subprocess.run(
+            ["git", "-C", str(wt), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        ).stdout.strip()
+        idata = integrate_work_unit(
+            wt,
+            goal_id=gid,
+            task_id=tid,
+            owner=w_owner,
+            lease_epoch=lease_epoch,
+            tx_id=tx_id,
+            worktree=str(wt),
+            worker_commit=reverified_sha,
+            verified_base_sha=new_base_sha,
+            remote="origin",
+            branch=branch,
+            scope_paths=scope_list or None,
+            max_cas_retries=5,
+        )
+        if idata.get("ok"):
+            print(f"[forge:driver] PARALLEL_REVERIFY_INTEGRATED unit={uk} base={new_base_sha[:12]} attempts={attempt}")
+            return True, "INTEGRATED", "", 0
+        code = str(idata.get("code") or "")
+        if code == "VERIFICATION_DIGEST_DRIFT" and idata.get("requires_reverify"):
+            last_reason, last_rc = "reverify_exhausted", 1
+            continue
+        last_reason, last_rc = code.lower() or "integrate_unit_failed", 1
+        break
+
+    preserved_ref = preserve_worker_commit(
+        repo_root,
+        gid=gid,
+        tid=tid,
+        lease_epoch=lease_epoch,
+        worker_sha=orig_worker_sha,
+        wt=wt,
+    )
+    return False, last_reason, preserved_ref, last_rc
