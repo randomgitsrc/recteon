@@ -19,7 +19,6 @@ from recteon.exceptions import (
     ConflictError,
     NotFoundError,
     ParameterValidationError,
-    PayloadTooLargeError,
 )
 from recteon.models import (
     Entry,
@@ -53,7 +52,8 @@ from .helpers import (
     _fallback_credential,
     _files_of_entry_query,
     logger,
-    validate_unique_entry_file_paths,
+    rollback_written_files,
+    validate_entry_append_limits,
 )
 
 _ENTRY_APPEND_LOCK = threading.RLock()
@@ -300,7 +300,6 @@ class EntryLifecycleMixin:
                 revoked_shares = share_service.revoke_all_for_entry(entry_id, session=session)
 
             # Pre-collect files to add and validate per-entry + tenant limits before mutating disk/DB
-            pending_add_infos = self._collect_files(add_files or [], add_dirs or [])
             primary_count = sum(1 for fd in (add_files or []) if fd.get("is_primary"))
             if primary_count > 1:
                 raise ParameterValidationError("At most one file can be marked as primary")
@@ -317,17 +316,11 @@ class EntryLifecycleMixin:
                     )
                     for sf in scanned:
                         content = Path(sf.local_path).read_bytes()
-                        processed_add_dirs_files.append(
-                            {
-                                "path": sf.path or sf.filename,
-                                "filename": sf.filename,
-                                "content_bytes": content,
-                                "language": sf.language,
-                                "is_binary": sf.is_binary,
-                                "is_primary": False,
-                                "size": len(content),
-                            }
-                        )
+                        processed_add_dirs_files.append({
+                            "path": sf.path or sf.filename, "filename": sf.filename,
+                            "content_bytes": content, "language": sf.language,
+                            "is_binary": sf.is_binary, "is_primary": False, "size": len(content),
+                        })
 
             all_new_files = processed_add_files + processed_add_dirs_files
             removed_records: list[File] = []
@@ -345,48 +338,14 @@ class EntryLifecycleMixin:
                         removed_count += 1
                         removed_bytes += fr.size or 0
 
-            if all_new_files or pending_add_infos:
-                for fi in all_new_files:
-                    if fi.get("size", 0) > self.config.limits.max_file_size:
-                        raise PayloadTooLargeError(
-                            f"File too large: {fi['filename']} ({fi['size']} > {self.config.limits.max_file_size})",
-                            limit_type="max_file_size",
-                            max_bytes=self.config.limits.max_file_size,
-                            actual_bytes=fi["size"],
-                        )
-
-                existing_files = session.exec(
-                    select(File).where(File.entry_id == entry_id)
-                ).all()
-                remaining_files = [f for f in existing_files if f.id not in removed_ids_set]
-                remaining_count = len(remaining_files)
-                remaining_bytes = sum(f.size or 0 for f in remaining_files)
-                added_bytes_total = sum(f.get("size", 0) for f in all_new_files)
-
-                # G12-C1: Enforce per-entry file count and total size limits before any disk/DB write.
-                new_total_files = remaining_count + len(all_new_files)
-                if new_total_files > self.config.limits.max_entry_files:
-                    raise PayloadTooLargeError(
-                        f"Too many files: {new_total_files} > {self.config.limits.max_entry_files}",
-                        limit_type="max_entry_files",
-                        max_bytes=self.config.limits.max_entry_files,
-                        actual_bytes=new_total_files,
-                    )
-                new_total_bytes = remaining_bytes + added_bytes_total
-                if new_total_bytes > self.config.limits.max_entry_size:
-                    raise PayloadTooLargeError(
-                        f"Entry total size exceeded: {new_total_bytes} > {self.config.limits.max_entry_size}",
-                        limit_type="max_entry_size",
-                        max_bytes=self.config.limits.max_entry_size,
-                        actual_bytes=new_total_bytes,
-                    )
-
-                # Validate unique and anti-traversal paths BEFORE deleting or writing any disk files.
-                existing_eff_paths = [f.path or f.filename for f in remaining_files]
-                validate_unique_entry_file_paths(
-                    all_new_files, existing_paths=existing_eff_paths
+            if all_new_files:
+                existing_files = session.exec(select(File).where(File.entry_id == entry_id)).all()
+                added_bytes_total, _ = validate_entry_append_limits(
+                    all_new_files=all_new_files,
+                    existing_files=existing_files,
+                    removed_ids_set=removed_ids_set,
+                    limits=self.config.limits,
                 )
-
                 if entry.owner_id is not None and not is_api_key_auth:
                     self._validate_user_quota(
                         user_id=entry.owner_id,
@@ -557,18 +516,7 @@ class EntryLifecycleMixin:
 
                 session.commit()
             except Exception:
-                # Roll back every newly written disk file and empty subdir created in this batch.
-                for wp in written_disk_paths:
-                    with contextlib.suppress(OSError):
-                        wp.unlink(missing_ok=True)
-                    if entry_dir is not None:
-                        parent = wp.parent
-                        while parent != entry_dir and entry_dir in parent.parents:
-                            try:
-                                parent.rmdir()
-                            except OSError:
-                                break
-                            parent = parent.parent
+                rollback_written_files(written_disk_paths, entry_dir)
                 session.rollback()
                 raise
 
