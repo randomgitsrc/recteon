@@ -69,7 +69,7 @@ tasks:
   - id: T123
     milestone: G12
     title: "W1 Frontend: AddFilesDialog modal reusing FileDropZone, ?action=upload deep-link, and unit tests"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/api/client.ts
       - frontend/src/stores/entryDetail.ts
