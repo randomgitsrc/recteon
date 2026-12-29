@@ -5,11 +5,11 @@
   "task_id": "T121",
   "verify_cmd": ".tmp/venv/bin/pytest -q backend/tests/test_g12_append_files.py && .tmp/venv/bin/ruff check backend/recteon/services/entry/lifecycle.py backend/recteon/api/entries.py backend/tests/test_g12_append_files.py",
   "exit_code": 0,
-  "head_sha": "20cfd9dfbcc670ae660750465a23b395c4036c54",
+  "head_sha": "16c02485f90e69f7d852205e7e9489fd14dee4de",
   "product_tree_digest": "e945a50badd5395ef2ac9e8b506451f9d80c99017da961ad70f662f5721d1eca",
-  "executed_at": "2026-12-29T13:35:25Z",
-  "owner": "g12-impl-1",
-  "fencing_token": 217,
+  "executed_at": "2026-12-29T13:37:49Z",
+  "owner": "g12-rev-t121",
+  "fencing_token": 218,
   "output_sha256": "2fe078a7f6b4ddf7f971120aba7438bc6a8c09ee2b15e872fb3eed364295536a",
   "output_truncated": false,
   "stdout_tail": "........                                                                 [100%]\nAll checks passed!\n",
@@ -21,5 +21,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "41c966034f9aafd22cebd8a868ce8434a2a9463572029fd843ab9accd28c7ce2"
+  "receipt_sha256": "f32eaa34c7cd192945b62cc91f6ca8b369f7ec1fe34fea31cfead4db65033736"
 }

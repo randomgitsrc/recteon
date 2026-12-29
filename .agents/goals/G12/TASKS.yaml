@@ -37,7 +37,7 @@ tasks:
   - id: T121
     milestone: G12
     title: "W1 Backend: harden entry_service.update_entry(add_files) and add POST /api/v1/entries/{slug}/files"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/recteon/services/entry/lifecycle.py
       - backend/recteon/api/entries.py
