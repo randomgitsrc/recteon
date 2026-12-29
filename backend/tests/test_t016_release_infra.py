@@ -132,7 +132,7 @@ class TestT016ReleaseInfraAndSecurityTxt:
         )
         assert proc_r_ok.returncode == 0
         assert out_r_ok["version"] == recteon_ver
-        assert out_r_ok["minor"] == ".".join(recteon_ver.split(".")[:2])
+        assert out_r_ok["minor"] == ("" if "-" in recteon_ver else ".".join(recteon_ver.split(".")[:2]))
 
         proc_m_ok, out_m_ok = _run_workflow_version_resolver(
             "publish-mcp-server",
@@ -143,7 +143,7 @@ class TestT016ReleaseInfraAndSecurityTxt:
         )
         assert proc_m_ok.returncode == 0
         assert out_m_ok["version"] == mcp_ver
-        assert out_m_ok["minor"] == ".".join(mcp_ver.split(".")[:2])
+        assert out_m_ok["minor"] == ("" if "-" in mcp_ver else ".".join(mcp_ver.split(".")[:2]))
 
         # Non-semver tag (e.g. edge) succeeds without emitting a minor tag
         proc_m_edge, out_m_edge = _run_workflow_version_resolver(

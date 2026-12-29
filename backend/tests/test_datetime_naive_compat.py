@@ -293,7 +293,8 @@ class TestBdd16ExplicitNaiveColumns:
         # in", and the count guard is what makes a new table visible at all).
         # G4 added EntryAuditEvent.created_at and OAuthGrant.last_used_at (+2 explicit-naive columns).
         # G8 added EntryTeamShare.created_at (+1 explicit-naive column).
-        expected_total = 25 + 14 + 2 + 1
+        # G13 added UploadSession (4) + UploadSessionIdempotency (1) (+5 explicit-naive columns).
+        expected_total = 25 + 14 + 2 + 1 + 5
         assert len(columns) == expected_total, (
             f"expected {expected_total} table datetime columns, found {len(columns)}: {columns}"
         )

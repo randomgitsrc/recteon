@@ -1715,10 +1715,25 @@ class UploadSession(SQLModel, table=True):
     status: str = Field(default=UploadSessionStatus.ACTIVE.value, max_length=20, index=True)
     max_requests: int = Field(default=10)
     request_count: int = Field(default=0)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    expires_at: datetime
-    completed_at: datetime | None = Field(default=None)
-    revoked_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=False), nullable=False),
+    )
+    completed_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+    revoked_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
 
 
 class UploadSessionIdempotency(SQLModel, table=True):
@@ -1734,7 +1749,14 @@ class UploadSessionIdempotency(SQLModel, table=True):
     idempotency_key: str = Field(max_length=128)
     payload_fingerprint: str = Field(max_length=64)
     response_json: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
 
 
 class CreateUploadSessionRequest(SQLModel):
