@@ -14,21 +14,7 @@
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
-  "leases": {
-    "G12/T122": {
-      "acquired_at": "2026-12-29T13:43:37Z",
-      "base_sha": "95d997fe7a6fdf79d5e6ff57fd4aa5dbcb22f737",
-      "expires_at": "2026-12-29T14:28:37Z",
-      "goal_id": "G12",
-      "heartbeat_at": "2026-12-29T13:43:37Z",
-      "lease_epoch": 220,
-      "owner": "g12-rev-t122",
-      "plan_revision": 9,
-      "resources": [],
-      "state": "ACTIVE",
-      "task_id": "T122"
-    }
-  },
+  "leases": {},
   "max_concurrency": 1,
   "plan_revision": 9,
   "plan_revisions": [

@@ -49,7 +49,7 @@ tasks:
   - id: T122
     milestone: G12
     title: "W2 + W3 MCP Server: auth-before-JSON body limit with JSON 413, honest-delivery contract, and full-chain limit docs"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - packages/mcp-server/src/server.ts
       - packages/mcp-server/src/config.ts
