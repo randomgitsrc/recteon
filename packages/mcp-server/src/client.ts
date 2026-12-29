@@ -9,6 +9,7 @@ import { RecteonApiError } from './types.js';
 import type {
   CreateEntryRequest,
   CreateEntryResponse,
+  UploadSessionCreatedResponse,
   CredentialInfo,
   EntryRawResponse,
   EntryResponse,
@@ -742,6 +743,23 @@ export class RecteonClient {
     }, userToken, mcpToolName);
   }
 
+  async createUploadSession(
+    slug: string,
+    opts: { ttl_seconds?: number; max_requests?: number } | undefined,
+    userToken: string,
+    mcpToolName?: string,
+  ): Promise<UploadSessionCreatedResponse> {
+    return this.request<UploadSessionCreatedResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/upload-sessions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(opts ?? {}),
+      },
+      userToken,
+      mcpToolName,
+    );
+  }
+
   async getEntry(
     slug: string,
     userToken: string,
@@ -887,8 +905,7 @@ export class RecteonClient {
       typeof obj !== 'object' ||
       typeof obj.slug !== 'string' ||
       typeof obj.summary !== 'string' ||
-      !Array.isArray(obj.files) ||
-      obj.files.length === 0
+      !Array.isArray(obj.files)
     ) {
       throw new Error(`无法识别为 Recteon entry（host=${host}, slug=${slug}）`);
     }

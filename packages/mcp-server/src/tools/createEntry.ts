@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
-import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
+import type { SessionContext, ToolDefinition, ToolResult, UploadSessionCreatedResponse } from '../types.js';
 import { formatOriginLabel, translateError } from './utils.js';
-import { shouldHaveExtension, suggestFileExtension, isSpecialFilename } from './fileNaming.js';
+import { shouldHaveExtension, suggestFileExtension } from './fileNaming.js';
+import { formatUploadSessionBlock } from './createUploadSession.js';
 
 function normalizeCreateFile(file: {
   filename: string;
@@ -59,7 +60,8 @@ const schema = z.object({
     content: z.string(),
     path: z.string().optional(),
     is_primary: z.boolean().optional(),
-  })).min(1),
+  })).optional(),
+  request_upload_session: z.boolean().optional(),
   slug: z.string().optional(),
   tags: z.array(z.string()).optional(),
   is_public: z.boolean().optional(),
@@ -69,17 +71,28 @@ const schema = z.object({
   team_ids: z.array(z.string().min(1)).optional(),
   primary_path: z.string().min(1).optional(),
   client_ref: z.string().min(1).max(128).optional(),
+}).superRefine((val, ctx) => {
+  const count = val.files?.length ?? 0;
+  if (!val.request_upload_session && count < 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['files'],
+      message: 'At least one file is required unless request_upload_session is true',
+    });
+  }
 });
 
-// contract: G12-C4
+// contract: G12-C4, G13-W2
 export const createEntryTool = (client: RecteonClient, publicUrl: string): ToolDefinition => ({
   name: 'create_entry',
   description: `Create a new Recteon entry with files. Returns the entry URL.
 
-HONEST DELIVERY CONTRACT (STRICT):
-- Remote \`create_entry\` accepts UTF-8 text files ONLY. It cannot upload binary assets (PNG, JPG, PDF, design mockups, screenshots, videos, archives, etc.).
-- When any requested binary asset cannot be uploaded via \`create_entry\`, you MUST explicitly report each missing binary asset to the user AND provide the fallback upload URL: \`${publicUrl}/<slug>?action=upload\`.
+HONEST DELIVERY & BINARY UPLOAD CONTRACT (STRICT):
+- Remote \`create_entry\` accepts UTF-8 text files ONLY directly. For binary assets (PNG, JPG, PDF, ZIP, videos, design mockups, etc.):
+  1. If your runtime has a networked sandbox with access to the raw binary file bytes: pass \`request_upload_session: true\` (you may pass \`files: []\` or omit \`files\` for binary-only entries without creating a fake README), then upload raw bytes via \`curl -H "Authorization: Bearer <upload_token>" -F "files=@..." -F "finalize=true" <api_upload_url>\`.
+  2. If your runtime has NO file egress / cannot reach the upload API: explicitly report each undelivered binary asset to the user AND provide the fallback upload URL: \`${publicUrl}/<slug>?action=upload\`.
 - It is STRICTLY FORBIDDEN to fabricate stand-in/fake/placeholder images or low-fidelity HTML/SVG replacements and claim delivery is complete.
+- SECURITY: NEVER print or disclose any plaintext \`upload_token\` in user-facing chat messages or reports.
 
 Best practices for filenames:
 - Markdown documents: use .md extension (e.g., "readme.md", "guide.md")
@@ -92,8 +105,8 @@ The tool will suggest appropriate extensions if missing.
 
 Examples:
 - Create Markdown doc: {"summary": "API Guide", "files": [{"filename": "api-guide.md", "content": "# API..."}]}
+- Create binary-only entry with upload session: {"summary": "Design Assets", "files": [], "request_upload_session": true}
 - Create HTML demo: {"summary": "Chart Demo", "files": [{"filename": "index.html", "content": "<!DOCTYPE html>..."}, {"filename": "style.css", "content": "..."}]}
-- Create code snippet: {"summary": "Fix for bug #123", "files": [{"filename": "fix.py", "content": "def fix():..."}]}
 - Create private entry: {"summary": "Internal notes", "files": [...], "is_public": false}
 - Multi-file with paths: {"summary": "Project", "files": [{"filename": "main.py", "path": "src", "content": "..."}, {"filename": "README.md", "content": "..."}]}
 - With expiration: {"summary": "Temp report", "files": [...], "expires_in": "7d"}
@@ -112,26 +125,30 @@ TEAM VISIBILITY:
       summary: { type: 'string', description: 'Entry summary/description' },
       files: {
         type: 'array',
-        description: 'Files to include. Markdown/HTML/Code files should have extensions (.md, .html, .py, etc.) for proper rendering',
+        description: 'UTF-8 text files to include (required with >=1 item unless request_upload_session is true). Markdown/HTML/Code files should have extensions (.md, .html, .py, etc.) for proper rendering.',
         items: {
           type: 'object',
           properties: {
             filename: {
               type: 'string',
-              description: 'Filename (e.g., "readme.md", "index.html", "main.py", ".env", "Makefile")'
+              description: 'Filename (e.g., "readme.md", "index.html", "main.py", ".env", "Makefile")',
             },
             content: { type: 'string' },
             path: {
               type: 'string',
-              description: 'Optional subdirectory (e.g., "src", "docs") or full relative path (e.g., "src/main.py"). Subdirectories are normalized with filename into a unique full relative path; duplicate full paths within an entry are rejected.'
+              description: 'Optional subdirectory (e.g., "src", "docs") or full relative path (e.g., "src/main.py"). Subdirectories are normalized with filename into a unique full relative path; duplicate full paths within an entry are rejected.',
             },
             is_primary: {
               type: 'boolean',
-              description: 'Optional flag marking this file as the primary default file for the entry'
+              description: 'Optional flag marking this file as the primary default file for the entry',
             },
           },
           required: ['filename', 'content'],
         },
+      },
+      request_upload_session: {
+        type: 'boolean',
+        description: 'Optional (default false). Set true to issue a short-lived single-entry upload token for uploading binary files directly from a networked sandbox; also allows files: [] for binary-only entries.',
       },
       slug: { type: 'string', description: 'Custom URL slug (auto-generated if not provided)' },
       tags: { type: 'array', items: { type: 'string' } },
@@ -143,15 +160,16 @@ TEAM VISIBILITY:
       primary_path: { type: 'string', description: 'Optional relative path or filename of the primary file to display by default in multi-file entries' },
       client_ref: { type: 'string', description: 'Optional unverified caller session/run reference stored in declared_context (never overrides server-derived origin).' },
     },
-    required: ['summary', 'files'],
+    required: ['summary'],
   },
   handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
     try {
       const params = schema.parse(args);
+      const rawFiles = params.files ?? [];
 
       // Check for files that might benefit from having extensions
       const suggestions: string[] = [];
-      for (const file of params.files) {
+      for (const file of rawFiles) {
         if (shouldHaveExtension(file.filename)) {
           const ext = suggestFileExtension(file.filename, file.content);
           if (ext) {
@@ -161,7 +179,7 @@ TEAM VISIBILITY:
       }
 
       // Normalize (filename, path) so subdirectory paths never collide on backend storage
-      const normalizedFiles = params.files.map(normalizeCreateFile);
+      const normalizedFiles = rawFiles.map(normalizeCreateFile);
 
       // Create the entry
       const entry = await client.createEntry({
@@ -176,7 +194,24 @@ TEAM VISIBILITY:
         ...(params.team_ids !== undefined ? { team_ids: params.team_ids } : {}),
         ...(params.primary_path !== undefined ? { primary_path: params.primary_path } : {}),
         ...(params.client_ref !== undefined ? { client_ref: params.client_ref } : {}),
+        ...(params.request_upload_session ? { request_upload_session: true } : {}),
       }, ctx.userToken);
+
+      // If upload session was requested, use inline response or issue via dedicated endpoint
+      let uploadSession: UploadSessionCreatedResponse | null = entry.upload_session ?? null;
+      let uploadSessionError: string | null = null;
+      if (params.request_upload_session && !uploadSession) {
+        try {
+          uploadSession = await client.createUploadSession(
+            entry.slug,
+            {},
+            ctx.userToken,
+            'create_entry',
+          );
+        } catch (err) {
+          uploadSessionError = err instanceof Error ? err.message : String(err);
+        }
+      }
 
       // Build response with optional suggestions
       const resolvedTitle =
@@ -212,6 +247,12 @@ Created: ${entry.created_at}`;
         responseText += `\nExpires: ${expiresDate.toISOString().slice(0, 10)}`;
       } else {
         responseText += `\nExpires: never`;
+      }
+
+      if (uploadSession) {
+        responseText += `\n\n${formatUploadSessionBlock(uploadSession, publicUrl)}`;
+      } else if (uploadSessionError) {
+        responseText += `\n\n⚠️ Upload session could not be issued automatically: ${uploadSessionError}\nYou can retry by calling create_upload_session(slug="${entry.slug}").`;
       }
 
       if (suggestions.length > 0) {

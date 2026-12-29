@@ -78,6 +78,7 @@ class EntryCreateMixin:
         is_public_explicit: bool = True,
         mcp_tool_name: str | None = None,
         request_id: str | None = None,
+        allow_empty_files: bool = False,
     ) -> tuple[CreateEntryResponse, bool]:
         """Create a new entry with files.
 

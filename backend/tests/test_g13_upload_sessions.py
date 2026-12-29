@@ -1,0 +1,599 @@
+"""Contract tests for G13-W1 & G13-W2: stateful short-lived upload sessions & binary-only entries.
+
+# contract: G13-W1, G13-W2
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import logging
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+from sqlmodel import Session, select
+
+from recteon.auth import _load_or_generate_secret_key, create_access_token
+from recteon.main import create_app
+from recteon.models import EntryAuditEvent, UploadSession, User
+
+# Real binary test fixtures (PNG, JPEG, PDF, >100KB ZIP)
+_PNG_BYTES = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+    b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+_JPG_BYTES = (
+    b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    b"\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c"
+    b"\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c"
+    b"\xff\xd9"
+)
+_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" + (b"\x00" * 1024)
+
+
+def _make_large_zip_bytes(min_size: int = 120 * 1024) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("payload.bin", bytes(range(256)) * ((min_size // 256) + 1))
+    return buf.getvalue()
+
+
+_LARGE_ZIP_BYTES = _make_large_zip_bytes()
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _setup_app(tmp_path: Path, mode: str = "self-hosted"):
+    app = create_app(data_dir=tmp_path / "data")
+    app.state.config.mode = mode
+    with Session(app.state.engine) as session:
+        owner = User(username="alice", password_hash="x", is_active=True, is_admin=False)
+        other = User(username="bob", password_hash="x", is_active=True, is_admin=False)
+        session.add(owner)
+        session.add(other)
+        session.commit()
+        session.refresh(owner)
+        session.refresh(other)
+
+    secret_key = _load_or_generate_secret_key(app.state.config.auth.secret_key)
+    owner_token = create_access_token(user_id=owner.id, secret_key=secret_key)
+    other_token = create_access_token(user_id=other.id, secret_key=secret_key)
+    return (
+        app,
+        owner,
+        other,
+        {"Authorization": f"Bearer {owner_token}"},
+        {"Authorization": f"Bearer {other_token}"},
+    )
+
+
+def _client(app) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.mark.asyncio
+async def test_upload_session_roundtrip_binaries_unicode_subdirs_and_preserves_primary_and_share(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    """Real PNG/JPG/PDF/>100KB ZIP + Chinese filename + same filename in subdirs roundtrip byte-exact,
+    preserve existing is_primary & share links, leak zero private files in receipt, record provenance,
+    and never log plaintext upload_token."""
+    app, owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    from recteon.services.apikey_service import get_apikey_service
+    raw_write_key = get_apikey_service(app).create_api_key(
+        user_id=owner.id, name="agent-write-key", scopes=["read", "write"]
+    ).key
+    key_headers = {"Authorization": f"Bearer {raw_write_key}"}
+
+    with caplog.at_level(logging.DEBUG):
+        async with _client(app) as client:
+            created = await client.post(
+                "/api/v1/entries",
+                headers=key_headers,
+                json={
+                    "summary": "Private report with existing primary",
+                    "is_public": False,
+                    "files": [
+                        {
+                            "filename": "secret-notes.md",
+                            "content": "# Top Secret Primary",
+                            "is_primary": True,
+                        }
+                    ],
+                },
+            )
+            assert created.status_code == 201, created.text
+            slug = created.json()["slug"]
+            orig_primary_id = created.json()["files"][0]["id"]
+
+            # Create a share link before uploading via session
+            share_resp = await client.post(
+                f"/api/v1/entries/{slug}/shares",
+                headers=owner_headers,
+                json={"expires_in": "1d"},
+            )
+            assert share_resp.status_code in (200, 201), share_resp.text
+            share_token = parse_qs(urlparse(share_resp.json()["share_url"]).query)["share"][0]
+
+            # Issue upload session via owner's write-scoped API key
+            sess_resp = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers={**key_headers, "X-Recteon-MCP-Tool": "create_upload_session"},
+                json={"ttl_seconds": 600, "max_requests": 5},
+            )
+            assert sess_resp.status_code == 201, sess_resp.text
+            sess = sess_resp.json()
+            upload_token = sess["upload_token"]
+            assert upload_token.startswith("ru_")
+            assert sess["entry_slug"] == slug
+            assert sess["max_requests"] == 5
+            assert sess["api_upload_url"].endswith("/api/v1/upload-sessions/files")
+            assert sess["complete_url"].endswith("/api/v1/upload-sessions/complete")
+
+            # List sessions returns metadata only (no plaintext token)
+            listed = await client.get(f"/api/v1/entries/{slug}/upload-sessions", headers=owner_headers)
+            assert listed.status_code == 200
+            assert upload_token not in listed.text
+            assert listed.json()["total"] == 1
+            assert listed.json()["items"][0]["status"] == "active"
+
+            # Batch 1: PNG + JPG + same-name file in dir-a + Chinese filename
+            up1 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {upload_token}"},
+                files=[
+                    ("files", ("hero.png", _PNG_BYTES, "image/png")),
+                    ("files", ("cover.jpg", _JPG_BYTES, "image/jpeg")),
+                    ("files", ("icon.png", _PNG_BYTES + b"a", "image/png")),
+                    ("files", ("设计稿_终版.png", _PNG_BYTES + b"cn", "image/png")),
+                ],
+                data={
+                    "paths": [
+                        "hero.png",
+                        "cover.jpg",
+                        "dir-a/icon.png",
+                        "设计稿_终版.png",
+                    ]
+                },
+            )
+            assert up1.status_code == 200, up1.text
+            r1 = up1.json()
+            assert r1["entry_slug"] == slug
+            assert r1["session_status"] == "active"
+            assert r1["remaining_requests"] == 4
+            # Minimal receipt MUST NOT leak existing private file names or entry summary
+            assert "secret-notes.md" not in up1.text
+            assert "Private report" not in up1.text
+            assert len(r1["added_files"]) == 4
+
+            # Batch 2: PDF + >100KB ZIP + same filename in dir-b + finalize=true (single-transaction atomic)
+            up2 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {upload_token}"},
+                files=[
+                    ("files", ("spec.pdf", _PDF_BYTES, "application/pdf")),
+                    ("files", ("bundle.zip", _LARGE_ZIP_BYTES, "application/zip")),
+                    ("files", ("icon.png", _PNG_BYTES + b"b", "image/png")),
+                ],
+                data={
+                    "paths": ["docs/spec.pdf", "dist/bundle.zip", "dir-b/icon.png"],
+                    "finalize": "true",
+                },
+            )
+            assert up2.status_code == 200, up2.text
+            r2 = up2.json()
+            assert r2["session_status"] == "completed"
+            assert r2["remaining_requests"] == 0
+            assert len(r2["added_files"]) == 3
+
+            # Token is now terminal -> 410 Gone on both upload & complete
+            after_upload = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {upload_token}"},
+                files=[("files", ("late.png", _PNG_BYTES, "image/png"))],
+            )
+            assert after_upload.status_code == 410
+
+            after_complete = await client.post(
+                "/api/v1/upload-sessions/complete",
+                headers={"Authorization": f"Bearer {upload_token}"},
+            )
+            assert after_complete.status_code == 410
+
+            # Verify existing primary untouched & SHA-256 byte-exact roundtrip
+            entry_detail = await client.get(f"/api/v1/entries/{slug}", headers=owner_headers)
+            assert entry_detail.status_code == 200
+            files = entry_detail.json()["files"]
+            assert len(files) == 8
+            by_eff = {(f["path"] or f["filename"]): f for f in files}
+            assert by_eff["secret-notes.md"]["id"] == orig_primary_id
+            assert by_eff["secret-notes.md"]["is_primary"] is True
+            for eff_path, raw_bytes in {
+                "hero.png": _PNG_BYTES,
+                "cover.jpg": _JPG_BYTES,
+                "dir-a/icon.png": _PNG_BYTES + b"a",
+                "dir-b/icon.png": _PNG_BYTES + b"b",
+                "设计稿_终版.png": _PNG_BYTES + b"cn",
+                "docs/spec.pdf": _PDF_BYTES,
+                "dist/bundle.zip": _LARGE_ZIP_BYTES,
+            }.items():
+                assert by_eff[eff_path]["is_primary"] is False
+                fid = by_eff[eff_path]["id"]
+                dl = await client.get(f"/api/v1/entries/{slug}/files/{fid}/content", headers=owner_headers)
+                assert dl.status_code == 200
+                assert dl.content == raw_bytes
+                assert _sha256(dl.content) == _sha256(raw_bytes)
+
+            # Share link still valid and exposes appended files
+            shared = await client.get(f"/api/v1/entries/{slug}", params={"share": share_token})
+            assert shared.status_code == 200
+            assert len(shared.json()["files"]) == 8
+
+            # Audit provenance recorded properly and zero plaintext token in DB or logs
+            with Session(app.state.engine) as session:
+                events = session.exec(
+                    select(EntryAuditEvent)
+                    .where(EntryAuditEvent.entry_slug == slug, EntryAuditEvent.action == "update")
+                    .order_by(EntryAuditEvent.id.desc())
+                ).all()
+                assert len(events) >= 2
+                diff = events[0].diff_summary or {}
+                assert diff.get("auth_method") == "upload_session"
+                assert diff.get("issued_by") == owner.id
+                assert diff.get("issued_credential_id") is not None
+                assert diff.get("upload_session_prefix") == sess["token_prefix"]
+                assert upload_token not in str(diff)
+
+                us_row = session.exec(select(UploadSession).where(UploadSession.id == sess["session_id"])).first()
+                assert us_row is not None
+                assert us_row.token_hash != upload_token
+                assert upload_token not in us_row.token_prefix
+
+    # Zero plaintext token leaked in application logs
+    assert all(upload_token not in rec.getMessage() for rec in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_binary_only_zero_file_entry_lifecycle_and_auto_primary(tmp_path: Path):
+    """Creating an entry with files=[] & request_upload_session=true works cleanly across get/list/zip,
+    and first uploaded file is auto-marked is_primary=True."""
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "summary": "Binary-only entry",
+                "is_public": True,
+                "files": [],
+                "request_upload_session": True,
+            },
+        )
+        assert created.status_code == 201, created.text
+        data = created.json()
+        slug = data["slug"]
+        assert data["files"] == []
+        assert data["upload_session"] is not None
+        upload_token = data["upload_session"]["upload_token"]
+
+        # 0-file compatibility: get_entry, list_entries, ZIP download
+        g = await client.get(f"/api/v1/entries/{slug}", headers=owner_headers)
+        assert g.status_code == 200
+        assert g.json()["files"] == []
+
+        lst = await client.get("/api/v1/entries", headers=owner_headers)
+        assert lst.status_code == 200
+        assert any(item["slug"] == slug for item in lst.json()["items"])
+
+        z = await client.get(f"/api/v1/entries/{slug}/download", headers=owner_headers)
+        assert z.status_code == 200
+
+        # Upload first binary files -> first file auto-marked is_primary=True
+        up = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {upload_token}"},
+            files=[
+                ("files", ("first.png", _PNG_BYTES, "image/png")),
+                ("files", ("second.jpg", _JPG_BYTES, "image/jpeg")),
+            ],
+            data={"finalize": "true"},
+        )
+        assert up.status_code == 200, up.text
+
+        g2 = await client.get(f"/api/v1/entries/{slug}", headers=owner_headers)
+        assert g2.status_code == 200
+        by_name = {f["filename"]: f for f in g2.json()["files"]}
+        assert by_name["first.png"]["is_primary"] is True
+        assert by_name["second.jpg"]["is_primary"] is False
+
+
+@pytest.mark.asyncio
+async def test_upload_session_security_auth_limits_and_error_matrix(tmp_path: Path):
+    """Verify 403/404/409/410/413/422/429 matrix, max 3 active sessions, cross-entry isolation,
+    forbidden fields, traversal, duplicate path, and cloud HTTPS enforcement."""
+    app, owner, _other, owner_headers, other_headers = _setup_app(tmp_path)
+    from recteon.services.apikey_service import get_apikey_service
+    raw_ro_key = get_apikey_service(app).create_api_key(user_id=owner.id, name="ro", scopes=["read"]).key
+    ro_headers = {"Authorization": f"Bearer {raw_ro_key}"}
+
+    async with _client(app) as client:
+        c1 = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={"summary": "Entry A", "files": [{"filename": "seed.txt", "content": "a"}]},
+        )
+        c2 = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={"summary": "Entry B", "files": [{"filename": "seed.txt", "content": "b"}]},
+        )
+        slug_a = c1.json()["slug"]
+        slug_b = c2.json()["slug"]
+
+        # Read-only API key -> 403
+        ro_create = await client.post(f"/api/v1/entries/{slug_a}/upload-sessions", headers=ro_headers)
+        assert ro_create.status_code == 403
+
+        # Non-owner -> 404/403
+        other_create = await client.post(f"/api/v1/entries/{slug_a}/upload-sessions", headers=other_headers)
+        assert other_create.status_code in (403, 404)
+
+        # Invalid token -> 404
+        bad_tok = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": "Bearer rctn_up_does_not_exist"},
+            files=[("files", ("a.png", _PNG_BYTES, "image/png"))],
+        )
+        assert bad_tok.status_code == 404
+
+        # Max 3 active sessions per entry; 4th -> 409
+        sessions = []
+        for _ in range(3):
+            r = await client.post(
+                f"/api/v1/entries/{slug_a}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 2},
+            )
+            assert r.status_code == 201
+            sessions.append(r.json())
+
+        fourth = await client.post(f"/api/v1/entries/{slug_a}/upload-sessions", headers=owner_headers)
+        assert fourth.status_code == 409
+
+        tok0 = sessions[0]["upload_token"]
+        tok1 = sessions[1]["upload_token"]
+        tok2 = sessions[2]["upload_token"]
+
+        # Revoke session 0 -> 410 Gone
+        rev = await client.delete(
+            f"/api/v1/entries/{slug_a}/upload-sessions/{sessions[0]['session_id']}",
+            headers=owner_headers,
+        )
+        assert rev.status_code == 200
+        assert rev.json()["status"] == "revoked"
+        rev_use = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok0}"},
+            files=[("files", ("x.png", _PNG_BYTES, "image/png"))],
+        )
+        assert rev_use.status_code == 410
+
+        # Expire session 1 in DB -> 410 Gone
+        with Session(app.state.engine) as db:
+            row = db.exec(select(UploadSession).where(UploadSession.id == sessions[1]["session_id"])).first()
+            row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+            db.add(row)
+            db.commit()
+        exp_use = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok1}"},
+            files=[("files", ("x.png", _PNG_BYTES, "image/png"))],
+        )
+        assert exp_use.status_code == 410
+
+        # Forbidden mutation fields -> 422
+        forb = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("ok.png", _PNG_BYTES, "image/png"))],
+            data={"is_primary": "true"},
+        )
+        assert forb.status_code == 422
+
+        # Path traversal -> 403
+        trav = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("../evil.png", _PNG_BYTES, "image/png"))],
+        )
+        assert trav.status_code == 403
+
+        # Duplicate path -> 409
+        dup = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("seed.txt", b"conflict", "text/plain"))],
+        )
+        assert dup.status_code == 409
+
+        # Pre-parse oversized Content-Length -> 413
+        oversized = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={
+                "Authorization": f"Bearer {tok2}",
+                "Content-Type": "multipart/form-data; boundary=----x",
+                "Content-Length": str(app.state.config.limits.max_entry_size + 5 * 1024 * 1024),
+            },
+            content=b"",
+        )
+        assert oversized.status_code == 413
+
+        # Exhaust max_requests=2 -> 3rd returns 429
+        u1 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("r1.png", _PNG_BYTES, "image/png"))],
+        )
+        assert u1.status_code == 200
+        u2 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("r2.png", _PNG_BYTES, "image/png"))],
+        )
+        assert u2.status_code == 200
+        u3 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers={"Authorization": f"Bearer {tok2}"},
+            files=[("files", ("r3.png", _PNG_BYTES, "image/png"))],
+        )
+        assert u3.status_code == 429
+
+        # Cross-entry isolation: Entry B still has only seed.txt
+        gb = await client.get(f"/api/v1/entries/{slug_b}", headers=owner_headers)
+        assert [f["filename"] for f in gb.json()["files"]] == ["seed.txt"]
+
+        # Cloud HTTPS enforcement: plain HTTP on non-localhost host -> 403, X-Forwarded-Proto: https -> passes check
+        app.state.config.mode = "cloud"
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://hub.example.com",
+        ) as cloud_client:
+            plain_http = await cloud_client.post(
+                "/api/v1/upload-sessions/complete",
+                headers={"Authorization": f"Bearer {tok2}"},
+            )
+            assert plain_http.status_code == 403
+
+            https_fwd = await cloud_client.post(
+                "/api/v1/upload-sessions/complete",
+                headers={
+                    "Authorization": f"Bearer {tok2}",
+                    "X-Forwarded-Proto": "https",
+                },
+            )
+            assert https_fwd.status_code == 200
+            assert https_fwd.json()["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_upload_session_idempotency_and_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Active session Idempotency-Key replays 200, mismatches 409, terminal returns 410;
+    mid-batch disk failure leaves zero residue and does not consume request_count."""
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        c = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={"summary": "Idem & rollback", "files": [{"filename": "seed.txt", "content": "ok"}]},
+        )
+        slug = c.json()["slug"]
+        entry_id = c.json()["id"]
+        entry_dir = app.state.entry_service.storage.get_entry_data_dir(entry_id)
+
+        s = await client.post(
+            f"/api/v1/entries/{slug}/upload-sessions",
+            headers=owner_headers,
+            json={"max_requests": 5},
+        )
+        tok = s.json()["upload_token"]
+
+        # Idempotent upload + replay + mismatch
+        h = {"Authorization": f"Bearer {tok}", "Idempotency-Key": "up-idem-1"}
+        r1 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers=h,
+            files=[("files", ("one.png", _PNG_BYTES, "image/png"))],
+        )
+        assert r1.status_code == 200
+        r2 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers=h,
+            files=[("files", ("one.png", _PNG_BYTES, "image/png"))],
+        )
+        assert r2.status_code == 200
+        assert r2.json() == r1.json()
+
+        r3 = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers=h,
+            files=[("files", ("one.png", _PNG_BYTES + b"diff", "image/png"))],
+        )
+        assert r3.status_code == 409
+
+        # Mid-batch disk failure rolls back file #1 and preserves remaining_requests
+        orig_write = app.state.entry_service.storage.write_file
+        state = {"n": 0}
+
+        def _flaky_write(entry_id: int, filename: str, content: bytes, file_path: str | None = None):
+            state["n"] += 1
+            if state["n"] == 2:
+                raise OSError("Simulated mid-batch disk failure")
+            return orig_write(entry_id=entry_id, filename=filename, content=content, file_path=file_path)
+
+        monkeypatch.setattr(app.state.entry_service.storage, "write_file", _flaky_write)
+
+        with pytest.raises(OSError, match="Simulated mid-batch disk failure"):
+            await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[
+                    ("files", ("f1.png", _PNG_BYTES, "image/png")),
+                    ("files", ("f2.png", _PNG_BYTES, "image/png")),
+                ],
+                data={"paths": ["tmp/f1.png", "tmp/f2.png"]},
+            )
+
+        remaining_files = sorted(str(p.relative_to(entry_dir)) for p in entry_dir.rglob("*") if p.is_file())
+        assert remaining_files == ["one.png", "seed.txt"]
+
+        # Complete session -> replaying old Idempotency-Key MUST return 410 Gone
+        comp = await client.post(
+            "/api/v1/upload-sessions/complete",
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert comp.status_code == 200
+        after_term = await client.post(
+            "/api/v1/upload-sessions/files",
+            headers=h,
+            files=[("files", ("one.png", _PNG_BYTES, "image/png"))],
+        )
+        assert after_term.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_upload_session_concurrent_requests_respect_budget(tmp_path: Path):
+    """Concurrent uploads racing against max_requests never exceed session budget."""
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        c = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={"summary": "Concurrent session", "files": [{"filename": "seed.txt", "content": "ok"}]},
+        )
+        slug = c.json()["slug"]
+        s = await client.post(
+            f"/api/v1/entries/{slug}/upload-sessions",
+            headers=owner_headers,
+            json={"max_requests": 2},
+        )
+        tok = s.json()["upload_token"]
+
+        async def _upload(idx: int):
+            return await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", (f"c{idx}.png", _PNG_BYTES, "image/png"))],
+            )
+
+        resps = await asyncio.gather(*[_upload(i) for i in range(4)])
+        codes = [r.status_code for r in resps]
+        assert codes.count(200) == 2
+        assert codes.count(429) == 2

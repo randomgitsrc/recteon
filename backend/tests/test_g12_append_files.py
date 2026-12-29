@@ -496,3 +496,181 @@ async def test_append_idempotency_key_checks_payload_fingerprint(tmp_path: Path)
             files=[("files", ("note.txt", b"different-content", "text/plain"))],
         )
         assert mismatch.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_w0_idempotency_replay_enforces_write_scope_and_entry_status(tmp_path: Path):
+    """W0: Cached Idempotency-Key MUST NOT bypass read-only scope, archived, expired, or deleted checks."""
+    app, owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    from recteon.services.apikey_service import get_apikey_service
+    raw_ro_key = get_apikey_service(app).create_api_key(user_id=owner.id, name="ro-key", scopes=["read"]).key
+    ro_headers = {"Authorization": f"Bearer {raw_ro_key}"}
+
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "summary": "W0 status & scope guard",
+                "files": [{"filename": "seed.txt", "content": "seed"}],
+            },
+        )
+        assert created.status_code == 201
+        slug = created.json()["slug"]
+        entry_id = created.json()["id"]
+
+        idem_key = "w0-guard-key-1"
+        first = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("a.txt", b"hello-w0", "text/plain"))],
+        )
+        assert first.status_code == 200, first.text
+
+        # 1. Read-only API key with same Idempotency-Key -> 403 (must NOT replay cached 200)
+        ro_replay = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers={**ro_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("a.txt", b"hello-w0", "text/plain"))],
+        )
+        assert ro_replay.status_code == 403, ro_replay.text
+
+        # 2. Archived entry -> 409 (must NOT replay cached 200)
+        app.state.entry_service.update_entry(
+            slug=slug,
+            status=EntryStatus.ARCHIVED,
+            current_user_id=owner.id,
+        )
+        arch_replay = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("a.txt", b"hello-w0", "text/plain"))],
+        )
+        assert arch_replay.status_code == 409, arch_replay.text
+
+        # Restore active, then mark expired -> 409
+        app.state.entry_service.update_entry(
+            slug=slug,
+            status=EntryStatus.ACTIVE,
+            current_user_id=owner.id,
+        )
+        with Session(app.state.engine) as session:
+            row = session.exec(select(Entry).where(Entry.id == entry_id)).first()
+            row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+            session.add(row)
+            session.commit()
+
+        exp_replay = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("a.txt", b"hello-w0", "text/plain"))],
+        )
+        assert exp_replay.status_code == 409, exp_replay.text
+
+        # Clear expiry, delete entry -> 404
+        with Session(app.state.engine) as session:
+            row = session.exec(select(Entry).where(Entry.id == entry_id)).first()
+            row.expires_at = None
+            session.add(row)
+            session.commit()
+        del_resp = await client.delete(f"/api/v1/entries/{slug}", headers=owner_headers)
+        assert del_resp.status_code in (200, 204), del_resp.text
+
+        del_replay = await client.post(
+            f"/api/v1/entries/{slug}/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("a.txt", b"hello-w0", "text/plain"))],
+        )
+        assert del_replay.status_code == 404, del_replay.text
+
+
+@pytest.mark.asyncio
+async def test_w0_idempotency_bound_to_entry_id_not_reused_slug(tmp_path: Path):
+    """W0: Deleting an entry and recreating the same slug must NOT hit the old entry's cache."""
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        c1 = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "slug": "reused-w0-slug",
+                "summary": "First entry",
+                "files": [{"filename": "seed1.txt", "content": "one"}],
+            },
+        )
+        assert c1.status_code == 201, c1.text
+        id1 = c1.json()["id"]
+
+        idem_key = "w0-slug-reuse-key"
+        r1 = await client.post(
+            "/api/v1/entries/reused-w0-slug/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("shared.txt", b"payload-v1", "text/plain"))],
+        )
+        assert r1.status_code == 200
+        assert r1.json()["id"] == id1
+
+        # Hard-delete and remove tombstone so slug can be recreated cleanly with a new entry_id
+        await client.delete("/api/v1/entries/reused-w0-slug", headers=owner_headers)
+        from recteon.models import EntryTombstone
+
+        with Session(app.state.engine) as session:
+            tomb = session.exec(select(EntryTombstone).where(EntryTombstone.slug == "reused-w0-slug")).first()
+            if tomb:
+                session.delete(tomb)
+                session.commit()
+
+        c2 = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "slug": "reused-w0-slug",
+                "summary": "Second entry",
+                "files": [{"filename": "seed2.txt", "content": "two"}],
+            },
+        )
+        assert c2.status_code == 201, c2.text
+        id2 = c2.json()["id"]
+        assert id2 != id1
+
+        r2 = await client.post(
+            "/api/v1/entries/reused-w0-slug/files",
+            headers={**owner_headers, "Idempotency-Key": idem_key},
+            files=[("files", ("shared.txt", b"payload-v1", "text/plain"))],
+        )
+        assert r2.status_code == 200, r2.text
+        assert r2.json()["id"] == id2
+        assert any(f["filename"] == "seed2.txt" for f in r2.json()["files"])
+
+
+@pytest.mark.asyncio
+async def test_w0_concurrent_same_idempotency_key_succeeds_without_duplicate_error(tmp_path: Path):
+    """W0: Concurrent identical Idempotency-Key requests serialize and both return 200."""
+    import asyncio
+
+    app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/v1/entries",
+            headers=owner_headers,
+            json={
+                "summary": "W0 concurrent idem",
+                "files": [{"filename": "seed.txt", "content": "seed"}],
+            },
+        )
+        assert created.status_code == 201
+        slug = created.json()["slug"]
+        headers = {**owner_headers, "Idempotency-Key": "w0-concurrent-key-1"}
+
+        async def _send():
+            return await client.post(
+                f"/api/v1/entries/{slug}/files",
+                headers=headers,
+                files=[("files", ("concurrent.png", _PNG_BYTES, "image/png"))],
+            )
+
+        res1, res2 = await asyncio.gather(_send(), _send())
+        assert res1.status_code == 200, res1.text
+        assert res2.status_code == 200, res2.text
+        assert res1.json()["files"] == res2.json()["files"]
+        assert len(res1.json()["files"]) == 2
