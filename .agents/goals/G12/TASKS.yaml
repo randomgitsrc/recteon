@@ -87,7 +87,7 @@ tasks:
   - id: T124
     milestone: G12
     title: "W4 CI Gate & E2E: restore check-bundle-budget.mjs in ci.yml and add Desktop/Mobile Add Files Playwright E2E"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - .github/workflows/ci.yml
       - frontend/e2e/g12-add-files.spec.ts
