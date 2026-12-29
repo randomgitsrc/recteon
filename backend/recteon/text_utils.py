@@ -10,6 +10,10 @@ import logging
 
 import jieba
 
+# Suppress jieba's default DEBUG/INFO stderr banner ("Building prefix dict...")
+# so CLI `--json` output and parallel test runners are never polluted on first load.
+jieba.setLogLevel(logging.WARNING)
+
 logger = logging.getLogger(__name__)
 
 _jieba_loaded = False
