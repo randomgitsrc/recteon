@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "goal_id": "G12",
+  "obligations": {
+    "G12-C1": {
+      "criterion": "Harden backend/recteon/services/entry/lifecycle.py update_entry(add_files) to enforce max_entry_files (50) and max_entry_size (100 MB), roll back newly written disk files with zero residue on batch error, reject appending to ARCHIVED or expired entries, preserve concurrent quota consistency, unique/anti-traversal paths, non-overwrite of is_primary, share safety, and audit logging; expose owner-only POST /api/v1/entries/{slug}/files (multipart/form-data, entries_write rate limit, optional Idempotency-Key) reusing update_entry.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G12-C2": {
+      "criterion": "Add owner-only AddFilesDialog (reusing FileDropZone) to EntryDetailView for active non-expired entries supporting multi-image/binary drag-and-drop, optional subdirectory prefix, upload progress & error retry, real-time file tree/preview refresh without page reload, and /{slug}?action=upload deep-link with query cleanup (silently ignored for non-owners).",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G12-C3": {
+      "criterion": "Remove global unauthenticated app.use(express.json()) in packages/mcp-server/src/server.ts; enforce isValidOrigin and authenticate() on /mcp before parsing JSON with configurable MCP_JSON_BODY_LIMIT, return structured JSON 413 without leaking stack traces, and document full-chain body/timeout limits across client, deploy/Caddyfile, client.ts 30s timeout, and FastAPI backend.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G12-C4": {
+      "criterion": "Keep MCP tool surface minimal (no update_entry tool); return fallback upload link <publicUrl>/<slug>?action=upload in create_entry output and codify the UTF-8-only honest-delivery redline in createEntry.ts description forbidding fake/placeholder/low-fidelity HTML or SVG stand-ins for missing binary assets.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    },
+    "G12-C5": {
+      "criterion": "Restore frontend check-bundle-budget.mjs gate in .github/workflows/ci.yml (frontend-build and e2e jobs), add Desktop & Mobile Playwright E2E coverage for Add Files / ?action=upload, and verify full pytest, ruff, vitest, frontend build+budget, MCP tests, Playwright E2E, and cloud-stack-verify green.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "independent": true
+    }
+  }
+}
