@@ -90,6 +90,8 @@ def _parse_github_origin_slug(repo_root: Path) -> str:
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError:
@@ -113,6 +115,8 @@ def _github_api_get_page(
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
                 check=False,
             )
@@ -400,7 +404,7 @@ def discover_inputs(
             by_id[sid] = {
                 "source_id": sid,
                 "source_type": "design_doc",
-                "revision": hashlib.sha256(raw_bytes).hexdigest()[:16],
+                "revision": hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n").replace(b"\r", b"\n") if b"\x00" not in raw_bytes else raw_bytes).hexdigest()[:16],
                 "source_ref": rel_path,
                 "title": title,
                 "body": "",
@@ -615,7 +619,7 @@ def compute_project_decision(
     res["github_discovery_effective"] = effective_fetch_github
     res["configured_github_repo"] = configured_github_repo
     pd_cfg = _PROTO.load_config(repo_root)
-    pd_exp_branch = str(pd_cfg.get("integration_branch") or "dev/auto-dev").strip()
+    pd_exp_branch = config_policy.resolve_effective_integration_branch(repo_root, pd_cfg)
     pd_tasks_path = _PROTO._resolve_goal_dir(repo_root) / "TASKS.yaml"
     pd_goal_id = str(lock_view_pd.get("goal_id") or "") if isinstance(lock_view_pd, dict) else ""
     if not pd_goal_id and pd_tasks_path.is_file():
@@ -673,6 +677,22 @@ def _compute_project_decision_core(
 
     if not allow_any_branch:
         br_ok, cur_br, exp_br = _PROTO.check_integration_branch(repo_root)
+        _pd_cfg_br = _PROTO.load_config(repo_root)
+        _def_br = str(_pd_cfg_br.get("default_branch") or "main").strip()
+        _cur_gids_pd = state_store.list_current_goal_ids(state_store.load_coordination(repo_root))
+        if not br_ok and cur_br == _def_br and state_store.is_unified_state(repo_root) and not _cur_gids_pd:
+            return {
+                "project_action": "IDLE",
+                "mode": policy["mode"],
+                "authorization_ref": policy["authorization_ref"],
+                "reason": f"On neutral default branch {_def_br!r} with no active Goal; ready to start an on-demand Goal branch (dev/goal/<goal_id>).",
+                "next": {
+                    "decision": "IDLE",
+                    "current_branch": cur_br,
+                    "expected_branch": cur_br,
+                    "reason": "Idle neutral main; start a Goal branch on demand.",
+                },
+            }
         if not br_ok:
             reason_br = f"Current branch {cur_br!r} != configured integration_branch {exp_br!r}."
             return {
@@ -793,7 +813,10 @@ def _compute_project_decision_core(
         )
         queued_sources = [
             sid for sid, rec in pstate.get("sources", {}).items()
-            if isinstance(rec, dict) and rec.get("disposition") == "queued_next"
+            if isinstance(rec, dict)
+            and rec.get("disposition") == "queued_next"
+            and not rec.get("awaiting_clarification")
+            and not rec.get("blocked")
         ]
         discovery = discover_inputs(
             repo_root,
@@ -889,13 +912,24 @@ def cmd_triage_input(
     deduplicated = False
     reopened = False
 
+    clarification_eval = evaluate_single_clarification_resume(
+        existing if isinstance(existing, dict) else ({"revision": revision, "disposition": disposition} if disposition == "needs_clarification" else None),
+        incoming_revision=revision,
+        clarification_resolved=(disposition != "needs_clarification"),
+    )
+    clarification_action = str(clarification_eval.get("action") or "PROCEED_NEW")
+
     if isinstance(existing, dict):
-        if existing.get("revision") == revision and existing.get("disposition") == disposition:
+        if clarification_action == "WAIT_WITHOUT_REASK" and disposition == "needs_clarification":
+            deduplicated = True
+        elif existing.get("revision") == revision and existing.get("disposition") == disposition:
             deduplicated = True
         elif existing.get("revision") != revision:
             reopened = True
 
     if not deduplicated:
+        is_needs_clarification = disposition == "needs_clarification"
+        prev_asked = bool(isinstance(existing, dict) and existing.get("clarification_asked"))
         pstate["sources"][source_id] = {
             "source_type": source_type,
             "revision": revision,
@@ -904,6 +938,8 @@ def cmd_triage_input(
             "disposition": disposition,
             "goal_id": goal_id,
             "rationale": rationale,
+            "awaiting_clarification": is_needs_clarification,
+            "clarification_asked": True if (is_needs_clarification and (clarification_eval.get("ask_clarification") or prev_asked)) else (False if clarification_eval.get("auto_resume") else prev_asked),
             "updated_at": _PROTO._format_iso_utc(now_utc),
         }
         save_project_state(repo_root, pstate)
@@ -914,6 +950,9 @@ def cmd_triage_input(
         "disposition": disposition,
         "deduplicated": deduplicated,
         "reopened_by_new_revision": reopened,
+        "clarification_action": clarification_action,
+        "ask_clarification": bool(clarification_eval.get("ask_clarification")),
+        "auto_resume": bool(clarification_eval.get("auto_resume")),
     }
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -995,7 +1034,9 @@ def _writeback_marker(wb_id: str) -> str:
 def _github_authenticated_json(repo_root: Path, *args: str) -> dict[str, Any]:
     proc = subprocess.run(
         ["gh", "api", "--hostname", "github.com", *args],
-        cwd=repo_root, capture_output=True, text=True, timeout=15, check=False,
+        cwd=repo_root, capture_output=True, text=True,
+        encoding="utf-8",
+        errors="replace", timeout=15, check=False,
     )
     if proc.returncode != 0:
         raise OSError((proc.stderr or "Authenticated GitHub API request failed.").strip())
@@ -1017,7 +1058,9 @@ def cmd_check_harness_context(repo_root: Path) -> int:
         try:
             status = subprocess.run(
                 [gh, "auth", "status", "--hostname", "github.com"],
-                cwd=repo_root, capture_output=True, text=True, timeout=5, check=False,
+                cwd=repo_root, capture_output=True, text=True,
+                encoding="utf-8",
+                errors="replace", timeout=5, check=False,
             )
             credential_detected = "You are not logged into any GitHub hosts" not in status.stderr
         except (OSError, subprocess.SubprocessError):
@@ -1034,7 +1077,7 @@ def cmd_check_harness_context(repo_root: Path) -> int:
 def _github_writeback_head(repo_root: Path, expected: str = "") -> str:
     """Require the integration checkout to match the live, named authority."""
     branch = auto_exec._git_current_branch(repo_root)
-    configured_branch = str(config_policy.load_config(repo_root).get("integration_branch") or "")
+    configured_branch = config_policy.resolve_effective_integration_branch(repo_root)
     head = auto_exec._git_head_sha(repo_root)
     if not head or not branch or branch != configured_branch or (expected and head != expected):
         raise WritebackPrecheckError("WRITEBACK_AUTHORITY_CONFLICT: expected the current integration HEAD.")
@@ -1281,6 +1324,35 @@ def cmd_execute_writeback(
         if delivery_state:
             record["delivery_state"] = delivery_state
 
+    host_backend = resolve_host_neutral_backend(
+        repo_root,
+        offline=(not raw_sink or raw_sink.lower() in {"offline", "none"}),
+    )
+    pr_closure_eval: dict[str, Any] | None = None
+    src_meta = pstate["sources"].get(record["source_id"]) if isinstance(pstate.get("sources"), dict) else None
+    if isinstance(src_meta, dict) and ("merged_to_branch" in src_meta or "authorized_target_branch" in src_meta):
+        pr_closure_eval = evaluate_pr_native_closure(
+            pr_merged=bool(src_meta.get("pr_merged", False)),
+            merged_to_branch=str(src_meta.get("merged_to_branch") or ""),
+            authorized_target_branch=str(src_meta.get("authorized_target_branch") or config_policy.resolve_effective_integration_branch(repo_root, policy) or ""),
+            checks_passed=bool(src_meta.get("checks_passed", False)),
+            pre_authorized_merge=bool(src_meta.get("pre_authorized_merge", False)),
+            branch_protection_allows_auto_merge=bool(src_meta.get("branch_protection_allows_auto_merge", False)),
+            has_existing_pr=bool(src_meta.get("has_existing_pr", False)),
+            is_review_feedback=bool(src_meta.get("is_review_feedback", False)),
+        )
+        if record["delivery_state"] in {"merged", "completed"} and not pr_closure_eval["can_close_source"]:
+            msg = f"PREMATURE_SOURCE_CLOSE_BLOCKED: {pr_closure_eval['reason']}"
+            payload = {
+                "wb_id": wb_id,
+                "status": "blocked",
+                "host_backend": host_backend,
+                "pr_closure_eval": pr_closure_eval,
+                "error": msg,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2) if as_json else f"[proto] FAIL: {msg}")
+            return 1
+
     delivery_record = {
         "wb_id": wb_id,
         "source_id": record["source_id"],
@@ -1288,9 +1360,12 @@ def cmd_execute_writeback(
         "goal_id": record["goal_id"],
         "candidate": record["candidate"],
         "delivery_state": record["delivery_state"],
+        "host_backend": host_backend,
         "body": body,
         "written_at": written_at,
     }
+    if pr_closure_eval is not None:
+        delivery_record["pr_closure_eval"] = pr_closure_eval
 
     if dry_run:
         preview = {
@@ -1298,6 +1373,7 @@ def cmd_execute_writeback(
             "dry_run": True,
             "skipped_already_completed": False,
             "sink": raw_sink,
+            "host_backend": host_backend,
             "record": delivery_record,
         }
         if as_json:
@@ -1549,3 +1625,122 @@ def cmd_execute_writeback(
             f"(attempts={record['attempts']}, sink={sink_label})"
         )
     return 0
+
+# ==============================================================================
+# V517-C3: PR-native closure, autonomous merge, clarification, and host neutrality
+# ==============================================================================
+
+_HOST_ADAPTER_MODES = ("github", "gitea", "bare_git", "offline")
+
+
+def evaluate_pr_native_closure(
+    *,
+    pr_merged: bool,
+    merged_to_branch: str,
+    authorized_target_branch: str,
+    checks_passed: bool = False,
+    pre_authorized_merge: bool = False,
+    branch_protection_allows_auto_merge: bool = False,
+    has_existing_pr: bool = False,
+    is_review_feedback: bool = False,
+) -> dict[str, Any]:
+    """Evaluate PR-native delivery, in-place review feedback, autonomous merge, and closing eligibility.
+
+    Strictly forbids emitting closing keywords/state until verified merge into the authorized target branch.
+    Allows autonomous merge without extra fixed human approval when pre-authorized, checks pass,
+    and branch protection allows it.
+    """
+    target = str(authorized_target_branch or "").strip()
+    merged_br = str(merged_to_branch or "").strip()
+    verified_target_merge = bool(pr_merged and target and merged_br == target)
+
+    if verified_target_merge:
+        return {
+            "can_close_source": True,
+            "can_auto_merge": False,
+            "delivery_action": "CLOSE_AFTER_VERIFIED_MERGE",
+            "in_place_pr_update": False,
+            "reason": f"PR verified merged to authorized target branch {target!r}.",
+        }
+
+    if is_review_feedback and has_existing_pr:
+        return {
+            "can_close_source": False,
+            "can_auto_merge": False,
+            "delivery_action": "UPDATE_EXISTING_PR_IN_PLACE",
+            "in_place_pr_update": True,
+            "reason": "Address PR review feedback in-place on the existing PR branch/thread without opening a duplicate PR.",
+        }
+
+    if pre_authorized_merge and checks_passed and branch_protection_allows_auto_merge and not pr_merged:
+        return {
+            "can_close_source": False,
+            "can_auto_merge": True,
+            "delivery_action": "AUTO_MERGE_AUTHORIZED_PR",
+            "in_place_pr_update": has_existing_pr,
+            "reason": "Pre-authorized autonomous merge allowed: checks passed and branch protection permits merge.",
+        }
+
+    return {
+        "can_close_source": False,
+        "can_auto_merge": False,
+        "delivery_action": "AWAIT_MERGE_OR_AUTHORIZATION",
+        "in_place_pr_update": has_existing_pr,
+        "reason": "Source must remain open until PR is verified merged into the authorized target branch.",
+    }
+
+
+def evaluate_single_clarification_resume(
+    source_record: dict[str, Any] | None,
+    *,
+    incoming_revision: str,
+    clarification_resolved: bool = False,
+) -> dict[str, Any]:
+    """Ensure blocked demands ask at most one focused clarification and auto-resume on new revision."""
+    if not isinstance(source_record, dict):
+        return {"action": "PROCEED_NEW", "ask_clarification": False, "auto_resume": False}
+    prev_rev = str(source_record.get("revision") or "").strip()
+    new_rev = str(incoming_revision or "").strip()
+    awaiting = bool(source_record.get("awaiting_clarification") or source_record.get("disposition") == "needs_clarification")
+    already_asked = bool(source_record.get("clarification_asked"))
+
+    if awaiting:
+        if clarification_resolved or (new_rev and new_rev != prev_rev):
+            return {"action": "AUTO_RESUME", "ask_clarification": False, "auto_resume": True}
+        if already_asked:
+            return {"action": "WAIT_WITHOUT_REASK", "ask_clarification": False, "auto_resume": False}
+        return {"action": "ASK_SINGLE_CLARIFICATION", "ask_clarification": True, "auto_resume": False}
+
+    if prev_rev and new_rev == prev_rev:
+        return {"action": "DEDUPLICATE", "ask_clarification": False, "auto_resume": False}
+    return {"action": "PROCEED_UPDATED", "ask_clarification": False, "auto_resume": False}
+
+
+def resolve_host_neutral_backend(repo_root: Path, *, offline: bool = False) -> str:
+    """Detect hosting backend neutrally across github, gitea, bare_git, and offline."""
+    if offline:
+        return "offline"
+    policy = _load_project_policy(repo_root)
+    input_sources = policy.get("input_sources") or {}
+    if isinstance(input_sources, dict):
+        if input_sources.get("github_enabled") or _parse_github_origin_slug(repo_root):
+            return "github"
+        if input_sources.get("gitea_enabled") or input_sources.get("gitea_repo"):
+            return "gitea"
+    orig_proc = subprocess.run(
+        ["git", "config", "--get", "remote.origin.url"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    orig_url = (orig_proc.stdout or "").strip() if orig_proc.returncode == 0 else ""
+    if not orig_url:
+        return "offline"
+    if "github.com" in orig_url.lower():
+        return "github"
+    if "gitea" in orig_url.lower():
+        return "gitea"
+    return "bare_git"

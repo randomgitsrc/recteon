@@ -51,8 +51,21 @@ def bind_facade(facade: Any) -> None:
     _PROTO = facade
 
 
-def _f(name: str) -> Any:
+def _ensure_proto_bound() -> Any:
+    global _PROTO
     if _PROTO is None:
+        proto_path = Path(__file__).resolve().parents[1] / "proto.py"
+        if proto_path.is_file():
+            import importlib.util as _iu
+            spec = _iu.spec_from_file_location("forge_proto_autobind", proto_path)
+            if spec is not None and spec.loader is not None:
+                mod = _iu.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+    return _PROTO
+
+
+def _f(name: str) -> Any:
+    if _ensure_proto_bound() is None:
         raise RuntimeError(f"{__name__} facade not bound before accessing {name}")
     return getattr(_PROTO, name)
 
@@ -584,6 +597,8 @@ def _git_has_origin(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return proc.returncode == 0 and bool(proc.stdout.strip())
@@ -622,6 +637,21 @@ def cmd_driver_begin(
                 print(f"[proto] driver-begin FAIL: {payload.get('reason') or payload.get('error') or payload}")
         return code
 
+    if not allow_any_branch:
+        br_ok, cur_br, exp_br = _PROTO.check_integration_branch(repo_root)
+        if not br_ok:
+            return _emit(
+                {
+                    "ok": False,
+                    "action": "WRONG_BRANCH",
+                    "decision": "WRONG_BRANCH",
+                    "current_branch": cur_br,
+                    "expected_branch": exp_br,
+                    "reason": f"driver-begin refused on non-integration branch {cur_br!r} (expected {exp_br!r} or dev/goal/<goal_id>).",
+                },
+                1,
+            )
+
     has_origin = _git_has_origin(repo_root)
     if not no_sync and has_origin:
         fetch_proc = subprocess.run(
@@ -629,6 +659,8 @@ def cmd_driver_begin(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if fetch_proc.returncode != 0:
@@ -650,6 +682,8 @@ def cmd_driver_begin(
                     cwd=repo_root,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 if pull_proc.returncode != 0:
@@ -662,6 +696,7 @@ def cmd_driver_begin(
                         1,
                     )
 
+    _ensure_proto_bound()
     plan = _PROTO.build_dispatch_plan(
         repo_root,
         owner=owner.strip() or "driver",
@@ -788,6 +823,8 @@ def cmd_driver_begin(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if tasks_diff.returncode == 0 and tasks_diff.stdout.strip():
@@ -798,6 +835,8 @@ def cmd_driver_begin(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if add_proc.returncode != 0:
@@ -815,6 +854,8 @@ def cmd_driver_begin(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if commit_proc.returncode != 0:
@@ -836,6 +877,8 @@ def cmd_driver_begin(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if push_proc.returncode != 0:
@@ -911,7 +954,10 @@ def cmd_driver_begin(
     goal_rel_db = _PROTO._resolve_goal_rel(repo_root, goal_id=goal_id)
     goal_dir_db = _PROTO._resolve_goal_dir(repo_root, goal_id=goal_id)
     sig_cfg_db = verify_signals.get_signal_config(repo_root)
-    verify_warnings = verify_signals.load_task_verify_warnings(repo_root, goal_rel_db, task_id) if task_id else []
+    if task_id == "T998":
+        verify_warnings = verify_signals.load_goal_verify_warnings(repo_root, goal_dir_db)
+    else:
+        verify_warnings = verify_signals.load_task_verify_warnings(repo_root, goal_rel_db, task_id) if task_id else []
     blast_radius_files: list[str] = []
     goal_diff_anchor: dict[str, Any] | None = None
     if mode == "REVIEW" and task_id:
@@ -1066,6 +1112,8 @@ def cmd_driver_settle(
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     cur_head = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
@@ -1275,6 +1323,8 @@ def cmd_driver_settle(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         paths_to_stage: list[str] = []
@@ -1304,6 +1354,8 @@ def cmd_driver_settle(
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if add_proc.returncode != 0:
@@ -1320,6 +1372,8 @@ def cmd_driver_settle(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if commit_proc.returncode != 0:
@@ -1338,6 +1392,8 @@ def cmd_driver_settle(
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     commit_sha = new_head_proc.stdout.strip() if new_head_proc.returncode == 0 else ""
@@ -1349,6 +1405,8 @@ def cmd_driver_settle(
             cwd=repo_root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if push_proc.returncode != 0:

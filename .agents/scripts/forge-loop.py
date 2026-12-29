@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -34,7 +35,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import proto  # noqa: E402
-from forge_lib import auto_exec, config_policy, coordination  # noqa: E402
+from forge_lib import auto_exec, config_policy, coordination, verify_signals  # noqa: E402
 
 SUPPORTED_NATIVE_HARNESSES = ("codex", "claude", "opencode")
 KNOWN_HARNESSES = ("codex", "claude", "opencode", "dsh", "custom")
@@ -46,21 +47,91 @@ def _has_origin(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return proc.returncode == 0 and bool(proc.stdout.strip())
 
 
 def _integration_branch(repo_root: Path) -> str:
-    cfg_path = repo_root / ".agents/config.json"
-    if cfg_path.is_file():
-        try:
-            data = json.loads(cfg_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("integration_branch"):
-                return str(data["integration_branch"]).strip()
-        except Exception:
-            pass
-    return "dev/auto-dev"
+    """Resolve concrete active integration branch via shared config_policy helper."""
+    return config_policy.resolve_effective_integration_branch(repo_root)
+
+
+def evaluate_cross_round_stall(
+    prev_fingerprint: tuple[str, str, str, str, int] | None,
+    curr_fingerprint: tuple[str, str, str, str, int],
+    consecutive_stalls: int,
+    max_stall_rounds: int = 3,
+) -> tuple[bool, int, str]:
+    """Return (should_stop, updated_stalls, reason_code) for cross-round no-progress detection."""
+    if max_stall_rounds <= 0:
+        return False, 0, "DISABLED"
+    if prev_fingerprint == curr_fingerprint:
+        updated = consecutive_stalls + 1
+        if updated >= max_stall_rounds:
+            return True, updated, "CROSS_ROUND_STALL_STOP"
+        return False, updated, "STALL_COUNTING"
+    return False, 0, "PROGRESS"
+
+
+def _stall_state_path(repo_root: Path) -> Path:
+    return repo_root / ".tmp" / "forge-loop-stall-state.json"
+
+
+def _load_stall_state(repo_root: Path) -> tuple[tuple[str, str, str, str, int] | None, int]:
+    path = _stall_state_path(repo_root)
+    if not path.is_file():
+        return None, 0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None, 0
+        raw_fp = data.get("prev_round_fingerprint")
+        fp: tuple[str, str, str, str, int] | None = None
+        if isinstance(raw_fp, list) and len(raw_fp) == 5:
+            fp = (str(raw_fp[0]), str(raw_fp[1]), str(raw_fp[2]), str(raw_fp[3]), int(raw_fp[4]))
+        stalls = max(0, int(data.get("consecutive_stalls", 0) or 0))
+        return fp, stalls
+    except (OSError, ValueError, TypeError):
+        return None, 0
+
+
+def _save_stall_state(
+    repo_root: Path,
+    fingerprint: tuple[str, str, str, str, int],
+    consecutive_stalls: int,
+) -> None:
+    path = _stall_state_path(repo_root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "prev_round_fingerprint": list(fingerprint),
+            "consecutive_stalls": int(consecutive_stalls),
+            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def _compute_progress_fingerprint(
+    repo_root: Path,
+    project_action: str,
+    task_id: str,
+    decision: str,
+    pending_inputs_count: int,
+) -> tuple[str, str, str, str, int]:
+    """Compute stall fingerprint from effective product state rather than bare administrative HEAD."""
+    try:
+        from forge_lib import auto_exec as _ae
+        progress_token = str(_ae.compute_product_tree_digest(repo_root) or "")
+    except Exception:
+        progress_token = _git_head_sha(repo_root)
+    return (progress_token, project_action, task_id, decision, int(pending_inputs_count))
 
 
 def _git_head_sha(repo_root: Path) -> str:
@@ -69,6 +140,8 @@ def _git_head_sha(repo_root: Path) -> str:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return proc.stdout.strip() if proc.returncode == 0 else ""
@@ -81,6 +154,8 @@ def _sync_integration(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     active = cur.stdout.strip() if cur.returncode == 0 else ""
@@ -91,6 +166,8 @@ def _sync_integration(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if f.returncode != 0:
@@ -100,6 +177,8 @@ def _sync_integration(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if m.returncode != 0:
@@ -110,6 +189,8 @@ def _sync_integration(repo_root: Path) -> bool:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return bool(h1 and fh.returncode == 0 and h1 == fh.stdout.strip())
@@ -166,9 +247,10 @@ def preflight_harness(harness: str, harness_cmd: str, *, adapter: str = "") -> t
     if h not in KNOWN_HARNESSES and not cmd:
         return False, f"Unknown harness '{harness}'. Set FORGE_HARNESS_CMD for custom runners."
     if h in SUPPORTED_NATIVE_HARNESSES and not cmd and shutil.which(h) is None:
+        py_cmd = verify_signals.default_python_cmd()
         return False, (
             f"Harness CLI '{h}' not found in PATH. Install '{h}' (or another native CLI: {'/'.join(SUPPORTED_NATIVE_HARNESSES)}), "
-            "set FORGE_HARNESS_CMD, or use host-session Driver mode (`python3 .agents/scripts/proto.py driver-begin --owner <SLOT_ID> --json` + `driver-settle --json`)."
+            f"set FORGE_HARNESS_CMD, or use host-session Driver mode (`{py_cmd} .agents/scripts/proto.py driver-begin --owner <SLOT_ID> --json` + `driver-settle --json`)."
         )
     return True, ""
 
@@ -464,9 +546,11 @@ def _build_harness_argv(
     *,
     session_reuse: bool = False,
     native_session_id: str | None = None,
-) -> list[str]:
+) -> list[str] | str:
     if harness_cmd.strip():
-        return ["sh", "-c", harness_cmd]
+        if verify_signals.is_windows():
+            return harness_cmd
+        return verify_signals.build_shell_argv(harness_cmd)
     h = harness.strip().lower()
     sid = str(native_session_id or "").strip() or None
     if h == "codex":
@@ -491,42 +575,14 @@ def _build_harness_argv(
 
 
 def _terminate_process_group(proc: subprocess.Popen[Any], grace_secs: float = 5.0) -> None:
-    if proc.poll() is not None:
-        return
-    try:
-        pgid = os.getpgid(proc.pid)
-    except OSError:
-        pgid = -1
-    try:
-        if pgid > 0:
-            os.killpg(pgid, signal.SIGTERM)
-        else:
-            proc.terminate()
-    except OSError:
-        pass
-    deadline = time.monotonic() + max(0.2, grace_secs)
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            return
-        time.sleep(0.05)
-    try:
-        if pgid > 0:
-            os.killpg(pgid, signal.SIGKILL)
-        else:
-            proc.kill()
-    except OSError:
-        pass
-    try:
-        proc.wait(timeout=2.0)
-    except Exception:
-        pass
+    verify_signals.terminate_process_tree(proc, grace_secs=grace_secs)
 
 
 _MAX_CAPTURED_STDOUT_BYTES = 4 * 1024 * 1024
 
 
 def _run_harness_subprocess(
-    argv: list[str],
+    argv: list[str] | str,
     *,
     cwd: Path,
     env: dict[str, str],
@@ -537,16 +593,27 @@ def _run_harness_subprocess(
     capture_stdout: bool = False,
     merge_stderr: bool = False,
 ) -> tuple[int, bool, str]:
-    """Run harness in its own process group with clean SIGTERM->SIGKILL timeout and stop_event handling."""
-    proc = subprocess.Popen(
-        argv,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE if capture_stdout else None,
-        stderr=subprocess.STDOUT if (capture_stdout and merge_stderr) else None,
-        text=True if capture_stdout else False,
-        start_new_session=True,
-    )
+    """Run harness in its own process group with cross-platform timeout and stop_event handling."""
+    # contract: V518-C2
+    eff_win = verify_signals.is_windows()
+    child_env = dict(env)
+    child_env.setdefault("PYTHONIOENCODING", "utf-8")
+    popen_kwargs: dict[str, Any] = {
+        "cwd": cwd,
+        "env": child_env,
+        "stdout": subprocess.PIPE if capture_stdout else None,
+        "stderr": subprocess.STDOUT if (capture_stdout and merge_stderr) else None,
+        "text": True if capture_stdout else False,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if eff_win:
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        if isinstance(argv, str):
+            popen_kwargs["shell"] = True
+    else:
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(argv, **popen_kwargs)
     captured_chunks: list[str] = []
     captured_bytes = 0
     reader_thread: threading.Thread | None = None
@@ -828,6 +895,8 @@ def _run_parallel_batch(
                 ["git", "-C", str(repo_root), "worktree", "add", "--detach", str(wt), dispatch_base],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if add_wt.returncode != 0:
@@ -951,6 +1020,8 @@ def _run_parallel_batch(
                         ["git", "-C", str(wt), "status", "--porcelain"],
                         capture_output=True,
                         text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         check=False,
                     )
                     if not had_result and not (st.stdout or "").strip() and _git_head_sha(wt) == before_sha:
@@ -963,49 +1034,8 @@ def _run_parallel_batch(
 
                 result_file.unlink(missing_ok=True)
                 contract_file.unlink(missing_ok=True)
-                # Scoped staging in parallel worktree: authoritative files + task write_scope
-                grel = f".agents/goals/{gid}"
-                auth_set = {
-                    ".agents/coordination.json",
-                    f"{grel}/TASKS.yaml",
-                    f"{grel}/PROGRESS.jsonl",
-                    f"{grel}/HANDOFF.md",
-                    f"{grel}/RELEASE.json",
-                }
-                st_u = subprocess.run(
-                    ["git", "-C", str(wt), "status", "--porcelain", "-uall"],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                stage_paths: list[str] = []
-                for ln in (st_u.stdout or "").splitlines():
-                    if len(ln) < 4:
-                        continue
-                    code_xy = ln[:2]
-                    raw_f = ln[3:].strip()
-                    candidates: list[str] = []
-                    if " -> " in raw_f:
-                        old_p, new_p = raw_f.split(" -> ", 1)
-                        candidates.extend([old_p.strip().strip('"'), new_p.strip().strip('"')])
-                    else:
-                        candidates.append(raw_f.strip('"'))
-                    for rel_f in candidates:
-                        rel_norm = rel_f.replace("\\", "/")
-                        while rel_norm.startswith("./"):
-                            rel_norm = rel_norm[2:]
-                        if rel_norm in auth_set or rel_norm.startswith(f"{grel}/evidence/"):
-                            stage_paths.append(rel_f)
-                        elif spec["scope_list"] and any(proto._matches_glob(rel_norm, pat) for pat in spec["scope_list"]):
-                            stage_paths.append(rel_f)
-                        elif not spec["scope_list"] and code_xy != "??":
-                            stage_paths.append(rel_f)
-                if stage_paths:
-                    subprocess.run(
-                        ["git", "-C", str(wt), "add", "--", *list(dict.fromkeys(stage_paths))],
-                        capture_output=True,
-                        check=False,
-                    )
+                # Scoped staging in parallel worktree: shared authoritative + task write_scope helper
+                proto.coordination.stage_scoped_worktree_paths(wt, gid=gid, scope_list=spec["scope_list"])
                 if msg_file.is_file():
                     subprocess.run(
                         ["git", "-C", str(wt), "commit", "-F", str(msg_file)],
@@ -1042,7 +1072,8 @@ def _run_parallel_batch(
             wrc = results.get(uk, 1)
             if wrc == 0:
                 tx_id = f"tx-{gid}-{tid}-{lease_epoch}-{pid_tag}"
-                irc, _, _ = _capture_json_call(
+                orig_worker_sha = _git_head_sha(wt)
+                irc, idata, _ = _capture_json_call(
                     proto.cmd_integrate_unit,
                     wt,
                     goal_id=gid,
@@ -1060,6 +1091,47 @@ def _run_parallel_batch(
                 if irc == 0:
                     batch_ok += 1
                     continue
+                release_reason = "integrate_unit_failed"
+                preserved_ref = ""
+                fail_rc = irc or 1
+                if str(idata.get("code") or "") == "VERIFICATION_DIGEST_DRIFT" and idata.get("requires_reverify"):
+                    rev_ok, release_reason, preserved_ref, fail_rc = proto.coordination.reverify_and_integrate_unit(
+                        repo_root,
+                        wt=wt,
+                        gid=gid,
+                        tid=tid,
+                        uk=uk,
+                        w_owner=w_owner,
+                        lease_epoch=lease_epoch,
+                        tx_id=tx_id,
+                        branch=branch,
+                        scope_list=scope_list,
+                        orig_base_sha=spec["before_sha"],
+                        orig_worker_sha=orig_worker_sha,
+                    )
+                    if rev_ok:
+                        batch_ok += 1
+                        continue
+                else:
+                    preserved_ref = proto.coordination.preserve_worker_commit(
+                        repo_root,
+                        gid=gid,
+                        tid=tid,
+                        lease_epoch=lease_epoch,
+                        worker_sha=orig_worker_sha,
+                        wt=wt,
+                    )
+                if preserved_ref:
+                    print(
+                        f"[forge:driver] PARALLEL_UNIT_PRESERVED unit={uk} ref={preserved_ref} "
+                        f"commit={orig_worker_sha[:12]} reason={release_reason}"
+                    )
+                else:
+                    print(
+                        f"[forge:driver] PARALLEL_UNIT_PRESERVE_FAILED unit={uk} "
+                        f"commit={orig_worker_sha[:12]} reason={release_reason}",
+                        file=sys.stderr,
+                    )
                 _capture_json_call(
                     proto.cmd_release_unit,
                     repo_root,
@@ -1069,11 +1141,11 @@ def _run_parallel_batch(
                     lease_epoch=lease_epoch,
                     remote="origin",
                     branch=branch,
-                    reason="integrate_unit_failed",
+                    reason=release_reason,
                     as_json=True,
                 )
                 batch_fail += 1
-                first_fail_rc = first_fail_rc or (irc or 1)
+                first_fail_rc = first_fail_rc or fail_rc
             else:
                 reason = "harness_failed"
                 if wrc in (124, 137, 143):
@@ -1125,6 +1197,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--inputs-file", default=os.environ.get("FORGE_INPUTS_FILE", ""))
     p.add_argument("--fetch-github", action="store_true", default=os.environ.get("FORGE_FETCH_GITHUB", "0") in ("1", "true"))
     p.add_argument("--max-rounds", "--max-iterations", dest="max_rounds", type=int, default=int(os.environ.get("FORGE_MAX_ROUNDS", "50") or "50"))
+    p.add_argument("--max-stall-rounds", dest="max_stall_rounds", type=int, default=int(os.environ.get("FORGE_MAX_STALL_ROUNDS", "3") or "3"))
     p.add_argument("--once", action="store_true")
     p.add_argument("--sleep", dest="sleep_secs", type=float, default=float(os.environ.get("FORGE_SLEEP_SECS", "2") or "2"))
     p.add_argument("--timeout", "--harness-timeout", dest="harness_timeout", type=int, default=int(os.environ.get("FORGE_HARNESS_TIMEOUT", "0") or "0"))
@@ -1230,6 +1303,7 @@ def main(argv: list[str] | None = None) -> int:
     active_session: dict[str, str] | None = None
     last_harness_rc = 0
     consecutive_failures = 0
+    prev_round_fingerprint, consecutive_stalls = _load_stall_state(REPO_ROOT)
     round_num = 0
 
     try:
@@ -1282,6 +1356,28 @@ def main(argv: list[str] | None = None) -> int:
             effective_fetch_github = "1" if (args.fetch_github or gh_eff == "1") else "0"
             dispatch_base = str(d_data.get("base_sha") or "")
             dispatch_epoch = int(d_data.get("expected_epoch", 0) or 0)
+            if not args.dry_run:
+                round_fingerprint = _compute_progress_fingerprint(
+                    REPO_ROOT,
+                    project_action,
+                    task_id,
+                    decision,
+                    int(d_data.get("pending_inputs_count", 0) or 0),
+                )
+                should_stop, consecutive_stalls, stall_reason = evaluate_cross_round_stall(
+                    prev_round_fingerprint,
+                    round_fingerprint,
+                    consecutive_stalls,
+                    max_stall_rounds=args.max_stall_rounds,
+                )
+                prev_round_fingerprint = round_fingerprint
+                _save_stall_state(REPO_ROOT, round_fingerprint, consecutive_stalls)
+                if should_stop:
+                    print(
+                        f"[forge:driver] {stall_reason} {project_action} "
+                        f"(unchanged for {consecutive_stalls} rounds; task={task_id or '-'})"
+                    )
+                    return 4
             worker_owner = str(d_data.get("worker_owner") or args.owner)
             active_goal_id = str(d_data.get("active_goal_id") or d_data.get("goal_id") or "")
             rec = d_data.get("execution_recommendation") if isinstance(d_data.get("execution_recommendation"), dict) else {}

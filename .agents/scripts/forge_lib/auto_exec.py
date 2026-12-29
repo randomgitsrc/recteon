@@ -162,6 +162,8 @@ def _git_cmd(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -1341,6 +1343,8 @@ def compute_product_tree_digest(repo_root: Path, ref: str | None = None) -> str:
     and `git cat-file --batch` using the exact same canonical format so a clean commit's ref
     digest is 100% identical to the working-tree digest.
     """
+    _bin_ext = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".tar", ".whl", ".pyc", ".so", ".dll", ".exe"}
+    _norm_lf = lambda data, p: data if (Path(p).suffix.lower() in _bin_ext or b"\x00" in data) else data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     hasher = hashlib.sha256()
     if ref is not None and str(ref).strip().upper() != "WORKTREE":
         ref_str = str(ref).strip()
@@ -1397,15 +1401,8 @@ def compute_product_tree_digest(repo_root: Path, ref: str | None = None) -> str:
                 if mode == "120000":
                     hasher.update(b"L\0" + rel.encode("utf-8") + b"\0" + content + b"\0")
                 else:
-                    hasher.update(
-                        b"F\0"
-                        + rel.encode("utf-8")
-                        + b"\0"
-                        + str(size).encode("ascii")
-                        + b"\0"
-                        + content
-                        + b"\0"
-                    )
+                    norm = _norm_lf(content, rel)
+                    hasher.update(b"F\0" + rel.encode("utf-8") + b"\0" + str(len(norm)).encode("ascii") + b"\0" + norm + b"\0")
         return hasher.hexdigest()
 
     rel_paths: set[str] = set()
@@ -1443,11 +1440,8 @@ def compute_product_tree_digest(repo_root: Path, ref: str | None = None) -> str:
         if fp.is_symlink():
             hasher.update(b"L\0" + rel.encode("utf-8") + b"\0" + os.readlink(fp).encode("utf-8") + b"\0")
         elif fp.is_file():
-            hasher.update(b"F\0" + rel.encode("utf-8") + b"\0" + str(fp.stat().st_size).encode("ascii") + b"\0")
-            with fp.open("rb") as fh:
-                for chunk in iter(lambda: fh.read(65536), b""):
-                    hasher.update(chunk)
-            hasher.update(b"\0")
+            norm = _norm_lf(fp.read_bytes(), fp)
+            hasher.update(b"F\0" + rel.encode("utf-8") + b"\0" + str(len(norm)).encode("ascii") + b"\0" + norm + b"\0")
         else:
             hasher.update(b"D\0" + rel.encode("utf-8") + b"\0")
     return hasher.hexdigest()
@@ -1474,57 +1468,6 @@ _SHELL_WRAPPER_BINS = frozenset({"sh", "bash", "dash", "zsh"})
 _PYTHON_VALUE_FLAGS = frozenset({"-W", "-X", "-Q"})
 
 _PROTO_VALUE_FLAGS = frozenset({"--repo-root", "--goal-id"})
-
-def _split_and_only_segments(cmd: str) -> list[str] | None:
-    """Split on unquoted `&&` ONLY; return None if unquoted `;`, `||`, `|`, `&`, or newline appears."""
-    raw = str(cmd or "")
-    segments: list[str] = []
-    buf: list[str] = []
-    in_single = False
-    in_double = False
-    escape = False
-    i = 0
-    n = len(raw)
-    while i < n:
-        ch = raw[i]
-        if escape:
-            buf.append(ch)
-            escape = False
-            i += 1
-            continue
-        if ch == "\\" and not in_single:
-            buf.append(ch)
-            escape = True
-            i += 1
-            continue
-        if ch == "'" and not in_double:
-            in_single = not in_single
-            buf.append(ch)
-            i += 1
-            continue
-        if ch == '"' and not in_single:
-            in_double = not in_double
-            buf.append(ch)
-            i += 1
-            continue
-        if not in_single and not in_double:
-            if ch == "&" and i + 1 < n and raw[i + 1] == "&":
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
-                i += 2
-                continue
-            if ch in {";", "|", "&", "\n", "\r"}:
-                return None
-        buf.append(ch)
-        i += 1
-    if in_single or in_double:
-        return None
-    tail = "".join(buf).strip()
-    if tail:
-        segments.append(tail)
-    return segments
 
 def _split_all_shell_segments(cmd: str) -> list[str]:
     """Split a shell command at top-level (outside quotes and subshell parens) on `&&`, `||`, `;`, `|`, `&`, `\n`."""
@@ -1739,30 +1682,12 @@ def is_hygiene_or_meta_verify_cmd(cmd: str) -> bool:
     return _classify_verify_cmd(cmd) == "hygiene"
 
 def verify_cmd_subsumes(covering_cmd: str, target_cmd: str) -> bool:
-    """Return True when non-hygiene `covering_cmd` has no unsafe operators (`;`, `||`, `|`, `&`, newline) and equals or contains `target_cmd` as an exact `&&`-delimited segment."""
+    """Return True only when non-hygiene `covering_cmd` and `target_cmd` are verbatim identical after edge trimming."""
     cov = str(covering_cmd or "").strip()
     tgt = str(target_cmd or "").strip()
-    if not cov or not tgt:
+    if not cov or not tgt or is_hygiene_or_meta_verify_cmd(cov):
         return False
-    if is_hygiene_or_meta_verify_cmd(cov):
-        return False
-    cov_segs_raw = _split_and_only_segments(cov)
-    if cov_segs_raw is None:
-        return False
-    cov_norm = " ".join(cov.split())
-    tgt_norm = " ".join(tgt.split())
-    if cov_norm == tgt_norm:
-        return True
-    cov_segs = [" ".join(s.split()) for s in cov_segs_raw]
-    if tgt_norm in cov_segs:
-        return True
-    tgt_segs_raw = _split_and_only_segments(tgt)
-    if tgt_segs_raw and len(tgt_segs_raw) > 1 and len(tgt_segs_raw) <= len(cov_segs):
-        tgt_segs = [" ".join(s.split()) for s in tgt_segs_raw]
-        for i in range(len(cov_segs) - len(tgt_segs) + 1):
-            if cov_segs[i : i + len(tgt_segs)] == tgt_segs:
-                return True
-    return False
+    return cov == tgt
 
 def validate_verify_receipt(
     repo_root: Path,
@@ -1784,7 +1709,8 @@ def validate_verify_receipt(
     if not expected_cmd:
         return []
 
-    rel_receipt = f"{coordination.resolve_active_goal_rel(repo_root)}/evidence/verify-{tid}.json"
+    goal_rel = f".agents/goals/{str(goal_id).strip()}" if (str(goal_id or "").strip() and coordination.is_unified_state(repo_root)) else coordination.resolve_active_goal_rel(repo_root)
+    rel_receipt = f"{goal_rel}/evidence/verify-{tid}.json"
     effective_receipt_ref = ref if receipt_ref is None else receipt_ref
     if effective_receipt_ref is not None and str(effective_receipt_ref).strip().upper() != "WORKTREE":
         rref = str(effective_receipt_ref).strip()
@@ -1957,7 +1883,7 @@ def validate_verify_receipt(
                     f"re-run `python3 .agents/scripts/proto.py run-verify --task-id {tid}`)"
                 )
     from . import verify_signals
-    errors.extend(verify_signals.validate_receipt_signals(repo_root, receipt, tid))
+    errors.extend(verify_signals.validate_receipt_signals(repo_root, receipt, tid, ref=ref, base_ref=require_head_descendant_of, goal_rel=goal_rel))
     return errors
 
 # Re-exports from forge_lib.auto_metrics (backward compatibility)

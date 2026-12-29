@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import auto_exec, config_policy, coordination, hosting, research_evidence, state_store
+    from . import auto_exec, config_policy, coordination, hosting, research_evidence, state_store, verify_signals
 else:
     import importlib.util as _importlib_util
     from pathlib import Path as _Path
@@ -37,6 +37,7 @@ else:
         return _mod
 
     auto_exec = _load_sibling('auto_exec')
+    verify_signals = _load_sibling('verify_signals')
     config_policy = _load_sibling('config_policy')
     coordination = _load_sibling('coordination')
     hosting = _load_sibling('hosting')
@@ -71,6 +72,29 @@ def _release_record(repo_root: Path, name: str, *, goal_id: str | None = None) -
 
 def _release_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+RELEASE_PASS_VERDICT = "PASS"
+
+
+def validate_release_top_verdict(receipt: dict[str, Any]) -> list[str]:
+    """Validate the single authoritative top-level RELEASE.json quality verdict.
+
+    Goal lifecycle state (`ACCEPTED` / `COMPLETED`) is distinct from the
+    `RELEASE.json` quality verdict (`"PASS"`). Legacy receipts that omit the
+    top-level `verdict` key remain accepted for backward compatibility; whenever
+    `verdict` is present (including `None`, `""`, `"ACCEPTED"`, `"FAIL"`,
+    `"REJECT"`, or non-string values), it MUST equal `"PASS"`.
+    """
+    if "verdict" not in receipt:
+        return []
+    top_verdict = receipt.get("verdict")
+    if not isinstance(top_verdict, str) or top_verdict.strip().upper() != RELEASE_PASS_VERDICT:
+        return [
+            f"release: RELEASE.json top-level verdict must be {RELEASE_PASS_VERDICT!r} "
+            f"(distinct from Goal lifecycle state ACCEPTED); got {top_verdict!r}"
+        ]
+    return []
 
 def _release_artifact(
     repo_root: Path,
@@ -272,132 +296,7 @@ def _obligation_only_requires_hygiene(
             return False
     return True
 
-def _conservative_incremental_reuse_holds(
-    repo_root: Path,
-    task_obj: dict[str, Any],
-    rpath: Path,
-    candidate: str,
-) -> bool:
-    """Return True when zero scoped/dependency product files changed since receipt, or only unreferenced pure docs changed for a non-hygiene product task."""
-    write_scope = [str(x).strip() for x in (task_obj.get("write_scope") or []) if str(x).strip()]
-    try:
-        rdata = json.loads(rpath.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(rdata, dict):
-        return False
-    receipt_head_sha = str(rdata.get("head_sha") or "").strip()
-    receipt_digest = str(rdata.get("product_tree_digest") or "").strip()
-    if not receipt_head_sha or not receipt_digest or not re.fullmatch(r"[0-9a-f]{40}", receipt_head_sha):
-        return False
-    head_type = _release_git(repo_root, "cat-file", "-t", receipt_head_sha)
-    if head_type.returncode != 0 or head_type.stdout.strip() != b"commit":
-        return False
-
-    verified_ref = ""
-    try:
-        if auto_exec.compute_product_tree_digest(repo_root, ref=receipt_head_sha) == receipt_digest:
-            verified_ref = receipt_head_sha
-    except ValueError:
-        verified_ref = ""
-
-    if not verified_ref:
-        try:
-            rel_receipt = rpath.resolve().relative_to(repo_root.resolve()).as_posix()
-        except ValueError:
-            rel_receipt = ""
-        if rel_receipt:
-            log_proc = _release_git(repo_root, "log", "-n", "1", "--format=%H", candidate, "--", rel_receipt)
-            commit_sha = log_proc.stdout.decode("utf-8", errors="replace").strip() if log_proc.returncode == 0 else ""
-            if commit_sha and re.fullmatch(r"[0-9a-f]{40}", commit_sha):
-                try:
-                    if auto_exec.compute_product_tree_digest(repo_root, ref=commit_sha) == receipt_digest:
-                        verified_ref = commit_sha
-                except ValueError:
-                    verified_ref = ""
-
-    if not verified_ref:
-        return False
-    anc = _release_git(repo_root, "merge-base", "--is-ancestor", verified_ref, candidate)
-    if anc.returncode != 0:
-        return False
-
-    diff_proc = _release_git(
-        repo_root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", verified_ref, candidate, "--"
-    )
-    if diff_proc.returncode != 0:
-        return False
-    changed_product = [
-        p
-        for p in (os.fsdecode(raw) for raw in diff_proc.stdout.split(b"\0") if raw)
-        if p != ".agents" and not p.startswith(".agents/")
-    ]
-    if not changed_product:
-        return True
-
-    proto_cfg = _PROTO.load_config(repo_root).get("protocol") or {}
-    doc_only_globs = [str(g).strip() for g in (proto_cfg.get("doc_only_globs") or []) if str(g).strip()]
-    protected_docs = [
-        coordination._normalize_rel_path(str(x).strip())
-        for x in (proto_cfg.get("protected_docs") or [])
-        if str(x).strip()
-    ]
-    shared_norm = [
-        coordination._normalize_rel_path(x)
-        for x in coordination.DEFAULT_SHARED_CONTRACT_PATHS
-        if coordination._normalize_rel_path(x)
-    ]
-    norm_scope = [coordination._normalize_rel_path(x) for x in write_scope if coordination._normalize_rel_path(x)]
-    deps = (
-        coordination.extract_static_import_dependencies(repo_root, verified_ref, norm_scope)
-        | coordination.extract_static_import_dependencies(repo_root, candidate, norm_scope)
-    ) if norm_scope else set()
-
-    task_cmd = str(task_obj.get("verify_cmd") or "").strip()
-    task_cmd_l = task_cmd.lower()
-    is_non_hygiene_product_cmd = (
-        bool(task_cmd)
-        and not auto_exec.is_hygiene_or_meta_verify_cmd(task_cmd)
-        and not any(tok in task_cmd_l for tok in ("hygiene_check", "markdownlint", "mdl ", "vale ", "lychee", "doclint"))
-    )
-    task_touches_docs = any(
-        any(_PROTO._matches_glob(s, g) for g in doc_only_globs)
-        for s in norm_scope
-    )
-
-    all_pure_unreferenced_docs = bool(doc_only_globs)
-    for rel in changed_product:
-        norm_rel = coordination._normalize_rel_path(rel)
-        is_doc = any(_PROTO._matches_glob(norm_rel, g) for g in doc_only_globs)
-        is_protected = any(_PROTO._matches_glob(norm_rel, pd) or norm_rel == pd for pd in protected_docs)
-        is_shared_or_cfg = (
-            coordination._path_matches_any_scope(norm_rel, shared_norm)
-            or Path(norm_rel).name in coordination.BUILD_TEST_CONFIG_FILENAMES
-        )
-        is_referenced = (norm_rel in deps) or (
-            bool(norm_scope) and coordination._path_matches_any_scope(norm_rel, norm_scope)
-        )
-        if not is_doc or is_protected or is_shared_or_cfg or is_referenced:
-            all_pure_unreferenced_docs = False
-            break
-
-    if all_pure_unreferenced_docs and is_non_hygiene_product_cmd and not task_touches_docs:
-        return True
-
-    if not norm_scope or not is_non_hygiene_product_cmd:
-        return False
-
-    for rel in changed_product:
-        norm_rel = coordination._normalize_rel_path(rel)
-        if (
-            norm_rel in deps
-            or coordination._path_matches_any_scope(norm_rel, norm_scope)
-            or coordination._path_matches_any_scope(norm_rel, shared_norm)
-            or any(_PROTO._matches_glob(norm_rel, pd) or norm_rel == pd for pd in protected_docs)
-            or Path(norm_rel).name in coordination.BUILD_TEST_CONFIG_FILENAMES
-        ):
-            return False
-    return True
+_validate_structured_evidence_contract = verify_signals.validate_structured_evidence_contract
 
 def check_release(
     repo_root: Path,
@@ -414,6 +313,9 @@ def check_release(
         receipt = _release_record(repo_root, "RELEASE.json", goal_id=gid_opt)
         if baseline.get("goal_id") != goal_id or receipt.get("goal_id") != goal_id or not goal_id:
             return ["release: acceptance baseline and receipt must match the current goal_id"]
+        verdict_errors = validate_release_top_verdict(receipt)
+        if verdict_errors:
+            return verdict_errors
         candidate = receipt.get("candidate")
         if not isinstance(candidate, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", candidate):
             return ["release: candidate must be a full Git commit ID"]
@@ -449,6 +351,15 @@ def check_release(
     errors: list[str] = []
     applicable: set[str] = set()
     has_target = False
+    shared_non_json_counts: dict[str, int] = {}
+    for _oid, _ob in obligations.items():
+        if not isinstance(_ob, dict) or _ob.get("applicability") != "REQUIRED" or _ob.get("environment") != "TARGET":
+            continue
+        _res = results.get(_oid)
+        if isinstance(_res, dict):
+            _art = str(_res.get("artifact") or "").strip()
+            if _art and Path(_art).suffix.lower() != ".json":
+                shared_non_json_counts[_art] = shared_non_json_counts.get(_art, 0) + 1
     for obligation_id, obligation in obligations.items():
         prefix = f"release: {obligation_id}"
         if not isinstance(obligation, dict) or not _release_text(obligation.get("criterion")):
@@ -487,7 +398,18 @@ def check_release(
                 continue
         if not _release_artifact(repo_root, result, phase="acceptance", expected_candidate_sha=candidate):
             errors.append(f"{prefix}: missing, out-of-scope or changed evidence artifact")
-        elif obligation["environment"] == "TARGET":
+        else:
+            errors.extend(
+                verify_signals.validate_release_result_evidence(
+                    repo_root,
+                    obligation_id,
+                    obligation,
+                    result,
+                    expected_candidate_sha=candidate,
+                    shared_non_json_counts=shared_non_json_counts,
+                )
+            )
+        if _release_artifact(repo_root, result, phase="acceptance", expected_candidate_sha=candidate) and obligation["environment"] == "TARGET":
             art_rel = str(result.get("artifact") or "").strip()
             art_name = Path(art_rel).name
             if art_name.startswith("verify-") and art_name.endswith(".json"):
@@ -566,8 +488,6 @@ def check_release(
             ):
                 enforce_digest = False
             elif task_cmd and any(auto_exec.verify_cmd_subsumes(fc, task_cmd) for fc in fresh_candidate_product_cmds):
-                enforce_digest = False
-            elif _conservative_incremental_reuse_holds(repo_root, task_map[tid], rpath, candidate):
                 enforce_digest = False
         v_errs = _PROTO.validate_verify_receipt(
             repo_root,
@@ -1210,7 +1130,7 @@ def cmd_claim_unit(
     )
     eff_branch = str(branch or "").strip()
     if str(remote or "").strip() and not eff_branch:
-        eff_branch = str(_PROTO.load_config(repo_root).get("integration_branch") or "dev/auto-dev").strip()
+        eff_branch = config_policy.resolve_effective_integration_branch(repo_root, _PROTO.load_config(repo_root))
     res = coordination.claim_work_unit(
         repo_root,
         goal_id=goal_id,
@@ -1251,7 +1171,7 @@ def cmd_release_unit(
 ) -> int:
     eff_branch = str(branch or "").strip()
     if str(remote or "").strip() and not eff_branch:
-        eff_branch = str(_PROTO.load_config(repo_root).get("integration_branch") or "dev/auto-dev").strip()
+        eff_branch = config_policy.resolve_effective_integration_branch(repo_root, _PROTO.load_config(repo_root))
     res = coordination.release_work_unit(
         repo_root,
         goal_id=goal_id,
@@ -1469,7 +1389,7 @@ def cmd_integrate_unit(
 ) -> int:
     eff_branch = str(branch or "").strip()
     if str(remote or "").strip() and not eff_branch:
-        eff_branch = str(_PROTO.load_config(repo_root).get("integration_branch") or "dev/auto-dev").strip()
+        eff_branch = config_policy.resolve_effective_integration_branch(repo_root, _PROTO.load_config(repo_root))
     use_git_mode = bool(str(remote or "").strip() and eff_branch)
     eff_lease_epoch = lease_epoch
     if eff_lease_epoch is None:
