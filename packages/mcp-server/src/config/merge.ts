@@ -23,6 +23,7 @@ export interface MergedConfig {
   port: number;
   host: string;
   corsOrigins: string[];
+  jsonBodyLimit?: string;
   logLevel: string;
   mode: 'local' | 'remote';
   allowedPaths: string[];
@@ -68,6 +69,10 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
   if (corsOriginsValue) {
     corsOrigins = corsOriginsValue.split(',');
   }
+
+  // JSON body limit for POST /mcp - env > file > default '10mb'
+  const rawBodyLimit = env.MCP_JSON_BODY_LIMIT ?? fileConfig?.server?.json_body_limit ?? '10mb';
+  const jsonBodyLimit = rawBodyLimit.trim() || '10mb';
 
   // Log level - env > file > default
   const logLevel = env.MCP_LOG_LEVEL ?? fileConfig?.logging?.level ?? 'info';
@@ -161,6 +166,7 @@ export function mergeConfig(fileConfig: ConfigFileData | null, env: NodeJS.Proce
     port,
     host,
     corsOrigins,
+    jsonBodyLimit,
     logLevel,
     mode,
     allowedPaths,

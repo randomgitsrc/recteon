@@ -229,6 +229,53 @@ class RecteonAPI {
     return this.transformEntry(response.data)
   }
 
+  // contract: G12-C2
+  async appendEntryFiles(
+    slug: string,
+    files: globalThis.File[],
+    options?: {
+      pathPrefix?: string
+      paths?: string[]
+      idempotencyKey?: string
+      onUploadProgress?: (percent: number) => void
+    },
+  ): Promise<Entry> {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('files', file)
+    }
+    const trimmedPrefix = options?.pathPrefix?.trim()
+    if (trimmedPrefix) {
+      formData.append('path_prefix', trimmedPrefix)
+    }
+    if (options?.paths?.length) {
+      for (const p of options.paths) {
+        formData.append('paths', p)
+      }
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': 'multipart/form-data',
+    }
+    if (options?.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey
+    }
+    const response = await this.client.post<EntryResponse>(
+      `/entries/${encodeURIComponent(slug)}/files`,
+      formData,
+      {
+        headers,
+        onUploadProgress: (progressEvent) => {
+          if (!options?.onUploadProgress) return
+          const total = progressEvent.total ?? 0
+          if (total > 0) {
+            options.onUploadProgress(Math.min(100, Math.round((progressEvent.loaded * 100) / total)))
+          }
+        },
+      },
+    )
+    return this.transformEntry(response.data)
+  }
+
   async removeEntryFromTeam(
     slug: string,
     teamSlug: string,

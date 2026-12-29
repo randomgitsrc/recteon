@@ -269,7 +269,10 @@ export function createExpressApp(
     exposedHeaders: ['mcp-session-id', 'WWW-Authenticate'],
   }));
 
-  app.use(express.json());
+  // contract: G12-C3
+  const jsonBodyLimit =
+    (config.jsonBodyLimit ?? process.env.MCP_JSON_BODY_LIMIT ?? '10mb').trim() || '10mb';
+  const parseMcpJson = express.json({ limit: jsonBodyLimit });
 
   app.use((req, res, next) => {
     logger.info({ method: req.method, path: req.path }, 'request');
@@ -300,14 +303,14 @@ export function createExpressApp(
   }
 
   app.post('/mcp', async (req, res) => {
-    // Origin check (DNS rebinding protection)
+    // 1. Origin check (DNS rebinding protection) BEFORE reading body
     const origin = req.headers.origin;
     if (!isValidOrigin(origin, corsOrigins)) {
       res.status(403).json({ error: 'Invalid Origin header' });
       return;
     }
 
-    // Stateless mode: authenticate on every request
+    // 2. Stateless authentication BEFORE reading/parsing body (prevents unauthenticated 413 oracle / DoS)
     const auth = await authenticate(req, client, oauthEnabled);
     if (!auth.ok) {
       if (oauthEnabled && auth.status === 401) {
@@ -319,6 +322,53 @@ export function createExpressApp(
         res.setHeader('WWW-Authenticate', challenge);
       }
       res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+
+    // 3. Parse JSON body ONLY after Origin + authentication succeed
+    try {
+      await new Promise<void>((resolve, reject) => {
+        parseMcpJson(req, res, (err: unknown) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+    } catch (err: unknown) {
+      const e = err as { type?: string; status?: number; statusCode?: number };
+      if (e?.type === 'entity.too.large' || e?.status === 413 || e?.statusCode === 413) {
+        res.status(413).json({
+          error: {
+            code: 'PAYLOAD_TOO_LARGE',
+            message: `Request body exceeds configured MCP_JSON_BODY_LIMIT (${jsonBodyLimit})`,
+            details: { limit: jsonBodyLimit },
+          },
+        });
+        return;
+      }
+      if (
+        e?.type === 'entity.parse.failed' ||
+        err instanceof SyntaxError ||
+        e?.status === 400 ||
+        e?.statusCode === 400
+      ) {
+        res.status(400).json({
+          error: {
+            code: 'INVALID_JSON',
+            message: 'Invalid JSON request body',
+          },
+        });
+        return;
+      }
+      logger.error({ err: err instanceof Error ? err.message : String(err) }, 'failed to parse MCP JSON body');
+      res.status(500).json({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Failed to parse request body',
+        },
+      });
       return;
     }
 
@@ -416,6 +466,46 @@ export function createExpressApp(
     }
 
     res.json(healthResponse);
+  });
+
+  // Final structured JSON error handler (never emit Express HTML stack traces)
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const e = err as { type?: string; status?: number; statusCode?: number; message?: string };
+    if (e?.type === 'entity.too.large' || e?.status === 413 || e?.statusCode === 413) {
+      res.status(413).json({
+        error: {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: `Request body exceeds configured MCP_JSON_BODY_LIMIT (${jsonBodyLimit})`,
+          details: { limit: jsonBodyLimit },
+        },
+      });
+      return;
+    }
+    if (
+      e?.type === 'entity.parse.failed' ||
+      err instanceof SyntaxError ||
+      e?.status === 400 ||
+      e?.statusCode === 400
+    ) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_JSON',
+          message: 'Invalid JSON request body',
+        },
+      });
+      return;
+    }
+    logger.error({ err: e?.message || String(err) }, 'unhandled server error');
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Internal server error',
+      },
+    });
   });
 
   return app;

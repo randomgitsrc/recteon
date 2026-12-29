@@ -46,6 +46,16 @@
         <button v-if="canCopy" class="icon-btn" @click="$emit('copy-content')" aria-label="Copy">
           <CopyIcon :size="16" /><span class="tooltip">Copy</span>
         </button>
+        <button
+          v-if="canAddFiles"
+          type="button"
+          class="icon-btn"
+          data-testid="detail-add-files-btn"
+          aria-label="添加文件"
+          @click="$emit('open-add-files')"
+        >
+          <UploadIcon :size="16" /><span class="tooltip">添加文件</span>
+        </button>
         <button v-if="showShareButton" ref="shareBtnRef" class="icon-btn share-btn" @click="$emit('toggle-share-dialog', !shareDialogOpen)" aria-label="Share">
           <Share2Icon :size="16" />
           <span v-if="activeShareCount > 0" class="share-badge">{{ activeShareCount }}</span>
@@ -149,6 +159,7 @@ import {
   Eye as EyeIcon,
   Maximize as MaximizeIcon,
   History as HistoryIcon,
+  Upload as UploadIcon,
 } from 'lucide-vue-next'
 
 const props = withDefaults(defineProps<{
@@ -160,6 +171,7 @@ const props = withDefaults(defineProps<{
   tocHeadings: TocHeading[]
   isMultiFile: boolean
   canCopy: boolean
+  canAddFiles?: boolean
   showShareButton: boolean
   shareDialogOpen: boolean
   activeShareCount: number
@@ -181,6 +193,7 @@ const props = withDefaults(defineProps<{
   isPublic?: boolean
   isExpired?: boolean
 }>(), {
+  canAddFiles: false,
   teams: () => [],
   teamsFailed: false,
   isOwner: false,
@@ -201,6 +214,7 @@ const emit = defineEmits<{
   'toggle-toc': []
   'toggle-source-view': []
   'copy-content': []
+  'open-add-files': []
   'toggle-share-dialog': [value: boolean]
   'open-login': []
   'star-changed': [data: { starCount: number; isStarred: boolean }]

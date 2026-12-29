@@ -38,6 +38,16 @@
       <CopyIcon :size="16" />
     </button>
     <button
+      v-if="canAddFiles"
+      type="button"
+      class="icon-btn"
+      data-testid="mobile-bar-add-files-btn"
+      aria-label="添加文件"
+      @click="$emit('open-add-files')"
+    >
+      <UploadIcon :size="16" />
+    </button>
+    <button
       v-if="showShareButton"
       class="icon-btn"
       @click="$emit('toggle-share-dialog', !shareDialogOpen)"
@@ -71,6 +81,7 @@ import {
   List as ListIcon,
   Copy as CopyIcon,
   Share2 as Share2Icon,
+  Upload as UploadIcon,
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -80,6 +91,7 @@ const props = defineProps<{
   isBinary: boolean
   canWrap: boolean
   canCopy: boolean
+  canAddFiles?: boolean
   wrapEnabled: boolean
   showFileDrawer: boolean
   showTocDrawer: boolean
@@ -101,6 +113,7 @@ const emit = defineEmits<{
   'toggle-source-view': []
   'toggle-wrap': []
   'copy-content': []
+  'open-add-files': []
   'open-login': []
   'star-changed': [data: { starCount: number; isStarred: boolean }]
   'fullscreen': []

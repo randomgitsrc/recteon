@@ -374,6 +374,7 @@ jobs:
         run: |
           cd frontend
           npx vite build
+          npm run check:bundle
 
       - name: Verify build output
         if: needs.changes.outputs.run_frontend == 'true'
@@ -631,6 +632,7 @@ jobs:
           cd frontend
           npm ci
           npx vite build
+          npm run check:bundle
 
       - name: Cache Playwright Chromium
         if: needs.changes.outputs.run_e2e == 'true'
@@ -674,7 +676,8 @@ jobs:
           bash scripts/run-e2e-tests.sh \
             e2e/tpv0100-publish.spec.ts \
             e2e/team-visibility.spec.ts \
-            e2e/tpv0107-auth-oauth.spec.ts
+            e2e/tpv0107-auth-oauth.spec.ts \
+            e2e/g12-add-files.spec.ts
 
       # contract: G11-C3
       - name: Run Playwright E2E suite (Mobile Chrome, seeded)
@@ -685,7 +688,8 @@ jobs:
         run: |
           bash scripts/run-e2e-tests.sh \
             e2e/tpv0104-mobile-bar-widths.spec.ts \
-            e2e/t090-mobile-detail-ux-polish.spec.ts
+            e2e/t090-mobile-detail-ux-polish.spec.ts \
+            e2e/g12-add-files.spec.ts
 
       - name: Upload Playwright report & traces on failure
         if: needs.changes.outputs.run_e2e == 'true' && (failure())

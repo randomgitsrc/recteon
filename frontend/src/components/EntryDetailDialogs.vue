@@ -16,6 +16,13 @@
     @updated="$emit('expires-in-updated')"
   />
 
+  <AddFilesDialog
+    v-model:visible="showAddFilesDialogModel"
+    :entry-slug="slug"
+    :existing-paths="existingPaths"
+    @uploaded="$emit('files-uploaded', $event)"
+  />
+
   <LoginDialog v-model:visible="showLoginModel" :allow-registration="true" />
 
   <EntryOriginAuditPanel
@@ -35,14 +42,17 @@
 import { computed } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ExpiresInDialog from '@/components/ExpiresInDialog.vue'
+import AddFilesDialog from '@/components/AddFilesDialog.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
 import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
-import type { EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
+import type { Entry, EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
 
 const props = withDefaults(defineProps<{
   showConfirmDelete: boolean
   deleteMessage: string
   showExpiresInDialog: boolean
+  showAddFilesDialog?: boolean
+  existingPaths?: string[]
   showLogin: boolean
   isShareAccess: boolean
   slug: string
@@ -52,6 +62,8 @@ const props = withDefaults(defineProps<{
   origin?: EntryOrigin | OriginSummary | null
   initialAuditEvents?: EntryAuditEvent[]
 }>(), {
+  showAddFilesDialog: false,
+  existingPaths: () => [],
   showOriginAudit: false,
 })
 
@@ -61,6 +73,8 @@ const emit = defineEmits<{
   'cancel-delete': []
   'update:show-expires-in-dialog': [value: boolean]
   'expires-in-updated': []
+  'update:show-add-files-dialog': [value: boolean]
+  'files-uploaded': [payload: { entry: Entry; addedPaths: string[] }]
   'update:show-login': [value: boolean]
   'update:show-origin-audit': [value: boolean]
 }>()
@@ -73,6 +87,11 @@ const showConfirmDeleteModel = computed({
 const showExpiresInDialogModel = computed({
   get: () => props.showExpiresInDialog,
   set: (v: boolean) => emit('update:show-expires-in-dialog', v),
+})
+
+const showAddFilesDialogModel = computed({
+  get: () => props.showAddFilesDialog,
+  set: (v: boolean) => emit('update:show-add-files-dialog', v),
 })
 
 const showLoginModel = computed({
