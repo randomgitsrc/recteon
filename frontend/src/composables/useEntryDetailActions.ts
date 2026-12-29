@@ -29,6 +29,7 @@ export function useEntryDetailActions(
 
   const showConfirmDelete = ref(false)
   const showExpiresInDialog = ref(false)
+  const showAddFilesDialog = ref(false)
 
   const deleteMessage: ComputedRef<string> = computed(() =>
     currentEntry.value ? `Are you sure you want to delete "${currentEntry.value.summary}"?` : ''
@@ -156,6 +157,7 @@ export function useEntryDetailActions(
   return {
     showConfirmDelete,
     showExpiresInDialog,
+    showAddFilesDialog,
     deleteMessage,
     confirmDeleteEntry,
     handleDelete,

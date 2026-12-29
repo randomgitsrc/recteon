@@ -7,6 +7,7 @@
       :is-file-tree-open="isFileTreeOpen" :is-toc-open="isTocOpen"
       :is-markdown="isMarkdown" :toc-headings="tocHeadings"
       :is-multi-file="entryDetailStore.isMultiFile" :can-copy="entryDetailStore.canCopy"
+      :can-add-files="canAddFiles"
       :show-share-button="showShareButton" :share-dialog-open="shareDialogOpen"
       :active-share-count="activeShareCount" :overflow-items="overflowItems"
       :auth-state="authState" :current-entry="currentEntry" :slug="slug"
@@ -18,11 +19,11 @@
       :is-public="isPublicEntry" :is-expired="isExpiredButActive"
       @toggle-file-tree="isFileTreeOpen = !isFileTreeOpen" @toggle-toc="toggleToc"
       @toggle-source-view="sourceViewMode = !sourceViewMode" @copy-content="copyContent"
+      @open-add-files="showAddFilesDialog = true"
       @toggle-share-dialog="shareDialogOpen = $event" @open-login="showLogin = true"
       @star-changed="handleStarChanged" @select-visibility="handleVisibilitySelect"
       @remove-from-team="handleRemoveFromTeam"
-      @fullscreen="handleFullscreen"
-      @open-origin-audit="showOriginAuditDialog = true"
+      @fullscreen="handleFullscreen" @open-origin-audit="showOriginAuditDialog = true"
     />
 
     <EntryDetailBanners :is-expired-but-active="isExpiredButActive" :is-archived="currentEntry?.status === 'archived'" :is-owner="authStore.isOwner(currentEntry?.ownerId ?? null)" @show-expires-in-dialog="actions.showExpiresInDialog.value = true" />
@@ -47,15 +48,14 @@
       @toc-headings="setTocHeadings" @scroll-to-heading="scrollToHeading"
       @toggle-wrap="entryDetailStore.toggleWrap()"
       @close-file-drawer="showFileDrawer = false" @close-toc-drawer="showTocDrawer = false"
-      @select-visibility="handleVisibilitySelect"
-      @remove-from-team="handleRemoveFromTeam"
+      @select-visibility="handleVisibilitySelect" @remove-from-team="handleRemoveFromTeam"
     />
 
     <EntryDetailMobileBar
       :is-multi-file="entryDetailStore.isMultiFile" :is-markdown="isMarkdown"
       :toc-headings="tocHeadings" :is-binary="isBinary"
       :can-wrap="entryDetailStore.canWrap" :can-copy="entryDetailStore.canCopy"
-      :wrap-enabled="entryDetailStore.wrapEnabled"
+      :can-add-files="canAddFiles" :wrap-enabled="entryDetailStore.wrapEnabled"
       :show-file-drawer="showFileDrawer" :show-toc-drawer="showTocDrawer"
       :overflow-items="overflowItems" :current-entry="currentEntry"
       :source-view-mode="sourceViewMode" :is-rich-renderable="isRichRenderable"
@@ -65,6 +65,7 @@
       @toggle-file-drawer="showFileDrawer = !showFileDrawer"
       @toggle-toc-drawer="toggleTocDrawer" @toggle-source-view="sourceViewMode = !sourceViewMode"
       @toggle-wrap="entryDetailStore.toggleWrap()" @copy-content="copyContent"
+      @open-add-files="showAddFilesDialog = true"
       @open-login="showLogin = true" @star-changed="handleStarChanged"
       @fullscreen="handleFullscreen" @toggle-share-dialog="shareDialogOpen = $event"
     />
@@ -72,16 +73,19 @@
     <EntryDetailDialogs
       :show-confirm-delete="actions.showConfirmDelete.value" :delete-message="deleteMessage"
       :show-expires-in-dialog="actions.showExpiresInDialog.value" :show-login="showLogin"
+      :show-add-files-dialog="showAddFilesDialog"
+      :existing-paths="currentEntry?.files.map(f => f.path).filter((p): p is string => p !== null) ?? []"
       :is-share-access="isShareAccess" :slug="slug"
       :is-archived="currentEntry?.status === 'archived'"
       :shared-by="currentEntry?.shareContext?.sharedBy ?? null"
-      :show-origin-audit="showOriginAuditDialog"
-      :origin="currentEntry?.origin"
+      :show-origin-audit="showOriginAuditDialog" :origin="currentEntry?.origin"
       :initial-audit-events="currentEntry?.auditEvents"
       @update:show-confirm-delete="actions.showConfirmDelete.value = $event"
       @confirm-delete="actions.handleDelete(router)" @cancel-delete="actions.cancelDelete()"
       @update:show-expires-in-dialog="actions.showExpiresInDialog.value = $event"
       @expires-in-updated="actions.handleExpiresInUpdated(slug)"
+      @update:show-add-files-dialog="showAddFilesDialog = $event"
+      @files-uploaded="handleFilesUploaded"
       @update:show-login="showLogin = $event"
       @update:show-origin-audit="showOriginAuditDialog = $event"
     />
@@ -102,30 +106,30 @@ import { useZenMode } from '@/composables/useZenMode'
 import { useResponsiveLayout } from '@/composables/useResponsiveLayout'
 import { useEntryDetailComputed } from '@/composables/useEntryDetailComputed'
 import { useEntryDetailActions } from '@/composables/useEntryDetailActions'
+import { useToast } from '@/composables/useToast'
 import { ZenModeKey, IsMobileKey, ZenAriaTextKey } from '@/composables/entryDetailKeys'
 import EntryDetailHeader from '@/components/EntryDetailHeader.vue'
 import EntryDetailBanners from '@/components/EntryDetailBanners.vue'
 import EntryDetailContent from '@/components/EntryDetailContent.vue'
 import EntryDetailMobileBar from '@/components/EntryDetailMobileBar.vue'
 import EntryDetailDialogs from '@/components/EntryDetailDialogs.vue'
-import type { ShareInfo } from '@/types'
+import type { Entry, ShareInfo } from '@/types'
 
 const props = defineProps<{ slug: string }>()
 const slug = toRef(props, 'slug')
-
 const router = useRouter()
 const route = useRoute()
 const entryDetailStore = useEntryDetailStore()
 const authStore = useAuthStore()
 const shareStore = useShareStore()
 const teamStore = useTeamStore()
+const toast = useToast()
 const { currentEntry, activeFile, fileContent } = storeToRefs(entryDetailStore)
 const { authState } = storeToRefs(authStore)
 const { teamsLoaded: rawTeamsLoaded, owned: rawTeamOwned, joined: rawTeamJoined, error: rawTeamError } = storeToRefs(teamStore)
 
 const { zenMode, zenAriaText, handleZenKeydown } = useZenMode(() => route.meta?.zen === 'locked')
 const { isMobile, isDesktop, handleResize } = useResponsiveLayout()
-
 provide(ZenModeKey, zenMode)
 provide(IsMobileKey, isMobile)
 provide(ZenAriaTextKey, zenAriaText)
@@ -141,6 +145,7 @@ const showLogin = ref(false)
 const showFileDrawer = ref(false)
 const showTocDrawer = ref(false)
 const showOriginAuditDialog = ref(false)
+const showAddFilesDialog = ref(false)
 const shareDialogOpen = ref(false)
 const shareErrorState = ref(false)
 const isFileTreeOpen = ref(false)
@@ -148,45 +153,28 @@ const isTocOpen = ref(false)
 const sourceViewMode = ref(false)
 
 const showOriginAudit = computed(() => Boolean(currentEntry.value && currentEntry.value.origin !== undefined))
-
 const actions = useEntryDetailActions(currentEntry, activeFile, downloadFile, downloadPack, {
   showOriginAudit,
   onOpenOriginAudit: () => { showOriginAuditDialog.value = true },
 })
 const { deleteMessage, overflowItems, visibilityDisabled, handleVisibilitySelect, handleRemoveFromTeam } = actions
 
-watch(() => entryDetailStore.activeFile?.id, () => {
-  sourceViewMode.value = false
-})
-
-function isShareExpired(share: ShareInfo): boolean {
-  return share.expiresAt ? new Date(share.expiresAt) <= new Date() : false
-}
-
+watch(() => entryDetailStore.activeFile?.id, () => { sourceViewMode.value = false })
+const isShareExpired = (share: ShareInfo): boolean => (share.expiresAt ? new Date(share.expiresAt) <= new Date() : false)
 const isOwner = computed(() => currentEntry.value ? authStore.isOwner(currentEntry.value.ownerId) : false)
 const isPublicEntry = computed(() => Boolean(currentEntry.value?.isPublic))
 const isExpiredButActive = computed(() => currentEntry.value ? isExpired(currentEntry.value) : false)
+// contract: G12-C2
+const canAddFiles = computed(() => Boolean(isOwner.value && currentEntry.value && currentEntry.value.status === 'active' && !isExpiredButActive.value))
 const isShareAccess = computed(() => {
   if (!currentEntry.value || authStore.isOwner(currentEntry.value.ownerId)) return false
   return currentEntry.value.shareContext?.isShareAccess === true
 })
-const showShareButton = computed(() =>
-  Boolean(currentEntry.value && currentEntry.value.status !== 'archived')
-)
-const canManageShareLinks = computed(() =>
-  Boolean(currentEntry.value && isOwner.value && currentEntry.value.status !== 'archived' && !currentEntry.value.isPublic)
-)
-const activeShareCount = computed(() =>
-  canManageShareLinks.value
-    ? shareStore.shares.filter(s => s.revokedAt === null && !isShareExpired(s)).length
-    : 0
-)
+const showShareButton = computed(() => Boolean(currentEntry.value && currentEntry.value.status !== 'archived'))
+const canManageShareLinks = computed(() => Boolean(currentEntry.value && isOwner.value && currentEntry.value.status !== 'archived' && !currentEntry.value.isPublic))
+const activeShareCount = computed(() => canManageShareLinks.value ? shareStore.shares.filter(s => s.revokedAt === null && !isShareExpired(s)).length : 0)
 
-provide('recteon:share-context', {
-  canManageLinks: canManageShareLinks,
-  isPublic: isPublicEntry,
-  isExpired: isExpiredButActive,
-})
+provide('recteon:share-context', { canManageLinks: canManageShareLinks, isPublic: isPublicEntry, isExpired: isExpiredButActive })
 
 const allTeams = computed(() => [...(rawTeamOwned?.value ?? []), ...(rawTeamJoined?.value ?? [])])
 const ownedTeamSlugs = computed(() => (rawTeamOwned?.value ?? []).map(t => t.slug))
@@ -194,30 +182,22 @@ const teamsFailed = computed(() => (rawTeamError?.value ?? null) !== null)
 const teamsLoaded = computed(() => rawTeamsLoaded?.value ?? false)
 
 function ensureMyTeamsLoaded(): void {
-  if (authState?.value === 'authenticated' && !teamsLoaded.value) {
-    teamStore.loadMyTeams()
-  }
+  if (authState?.value === 'authenticated' && !teamsLoaded.value) teamStore.loadMyTeams()
 }
-
-watch(authState, (state) => {
-  if (state === 'authenticated') ensureMyTeamsLoaded()
-})
+if (authState) watch(authState, (state) => { if (state === 'authenticated') ensureMyTeamsLoaded() })
 
 function handleStarChanged(data: { starCount: number; isStarred: boolean }): void {
   entryDetailStore.syncStar(data)
 }
+async function handleFilesUploaded(payload: { entry: Entry; addedPaths: string[] }): Promise<void> {
+  await entryDetailStore.applyUpdatedEntry(payload.entry, payload.addedPaths[0])
+  if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
+  toast.show(payload.addedPaths.length > 0 ? `已添加 ${payload.addedPaths.length} 个文件` : '文件已更新', 'success')
+}
 
-const { suppressUrlSync, syncUrl, handleFullscreen } = useEntryDetailUrlSync(
-  slug, route, router, currentEntry, activeFile,
-)
-const { toggleToc, toggleTocDrawer, resetUserToggledToc } = useTocAutoExpand(
-  tocHeadings, isMarkdown, isDesktop, isTocOpen, showTocDrawer,
-)
-
-// URL → Store 的唯一入口（TPV0104 补充修复 B）：onMounted 与所有后续路由变化共用。
-const { loadFromRoute } = useRouteDrivenLoad(
-  route, entryDetailStore, currentEntry, suppressUrlSync, syncUrl, shareErrorState, nextTick,
-)
+const { suppressUrlSync, syncUrl, handleFullscreen } = useEntryDetailUrlSync(slug, route, router, currentEntry, activeFile)
+const { toggleToc, toggleTocDrawer, resetUserToggledToc } = useTocAutoExpand(tocHeadings, isMarkdown, isDesktop, isTocOpen, showTocDrawer)
+const { loadFromRoute } = useRouteDrivenLoad(route, entryDetailStore, currentEntry, suppressUrlSync, syncUrl, shareErrorState, nextTick)
 
 onMounted(async () => {
   await loadFromRoute(props.slug)
@@ -226,14 +206,11 @@ onMounted(async () => {
   ensureMyTeamsLoaded()
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
 })
-
 onUnmounted(() => {
   document.removeEventListener('keydown', handleZenKeydown)
   window.removeEventListener('resize', handleResize)
 })
 
-// 路由变化统一处理：slug 变化时重置 UI 状态；slug 不变但 query 变化（file/share）
-// 也重新加载——保证组件被 Vue Router 复用时 URL 与 Store 始终一致。
 watch(
   () => [props.slug, route.query.file, route.query.share] as const,
   async ([newSlug], old) => {
@@ -241,10 +218,24 @@ watch(
       isFileTreeOpen.value = false
       isTocOpen.value = false
       showOriginAuditDialog.value = false
+      showAddFilesDialog.value = false
       resetUserToggledToc()
     }
     await loadFromRoute(newSlug)
   },
+)
+watch(
+  () => [route.query?.action, currentEntry.value?.slug, authState?.value, canAddFiles.value] as const,
+  async ([action, entrySlug, state, allowed]) => {
+    if (action !== 'upload' || !entrySlug || entrySlug !== props.slug || state === 'loading') return
+    if (allowed) {
+      showAddFilesDialog.value = true
+      const nextQuery = { ...route.query }
+      delete nextQuery.action
+      await router.replace({ query: nextQuery })
+    }
+  },
+  { immediate: true },
 )
 watch(() => canManageShareLinks.value, (canManage) => {
   if (canManage && props.slug) shareStore.fetchShares(props.slug)
