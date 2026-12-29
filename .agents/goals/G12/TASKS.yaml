@@ -1,0 +1,130 @@
+goal_id: G12
+tasks:
+  - id: T000
+    milestone: G12
+    title: Verify baseline environment and test suite
+    status: TODO
+    context_files:
+      - .agents/PLAYBOOK.md
+      - AGENTS.md
+      - docs/guides/DEPLOYMENT.md
+      - packages/mcp-server/README.md
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G12
+    title: Holistic Goal kickoff quality review and acceptance baseline
+    status: TODO
+    context_files:
+      - .agents/goals/G12/GOAL.md
+      - .agents/goals/G12/TASKS.yaml
+      - AGENTS.md
+      - docs/guides/DEPLOYMENT.md
+      - packages/mcp-server/README.md
+    write_scope:
+      - .agents/goals/G12/GOAL.md
+      - .agents/goals/G12/ACCEPTANCE.json
+    bdd_criteria:
+      - "Independent reviewer verifies semantic completeness of user intent, specs, design, plan, and ACCEPTANCE.json"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T121
+    milestone: G12
+    title: "W1 Backend: harden entry_service.update_entry(add_files) and add POST /api/v1/entries/{slug}/files"
+    status: TODO
+    write_scope:
+      - backend/recteon/services/entry/lifecycle.py
+      - backend/recteon/api/entries.py
+      - backend/tests/test_g12_append_files.py
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest -q backend/tests/test_g12_append_files.py && .tmp/venv/bin/ruff check backend/recteon/services/entry/lifecycle.py backend/recteon/api/entries.py backend/tests/test_g12_append_files.py
+  - id: T122
+    milestone: G12
+    title: "W2 + W3 MCP Server: auth-before-JSON body limit with JSON 413, honest-delivery contract, and full-chain limit docs"
+    status: TODO
+    write_scope:
+      - packages/mcp-server/src/server.ts
+      - packages/mcp-server/src/config.ts
+      - packages/mcp-server/src/types.ts
+      - packages/mcp-server/src/tools/createEntry.ts
+      - packages/mcp-server/tests/g12_mcp_body_and_honest_delivery.test.ts
+      - packages/mcp-server/tests/deliveryContract.test.ts
+      - packages/mcp-server/README.md
+      - deploy/.env.cloud.example
+      - docs/guides/DEPLOYMENT.md
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run test:unit && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build"
+  - id: T123
+    milestone: G12
+    title: "W1 Frontend: AddFilesDialog modal reusing FileDropZone, ?action=upload deep-link, and unit tests"
+    status: TODO
+    write_scope:
+      - frontend/src/api/client.ts
+      - frontend/src/stores/entryDetail.ts
+      - frontend/src/components/AddFilesDialog.vue
+      - frontend/src/components/EntryDetailHeader.vue
+      - frontend/src/components/EntryDetailMobileBar.vue
+      - frontend/src/components/EntryDetailDialogs.vue
+      - frontend/src/composables/useEntryDetailActions.ts
+      - frontend/src/views/EntryDetailView.vue
+      - frontend/src/components/__tests__/g12-add-files.spec.ts
+    depends_on: [T121]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run test:unit && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build"
+  - id: T124
+    milestone: G12
+    title: "W4 CI Gate & E2E: restore check-bundle-budget.mjs in ci.yml and add Desktop/Mobile Add Files Playwright E2E"
+    status: TODO
+    write_scope:
+      - .github/workflows/ci.yml
+      - frontend/e2e/g12-add-files.spec.ts
+      - backend/tests/test_g12_ci_contract.py
+    depends_on: [T121, T122, T123]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: ".tmp/venv/bin/pytest -q backend/tests/test_g12_ci_contract.py && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run check:bundle"
+  - id: T998
+    milestone: G12
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: TODO
+    context_files:
+      - .agents/goals/G12/GOAL.md
+      - AGENTS.md
+      - docs/guides/DEPLOYMENT.md
+      - packages/mcp-server/README.md
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T124]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G12
+    title: Validate the release candidate in the target environment
+    status: TODO
+    context_files:
+      - .agents/goals/G12/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+      - AGENTS.md
+      - docs/guides/DEPLOYMENT.md
+      - packages/mcp-server/README.md
+    write_scope:
+      - .agents/goals/G12/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release
