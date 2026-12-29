@@ -71,9 +71,15 @@ const schema = z.object({
   client_ref: z.string().min(1).max(128).optional(),
 });
 
+// contract: G12-C4
 export const createEntryTool = (client: RecteonClient, publicUrl: string): ToolDefinition => ({
   name: 'create_entry',
   description: `Create a new Recteon entry with files. Returns the entry URL.
+
+HONEST DELIVERY CONTRACT (STRICT):
+- Remote \`create_entry\` accepts UTF-8 text files ONLY. It cannot upload binary assets (PNG, JPG, PDF, design mockups, screenshots, videos, archives, etc.).
+- When any requested binary asset cannot be uploaded via \`create_entry\`, you MUST explicitly report each missing binary asset to the user AND provide the fallback upload URL: \`${publicUrl}/<slug>?action=upload\`.
+- It is STRICTLY FORBIDDEN to fabricate stand-in/fake/placeholder images or low-fidelity HTML/SVG replacements and claim delivery is complete.
 
 Best practices for filenames:
 - Markdown documents: use .md extension (e.g., "readme.md", "guide.md")
@@ -195,6 +201,7 @@ TEAM VISIBILITY:
 ${titleLine}URL: ${publicUrl}/${entry.slug}
 Raw URL: ${publicUrl}/api/v1/entries/${entry.slug}/raw
 ZIP Download: ${publicUrl}/api/v1/entries/${entry.slug}/download
+Add Files URL: ${publicUrl}/${entry.slug}?action=upload
 Slug: ${entry.slug}
 Files: ${entry.files.length}${primaryLine}
 Visibility: ${entry.is_public ? 'public' : 'private'}${teamLine}${createdByLine}
