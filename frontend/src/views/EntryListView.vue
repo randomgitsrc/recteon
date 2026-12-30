@@ -32,10 +32,16 @@
         :current-team-info="currentTeamInfo"
         :current-tags="currentTags"
         :has-origin-filter="hasOriginFilter"
+        :active-origin-filter-count="activeOriginFilterCount"
+        :has-any-active-filter="hasAnyActiveFilter"
         :current-created-by-agent="currentCreatedByAgent"
         :current-credential-id="currentCredentialId"
+        :origin-options="originOptions"
+        :effective-sort="effectiveSort"
         :teams-chip-row-visible="teamsChipRowVisible"
         :team-chips="teamChips"
+        :total="total"
+        :loading="loading"
         @tablist-keydown="onTablistKeydown"
         @select-tab="selectTab"
         @clear-owner="clearOwnerFilter"
@@ -43,9 +49,13 @@
         @remove-tag="removeTag"
         @clear-origin="clearOriginFilter"
         @apply-origin="applyOriginFilters"
+        @reset-origin="handleResetOriginFilters"
+        @reset-all="resetAllFilters"
         @select-team-chip="selectTeamChip"
         @search-keydown="onSearchKeydown"
         @clear-search="clearSearch"
+        @update:sort="setSort"
+        @open-filters="loadOriginOptions"
       />
 
       <div
@@ -56,7 +66,7 @@
         aria-atomic="true"
       >
         <template v-if="loading">Searching...</template>
-        <template v-else>{{ entries.length }} result{{ entries.length === 1 ? '' : 's' }}</template>
+        <template v-else>{{ total }} result{{ total === 1 ? '' : 's' }}</template>
       </div>
 
       <div
@@ -259,17 +269,23 @@ const {
   currentClientType,
   currentAuthType,
   currentCredentialId,
+  effectiveSort,
   activeView,
   unavailableTeam,
   searchQuery,
   currentPage,
+  originOptions,
   hasOriginFilter,
+  activeOriginFilterCount,
+  hasAnyActiveFilter,
   effectiveOwner,
   effectiveStatus,
   isTabActive,
+  loadOriginOptions,
   loadCurrent,
   clearSearch,
   onSearchKeydown,
+  setSort,
   applyOriginFilters,
   clearOriginFilter,
   selectTab,
@@ -277,6 +293,7 @@ const {
   clearTeamFilter,
   clearOwnerFilter,
   removeTag,
+  resetAllFilters,
   onTablistKeydown,
   resetOriginFilters,
   applyUrlToState,
@@ -291,6 +308,11 @@ const {
   ensureMyTeamsLoaded,
   loadEntries,
 })
+
+function handleResetOriginFilters() {
+  resetOriginFilters()
+  applyOriginFilters()
+}
 
 function isVisibilityPending(slug: string): boolean {
   const inFlight: Set<string> | undefined = entryStore.inFlight
@@ -441,6 +463,7 @@ watch(authState, (newState, oldState) => {
     authChangeAnnouncement.value = 'Signed in. List refreshed.'
     applyUrlToState()
     ensureMyTeamsLoaded()
+    loadOriginOptions()
     if (!teamUnavailable.value) {
       currentPage.value = 1
       loadCurrent(1)
@@ -488,6 +511,9 @@ onMounted(() => {
   }
   if (!teamUnavailable.value) {
     loadCurrent(currentPage.value)
+  }
+  if (authState.value === 'authenticated') {
+    loadOriginOptions()
   }
   initScrollRestore()
 })

@@ -202,34 +202,72 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
             conn.commit()
             logger.info("Migration: added idx_entries_is_public_status_created index")
 
-        # FTS5 migration: check if entries_fts has 'content' column
+        # FTS5 migration: ensure entries_fts has (summary, tags, files, slug, content)
         try:
             fts_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries_fts)"))}
         except Exception:
             fts_columns = set()
 
-        if "content" not in fts_columns:
+        if not {"content", "files", "slug"}.issubset(fts_columns):
             conn.execute(text("DROP TABLE IF EXISTS entries_fts"))
             conn.execute(text("DROP TRIGGER IF EXISTS entries_ai"))
             conn.execute(text("DROP TRIGGER IF EXISTS entries_ad"))
             conn.execute(text("DROP TRIGGER IF EXISTS entries_au"))
             conn.commit()
-            logger.info("Migration: dropped old FTS5 table for content column expansion")
+            logger.info("Migration: dropped old FTS5 table for files/slug/content column expansion")
 
-        # FTS trigger migration: application layer now manages FTS writes via jieba tokenization
-        # Drop INSERT trigger (no longer needed) and UPDATE trigger (changed to DELETE-only)
+        # FTS trigger migration: application layer manages FTS writes via jieba tokenization.
+        # Scope entries_au strictly to searchable text columns so status/visibility/view updates
+        # (e.g. archive, restore, team share) never wipe FTS rows.
         conn.execute(text("DROP TRIGGER IF EXISTS entries_ai"))
         conn.execute(text("DROP TRIGGER IF EXISTS entries_au"))
 
-        # Re-create UPDATE trigger as DELETE-only (no INSERT; app layer writes new FTS data)
         conn.execute(text("""
-            CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE ON entries
+            CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE OF summary, tags, slug ON entries
             BEGIN
                 DELETE FROM entries_fts WHERE rowid = OLD.id;
             END
         """))
         conn.commit()
-        logger.info("Migration: dropped FTS INSERT/UPDATE triggers for jieba tokenization")
+        logger.info("Migration: updated FTS triggers to searchable-column-only delete")
+
+        # Origin filtering indexes (idempotent; expression indexes degrade gracefully if unsupported)
+        if "idx_entries_created_by_auth_type" not in indexes:
+            try:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS idx_entries_created_by_auth_type "
+                    "ON entries(created_by_auth_type)"
+                ))
+                conn.commit()
+            except Exception:
+                pass
+        if "idx_entries_created_by_credential_id" not in indexes:
+            try:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS idx_entries_created_by_credential_id "
+                    "ON entries(created_by_credential_id)"
+                ))
+                conn.commit()
+            except Exception:
+                pass
+        if "idx_entries_origin_client_type" not in indexes:
+            try:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS idx_entries_origin_client_type "
+                    "ON entries(LOWER(json_extract(created_by_snapshot, '$.client_type')))"
+                ))
+                conn.commit()
+            except Exception:
+                pass
+        if "idx_entries_origin_agent_key" not in indexes:
+            try:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS idx_entries_origin_agent_key "
+                    "ON entries(LOWER(json_extract(created_by_snapshot, '$.agent_key')))"
+                ))
+                conn.commit()
+            except Exception:
+                pass
 
         # entry_reads.source column migration
         read_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entry_reads)"))}
@@ -617,7 +655,7 @@ def _ensure_oauth_tables(conn) -> None:
     logger.info("Migration: ensured OAuth AS tables")
 
 
-FTS_VERSION = 2  # v1 = original (unicode61, no jieba), v2 = jieba tokenized
+FTS_VERSION = 3  # v1 = original, v2 = jieba, v3 = summary+tags+files+slug+content & column-scoped update trigger
 
 
 def _get_user_version(conn) -> int:
@@ -1090,6 +1128,8 @@ def setup_fts5(engine: Engine) -> None:
                 CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
                     summary,
                     tags,
+                    files,
+                    slug,
                     content,
                     content='',
                     contentless_delete=1
@@ -1101,6 +1141,8 @@ def setup_fts5(engine: Engine) -> None:
                 CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
                     summary,
                     tags,
+                    files,
+                    slug,
                     content
                 )
             """
@@ -1119,7 +1161,7 @@ def setup_fts5(engine: Engine) -> None:
 
         conn.execute(
             text("""
-                CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE ON entries
+                CREATE TRIGGER IF NOT EXISTS entries_au AFTER UPDATE OF summary, tags, slug ON entries
                 BEGIN
                     DELETE FROM entries_fts WHERE rowid = OLD.id;
                 END
@@ -1181,20 +1223,25 @@ def search_entries(session: Session, query: str, limit: int = 100) -> list[int]:
     Returns:
         List of entry IDs matching the query
     """
-    from recteon.text_utils import tokenize_query
+    from recteon.text_utils import build_fts5_match_expression, parse_search_terms
 
-    tokenized = tokenize_query(query)
-    if not tokenized:
+    terms = parse_search_terms(query)
+    exprs = [
+        expr
+        for term, is_phrase in terms
+        if (expr := build_fts5_match_expression(term, is_phrase=is_phrase)) is not None
+    ]
+    if not exprs:
         return []
 
-    safe_query = tokenized.replace('"', '""').replace("'", "''")
+    safe_query = " ".join(exprs)
 
     result = session.exec(
         text(
             """
             SELECT rowid FROM entries_fts
             WHERE entries_fts MATCH :query
-            ORDER BY rank
+            ORDER BY bm25(entries_fts, 10.0, 5.0, 4.0, 8.0, 1.0)
             LIMIT :limit
         """
         ).bindparams(query=safe_query, limit=limit)
@@ -1229,15 +1276,18 @@ def rebuild_fts_index(engine: Engine, storage: StorageManager | None = None) -> 
 
             entries = session.exec(select(Entry)).all()
             for entry in entries:
+                files_text = _aggregate_entry_files(entry.id, session)
                 content = _aggregate_entry_content(entry.id, storage, session) if storage else ""
                 conn.execute(
                     text(
-                        "INSERT INTO entries_fts(rowid, summary, tags, content) "
-                        "VALUES (:id, :summary, :tags, :content)"
+                        "INSERT INTO entries_fts(rowid, summary, tags, files, slug, content) "
+                        "VALUES (:id, :summary, :tags, :files, :slug, :content)"
                     ).bindparams(
                         id=entry.id,
                         summary=tokenize_for_fts(entry.summary),
                         tags=tokenize_for_fts(" ".join(entry.tags or [])),
+                        files=tokenize_for_fts(files_text) if files_text else "",
+                        slug=tokenize_for_fts(entry.slug),
                         content=tokenize_for_fts(content) if content else "",
                     )
                 )
@@ -1277,6 +1327,20 @@ def get_db_stats(engine: Engine) -> dict:
             "db_size_bytes": db_size,
             "db_size_mb": round(db_size / (1024 * 1024), 2),
         }
+
+
+def _aggregate_entry_files(entry_id: int, session: Session) -> str:
+    """Aggregate filenames and relative paths for all files (including binary) in an entry."""
+    from recteon.models import File
+
+    files = session.exec(select(File).where(File.entry_id == entry_id)).all()
+    parts: list[str] = []
+    for f in files:
+        if f.path:
+            parts.append(f.path)
+        if f.filename and f.filename != f.path:
+            parts.append(f.filename)
+    return " ".join(parts)
 
 
 def _aggregate_entry_content(entry_id: int, storage: StorageManager, session: Session) -> str:
@@ -1324,11 +1388,9 @@ def backfill_fts_content(engine: Engine, storage: StorageManager) -> None:
             return
 
         current_version = _get_user_version(session)
-        content_count = session.exec(
-            text("SELECT COUNT(*) FROM entries_fts WHERE content IS NOT NULL AND content != ''")
-        ).scalar()
+        fts_doc_count = session.exec(text("SELECT COUNT(*) FROM entries_fts")).scalar() or 0
 
-        if current_version >= FTS_VERSION and content_count >= entry_count:
+        if current_version >= FTS_VERSION and fts_doc_count >= entry_count:
             logger.debug("FTS content already backfilled (version %d)", current_version)
             return
 
@@ -1337,15 +1399,18 @@ def backfill_fts_content(engine: Engine, storage: StorageManager) -> None:
 
         entries = session.exec(select(Entry)).all()
         for entry in entries:
+            files_text = _aggregate_entry_files(entry.id, session)
             content = _aggregate_entry_content(entry.id, storage, session)
             session.exec(
                 text(
-                    "INSERT INTO entries_fts(rowid, summary, tags, content) "
-                    "VALUES (:id, :summary, :tags, :content)"
+                    "INSERT INTO entries_fts(rowid, summary, tags, files, slug, content) "
+                    "VALUES (:id, :summary, :tags, :files, :slug, :content)"
                 ).bindparams(
                     id=entry.id,
                     summary=tokenize_for_fts(entry.summary),
                     tags=tokenize_for_fts(" ".join(entry.tags or [])),
+                    files=tokenize_for_fts(files_text),
+                    slug=tokenize_for_fts(entry.slug),
                     content=tokenize_for_fts(content),
                 )
             )

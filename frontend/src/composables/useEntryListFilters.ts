@@ -1,9 +1,10 @@
 // contract: G11-C5
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { Router } from 'vue-router'
+import { api } from '@/api/client'
 import { useDebounce } from '@/composables/useDebounce'
 import { mergeQuery } from '@/views/searchUrl.logic'
-import type { AuthState } from '@/types'
+import type { AuthState, EntrySortOrder, OriginFilterOptions } from '@/types'
 
 export type ActiveView = 'all' | 'teams'
 export type TabKey = 'all' | 'mine' | 'teams' | 'archived' | 'starred'
@@ -38,6 +39,13 @@ export interface UseEntryListFiltersOptions {
   loadEntries: (params: Record<string, unknown>, opts?: Record<string, unknown>) => unknown
 }
 
+const EMPTY_ORIGIN_OPTIONS: OriginFilterOptions = {
+  clients: [],
+  agents: [],
+  authTypes: [],
+  unknownClientCount: 0,
+}
+
 export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   const {
     router,
@@ -60,13 +68,19 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   const currentClientType = ref('')
   const currentAuthType = ref('')
   const currentCredentialId = ref<string | null>(null)
+  const currentSort = ref<EntrySortOrder | ''>('')
   const activeView = ref<ActiveView>('all')
   const unavailableTeam = ref<string | null>(null)
   const searchQuery = ref('')
   const currentPage = ref(1)
+  const originOptions = ref<OriginFilterOptions>({ ...EMPTY_ORIGIN_OPTIONS })
+  const originOptionsLoading = ref(false)
 
   let suppressRouteUpdate = false
+  let suppressSearchWatch = false
+  let suppressPageWatch = false
   let teamRestorePending = false
+  let originOptionsSeq = 0
 
   const hasOriginFilter = computed(() =>
     !!(
@@ -74,6 +88,31 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       || currentClientType.value
       || currentAuthType.value
       || currentCredentialId.value
+    ),
+  )
+
+  const activeOriginFilterCount = computed(() => {
+    let count = 0
+    if (currentCreatedByAgent.value) count += 1
+    if (currentClientType.value) count += 1
+    if (currentAuthType.value) count += 1
+    if (currentCredentialId.value) count += 1
+    return count
+  })
+
+  const effectiveSort = computed<EntrySortOrder>(() => {
+    if (currentSort.value) return currentSort.value
+    return searchQuery.value.trim() ? 'relevance' : 'newest'
+  })
+
+  const hasAnyActiveFilter = computed(() =>
+    !!(
+      searchQuery.value.trim()
+      || currentTags.value.length
+      || hasOriginFilter.value
+      || (currentOwner.value && currentOwner.value !== 'me' && !getOwner())
+      || currentTeam.value
+      || currentSort.value
     ),
   )
 
@@ -97,6 +136,50 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     if (activeView.value === 'teams') return 'me'
     return undefined
   })
+
+  function setPageSilently(page: number) {
+    if (currentPage.value === page) return
+    suppressPageWatch = true
+    currentPage.value = page
+    nextTick(() => {
+      suppressPageWatch = false
+    })
+  }
+
+  function setSearchSilently(value: string) {
+    if (searchQuery.value === value) return
+    suppressSearchWatch = true
+    searchQuery.value = value
+    nextTick(() => {
+      suppressSearchWatch = false
+    })
+  }
+
+  async function loadOriginOptions(): Promise<void> {
+    if (authState.value !== 'authenticated') {
+      originOptions.value = { ...EMPTY_ORIGIN_OPTIONS }
+      return
+    }
+    const seq = ++originOptionsSeq
+    originOptionsLoading.value = true
+    try {
+      const data = await api.getOriginOptions({
+        owner: effectiveOwner.value,
+        status: effectiveStatus.value,
+        starred: effectiveStarred.value,
+        team: effectiveTeam.value,
+        tags: currentTags.value.length ? currentTags.value : undefined,
+      })
+      if (seq !== originOptionsSeq) return
+      originOptions.value = data
+    } catch {
+      if (seq !== originOptionsSeq) return
+    } finally {
+      if (seq === originOptionsSeq) {
+        originOptionsLoading.value = false
+      }
+    }
+  }
 
   function isTabActive(key: TabKey): boolean {
     if (key === 'all') {
@@ -151,18 +234,27 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     })
   }
 
-  function loadCurrent(page = currentPage.value, opts?: Record<string, unknown>) {
-    const params = {
+  function buildListParams(page = currentPage.value) {
+    const q = searchQuery.value.trim() || undefined
+    const params: Record<string, unknown> = {
       page,
       perPage: perPage.value,
       owner: effectiveOwner.value,
       status: effectiveStatus.value,
       starred: effectiveStarred.value,
       team: effectiveTeam.value,
-      q: searchQuery.value || undefined,
+      q,
       tags: currentTags.value.length ? currentTags.value : undefined,
       ...buildOriginParams(),
     }
+    if (currentSort.value) {
+      params.sort = currentSort.value
+    }
+    return params
+  }
+
+  function loadCurrent(page = currentPage.value, opts?: Record<string, unknown>) {
+    const params = buildListParams(page)
     if (opts !== undefined) {
       loadEntries(params, opts)
     } else {
@@ -171,47 +263,44 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function loadNow() {
-    currentPage.value = 1
+    setPageSilently(1)
     loadCurrent(1)
   }
 
-  function flushSearch() {
+  const debouncedSearch = useDebounce(() => {
     const q = searchQuery.value.trim()
     updateURL({ q: q || undefined, page: undefined })
-    currentPage.value = 1
-    loadEntries({
-      page: 1,
-      perPage: perPage.value,
-      owner: effectiveOwner.value,
-      status: effectiveStatus.value,
-      starred: effectiveStarred.value,
-      team: effectiveTeam.value,
-      q: q || undefined,
-      tags: currentTags.value.length ? currentTags.value : undefined,
-      ...buildOriginParams(),
-    })
+    setPageSilently(1)
+    loadCurrent(1)
+  }, 300)
+  const cancelDebouncedSearch = () => debouncedSearch.cancel?.()
+
+  function flushSearch() {
+    cancelDebouncedSearch()
+    const q = searchQuery.value.trim()
+    updateURL({ q: q || undefined, page: undefined })
+    setPageSilently(1)
+    loadCurrent(1)
   }
 
   function clearSearch() {
-    searchQuery.value = ''
-    updateURL({ q: undefined })
-    currentPage.value = 1
-    loadEntries({
-      page: 1,
-      perPage: perPage.value,
-      owner: effectiveOwner.value,
-      status: effectiveStatus.value,
-      starred: effectiveStarred.value,
-      team: effectiveTeam.value,
-      tags: currentTags.value.length ? currentTags.value : undefined,
-      ...buildOriginParams(),
+    cancelDebouncedSearch()
+    setSearchSilently('')
+    if (currentSort.value === 'relevance') {
+      currentSort.value = ''
+    }
+    updateURL({
+      q: undefined,
+      sort: currentSort.value || undefined,
+      page: undefined,
     })
+    setPageSilently(1)
+    loadCurrent(1)
   }
-
-  const debouncedSearch = useDebounce(flushSearch, 300)
 
   function onSearchKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
+      e.preventDefault()
       flushSearch()
     } else if (e.key === 'Escape') {
       clearSearch()
@@ -221,11 +310,24 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   watch(
     () => searchQuery.value,
     () => {
+      if (suppressSearchWatch) return
       debouncedSearch()
     },
   )
 
+  function setSort(order: EntrySortOrder) {
+    cancelDebouncedSearch()
+    const defaultOrder: EntrySortOrder = searchQuery.value.trim() ? 'relevance' : 'newest'
+    currentSort.value = order === defaultOrder ? '' : order
+    updateURL({
+      sort: currentSort.value || undefined,
+      page: undefined,
+    })
+    loadNow()
+  }
+
   function applyOriginFilters() {
+    cancelDebouncedSearch()
     const trimmedAgent = originAgentInput.value.trim()
     currentCreatedByAgent.value = trimmedAgent || null
     updateURL({
@@ -239,6 +341,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function clearOriginFilter(key: OriginFilterKey) {
+    cancelDebouncedSearch()
     if (key === 'created_by_agent') {
       currentCreatedByAgent.value = null
       originAgentInput.value = ''
@@ -254,6 +357,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function selectTab(key: TabKey) {
+    cancelDebouncedSearch()
     if (key === 'all') {
       currentOwner.value = null
       currentStatus.value = null
@@ -261,6 +365,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       currentTeam.value = null
       activeView.value = 'all'
       loadNow()
+      loadOriginOptions()
       updateURL({
         owner: undefined,
         status: undefined,
@@ -276,6 +381,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       currentTeam.value = null
       activeView.value = 'all'
       loadNow()
+      loadOriginOptions()
       updateURL({
         owner: 'me',
         status: undefined,
@@ -291,6 +397,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       currentTeam.value = null
       activeView.value = 'all'
       loadNow()
+      loadOriginOptions()
       updateURL({
         owner: undefined,
         status: 'archived',
@@ -307,6 +414,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       currentTags.value = []
       activeView.value = 'all'
       loadNow()
+      loadOriginOptions()
       updateURL({
         owner: undefined,
         status: undefined,
@@ -323,6 +431,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       activeView.value = 'teams'
       ensureMyTeamsLoaded()
       loadNow()
+      loadOriginOptions()
       updateURL({
         owner: undefined,
         status: undefined,
@@ -335,12 +444,14 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function selectTeamChip(slug: string) {
+    cancelDebouncedSearch()
     currentTeam.value = slug
     activeView.value = 'teams'
     currentOwner.value = null
     currentStatus.value = null
     currentStarred.value = false
     loadNow()
+    loadOriginOptions()
     updateURL({
       view: 'teams',
       team: slug,
@@ -352,21 +463,13 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function clearTeamFilter() {
+    cancelDebouncedSearch()
     currentTeam.value = null
     activeView.value = 'teams'
     unavailableTeam.value = null
-    currentPage.value = 1
-    loadEntries({
-      page: 1,
-      perPage: perPage.value,
-      team: 'me',
-      owner: undefined,
-      status: undefined,
-      starred: undefined,
-      q: searchQuery.value || undefined,
-      tags: currentTags.value.length ? currentTags.value : undefined,
-      ...buildOriginParams(),
-    })
+    setPageSilently(1)
+    loadCurrent(1)
+    loadOriginOptions()
     updateURL({
       team: undefined,
       view: 'teams',
@@ -378,21 +481,15 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function clearOwnerFilter() {
+    cancelDebouncedSearch()
     currentOwner.value = null
     currentStatus.value = null
     currentStarred.value = false
     currentTeam.value = null
     activeView.value = 'all'
-    currentPage.value = 1
-    loadEntries({
-      page: 1,
-      perPage: perPage.value,
-      starred: undefined,
-      team: undefined,
-      q: searchQuery.value || undefined,
-      tags: currentTags.value.length ? currentTags.value : undefined,
-      ...buildOriginParams(),
-    })
+    setPageSilently(1)
+    loadCurrent(1)
+    loadOriginOptions()
     updateURL({
       owner: undefined,
       status: undefined,
@@ -404,13 +501,43 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function removeTag(tag: string) {
+    cancelDebouncedSearch()
     currentTags.value = currentTags.value.filter((t) => t !== tag)
-    currentPage.value = 1
+    setPageSilently(1)
     updateURL({
       tags: currentTags.value.length ? currentTags.value.join(',') : undefined,
       page: undefined,
     })
     loadCurrent(1)
+    loadOriginOptions()
+  }
+
+  function resetAllFilters() {
+    cancelDebouncedSearch()
+    setSearchSilently('')
+    currentTags.value = []
+    if (!getOwner() && currentOwner.value && currentOwner.value !== 'me') {
+      currentOwner.value = null
+    }
+    currentTeam.value = null
+    unavailableTeam.value = null
+    resetOriginFilters()
+    currentSort.value = ''
+    setPageSilently(1)
+    updateURL({
+      q: undefined,
+      tags: undefined,
+      owner: currentOwner.value || undefined,
+      team: undefined,
+      created_by_agent: undefined,
+      client_type: undefined,
+      auth_type: undefined,
+      created_by_credential_id: undefined,
+      sort: undefined,
+      page: undefined,
+    })
+    loadCurrent(1)
+    loadOriginOptions()
   }
 
   function onTablistKeydown(e: KeyboardEvent) {
@@ -444,14 +571,22 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   }
 
   function applyUrlToState() {
+    cancelDebouncedSearch()
     const urlParams = new URLSearchParams(window.location.search)
     const authenticated = authState.value === 'authenticated'
 
-    searchQuery.value = urlParams.get('q') ?? ''
+    setSearchSilently(urlParams.get('q') ?? '')
     const pageParam = urlParams.get('page')
-    currentPage.value = pageParam && parseInt(pageParam, 10) > 0 ? parseInt(pageParam, 10) : 1
+    setPageSilently(pageParam && parseInt(pageParam, 10) > 0 ? parseInt(pageParam, 10) : 1)
     const tagsParam = urlParams.get('tags')
     currentTags.value = tagsParam ? tagsParam.split(',').filter(Boolean) : []
+
+    const sortParam = urlParams.get('sort')
+    if (sortParam === 'relevance' || sortParam === 'newest' || sortParam === 'oldest') {
+      currentSort.value = sortParam
+    } else {
+      currentSort.value = ''
+    }
 
     if (authenticated) {
       currentCreatedByAgent.value = urlParams.get('created_by_agent') || null
@@ -487,7 +622,6 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       return
     }
 
-    // owner/status/archived dims (mutually exclusive with team/view)
     currentOwner.value = null
     currentStatus.value = null
     currentTeam.value = null
@@ -537,6 +671,8 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   })
 
   watch(currentPage, (newPage) => {
+    if (suppressPageWatch) return
+    cancelDebouncedSearch()
     updateURL({
       page: newPage > 1 ? String(newPage) : undefined,
       starred: effectiveStarred.value ? '1' : undefined,
@@ -562,16 +698,23 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     currentClientType,
     currentAuthType,
     currentCredentialId,
+    currentSort,
+    effectiveSort,
     activeView,
     unavailableTeam,
     searchQuery,
     currentPage,
+    originOptions,
+    originOptionsLoading,
     hasOriginFilter,
+    activeOriginFilterCount,
+    hasAnyActiveFilter,
     effectiveOwner,
     effectiveStatus,
     effectiveStarred,
     effectiveTeam,
     buildOriginParams,
+    loadOriginOptions,
     isTabActive,
     updateURL,
     loadCurrent,
@@ -579,6 +722,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     flushSearch,
     clearSearch,
     onSearchKeydown,
+    setSort,
     applyOriginFilters,
     clearOriginFilter,
     selectTab,
@@ -586,6 +730,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     clearTeamFilter,
     clearOwnerFilter,
     removeTag,
+    resetAllFilters,
     onTablistKeydown,
     resetOriginFilters,
     applyUrlToState,

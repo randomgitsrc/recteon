@@ -153,6 +153,8 @@ export interface EntryListResponse {
   ownerFound?: boolean | null
 }
 
+export type EntrySortOrder = 'relevance' | 'newest' | 'oldest'
+
 export interface ListEntriesParams {
   q?: string
   tags?: string[]
@@ -164,8 +166,21 @@ export interface ListEntriesParams {
   clientType?: string
   authType?: string
   createdByCredentialId?: number
+  sort?: EntrySortOrder
   page?: number
   perPage?: number
+}
+
+export interface OriginOptionItem {
+  value: string
+  count: number
+}
+
+export interface OriginFilterOptions {
+  clients: OriginOptionItem[]
+  agents: OriginOptionItem[]
+  authTypes: OriginOptionItem[]
+  unknownClientCount: number
 }
 
 // File tree types

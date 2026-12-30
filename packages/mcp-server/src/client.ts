@@ -862,6 +862,9 @@ export class RecteonClient {
     if (originFilters?.team) {
       params.append('team', originFilters.team);
     }
+    if (originFilters?.sort) {
+      params.append('sort', originFilters.sort);
+    }
     return this.request<ListEntriesResponse>(`/api/v1/entries?${params}`, undefined, userToken);
   }
 

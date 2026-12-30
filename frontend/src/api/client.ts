@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, File, EntryListResponse, ListEntriesParams, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
+import type { Entry, File, EntryListResponse, ListEntriesParams, OriginFilterOptions, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
 import type { EntryResponse, FileResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
@@ -60,6 +60,7 @@ export function transformFile(file: FileResponse): File {
 
 class RecteonAPI {
   private client: AxiosInstance
+  private listEntriesController: AbortController | null = null
 
   constructor() {
     this.client = axios.create({
@@ -182,29 +183,71 @@ class RecteonAPI {
   // --- Entry API --- //
 
   async listEntries(params?: ListEntriesParams): Promise<EntryListResponse> {
-    const response = await this.client.get<EntryListApiResponse>('/entries', {
+    this.listEntriesController?.abort()
+    const controller = new AbortController()
+    this.listEntriesController = controller
+    try {
+      const response = await this.client.get<EntryListApiResponse>('/entries', {
+        signal: controller.signal,
+        params: {
+          q: params?.q,
+          tags: params?.tags?.join(','),
+          status: params?.status,
+          owner: params?.owner,
+          starred: params?.starred,
+          team: params?.team,
+          created_by_agent: params?.createdByAgent,
+          client_type: params?.clientType,
+          auth_type: params?.authType,
+          created_by_credential_id: params?.createdByCredentialId,
+          sort: params?.sort,
+          page: params?.page,
+          per_page: params?.perPage,
+        },
+      })
+
+      return {
+        items: response.data.items.map(e => this.transformListItem(e)),
+        total: response.data.total,
+        page: response.data.page,
+        perPage: response.data.per_page,
+        ownerFound: response.data.owner_found ?? null,
+      }
+    } finally {
+      if (this.listEntriesController === controller) {
+        this.listEntriesController = null
+      }
+    }
+  }
+
+  async getOriginOptions(params?: {
+    owner?: string
+    status?: string
+    starred?: boolean
+    team?: string
+    q?: string
+    tags?: string[]
+  }): Promise<OriginFilterOptions> {
+    const response = await this.client.get<{
+      clients: { value: string; count: number }[]
+      agents: { value: string; count: number }[]
+      auth_types: { value: string; count: number }[]
+      unknown_client_count: number
+    }>('/entries/origin-options', {
       params: {
-        q: params?.q,
-        tags: params?.tags?.join(','),
-        status: params?.status,
         owner: params?.owner,
+        status: params?.status,
         starred: params?.starred,
         team: params?.team,
-        created_by_agent: params?.createdByAgent,
-        client_type: params?.clientType,
-        auth_type: params?.authType,
-        created_by_credential_id: params?.createdByCredentialId,
-        page: params?.page,
-        per_page: params?.perPage,
+        q: params?.q,
+        tags: params?.tags?.join(','),
       },
     })
-
     return {
-      items: response.data.items.map(e => this.transformListItem(e)),
-      total: response.data.total,
-      page: response.data.page,
-      perPage: response.data.per_page,
-      ownerFound: response.data.owner_found ?? null,
+      clients: response.data.clients ?? [],
+      agents: response.data.agents ?? [],
+      authTypes: response.data.auth_types ?? [],
+      unknownClientCount: response.data.unknown_client_count ?? 0,
     }
   }
 

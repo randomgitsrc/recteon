@@ -1,7 +1,8 @@
 <!-- contract: G11-C5 -->
 <template>
-  <div class="content-toolbar">
-    <div class="toolbar-left">
+  <div class="explore-toolbar-shell">
+    <!-- Row 1: Scope Tabs / Owner Banner + Primary Publish CTA -->
+    <div v-if="isBannerMode || showTabs" class="toolbar-scope-row">
       <BannerBar v-if="isBannerMode" :username="owner!" />
 
       <div
@@ -24,10 +25,124 @@
         >{{ tab.label }}</button>
       </div>
 
-      <div
-        v-if="showChip || currentTags.length || (currentTeam && currentTeamInfo) || hasOriginFilter"
-        class="filter-chip-bar"
-      >
+      <router-link
+        v-if="authState === 'authenticated' && !owner"
+        class="explore-publish-button"
+        data-testid="explore-publish-button"
+        to="/publish"
+      >Publish</router-link>
+    </div>
+
+    <!-- Row 2: Spacious Search + Filters Toggle + Sort + View Toggle -->
+    <div class="content-toolbar">
+      <div class="explore-search">
+        <SearchInput
+          :model-value="searchQuery"
+          placeholder="Search summaries, tags, files, slugs & content..."
+          @update:model-value="emit('update:searchQuery', $event)"
+          @keydown="emit('search-keydown', $event)"
+          @clear="emit('clear-search')"
+        />
+      </div>
+
+      <div class="toolbar-controls">
+        <button
+          v-if="showOriginFilters"
+          type="button"
+          class="filters-toggle-btn"
+          :class="{ active: filterPanelOpen || hasOriginFilter }"
+          data-testid="filters-toggle-btn"
+          :aria-expanded="filterPanelOpen ? 'true' : 'false'"
+          @click="toggleFilterPanel"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          <span>Filters</span>
+          <span
+            v-if="activeOriginFilterCount > 0"
+            class="filters-badge"
+            data-testid="filters-active-badge"
+          >{{ activeOriginFilterCount }}</span>
+        </button>
+
+        <select
+          :value="effectiveSort"
+          class="sort-select"
+          data-testid="explore-sort-select"
+          aria-label="Sort entries"
+          @change="onSortChange"
+        >
+          <option v-if="hasSearchQuery" value="relevance">Sort: Relevance</option>
+          <option value="newest">Sort: Newest</option>
+          <option value="oldest">Sort: Oldest</option>
+        </select>
+
+        <div class="view-toggle" role="group" aria-label="View mode">
+          <button
+            type="button"
+            class="view-toggle-btn"
+            :class="{ active: viewMode === 'grid' }"
+            title="Grid view"
+            aria-label="Grid view"
+            @click="emit('update:viewMode', 'grid')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          </button>
+          <button
+            type="button"
+            class="view-toggle-btn"
+            :class="{ active: viewMode === 'list' }"
+            title="List view"
+            aria-label="List view"
+            @click="emit('update:viewMode', 'list')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+        </div>
+
+        <router-link
+          v-if="authState === 'authenticated' && !owner && !showTabs && !isBannerMode"
+          class="explore-publish-button"
+          data-testid="explore-publish-button"
+          to="/publish"
+        >Publish</router-link>
+      </div>
+    </div>
+
+    <!-- Collapsible On-Demand Origin Filter Panel -->
+    <ExploreFilterPanel
+      v-if="showOriginFilters && filterPanelOpen"
+      :origin-options="originOptions"
+      :origin-agent-input="originAgentInput"
+      :current-client-type="currentClientType"
+      :current-auth-type="currentAuthType"
+      :has-origin-filter="hasOriginFilter"
+      @update:origin-agent-input="emit('update:originAgentInput', $event)"
+      @update:current-client-type="emit('update:currentClientType', $event)"
+      @update:current-auth-type="emit('update:currentAuthType', $event)"
+      @apply-origin="emit('apply-origin')"
+      @reset-origin="emit('reset-origin')"
+    />
+
+    <!-- Teams Chip Row -->
+    <div v-if="teamsChipRowVisible" class="teams-chip-row">
+      <button
+        v-for="team in teamChips"
+        :key="team.slug"
+        type="button"
+        class="team-chip"
+        :data-testid="`teams-chip-${team.slug}`"
+        :class="{ active: currentTeam === team.slug }"
+        @click="emit('select-team-chip', team.slug)"
+      >{{ team.name }}</button>
+      <router-link class="teams-manage-link" data-testid="teams-manage-link" to="/teams">管理团队</router-link>
+    </div>
+
+    <!-- Active Filter Chips + Accurate Total Result Count -->
+    <div
+      v-if="hasSecondaryMetaRow"
+      class="toolbar-meta-row"
+    >
+      <div class="filter-chip-bar">
         <FilterChip v-if="showChip" :label="`@${currentOwner}`" @dismiss="emit('clear-owner')" />
         <FilterChip
           v-if="currentTeam && currentTeamInfo"
@@ -39,7 +154,7 @@
         <FilterChip
           v-for="tag in currentTags"
           :key="tag"
-          :label="tag"
+          :label="`#${tag}`"
           @dismiss="emit('remove-tag', tag)"
         />
         <FilterChip
@@ -50,7 +165,7 @@
         />
         <FilterChip
           v-if="currentClientType"
-          :label="`client:${currentClientType}`"
+          :label="clientChipLabel"
           data-testid="origin-chip-client"
           @dismiss="emit('clear-origin', 'client_type')"
         />
@@ -66,114 +181,36 @@
           data-testid="origin-chip-credential"
           @dismiss="emit('clear-origin', 'created_by_credential_id')"
         />
+        <button
+          v-if="hasAnyActiveFilter"
+          type="button"
+          class="reset-all-btn"
+          data-testid="explore-reset-filters"
+          @click="emit('reset-all')"
+        >Reset</button>
       </div>
 
       <div
-        v-if="authState === 'authenticated' && !isBannerMode"
-        class="origin-filter-bar"
-        data-testid="origin-filter-bar"
+        v-if="!loading"
+        class="result-count"
+        data-testid="explore-result-count"
       >
-        <input
-          :value="originAgentInput"
-          class="origin-filter-input"
-          data-testid="origin-filter-agent"
-          type="text"
-          placeholder="Agent key..."
-          aria-label="Filter by agent key"
-          @input="emit('update:originAgentInput', ($event.target as HTMLInputElement).value)"
-          @keydown.enter="emit('apply-origin')"
-          @blur="emit('apply-origin')"
-        />
-        <select
-          :value="currentClientType"
-          class="origin-filter-select"
-          data-testid="origin-filter-client"
-          aria-label="Filter by client type"
-          @change="onClientTypeChange"
-        >
-          <option value="">All clients</option>
-          <option value="gemini">Gemini</option>
-          <option value="claude">Claude</option>
-          <option value="chatgpt">ChatGPT</option>
-          <option value="cli">CLI</option>
-          <option value="web">Web</option>
-          <option value="mcp">MCP</option>
-          <option value="other">Other</option>
-        </select>
-        <select
-          :value="currentAuthType"
-          class="origin-filter-select"
-          data-testid="origin-filter-auth"
-          aria-label="Filter by auth type"
-          @change="onAuthTypeChange"
-        >
-          <option value="">All auth</option>
-          <option value="oauth">OAuth</option>
-          <option value="api_key">API Key</option>
-          <option value="session">Session</option>
-        </select>
-      </div>
-
-      <div v-if="teamsChipRowVisible" class="teams-chip-row">
-        <button
-          v-for="team in teamChips"
-          :key="team.slug"
-          type="button"
-          class="team-chip"
-          :data-testid="`teams-chip-${team.slug}`"
-          :class="{ active: currentTeam === team.slug }"
-          @click="emit('select-team-chip', team.slug)"
-        >{{ team.name }}</button>
-        <router-link class="teams-manage-link" data-testid="teams-manage-link" to="/teams">管理团队</router-link>
-      </div>
-    </div>
-
-    <div class="toolbar-right">
-      <router-link
-        v-if="authState === 'authenticated' && !owner"
-        class="explore-publish-button"
-        data-testid="explore-publish-button"
-        to="/publish"
-      >Publish</router-link>
-      <div class="explore-search">
-        <SearchInput
-          :model-value="searchQuery"
-          placeholder="Search titles, tags & content..."
-          @update:model-value="emit('update:searchQuery', $event)"
-          @keydown="emit('search-keydown', $event)"
-          @clear="emit('clear-search')"
-        />
-      </div>
-      <div class="view-toggle">
-        <button
-          class="view-toggle-btn"
-          :class="{ active: viewMode === 'grid' }"
-          title="Grid view"
-          @click="emit('update:viewMode', 'grid')"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-        </button>
-        <button
-          class="view-toggle-btn"
-          :class="{ active: viewMode === 'list' }"
-          title="List view"
-          @click="emit('update:viewMode', 'list')"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-        </button>
+        {{ total }} {{ total === 1 ? 'result' : 'results' }}
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import BannerBar from '@/components/BannerBar.vue'
+import ExploreFilterPanel from '@/components/ExploreFilterPanel.vue'
 import FilterChip from '@/components/FilterChip.vue'
 import SearchInput from '@/components/SearchInput.vue'
 import type { OriginFilterKey, TabDef, TabKey } from '@/composables/useEntryListFilters'
-import type { AuthState, Team } from '@/types'
+import type { AuthState, EntrySortOrder, OriginFilterOptions, Team } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   owner?: string
   authState: AuthState
   isBannerMode: boolean
@@ -186,15 +223,21 @@ defineProps<{
   currentTeamInfo: Team | null
   currentTags: string[]
   hasOriginFilter: boolean
+  activeOriginFilterCount: number
+  hasAnyActiveFilter: boolean
   currentCreatedByAgent: string | null
   originAgentInput: string
   currentClientType: string
   currentAuthType: string
   currentCredentialId: string | null
+  originOptions: OriginFilterOptions
+  effectiveSort: EntrySortOrder
   teamsChipRowVisible: boolean
   teamChips: Team[]
   searchQuery: string
   viewMode: 'grid' | 'list'
+  total: number
+  loading: boolean
 }>()
 
 const emit = defineEmits<{
@@ -205,6 +248,8 @@ const emit = defineEmits<{
   'remove-tag': [tag: string]
   'clear-origin': [key: OriginFilterKey]
   'apply-origin': []
+  'reset-origin': []
+  'reset-all': []
   'update:originAgentInput': [value: string]
   'update:currentClientType': [value: string]
   'update:currentAuthType': [value: string]
@@ -212,67 +257,243 @@ const emit = defineEmits<{
   'update:searchQuery': [value: string]
   'search-keydown': [event: KeyboardEvent]
   'clear-search': []
+  'update:sort': [order: EntrySortOrder]
   'update:viewMode': [mode: 'grid' | 'list']
+  'open-filters': []
 }>()
 
-function onClientTypeChange(event: Event) {
-  emit('update:currentClientType', (event.target as HTMLSelectElement).value)
-  emit('apply-origin')
+const filterPanelOpen = ref(props.hasOriginFilter)
+
+watch(
+  () => props.hasOriginFilter,
+  (active) => {
+    if (active) filterPanelOpen.value = true
+  },
+)
+
+const showOriginFilters = computed(() => props.authState === 'authenticated' && !props.isBannerMode)
+const hasSearchQuery = computed(() => props.searchQuery.trim().length > 0)
+
+const clientChipLabel = computed(() =>
+  props.currentClientType === '__unknown__'
+    ? 'client:unknown'
+    : `client:${props.currentClientType}`,
+)
+
+const hasSecondaryMetaRow = computed(() =>
+  props.showChip
+  || props.currentTags.length > 0
+  || !!(props.currentTeam && props.currentTeamInfo)
+  || props.hasOriginFilter
+  || props.hasAnyActiveFilter
+  || hasSearchQuery.value
+  || props.total > 0,
+)
+
+function toggleFilterPanel() {
+  filterPanelOpen.value = !filterPanelOpen.value
+  if (filterPanelOpen.value) {
+    emit('open-filters')
+  }
 }
 
-function onAuthTypeChange(event: Event) {
-  emit('update:currentAuthType', (event.target as HTMLSelectElement).value)
-  emit('apply-origin')
+function onSortChange(event: Event) {
+  const val = (event.target as HTMLSelectElement).value as EntrySortOrder
+  emit('update:sort', val)
 }
 </script>
 
 <style scoped>
-.explore-search {
-  max-width: 280px;
-  min-width: 0;
+.explore-toolbar-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.toolbar-scope-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--c-border);
 }
 
 .owner-tabs {
   display: flex;
   gap: var(--space-1);
-  border-bottom: 1px solid var(--c-border);
-  padding-bottom: var(--space-1);
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .owner-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.filter-chip-bar {
+.owner-tab {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  background: none;
+  color: var(--c-text-secondary);
+  cursor: pointer;
+  font-size: var(--font-sm);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all var(--transition-fast);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.owner-tab:hover { color: var(--c-text); }
+.owner-tab.active { color: var(--c-accent); border-bottom-color: var(--c-accent); }
+
+.content-toolbar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
 }
 
-.origin-filter-bar {
+.explore-search {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.toolbar-controls {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-shrink: 0;
   flex-wrap: wrap;
 }
 
-.origin-filter-input,
-.origin-filter-select {
-  height: 30px;
+.filters-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface);
+  color: var(--c-text-secondary);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.filters-toggle-btn:hover {
+  border-color: var(--c-accent);
+  color: var(--c-text);
+}
+
+.filters-toggle-btn.active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-surface);
+  color: var(--c-accent);
+}
+
+.filters-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--c-accent);
+  color: var(--text-on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sort-select {
+  height: 36px;
   padding: 0 var(--space-2);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-md);
   background: var(--c-surface);
   color: var(--c-text);
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
 }
 
-.origin-filter-input {
-  width: 120px;
+.sort-select:focus {
+  outline: none;
+  border-color: var(--c-accent);
+}
+
+.explore-publish-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-lg);
+  background: var(--c-accent);
+  color: var(--text-on-accent);
+  border: 1px solid var(--c-accent);
+  box-shadow: 0 4px 14px var(--c-glow);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+  transition: all var(--transition-fast);
+}
+
+.explore-publish-button:hover {
+  background: var(--c-accent-secondary);
+  border-color: var(--c-accent-secondary);
+}
+
+.explore-publish-button:focus-visible {
+  outline: 2px solid var(--c-accent-secondary);
+  outline-offset: 2px;
+}
+
+.view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--c-surface);
+}
+
+.view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--c-text-tertiary);
+  cursor: pointer;
+  padding: 0;
+  transition: all var(--transition-fast);
+}
+
+.view-toggle-btn:hover {
+  background: var(--c-surface-lower);
+  color: var(--c-text);
+}
+
+.view-toggle-btn.active {
+  background: var(--c-accent-surface);
+  color: var(--c-accent);
 }
 
 .teams-chip-row {
@@ -325,119 +546,66 @@ function onAuthTypeChange(event: Event) {
   background: var(--c-accent-surface);
 }
 
-.owner-tab {
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  background: none;
-  color: var(--c-text-secondary);
-  cursor: pointer;
-  font-size: var(--font-sm);
-  font-weight: 500;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  transition: all var(--transition-fast);
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.owner-tab:hover { color: var(--c-text); }
-.owner-tab.active { color: var(--c-accent); border-bottom-color: var(--c-accent); }
-
-.content-toolbar {
+.toolbar-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex-wrap: wrap;
+  min-height: 24px;
 }
 
-.toolbar-right {
+.filter-chip-bar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
-.explore-publish-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: var(--radius-lg);
-  background: var(--c-accent);
-  color: var(--text-on-accent);
-  border: 1px solid var(--c-accent);
-  box-shadow: 0 6px 20px var(--c-glow);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: all var(--transition-fast);
-}
-
-.explore-publish-button:hover {
-  background: var(--c-accent-secondary);
-  border-color: var(--c-accent-secondary);
-}
-
-.explore-publish-button:focus-visible {
-  outline: 2px solid var(--c-accent-secondary);
-  outline-offset: 2px;
-}
-
-.view-toggle {
-  display: inline-flex;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.view-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
+.reset-all-btn {
   border: none;
   background: transparent;
-  color: var(--c-text-tertiary);
-  cursor: pointer;
-  padding: 0;
-  transition: all var(--transition-fast);
-}
-
-.view-toggle-btn:hover {
-  background: var(--c-surface-lower);
-  color: var(--c-text);
-}
-
-.view-toggle-btn.active {
-  background: var(--c-accent-surface);
   color: var(--c-accent);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 6px);
+  transition: background var(--transition-fast);
 }
 
-@media (max-width: 640px) {
+.reset-all-btn:hover {
+  background: var(--c-accent-surface);
+}
+
+.result-count {
+  margin-left: auto;
+  font-size: var(--font-xs);
+  color: var(--c-text-tertiary);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .toolbar-scope-row {
+    gap: var(--space-2);
+  }
   .explore-search {
-    max-width: none;
     flex: 1 1 100%;
+    min-width: 0;
   }
-  .content-toolbar {
-    flex-wrap: wrap;
+  .toolbar-controls {
+    width: 100%;
+    justify-content: space-between;
   }
-  .toolbar-right {
-    flex: 1 1 100%;
-    justify-content: stretch;
+  .sort-select {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .explore-publish-button {
+    padding: 0 12px;
+    font-size: var(--font-xs);
   }
 }
 </style>

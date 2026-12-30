@@ -77,14 +77,19 @@ class EntryLifecycleMixin:
             if not entry:
                 return
 
-            files = session.exec(
-                select(File).where(File.entry_id == entry_id, ~File.is_binary)
-            ).all()
+            all_files = session.exec(select(File).where(File.entry_id == entry_id)).all()
 
+            file_name_parts: list[str] = []
             content_parts: list[str] = []
             total_len = 0
 
-            for f in files:
+            for f in all_files:
+                if f.path:
+                    file_name_parts.append(f.path)
+                if f.filename and f.filename != f.path:
+                    file_name_parts.append(f.filename)
+                if f.is_binary:
+                    continue
                 try:
                     disk_path = self.storage.get_disk_path(entry_id, f.filename, f.path)
                     if disk_path and disk_path.exists():
@@ -100,18 +105,21 @@ class EntryLifecycleMixin:
                 except Exception:
                     continue
 
+            aggregated_files = " ".join(file_name_parts)
             aggregated = " ".join(content_parts)
 
             session.exec(text("DELETE FROM entries_fts WHERE rowid = :id").bindparams(id=entry_id))
 
             session.exec(
                 text(
-                    "INSERT INTO entries_fts(rowid, summary, tags, content) "
-                    "VALUES (:id, :summary, :tags, :content)"
+                    "INSERT INTO entries_fts(rowid, summary, tags, files, slug, content) "
+                    "VALUES (:id, :summary, :tags, :files, :slug, :content)"
                 ).bindparams(
                     id=entry_id,
                     summary=tokenize_for_fts(entry.summary),
                     tags=tokenize_for_fts(" ".join(entry.tags or [])),
+                    files=tokenize_for_fts(aggregated_files),
+                    slug=tokenize_for_fts(entry.slug),
                     content=tokenize_for_fts(aggregated),
                 )
             )

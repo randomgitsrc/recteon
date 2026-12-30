@@ -48,6 +48,8 @@ export const useEntryListStore = defineStore('entryList', () => {
       ownerFound.value = response.ownerFound ?? null
     } catch (err) {
       if (seq !== loadSeq) return
+      const errObj = err as { code?: string; name?: string } | null
+      if (errObj?.code === 'ERR_CANCELED' || errObj?.name === 'AbortError' || errObj?.name === 'CanceledError') return
       error.value = err instanceof Error ? err.message : 'Failed to load entries'
       if (options?.clearOnError !== false) entries.value = []
     } finally {

@@ -7,6 +7,22 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.9-beta.3] - 2026-12-30
+
+### Added
+- **`list_entries` 排序参数对齐**：新增可选参数 `sort`（`relevance` / `newest` / `oldest`），与 Web Explore 和 REST `/api/v1/entries` 保持一致的搜索与排序契约。
+
+## [0.1.17-beta.3] - 2026-12-30
+
+### Added
+- **平台中立动态来源筛选与 SQL 层下推**：新增 `GET /api/v1/entries/origin-options`（严格限定当前调用方授权来源作用域，不暴露凭证 ID 或未授权数据），动态返回实际出现过的 `clients`、`agents`、`auth_types` 与历史空来源计数；支持 `client_type=__unknown__` 等筛选并下推至 SQL 分页与计数前执行，消除全表内存扫描循环。
+- **搜索排序与相关性支持**：`GET /api/v1/entries` 新增 `sort` 参数（`relevance` / `newest` / `oldest`，有搜索词时默认 `relevance`，无搜索词时默认 `newest`）。
+- **Explore 工具栏重构**：引入按需折叠的平台中立 `ExploreFilterPanel`、排序选择器、可单独移除的活跃筛选芯片、一键重置按钮与准确的 `total` 结果总数显示。
+
+### Changed
+- **后端搜索与 FTS5 索引升级（`FTS_VERSION = 3`）**：安全转义标点、版本号（如 `0.5.25`）、`C++`、`Forge:`、文件名/路径与引号查询，移除静默吞异常回退未过滤全表的逻辑；搜索范围扩展至摘要、标签、文件名/路径（含二进制文件名但不索引二进制正文）、slug 与可索引文本正文；修复归档/恢复/可见性/团队更新及上传会话追加文件时的 FTS 同步一致性。
+- **前端筛选状态与请求防重收口**：统一搜索防抖取消、URL 同步与 `AbortController` 竞态取消，避免 Enter 提交、切 Tab、重放历史或筛选变更触发重复请求或旧响应覆盖。
+
 ## [mcp-v0.1.9-beta.2] - 2026-12-30
 
 ### Fixed
