@@ -7,6 +7,32 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.8] - 2026-12-30
+
+### Added
+- **有状态短效上传会话与纯二进制条目支持**：
+  - `create_entry` 新增可选参数 `request_upload_session`（默认 `false`），开启时允许 `files: []` 或省略 `files` 以创建纯二进制条目并一次性签发短效上传令牌，返回标准 `Authorization: Bearer` + `curl -F ... -F "finalize=true"` 上传示例及令牌安全约束。
+  - 新增最小化 MCP 工具 `create_upload_session(slug, ttl_seconds?, max_requests?)`，支持为已有活跃条目按需签发短效单条目仅追加上传会话。
+- **0 文件条目兼容**：`RecteonClient.fetchEntryRaw` 移除 `files.length === 0` 拒绝限制，兼容纯二进制条目在文件上传前的读取。
+
+### Fixed
+- **创建条目附带上传会话的部分失败恢复**：`CreateEntryResponse` 新增 `upload_session_error` 字段；当后端已创建条目但内联签发上传会话失败时，`create_entry` 直接返回已创建条目的 `URL`/`Slug`、具体错误原因及 `create_upload_session(slug="...")` 恢复指引，避免重复创建空条目。
+
+## [0.1.16] - 2026-12-30
+
+### Added
+- **有状态短效上传会话与共享原子追加核心**：
+  - 新增持久化表 `upload_sessions` 与 `upload_session_idempotency`，仅存储 SHA-256 令牌哈希与前缀，严禁明文落盘或写入日志。
+  - 新增 5 个上传会话 API：`POST/GET /api/v1/entries/{slug}/upload-sessions`、`DELETE /api/v1/entries/{slug}/upload-sessions/{session_id}`、`POST /api/v1/upload-sessions/files`、`POST /api/v1/upload-sessions/complete`；支持固定 URL + `Authorization: Bearer <upload_token>`、解析前令牌/状态/预算/体积预检（含流式字节上限）、云端 HTTPS 强制、`finalize=true` 单事务原子封口、最小回执与完整审计溯源字段。
+  - 抽出共享单事务原子追加核心 `append_core.py`，供 `update_entry` 与上传会话共用；支持 0 文件条目首个上传文件自动设为 `is_primary=True`，已有主文件条目保持原主文件与分享链接不变。
+  - `POST /api/v1/entries` 新增可选 `request_upload_session` 字段，支持创建纯二进制条目时一并签发上传会话，并在内联签发失败时返回 `upload_session_error` 以支持调用方无损恢复。
+
+### Fixed
+- **跨进程（`--workers > 1`）SQLite 写事务并发加固**：在 `upload_session_service.py` 与 `entry/lifecycle.py` 的写路径采用 SQLite `BEGIN IMMEDIATE`（含有限 busy 重试），确保多 worker 并发下活跃会话上限、请求配额、路径冲突检测与终态流转的原子性。
+- **活跃会话耗尽最后一次配额后的同键幂等重试**：`precheck_token` 允许 `active` 会话在配额耗尽后继续核验既有 `Idempotency-Key`（同载荷回放 `200`、异载荷 `409`、新请求 `429`、终态 `410`），并统一 `complete_session` 在归档/过期条目上返回 `409 Conflict`。
+- **修复幂等缓存绕过写权限与条目状态校验**：`POST /api/v1/entries/{slug}/files` 的幂等缓存键改绑不可变 `entry_id` + 凭证作用域 + 请求体 SHA-256 指纹，并在回放前强制校验写权限、所有权与条目活跃状态。
+- **版本同步脚本支持 SemVer 预发布后缀**：`scripts/sync_versions.py` 支持 `-beta.N` 等 SemVer prerelease 版本校验与同步。
+
 ## [mcp-v0.1.8-beta.2] - 2026-12-29
 
 ### Fixed
