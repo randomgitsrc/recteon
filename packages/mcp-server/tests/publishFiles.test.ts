@@ -315,20 +315,45 @@ describe('publish_files', () => {
   });
 
   it('默认白名单：拒绝 cwd/tmpdir 外文件', async () => {
-    // The "outside" directory must live on a writable filesystem that is
-    // neither cwd nor os.tmpdir(). /var/tmp is the usual choice, but some
-    // sandboxes mount it read-only — skip there instead of failing on EROFS,
-    // which would say nothing about the whitelist itself.
-    let outsideDir: string;
-    try {
-      outsideDir = await fs.mkdtemp('/var/tmp/pv-outside-');
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'EROFS' || code === 'EACCES' || code === 'ENOENT') {
-        console.warn(`[skip] /var/tmp not writable (${code}); cannot build an out-of-whitelist path`);
-        return;
+    // The "outside" directory must live on a writable filesystem whose realpath
+    // is neither inside process.cwd() nor os.tmpdir() (some environments symlink
+    // /var/tmp -> /tmp, making /var/tmp inside the default allowlist).
+    const defaultAllowed = await Promise.all(
+      [process.cwd(), os.tmpdir()].map(async (d) => {
+        try {
+          return await fs.realpath(d);
+        } catch {
+          return path.resolve(d);
+        }
+      }),
+    );
+    const isInsideDefault = (candidate: string) =>
+      defaultAllowed.some((base) => candidate === base || candidate.startsWith(base + path.sep));
+
+    let outsideDir: string | null = null;
+    for (const parent of ['/var/tmp', '/dev/shm']) {
+      try {
+        const realParent = await fs.realpath(parent);
+        if (isInsideDefault(realParent)) continue;
+        const created = await fs.mkdtemp(path.join(realParent, 'pv-outside-'));
+        const realCreated = await fs.realpath(created);
+        if (isInsideDefault(realCreated)) {
+          await fs.rm(created, { recursive: true, force: true }).catch(() => {});
+          continue;
+        }
+        outsideDir = created;
+        break;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'EROFS' || code === 'EACCES' || code === 'ENOENT') {
+          continue;
+        }
+        throw error;
       }
-      throw error;
+    }
+    if (!outsideDir) {
+      console.warn('[skip] no writable directory outside default cwd/tmpdir allowlist in this environment');
+      return;
     }
     const file = path.join(outsideDir, 'notes.md');
     await fs.writeFile(file, '# notes');

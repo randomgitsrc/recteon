@@ -999,3 +999,152 @@ class TestBeta2Fixes:
                 "note.txt": hello_sha,
                 "img.png": png_sha,
             }
+
+    @pytest.mark.asyncio
+    async def test_create_entry_legacy_null_fingerprint_verifies_bytes_and_metadata(
+        self, tmp_path: Path
+    ):
+        from recteon.models import Entry, File
+
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            payload = {
+                "summary": "Legacy byte check",
+                "is_public": True,
+                "tags": ["alpha"],
+                "files": [{"filename": "same.txt", "content": "first"}],
+                "idempotency_key": "idem-legacy-bytes-1",
+            }
+            r1 = await client.post("/api/v1/entries", headers=owner_headers, json=payload)
+            assert r1.status_code == 201, r1.text
+            slug = r1.json()["slug"]
+
+            # Simulate legacy row with idempotency_fingerprint=None (file.sha256 still present)
+            with Session(app.state.engine) as sess:
+                entry = sess.exec(select(Entry).where(Entry.slug == slug)).first()
+                assert entry is not None
+                entry_id = entry.id
+                entry.idempotency_fingerprint = None
+                sess.add(entry)
+                sess.commit()
+
+            # Exact same payload -> 200
+            r_ok = await client.post("/api/v1/entries", headers=owner_headers, json=payload)
+            assert r_ok.status_code == 200, r_ok.text
+            assert r_ok.json()["slug"] == slug
+
+            # Same filename but different file content -> 409 Conflict
+            r_diff_bytes = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload, "files": [{"filename": "same.txt", "content": "DIFFERENT"}]},
+            )
+            assert r_diff_bytes.status_code == 409, r_diff_bytes.text
+
+            # Same file but different tags -> 409 Conflict
+            r_diff_tags = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload, "tags": ["beta"]},
+            )
+            assert r_diff_tags.status_code == 409, r_diff_tags.text
+
+            # Same file but different is_public -> 409 Conflict
+            r_diff_vis = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload, "is_public": False},
+            )
+            assert r_diff_vis.status_code == 409, r_diff_vis.text
+
+            # Simulate pre-sha256 legacy row (both fingerprint and file.sha256 are NULL, disk file intact)
+            with Session(app.state.engine) as sess:
+                files = sess.exec(select(File).where(File.entry_id == entry_id)).all()
+                assert len(files) == 1
+                files[0].sha256 = None
+                sess.add(files[0])
+                sess.commit()
+
+            r_disk_ok = await client.post("/api/v1/entries", headers=owner_headers, json=payload)
+            assert r_disk_ok.status_code == 200, r_disk_ok.text
+
+            r_disk_diff = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload, "files": [{"filename": "same.txt", "content": "DIFFERENT"}]},
+            )
+            assert r_disk_diff.status_code == 409, r_disk_diff.text
+
+            # Remove stored file on disk -> fail-closed 409 Conflict when unverifiable
+            deleted = 0
+            for p in (tmp_path / "data").rglob("same.txt"):
+                if p.is_file():
+                    p.unlink()
+                    deleted += 1
+            assert deleted == 1
+
+            r_unverifiable = await client.post("/api/v1/entries", headers=owner_headers, json=payload)
+            assert r_unverifiable.status_code == 409, r_unverifiable.text
+
+    @pytest.mark.asyncio
+    async def test_create_entry_idempotency_replay_succeeds_at_user_quota_cap(
+        self, tmp_path: Path
+    ):
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        app.state.config.limits.max_user_entries = 2
+
+        async with _client(app) as client:
+            r1 = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Quota entry 1",
+                    "files": [{"filename": "one.txt", "content": "1"}],
+                },
+            )
+            assert r1.status_code == 201, r1.text
+
+            payload_2 = {
+                "summary": "Quota entry 2",
+                "files": [{"filename": "two.txt", "content": "2"}],
+                "idempotency_key": "quota-idem-2",
+            }
+            r2 = await client.post("/api/v1/entries", headers=owner_headers, json=payload_2)
+            assert r2.status_code == 201, r2.text
+            slug2 = r2.json()["slug"]
+
+            # At quota cap (2/2): exact same idempotent replay MUST return 200 (not 413)
+            r2_replay = await client.post("/api/v1/entries", headers=owner_headers, json=payload_2)
+            assert r2_replay.status_code == 200, r2_replay.text
+            assert r2_replay.json()["slug"] == slug2
+
+            # At quota cap (2/2): same key + conflicting payload MUST return 409 (not 413)
+            r2_conflict = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload_2, "summary": "Conflicting payload"},
+            )
+            assert r2_conflict.status_code == 409, r2_conflict.text
+
+            # At quota cap (2/2): genuinely new creation with new key MUST still return 413
+            r3_new_key = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Quota entry 3",
+                    "files": [{"filename": "three.txt", "content": "3"}],
+                    "idempotency_key": "quota-idem-3",
+                },
+            )
+            assert r3_new_key.status_code == 413, r3_new_key.text
+
+            # At quota cap (2/2): genuinely new creation without key MUST still return 413
+            r3_no_key = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Quota entry 3b",
+                    "files": [{"filename": "three-b.txt", "content": "3b"}],
+                },
+            )
+            assert r3_no_key.status_code == 413, r3_no_key.text
