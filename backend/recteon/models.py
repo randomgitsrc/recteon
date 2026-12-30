@@ -1324,6 +1324,7 @@ class CreateEntryResponse(UtcSerializeMixin):
     team: TeamRef | None = None
     teams: list[TeamRef] = Field(default_factory=list)
     upload_session: "UploadSessionCreatedResponse | None" = None
+    upload_session_error: str | None = None
 
 
 # Team schemas

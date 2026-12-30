@@ -37,6 +37,7 @@ from recteon.exceptions import (
     ForbiddenPathError,
     NotFoundError,
     ParameterValidationError,
+    RecteonError,
 )
 from recteon.language import is_binary_content
 from recteon.models import (
@@ -411,18 +412,34 @@ async def create_entry(
             or getattr(cfg.oauth, "issuer_url", None)
             or str(request.base_url)
         )
-        result.upload_session = upload_svc.create_session(
-            slug=result.slug,
-            public_base_url=str(public_url),
-            ttl_seconds=data.upload_session_ttl_seconds or 600,
-            max_requests=data.upload_session_max_requests or 10,
-            current_user_id=current_user_id,
-            is_api_key_auth=global_key_auth,
-            is_admin=current_user.is_admin if current_user else False,
-            credential=cred,
-            mcp_tool_name=mcp_tool_name,
-            request_id=request_id,
-        )
+        try:
+            result.upload_session = upload_svc.create_session(
+                slug=result.slug,
+                public_base_url=str(public_url),
+                ttl_seconds=data.upload_session_ttl_seconds or 600,
+                max_requests=data.upload_session_max_requests or 10,
+                current_user_id=current_user_id,
+                is_api_key_auth=global_key_auth,
+                is_admin=current_user.is_admin if current_user else False,
+                credential=cred,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+            )
+        except RecteonError as exc:
+            logger.warning(
+                "Upload session issuance failed after entry creation for slug=%s: %s",
+                result.slug,
+                exc.message,
+            )
+            result.upload_session = None
+            result.upload_session_error = exc.message
+        except Exception as exc:
+            logger.exception(
+                "Unexpected error issuing upload session after entry creation for slug=%s",
+                result.slug,
+            )
+            result.upload_session = None
+            result.upload_session_error = f"Failed to issue upload session: {type(exc).__name__}"
     if is_idempotent:
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
     return result

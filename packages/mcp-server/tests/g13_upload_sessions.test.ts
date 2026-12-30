@@ -116,7 +116,39 @@ describe('G13-W2: MCP create_entry & create_upload_session', () => {
     expect(res.isError).toBeFalsy();
     const text = res.content[0].text;
     expect(text).toContain('Upload session could not be issued automatically: HTTP 403 Forbidden');
+    expect(text).toContain('create_upload_session(slug="bin456")');
     expect(text).toContain(`${BASE_URL}/bin456?action=upload`);
+  });
+
+  it('create_entry surfaces backend upload_session_error without redundant fallback call', async () => {
+    const client = new RecteonClient({ baseUrl: BASE_URL });
+    vi.spyOn(client, 'createEntry').mockResolvedValue({
+      id: 101,
+      slug: 'bin789',
+      summary: 'Backend partial failure recovery',
+      files: [],
+      tags: [],
+      is_public: true,
+      created_at: '2026-12-29T00:00:00Z',
+      updated_at: '2026-12-29T00:00:00Z',
+      upload_session: null,
+      upload_session_error: 'Maximum active upload sessions per entry reached (3)',
+    });
+    const sessionSpy = vi.spyOn(client, 'createUploadSession');
+    const tool = createEntryTool(client, BASE_URL);
+
+    const res = await tool.handler(
+      { summary: 'Backend partial failure recovery', files: [], request_upload_session: true },
+      MOCK_CTX,
+    );
+    expect(res.isError).toBeFalsy();
+    expect(sessionSpy).not.toHaveBeenCalled();
+
+    const text = res.content[0].text;
+    expect(text).toContain(`URL: ${BASE_URL}/bin789`);
+    expect(text).toContain('Slug: bin789');
+    expect(text).toContain('Upload session could not be issued automatically: Maximum active upload sessions per entry reached (3)');
+    expect(text).toContain('create_upload_session(slug="bin789")');
   });
 
   it('create_upload_session issues session and propagates 403 read-only errors', async () => {

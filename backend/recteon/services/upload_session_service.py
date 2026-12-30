@@ -39,6 +39,7 @@ from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry.append_core import (
     _ENTRY_APPEND_LOCK,
     append_files_in_session,
+    begin_immediate_write,
     ensure_entry_appendable,
 )
 from recteon.services.entry.helpers import (
@@ -154,6 +155,7 @@ class UploadSessionService:
         base = public_base_url.rstrip("/")
 
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
+            begin_immediate_write(session)
             entry, resolved_cred = self._resolve_authorized_entry(
                 session,
                 slug,
@@ -308,6 +310,7 @@ class UploadSessionService:
         request_id: str | None = None,
     ) -> UploadSessionMetadataResponse:
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
+            begin_immediate_write(session)
             entry, resolved_cred = self._resolve_authorized_entry(
                 session,
                 slug,
@@ -361,9 +364,15 @@ class UploadSessionService:
                 revoked_at=us.revoked_at,
             )
 
-    def precheck_token(self, raw_token: str) -> tuple[int, int]:
+    def precheck_token(
+        self,
+        raw_token: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> tuple[int, int]:
         """Validate Bearer upload token, session state, entry state, and remaining budget BEFORE body parsing."""
         token_hash = _hash_token(raw_token)
+        clean_idem = (idempotency_key or "").strip() or None
         with Session(self.engine) as session:
             us = session.exec(
                 select(UploadSession).where(UploadSession.token_hash == token_hash)
@@ -381,13 +390,26 @@ class UploadSessionService:
             if us.status != UploadSessionStatus.ACTIVE.value:
                 raise GoneError(f"Upload session is {us.status}")
 
-            if us.request_count >= us.max_requests:
-                raise TooManyRequestsError("Upload session max_requests exceeded")
-
             entry = session.get(Entry, us.entry_id)
             if not entry:
                 raise GoneError("Target entry no longer exists")
             ensure_entry_appendable(entry, entry.slug)
+
+            if us.request_count >= us.max_requests:
+                has_existing_idem = False
+                if clean_idem is not None:
+                    has_existing_idem = (
+                        session.exec(
+                            select(UploadSessionIdempotency.id).where(
+                                UploadSessionIdempotency.session_id == us.id,
+                                UploadSessionIdempotency.idempotency_key == clean_idem,
+                            )
+                        ).first()
+                        is not None
+                    )
+                if not has_existing_idem:
+                    raise TooManyRequestsError("Upload session max_requests exceeded")
+
             return us.id, entry.id
 
     def upload_files(
@@ -406,6 +428,7 @@ class UploadSessionService:
         base = public_base_url.rstrip("/")
 
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
+            begin_immediate_write(session)
             us = session.exec(
                 select(UploadSession).where(UploadSession.token_hash == token_hash)
             ).first()
@@ -560,6 +583,7 @@ class UploadSessionService:
     def complete_session(self, raw_token: str) -> UploadSessionCompleteResponse:
         token_hash = _hash_token(raw_token)
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
+            begin_immediate_write(session)
             us = session.exec(
                 select(UploadSession).where(UploadSession.token_hash == token_hash)
             ).first()
@@ -579,6 +603,7 @@ class UploadSessionService:
             entry = session.get(Entry, us.entry_id)
             if not entry:
                 raise GoneError("Target entry no longer exists")
+            ensure_entry_appendable(entry, entry.slug)
 
             us.status = UploadSessionStatus.COMPLETED.value
             us.completed_at = now

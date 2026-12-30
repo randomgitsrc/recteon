@@ -167,6 +167,7 @@ export interface CreateEntryResponse {
   teams?: TeamRef[];
   origin?: EntryOrigin | null;
   upload_session?: UploadSessionCreatedResponse | null;
+  upload_session_error?: string | null;
 }
 
 export interface EntryResponse {

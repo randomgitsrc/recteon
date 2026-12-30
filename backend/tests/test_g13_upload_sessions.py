@@ -597,3 +597,205 @@ async def test_upload_session_concurrent_requests_respect_budget(tmp_path: Path)
         codes = [r.status_code for r in resps]
         assert codes.count(200) == 2
         assert codes.count(429) == 2
+
+
+class TestBeta2Fixes:
+    """Regression tests for G13 beta.2 fixes (P1 partial-failure recovery & P2 idempotent retry at budget limit)."""
+
+    @pytest.mark.asyncio
+    async def test_create_entry_inline_upload_session_failure_is_recoverable(
+        self, tmp_path: Path, monkeypatch
+    ):
+        from recteon.exceptions import ConflictError
+        from recteon.services.upload_session_service import UploadSessionService
+
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        original_create = UploadSessionService.create_session
+
+        def _fail_once(self, *args, **kwargs):
+            raise ConflictError("Simulated upload session failure")
+
+        monkeypatch.setattr(UploadSessionService, "create_session", _fail_once)
+
+        async with _client(app) as client:
+            # Custom slug + idempotency key: entry is created, upload_session_error is populated
+            c1 = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Recoverable binary entry",
+                    "slug": "beta2-recover-custom",
+                    "files": [],
+                    "request_upload_session": True,
+                    "idempotency_key": "beta2-idem-create-1",
+                },
+            )
+            assert c1.status_code == 201, c1.text
+            d1 = c1.json()
+            assert d1["slug"] == "beta2-recover-custom"
+            assert d1["upload_session"] is None
+            assert "Simulated upload session failure" in (d1.get("upload_session_error") or "")
+
+            # Auto slug with unexpected exception: still returns 201 with slug and upload_session_error
+            def _boom(self, *args, **kwargs):
+                raise RuntimeError("transient db hiccup")
+
+            monkeypatch.setattr(UploadSessionService, "create_session", _boom)
+            c2 = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Recoverable auto slug entry",
+                    "files": [],
+                    "request_upload_session": True,
+                },
+            )
+            assert c2.status_code == 201, c2.text
+            d2 = c2.json()
+            assert d2["slug"]
+            assert d2["upload_session"] is None
+            assert d2.get("upload_session_error")
+
+            # Restore create_session and verify caller can recover on the already-created entry
+            monkeypatch.setattr(UploadSessionService, "create_session", original_create)
+            s = await client.post(
+                f"/api/v1/entries/{d1['slug']}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 2},
+            )
+            assert s.status_code == 201, s.text
+            tok = s.json()["upload_token"]
+
+            up = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", ("recovered.png", _PNG_BYTES, "image/png"))],
+                data={"finalize": "true"},
+            )
+            assert up.status_code == 200, up.text
+            assert up.json()["session_status"] == "completed"
+
+    @pytest.mark.asyncio
+    async def test_active_session_idempotent_retry_after_last_budget_consumed(
+        self, tmp_path: Path
+    ):
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            c = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={"summary": "P2 budget idem test", "files": []},
+            )
+            slug = c.json()["slug"]
+            s = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 1},
+            )
+            assert s.status_code == 201
+            tok = s.json()["upload_token"]
+
+            # First non-finalize upload consumes the only request budget (session stays active)
+            r1 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={
+                    "Authorization": f"Bearer {tok}",
+                    "Idempotency-Key": "beta2-last-budget-key",
+                },
+                files=[("files", ("only.png", _PNG_BYTES, "image/png"))],
+            )
+            assert r1.status_code == 200, r1.text
+            b1 = r1.json()
+            assert b1["session_status"] == "active"
+            assert b1["remaining_requests"] == 0
+
+            # Same Idempotency-Key + same payload replays 200 without consuming extra budget
+            r2 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={
+                    "Authorization": f"Bearer {tok}",
+                    "Idempotency-Key": "beta2-last-budget-key",
+                },
+                files=[("files", ("only.png", _PNG_BYTES, "image/png"))],
+            )
+            assert r2.status_code == 200, r2.text
+            assert r2.json() == b1
+            assert r2.json()["remaining_requests"] == 0
+
+            # Same Idempotency-Key + different payload returns 409 Conflict
+            r3 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={
+                    "Authorization": f"Bearer {tok}",
+                    "Idempotency-Key": "beta2-last-budget-key",
+                },
+                files=[("files", ("other.png", _PNG_BYTES + b"x", "image/png"))],
+            )
+            assert r3.status_code == 409, r3.text
+
+            # New operation (different key or no key) still returns 429
+            r4 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={
+                    "Authorization": f"Bearer {tok}",
+                    "Idempotency-Key": "beta2-new-key",
+                },
+                files=[("files", ("new.png", _PNG_BYTES, "image/png"))],
+            )
+            assert r4.status_code == 429, r4.text
+
+            r5 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", ("new2.png", _PNG_BYTES, "image/png"))],
+            )
+            assert r5.status_code == 429, r5.text
+
+            # Once session is completed, retrying the same Idempotency-Key returns 410 Gone
+            comp = await client.post(
+                "/api/v1/upload-sessions/complete",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            assert comp.status_code == 200, comp.text
+
+            r6 = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={
+                    "Authorization": f"Bearer {tok}",
+                    "Idempotency-Key": "beta2-last-budget-key",
+                },
+                files=[("files", ("only.png", _PNG_BYTES, "image/png"))],
+            )
+            assert r6.status_code == 410, r6.text
+
+    @pytest.mark.asyncio
+    async def test_complete_session_rejects_archived_entry_with_409(
+        self, tmp_path: Path
+    ):
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            c = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={"summary": "Archive complete test", "files": []},
+            )
+            slug = c.json()["slug"]
+            s = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 2},
+            )
+            tok = s.json()["upload_token"]
+
+            arch = await client.patch(
+                f"/api/v1/entries/{slug}",
+                headers=owner_headers,
+                json={"status": "archived"},
+            )
+            assert arch.status_code == 200, arch.text
+
+            comp = await client.post(
+                "/api/v1/upload-sessions/complete",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            assert comp.status_code == 409, comp.text

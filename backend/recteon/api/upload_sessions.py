@@ -213,8 +213,9 @@ async def upload_session_files(request: Request):
     raw_token = _extract_bearer_token(request)
 
     service = request.app.state.upload_session_service
+    raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip() or None
     # Pre-parse validation: verify token, session state, entry state, and request budget BEFORE reading body.
-    service.precheck_token(raw_token)
+    service.precheck_token(raw_token, idempotency_key=raw_idem_key)
 
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" not in content_type:
@@ -278,7 +279,6 @@ async def upload_session_files(request: Request):
             file_entry["content"] = raw_bytes.decode("utf-8", errors="replace")
         add_files.append(file_entry)
 
-    raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip() or None
     payload_fingerprint: str | None = None
     if raw_idem_key is not None:
         hasher = hashlib.sha256()

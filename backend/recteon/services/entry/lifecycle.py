@@ -49,6 +49,7 @@ from recteon.services.team_membership import (
 from .append_core import (
     _ENTRY_APPEND_LOCK,
     append_files_in_session,
+    begin_immediate_write,
     cleanup_entry_upload_sessions,
     ensure_entry_appendable,
 )
@@ -155,6 +156,7 @@ class EntryLifecycleMixin:
         lock_ctx = _ENTRY_APPEND_LOCK if has_file_appends else contextlib.nullcontext()
 
         with lock_ctx, Session(self.engine) as session:
+            begin_immediate_write(session)
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
@@ -510,6 +512,7 @@ class EntryLifecycleMixin:
             raise NotFoundError(f"Entry not found: {slug}")
 
         with Session(self.engine) as session:
+            begin_immediate_write(session)
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
@@ -565,6 +568,7 @@ class EntryLifecycleMixin:
         including owner_id=NULL legacy entries.
         """
         with Session(self.engine) as session:
+            begin_immediate_write(session)
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
