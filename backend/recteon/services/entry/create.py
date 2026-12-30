@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import secrets
 from datetime import datetime, timezone
 from typing import Any
@@ -55,6 +57,43 @@ from .helpers import (
 )
 
 
+def _compute_create_idempotency_fingerprint(
+    *,
+    summary: str,
+    explicit_slug: str | None,
+    tags: list[str] | None,
+    is_public: bool,
+    team_ids: list[int],
+    primary_path: str | None,
+    expires_in: str | None,
+    files_info: list[dict[str, Any]],
+) -> str:
+    """Compute canonical SHA-256 fingerprint for create_entry idempotency validation."""
+    canonical_files = sorted(
+        [
+            [
+                fi.get("path") or fi["filename"],
+                fi["filename"],
+                hashlib.sha256(fi.get("content_bytes", b"")).hexdigest(),
+                bool(fi.get("is_primary", False)),
+            ]
+            for fi in files_info
+        ]
+    )
+    payload = {
+        "summary": summary.strip(),
+        "slug": explicit_slug,
+        "tags": sorted(tags or []),
+        "is_public": bool(is_public),
+        "team_ids": sorted(team_ids),
+        "primary_path": primary_path,
+        "expires_in": (expires_in or "").strip() or None,
+        "files": canonical_files,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 class EntryCreateMixin:
     """Mixin implementing entry creation and idempotency handling."""
 
@@ -78,7 +117,6 @@ class EntryCreateMixin:
         is_public_explicit: bool = True,
         mcp_tool_name: str | None = None,
         request_id: str | None = None,
-        allow_empty_files: bool = False,
     ) -> tuple[CreateEntryResponse, bool]:
         """Create a new entry with files.
 
@@ -248,12 +286,8 @@ class EntryCreateMixin:
             elif has_team_arg:
                 raise ParameterValidationError("Team not found or not accessible")
 
-        if idempotency_key:
-            existing = self._find_by_idempotency_key(idempotency_key)
-            if existing:
-                if existing.owner_id != effective_user_id:
-                    raise ConflictError("idempotency_key already used by another user")
-                return existing, True
+        explicit_slug = slug
+
         # Validate summary
         if not summary or not summary.strip():
             raise ValidationError("Summary is required")
@@ -320,6 +354,29 @@ class EntryCreateMixin:
         if entry_team_id is not None:
             is_public = False
 
+        idem_fingerprint: str | None = None
+        if idempotency_key:
+            idem_fingerprint = _compute_create_idempotency_fingerprint(
+                summary=summary,
+                explicit_slug=explicit_slug,
+                tags=tags,
+                is_public=is_public,
+                team_ids=resolved_team_ids,
+                primary_path=primary_path,
+                expires_in=expires_in,
+                files_info=files_info,
+            )
+            existing = self._find_by_idempotency_key(
+                idempotency_key,
+                effective_user_id=effective_user_id,
+                expected_fingerprint=idem_fingerprint,
+                expected_summary=summary.strip(),
+                expected_is_public=is_public,
+                expected_files_info=files_info,
+            )
+            if existing is not None:
+                return existing, True
+
         # Stamp immutable server-side origin provenance & isolated unverified declared_context
         origin_snapshot = (
             resolved_cred.build_origin_snapshot() if resolved_cred is not None else None
@@ -341,6 +398,7 @@ class EntryCreateMixin:
             team_id=entry_team_id,
             expires_at=expires_at,
             idempotency_key=idempotency_key,
+            idempotency_fingerprint=idem_fingerprint,
             created_by_auth_type=(
                 resolved_cred.effective_auth_type if resolved_cred is not None else None
             ),
@@ -413,7 +471,7 @@ class EntryCreateMixin:
                             is_binary=is_binary,
                             is_primary=bool(fi.get("is_primary", False)),
                             size=len(content),
-                            sha256=self.storage.compute_sha256(content) if content else None,
+                            sha256=self.storage.compute_sha256(content),
                             line_count=line_count,
                         )
                         session.add(file_record)
@@ -458,6 +516,7 @@ class EntryCreateMixin:
                             is_primary=f.is_primary,
                             size=f.size,
                             line_count=f.line_count,
+                            sha256=f.sha256,
                         )
                         for f in file_records
                     ]
@@ -471,12 +530,15 @@ class EntryCreateMixin:
 
         except IntegrityError:
             if idempotency_key:
-                existing = self._find_by_idempotency_key(idempotency_key)
-                if existing:
-                    if existing.owner_id != effective_user_id:
-                        raise ConflictError(
-                            "idempotency_key already used by another user"
-                        ) from None
+                existing = self._find_by_idempotency_key(
+                    idempotency_key,
+                    effective_user_id=effective_user_id,
+                    expected_fingerprint=idem_fingerprint,
+                    expected_summary=summary.strip(),
+                    expected_is_public=is_public,
+                    expected_files_info=files_info,
+                )
+                if existing is not None:
                     return existing, True
             return self._retry_with_slug_suffix(
                 summary,
@@ -512,12 +574,50 @@ class EntryCreateMixin:
         ), False
 
 
-    def _find_by_idempotency_key(self, key: str) -> CreateEntryResponse | None:
+    def _find_by_idempotency_key(
+        self,
+        key: str,
+        *,
+        effective_user_id: int | None = None,
+        expected_fingerprint: str | None = None,
+        expected_summary: str | None = None,
+        expected_is_public: bool | None = None,
+        expected_files_info: list[dict[str, Any]] | None = None,
+    ) -> CreateEntryResponse | None:
         with Session(self.engine) as session:
             entry = session.exec(select(Entry).where(Entry.idempotency_key == key)).first()
             if not entry:
                 return None
+            if entry.owner_id != effective_user_id:
+                raise ConflictError("idempotency_key already used by another user")
             files = session.exec(_files_of_entry_query(entry.id)).all()
+            if expected_fingerprint is not None:
+                if entry.idempotency_fingerprint is not None:
+                    if entry.idempotency_fingerprint != expected_fingerprint:
+                        raise ConflictError(
+                            "idempotency_key already used with different request payload"
+                        )
+                else:
+                    # Legacy row created before idempotency_fingerprint existed:
+                    # verify core invariants (summary, visibility, file list) without destructive migration.
+                    if expected_summary is not None and entry.summary != expected_summary:
+                        raise ConflictError(
+                            "idempotency_key already used with different request payload"
+                        )
+                    if expected_is_public is not None and bool(entry.is_public) != bool(expected_is_public):
+                        raise ConflictError(
+                            "idempotency_key already used with different request payload"
+                        )
+                    if expected_files_info is not None:
+                        existing_sig = sorted((f.path or f.filename, f.filename) for f in files)
+                        incoming_sig = sorted(
+                            (fi.get("path") or fi["filename"], fi["filename"])
+                            for fi in expected_files_info
+                        )
+                        if existing_sig != incoming_sig:
+                            raise ConflictError(
+                                "idempotency_key already used with different request payload"
+                            )
             file_responses = [
                 FileResponse(
                     id=f.id,
@@ -528,6 +628,7 @@ class EntryCreateMixin:
                     is_primary=f.is_primary,
                     size=f.size,
                     line_count=f.line_count,
+                    sha256=f.sha256,
                 )
                 for f in files
             ]

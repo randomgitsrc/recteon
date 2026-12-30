@@ -769,7 +769,7 @@ class TestBeta2Fixes:
             assert r6.status_code == 410, r6.text
 
     @pytest.mark.asyncio
-    async def test_complete_session_rejects_archived_entry_with_409(
+    async def test_archive_revokes_sessions_and_restore_does_not_revive_old_token(
         self, tmp_path: Path
     ):
         app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
@@ -777,16 +777,17 @@ class TestBeta2Fixes:
             c = await client.post(
                 "/api/v1/entries",
                 headers=owner_headers,
-                json={"summary": "Archive complete test", "files": []},
+                json={"summary": "Archive revoke test", "files": []},
             )
             slug = c.json()["slug"]
             s = await client.post(
                 f"/api/v1/entries/{slug}/upload-sessions",
                 headers=owner_headers,
-                json={"max_requests": 2},
+                json={"max_requests": 3},
             )
             tok = s.json()["upload_token"]
 
+            # Archiving revokes active upload sessions in the same transaction
             arch = await client.patch(
                 f"/api/v1/entries/{slug}",
                 headers=owner_headers,
@@ -798,4 +799,203 @@ class TestBeta2Fixes:
                 "/api/v1/upload-sessions/complete",
                 headers={"Authorization": f"Bearer {tok}"},
             )
-            assert comp.status_code == 409, comp.text
+            assert comp.status_code == 410, comp.text
+
+            up_arch = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", ("a.png", _PNG_BYTES, "image/png"))],
+            )
+            assert up_arch.status_code == 410, up_arch.text
+
+            # Restoring entry to active MUST NOT revive the old upload token
+            rest = await client.patch(
+                f"/api/v1/entries/{slug}",
+                headers=owner_headers,
+                json={"status": "active"},
+            )
+            assert rest.status_code == 200, rest.text
+
+            up_after_restore = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", ("b.png", _PNG_BYTES, "image/png"))],
+            )
+            assert up_after_restore.status_code == 410, up_after_restore.text
+
+            # Issuing a fresh session after restore works normally
+            s2 = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 2},
+            )
+            assert s2.status_code == 201, s2.text
+            up_fresh = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {s2.json()['upload_token']}"},
+                files=[("files", ("fresh.png", _PNG_BYTES, "image/png"))],
+                data={"finalize": "true"},
+            )
+            assert up_fresh.status_code == 200, up_fresh.text
+
+    @pytest.mark.asyncio
+    async def test_create_entry_idempotency_binds_payload_and_avoids_unbounded_sessions(
+        self, tmp_path: Path
+    ):
+        from recteon.models import Entry
+
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            payload_a = {
+                "summary": "First creation",
+                "files": [{"filename": "a.txt", "content": "hello-a"}],
+                "idempotency_key": "idem-payload-bind-1",
+            }
+            r1 = await client.post("/api/v1/entries", headers=owner_headers, json=payload_a)
+            assert r1.status_code == 201, r1.text
+            slug1 = r1.json()["slug"]
+
+            # Same key + exact same payload -> 200 replay with same slug
+            r_same = await client.post("/api/v1/entries", headers=owner_headers, json=payload_a)
+            assert r_same.status_code == 200, r_same.text
+            assert r_same.json()["slug"] == slug1
+
+            # Same key + same payload + request_upload_session=True -> 200 replay, no unbounded new session
+            r_same_sess = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload_a, "request_upload_session": True},
+            )
+            assert r_same_sess.status_code == 200, r_same_sess.text
+            assert r_same_sess.json()["upload_session"] is None
+            assert r_same_sess.json()["upload_session_error"]
+
+            # Same key + different summary / file -> 409 Conflict
+            r_diff = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "Different summary",
+                    "files": [{"filename": "b.txt", "content": "hello-b"}],
+                    "idempotency_key": "idem-payload-bind-1",
+                    "request_upload_session": True,
+                },
+            )
+            assert r_diff.status_code == 409, r_diff.text
+
+            # Legacy row compatibility (idempotency_fingerprint=None)
+            with Session(app.state.engine) as sess:
+                e = sess.exec(select(Entry).where(Entry.slug == slug1)).first()
+                assert e is not None
+                e.idempotency_fingerprint = None
+                sess.add(e)
+                sess.commit()
+
+            r_leg_same = await client.post("/api/v1/entries", headers=owner_headers, json=payload_a)
+            assert r_leg_same.status_code == 200, r_leg_same.text
+
+            r_leg_diff = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={**payload_a, "summary": "Legacy mismatch"},
+            )
+            assert r_leg_diff.status_code == 409, r_leg_diff.text
+
+    @pytest.mark.asyncio
+    async def test_api_key_revocation_revokes_active_upload_sessions(
+        self, tmp_path: Path
+    ):
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            ak = await client.post(
+                "/api/v1/apikeys",
+                headers=owner_headers,
+                json={"name": "upload-issuer-key", "scopes": ["read", "write"]},
+            )
+            assert ak.status_code in (200, 201), ak.text
+            ak_id = ak.json()["id"]
+            ak_headers = {"Authorization": f"Bearer {ak.json()['key']}"}
+
+            c = await client.post(
+                "/api/v1/entries",
+                headers=ak_headers,
+                json={"summary": "Key-issued session", "files": []},
+            )
+            slug = c.json()["slug"]
+            s = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers=ak_headers,
+                json={"max_requests": 3},
+            )
+            assert s.status_code == 201, s.text
+            tok = s.json()["upload_token"]
+
+            rev = await client.delete(f"/api/v1/apikeys/{ak_id}", headers=owner_headers)
+            assert rev.status_code in (200, 204), rev.text
+
+            up = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {tok}"},
+                files=[("files", ("blocked.png", _PNG_BYTES, "image/png"))],
+            )
+            assert up.status_code == 410, up.text
+
+    @pytest.mark.asyncio
+    async def test_sha256_exposed_across_entry_and_raw_including_zero_byte_files(
+        self, tmp_path: Path
+    ):
+        empty_sha = hashlib.sha256(b"").hexdigest()
+        hello_sha = hashlib.sha256(b"hello-sha").hexdigest()
+        png_sha = hashlib.sha256(_PNG_BYTES).hexdigest()
+
+        app, _owner, _other, owner_headers, _other_headers = _setup_app(tmp_path)
+        async with _client(app) as client:
+            c = await client.post(
+                "/api/v1/entries",
+                headers=owner_headers,
+                json={
+                    "summary": "SHA256 visibility test",
+                    "is_public": False,
+                    "files": [
+                        {"filename": "empty.txt", "content": ""},
+                        {"filename": "note.txt", "content": "hello-sha"},
+                    ],
+                },
+            )
+            assert c.status_code == 201, c.text
+            slug = c.json()["slug"]
+            create_shas = {f["filename"]: f["sha256"] for f in c.json()["files"]}
+            assert create_shas["empty.txt"] == empty_sha
+            assert create_shas["note.txt"] == hello_sha
+
+            # Append binary file via upload session and verify GET /entries/{slug} and /raw expose original sha256
+            s = await client.post(
+                f"/api/v1/entries/{slug}/upload-sessions",
+                headers=owner_headers,
+                json={"max_requests": 2},
+            )
+            up = await client.post(
+                "/api/v1/upload-sessions/files",
+                headers={"Authorization": f"Bearer {s.json()['upload_token']}"},
+                files=[("files", ("img.png", _PNG_BYTES, "image/png"))],
+                data={"finalize": "true"},
+            )
+            assert up.status_code == 200, up.text
+
+            detail = await client.get(f"/api/v1/entries/{slug}", headers=owner_headers)
+            assert detail.status_code == 200, detail.text
+            detail_shas = {f["filename"]: f["sha256"] for f in detail.json()["files"]}
+            assert detail_shas == {
+                "empty.txt": empty_sha,
+                "note.txt": hello_sha,
+                "img.png": png_sha,
+            }
+
+            raw = await client.get(f"/api/v1/entries/{slug}/raw", headers=owner_headers)
+            assert raw.status_code == 200, raw.text
+            raw_shas = {f["filename"]: f["sha256"] for f in raw.json()["files"]}
+            assert raw_shas == {
+                "empty.txt": empty_sha,
+                "note.txt": hello_sha,
+                "img.png": png_sha,
+            }

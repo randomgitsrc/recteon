@@ -402,6 +402,7 @@ def _ensure_g4_origin_schema(conn) -> None:
         ("updated_by_credential_id", "INTEGER DEFAULT NULL"),
         ("updated_by_snapshot", "JSON DEFAULT NULL"),
         ("declared_context", "JSON DEFAULT NULL"),
+        ("idempotency_fingerprint", "VARCHAR(64) DEFAULT NULL"),
     ):
         if col not in entry_columns:
             conn.execute(text(f"ALTER TABLE entries ADD COLUMN {col} {ddl}"))

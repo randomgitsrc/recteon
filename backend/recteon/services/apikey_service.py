@@ -350,6 +350,20 @@ class ApiKeyService:
                 message="Cannot revoke another user's API key",
             )
 
+            from recteon.models import UploadSession, UploadSessionStatus
+
+            now_utc = datetime.now(timezone.utc)
+            if api_key.id is not None:
+                for us in session.exec(
+                    select(UploadSession).where(
+                        UploadSession.created_by == api_key.user_id,
+                        UploadSession.credential_id == api_key.id,
+                        UploadSession.status == UploadSessionStatus.ACTIVE.value,
+                    )
+                ).all():
+                    us.status = UploadSessionStatus.REVOKED.value
+                    us.revoked_at = now_utc
+                    session.add(us)
             session.delete(api_key)
             session.commit()
 

@@ -21,6 +21,7 @@ from recteon.models import (
     File,
     UploadSession,
     UploadSessionIdempotency,
+    UploadSessionStatus,
 )
 from recteon.services.entry.helpers import (
     validate_entry_append_limits,
@@ -173,7 +174,7 @@ def append_files_in_session(
                 is_binary=is_binary,
                 is_primary=mark_primary,
                 size=len(content),
-                sha256=sha256_hex if content else None,
+                sha256=sha256_hex,
             )
             session.add(file_record)
             added_descriptors.append(
@@ -206,7 +207,7 @@ def append_files_in_session(
                 language=file_info.get("language"),
                 is_binary=file_info.get("is_binary", False),
                 size=len(content),
-                sha256=sha256_hex if content else None,
+                sha256=sha256_hex,
             )
             session.add(file_record)
             added_descriptors.append(
@@ -239,3 +240,19 @@ def cleanup_entry_upload_sessions(session: Session, entry_id: int) -> None:
             session.delete(row)
     for us in sessions:
         session.delete(us)
+
+
+def revoke_entry_upload_sessions(session: Session, entry_id: int) -> int:
+    """Revoke all active upload sessions for an entry inside the caller's transaction."""
+    now = datetime.now(timezone.utc)
+    active_sessions = session.exec(
+        select(UploadSession).where(
+            UploadSession.entry_id == entry_id,
+            UploadSession.status == UploadSessionStatus.ACTIVE.value,
+        )
+    ).all()
+    for us in active_sessions:
+        us.status = UploadSessionStatus.REVOKED.value
+        us.revoked_at = now
+        session.add(us)
+    return len(active_sessions)

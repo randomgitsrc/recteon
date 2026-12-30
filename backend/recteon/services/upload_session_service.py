@@ -32,6 +32,7 @@ from recteon.models import (
     UploadSessionMetadataResponse,
     UploadSessionStatus,
     UploadSessionUploadReceipt,
+    User,
 )
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import Credential
@@ -68,6 +69,18 @@ def _as_utc(dt: datetime) -> datetime:
 
 def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _ensure_issuer_active(session: Session, us: UploadSession, now: datetime) -> None:
+    if us.created_by is None:
+        return
+    issuer = session.get(User, us.created_by)
+    if issuer is None or not issuer.is_active:
+        us.status = UploadSessionStatus.REVOKED.value
+        us.revoked_at = now
+        session.add(us)
+        session.commit()
+        raise GoneError("Upload session issuer account is disabled")
 
 
 def _is_expired(us: UploadSession, now: datetime) -> bool:
@@ -389,6 +402,7 @@ class UploadSessionService:
 
             if us.status != UploadSessionStatus.ACTIVE.value:
                 raise GoneError(f"Upload session is {us.status}")
+            _ensure_issuer_active(session, us, now)
 
             entry = session.get(Entry, us.entry_id)
             if not entry:
@@ -444,6 +458,7 @@ class UploadSessionService:
 
             if us.status != UploadSessionStatus.ACTIVE.value:
                 raise GoneError(f"Upload session is {us.status}")
+            _ensure_issuer_active(session, us, now)
 
             entry = session.get(Entry, us.entry_id)
             if not entry:
@@ -599,6 +614,7 @@ class UploadSessionService:
 
             if us.status != UploadSessionStatus.ACTIVE.value:
                 raise GoneError(f"Upload session is {us.status}")
+            _ensure_issuer_active(session, us, now)
 
             entry = session.get(Entry, us.entry_id)
             if not entry:

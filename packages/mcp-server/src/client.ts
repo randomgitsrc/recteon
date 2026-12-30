@@ -743,6 +743,67 @@ export class RecteonClient {
     }, userToken, mcpToolName);
   }
 
+  async appendFiles(
+    slug: string,
+    files: Array<{ filename: string; path?: string; content: Buffer }>,
+    opts: { idempotency_key?: string; path_prefix?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'append_files',
+  ): Promise<EntryResponse> {
+    const outboundToken = await this.resolveOutboundToken(userToken);
+    const url = `${this.baseUrl}/api/v1/entries/${encodeURIComponent(slug)}/files`;
+    const effectiveToolName = mcpToolName ?? mcpToolContext.getStore();
+
+    const form = new FormData();
+    if (opts?.path_prefix) {
+      form.append('path_prefix', opts.path_prefix);
+    }
+    for (const f of files) {
+      const blob = new Blob([new Uint8Array(f.content)]);
+      form.append('files', blob, f.filename);
+      if (f.path) {
+        form.append('file_paths', f.path);
+      }
+    }
+
+    const headers: Record<string, string> = {
+      'Authorization': `Bearer ${outboundToken}`,
+      'X-Recteon-Source': 'mcp',
+      ...(effectiveToolName ? { 'X-Recteon-MCP-Tool': effectiveToolName } : {}),
+      ...(opts?.idempotency_key ? { 'Idempotency-Key': opts.idempotency_key } : {}),
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let errorText: string;
+        try {
+          errorText = await this.readTextWithLimit(response, controller, MAX_ERROR_BYTES, 'error response');
+        } catch {
+          errorText = response.statusText;
+        }
+        throw new RecteonApiError(response.status, errorText || response.statusText);
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (!contentType?.includes('application/json')) {
+        throw new RecteonApiError(response.status, `Expected JSON response, got ${contentType}`);
+      }
+
+      return this.readJsonWithLimit(response, controller, MAX_RESPONSE_BYTES, 'response') as Promise<EntryResponse>;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   async createUploadSession(
     slug: string,
     opts: { ttl_seconds?: number; max_requests?: number } | undefined,

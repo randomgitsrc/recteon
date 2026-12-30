@@ -117,9 +117,9 @@ class TestBDDD2IdempotentHit200:
         resp2 = await client.post(
             "/api/v1/entries",
             json={
-                "summary": "Idempotent entry again",
+                "summary": "Idempotent entry",
                 "idempotency_key": "idem-200",
-                "files": [{"path": "b.py", "content": "y"}],
+                "files": [{"path": "a.py", "content": "x"}],
             },
             headers={"Cookie": cookies["cookie"]},
         )
@@ -154,7 +154,7 @@ class TestBDDD3IntegrityErrorCatch:
         resp2 = await client.post(
             "/api/v1/entries",
             json={
-                "summary": "Race entry again",
+                "summary": "Race entry",
                 "idempotency_key": "race-key",
             },
             headers={"Cookie": cookies["cookie"]},

@@ -306,6 +306,8 @@ class AdminService:
             ).all()
 
             archived_slugs = []
+            from recteon.services.entry.append_core import revoke_entry_upload_sessions
+
             for e in expired:
                 e.status = "archived"
                 e.archived_at = now_naive
@@ -313,6 +315,8 @@ class AdminService:
                 if retention_days > 0:
                     e.archive_delete_at = now_naive + timedelta(days=retention_days)
                 session.add(e)
+                if e.id is not None:
+                    revoke_entry_upload_sessions(session, e.id)
                 archived_slugs.append(e.slug)
             session.commit()
 

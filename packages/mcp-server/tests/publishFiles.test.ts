@@ -60,11 +60,13 @@ describe('工具策略（按模式区分）', () => {
     expect(names).toContain('delete_entry');
   });
 
-  it('local 模式：暴露 publish_files，不暴露 create_entry', () => {
+  it('local 模式：暴露 publish_files、append_files 以及 create_entry / create_upload_session', () => {
     const tools = createTools(client, makeConfig('local', ['/tmp']));
     const names = tools.map((t) => t.name);
     expect(names).toContain('publish_files');
-    expect(names).not.toContain('create_entry');
+    expect(names).toContain('append_files');
+    expect(names).toContain('create_entry');
+    expect(names).toContain('create_upload_session');
     expect(names).toContain('get_entry');
     expect(names).toContain('list_entries');
     expect(names).toContain('delete_entry');
@@ -159,7 +161,8 @@ describe('publish_files', () => {
     const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
     const result = await tool.handler({ summary: 'Rel', paths: ['relative/path.py'] }, ctx);
 
-    expect(result.content[0].text).toContain('没有可发布的文件');
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('路径必须是绝对路径');
   });
 
   it('安全失败：黑名单路径拒绝整个请求', async () => {
@@ -188,12 +191,13 @@ describe('publish_files', () => {
     }
   });
 
-  it('不存在的文件 skip 而非崩溃', async () => {
+  it('不存在的显式路径诚实失败并返回 isError=true', async () => {
     const tool = publishFilesTool(client, makeConfig('local', [tmpDir]));
     const result = await tool.handler(
       { summary: 'Missing', paths: [path.join(tmpDir, 'nope.py')] }, ctx
     );
-    expect(result.content[0].text).toContain('没有可发布的文件');
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('文件或目录不存在');
   });
 
   it('二进制文件用 base64 上传', async () => {
