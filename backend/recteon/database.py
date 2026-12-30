@@ -655,7 +655,7 @@ def _ensure_oauth_tables(conn) -> None:
     logger.info("Migration: ensured OAuth AS tables")
 
 
-FTS_VERSION = 3  # v1 = original, v2 = jieba, v3 = summary+tags+files+slug+content & column-scoped update trigger
+FTS_VERSION = 4  # v4 = consistent primary token stream + trailing version aliases
 
 
 def _get_user_version(conn) -> int:

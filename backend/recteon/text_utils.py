@@ -23,8 +23,9 @@ _jieba_loaded = False
 
 # Split alphanumeric/CJK runs from punctuation for FTS5 indexing & querying.
 _WORD_CHUNK_RE = re.compile(r"[0-9A-Za-z\u4e00-\u9fff\u3400-\u4dbf]+")
-# Match letter-prefix followed by digits (e.g. v0 -> v, 0) so `0.5.25` matches `v0.5.25`.
-_ALPHA_DIGIT_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+# Match letter-prefixed dotted versions (e.g. v0.5.25 -> 0.5.25) so `0.5.25` matches `v0.5.25`
+# without inserting inline tokens that would break phrase adjacency for `v0.5.25` or `Forge v0.5.25`.
+_VERSION_PREFIX_RE = re.compile(r"\b[A-Za-z]+(\d+(?:\.\d+)+)\b")
 # Characters that FTS5's unicode61 tokenizer strips/splits or interprets specially.
 _SIGNIFICANT_PUNCT_RE = re.compile(r"[+\-#.:/\\@=$%^&*()\[\]{}<>!?~`'\"]")
 
@@ -45,9 +46,10 @@ def preload_jieba() -> None:
 def tokenize_for_fts(text: str | None) -> str:
     """Tokenize text for FTS5 index writing.
 
-    Uses jieba cut (precise mode) + punctuation splitting, while also emitting
-    split alpha+digit parts (e.g. `v0` -> `v0 0`) so version queries like
-    `0.5.25` match `v0.5.25`.
+    Uses the exact same primary token stream as `tokenize_query` so phrase
+    adjacency (e.g. `v0.5.25` / `Forge v0.5.25`) is 100% consistent between
+    indexing and querying. Appends prefix-stripped version aliases (e.g.
+    `v0.5.25` -> trailing `0 5 25`) at the end so `0.5.25` also matches.
     """
     if not text:
         return ""
@@ -59,9 +61,15 @@ def tokenize_for_fts(text: str | None) -> str:
             continue
         for chunk in _WORD_CHUNK_RE.findall(cleaned):
             result.append(chunk)
-            m = _ALPHA_DIGIT_RE.match(chunk)
-            if m:
-                result.append(m.group(2))
+
+    aliases: list[str] = []
+    for m in _VERSION_PREFIX_RE.finditer(text):
+        stripped_parts = _WORD_CHUNK_RE.findall(m.group(1))
+        if stripped_parts:
+            aliases.extend(stripped_parts)
+
+    if aliases:
+        result.extend(aliases)
     return " ".join(result)
 
 

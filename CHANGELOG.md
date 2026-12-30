@@ -7,6 +7,28 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.9] - 2026-12-30
+
+### Added
+- **Local / Remote 模式对齐与 `append_files`**：统一暴露 `create_entry` 与 `create_upload_session`，`local` 模式专属新增 `append_files(slug, paths, ...)`；`publish_files` 新增 `idempotency_key`、`preserve_paths`、`base_dir` 并统一回执 `sha256`。
+- **`list_entries` 排序对齐**：新增可选参数 `sort`（`relevance` / `newest` / `oldest`），与 Web Explore 及 REST API 保持一致。
+
+### Fixed
+- **测试环境可移植性加固**：`publishFiles.test.ts` 动态隔离默认白名单边界测试目录，不依赖宿主机 `/var/tmp` 与 `os.tmpdir()` 布局。
+
+## [0.1.17] - 2026-12-30
+
+### Added
+- **Explore 浏览、搜索与平台中立动态来源筛选**：
+  - 升级 FTS5 至 `FTS_VERSION = 4`（覆盖摘要、标签、文件名/路径、slug 与文本正文，含二进制文件名不含二进制正文）；安全转义标点、版本号、路径、引号与中英文混排，移除静默异常回退；支持 `sort`（`relevance` / `newest` / `oldest`）。
+  - 新增 `GET /api/v1/entries/origin-options`（严格限定授权来源作用域并支持 `tags` 过滤对齐），并将来源筛选下推至 SQL 分页与计数前执行。
+  - 重构 Explore 工具栏为两行层级，新增按需折叠的平台中立 `ExploreFilterPanel`、排序选择器、活跃筛选芯片、一键重置与准确的 `total` 结果总数，统一搜索防抖取消、URL 同步与 `AbortController` 请求防重。
+- **幂等指纹加固与 `sha256` 暴露**：`FileResponse` / `RawFileItem` 新增原始字节 `sha256`；`create_entry` 幂等键绑定请求指纹并提前至配额检查前，归档/吊销凭证联动失效活跃上传会话。
+
+### Fixed
+- **正文完整版本号检索一致化**：`tokenize_for_fts` 保持主 token 序列与 `tokenize_query` 完全一致，并将去前缀版本号别名（如 `v0.5.25` → `0 5 25`）追加至尾部，修复文件正文中 `Forge v0.5.25` / `v0.5.25` 因插词破坏短语邻接而漏检的问题，并升级 `FTS_VERSION = 4` 触发旧库启动自动重建。
+- **搜索与 URL 同步及动态筛选计数对齐**：切 Tab、改排序、筛选或翻页取消待执行防抖时同步当前 `q` 至 URL，并使 `origin-options` 严格对齐 `list_entries` 的 `tags`、`archived` 与 `starred` 作用域。
+
 ## [mcp-v0.1.9-beta.3] - 2026-12-30
 
 ### Added

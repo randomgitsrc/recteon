@@ -267,9 +267,18 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     loadCurrent(1)
   }
 
+  const syncedSearchQuery = () => searchQuery.value.trim() || undefined
+
   const debouncedSearch = useDebounce(() => {
     const q = searchQuery.value.trim()
-    updateURL({ q: q || undefined, page: undefined })
+    if (!q && currentSort.value === 'relevance') {
+      currentSort.value = ''
+    }
+    updateURL({
+      q: q || undefined,
+      sort: currentSort.value || undefined,
+      page: undefined,
+    })
     setPageSilently(1)
     loadCurrent(1)
   }, 300)
@@ -278,7 +287,14 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
   function flushSearch() {
     cancelDebouncedSearch()
     const q = searchQuery.value.trim()
-    updateURL({ q: q || undefined, page: undefined })
+    if (!q && currentSort.value === 'relevance') {
+      currentSort.value = ''
+    }
+    updateURL({
+      q: q || undefined,
+      sort: currentSort.value || undefined,
+      page: undefined,
+    })
     setPageSilently(1)
     loadCurrent(1)
   }
@@ -320,6 +336,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     const defaultOrder: EntrySortOrder = searchQuery.value.trim() ? 'relevance' : 'newest'
     currentSort.value = order === defaultOrder ? '' : order
     updateURL({
+      q: syncedSearchQuery(),
       sort: currentSort.value || undefined,
       page: undefined,
     })
@@ -331,6 +348,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     const trimmedAgent = originAgentInput.value.trim()
     currentCreatedByAgent.value = trimmedAgent || null
     updateURL({
+      q: syncedSearchQuery(),
       created_by_agent: currentCreatedByAgent.value || undefined,
       client_type: currentClientType.value || undefined,
       auth_type: currentAuthType.value || undefined,
@@ -352,7 +370,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     } else if (key === 'created_by_credential_id') {
       currentCredentialId.value = null
     }
-    updateURL({ [key]: undefined, page: undefined })
+    updateURL({ q: syncedSearchQuery(), [key]: undefined, page: undefined })
     loadNow()
   }
 
@@ -367,6 +385,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       loadNow()
       loadOriginOptions()
       updateURL({
+        q: syncedSearchQuery(),
         owner: undefined,
         status: undefined,
         starred: undefined,
@@ -383,6 +402,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       loadNow()
       loadOriginOptions()
       updateURL({
+        q: syncedSearchQuery(),
         owner: 'me',
         status: undefined,
         starred: undefined,
@@ -399,6 +419,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       loadNow()
       loadOriginOptions()
       updateURL({
+        q: syncedSearchQuery(),
         owner: undefined,
         status: 'archived',
         starred: undefined,
@@ -416,6 +437,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       loadNow()
       loadOriginOptions()
       updateURL({
+        q: syncedSearchQuery(),
         owner: undefined,
         status: undefined,
         starred: '1',
@@ -433,6 +455,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
       loadNow()
       loadOriginOptions()
       updateURL({
+        q: syncedSearchQuery(),
         owner: undefined,
         status: undefined,
         starred: undefined,
@@ -453,6 +476,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     loadNow()
     loadOriginOptions()
     updateURL({
+      q: syncedSearchQuery(),
       view: 'teams',
       team: slug,
       owner: undefined,
@@ -471,6 +495,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     loadCurrent(1)
     loadOriginOptions()
     updateURL({
+      q: syncedSearchQuery(),
       team: undefined,
       view: 'teams',
       owner: undefined,
@@ -491,6 +516,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     loadCurrent(1)
     loadOriginOptions()
     updateURL({
+      q: syncedSearchQuery(),
       owner: undefined,
       status: undefined,
       starred: undefined,
@@ -505,6 +531,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     currentTags.value = currentTags.value.filter((t) => t !== tag)
     setPageSilently(1)
     updateURL({
+      q: syncedSearchQuery(),
       tags: currentTags.value.length ? currentTags.value.join(',') : undefined,
       page: undefined,
     })
@@ -674,6 +701,7 @@ export function useEntryListFilters(options: UseEntryListFiltersOptions) {
     if (suppressPageWatch) return
     cancelDebouncedSearch()
     updateURL({
+      q: syncedSearchQuery(),
       page: newPage > 1 ? String(newPage) : undefined,
       starred: effectiveStarred.value ? '1' : undefined,
       team: currentTeam.value || undefined,

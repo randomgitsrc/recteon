@@ -311,6 +311,7 @@ def query_origin_filter_options(
     owner: str | None = None,
     team: str | None = None,
     starred: bool = False,
+    tags: list[str] | None = None,
 ) -> dict[str, Any]:
     """Aggregate available origin filter values and counts strictly within caller's authorized scope."""
     empty = {
@@ -330,14 +331,18 @@ def query_origin_filter_options(
         )
     ]
 
-    # Status scope
-    if status == EntryStatus.ARCHIVED.value:
-        conditions.append(Entry.status == EntryStatus.ARCHIVED)
+    # Status scope (aligned with list_entries: starred is mutually exclusive with status/owner)
+    if status and not starred:
+        conditions.append(Entry.status == status)
+        if status == EntryStatus.ARCHIVED.value and not effective_is_admin:
+            if effective_user_id is None:
+                return empty
+            conditions.append(Entry.owner_id == effective_user_id)
     elif not starred:
         conditions.append(Entry.status != EntryStatus.ARCHIVED)
 
-    # Owner scope
-    if owner is not None:
+    # Owner scope (mutually exclusive with starred)
+    if owner is not None and not starred:
         if owner == "me":
             if effective_user_id is None:
                 return empty
@@ -347,6 +352,16 @@ def query_origin_filter_options(
             if u is None or u.id is None:
                 return empty
             conditions.append(Entry.owner_id == u.id)
+
+    # Tags scope (exact match via json_each, aligned with list_entries)
+    if tags:
+        for idx, tag in enumerate(tags):
+            pname = f"origin_tag_{idx}"
+            conditions.append(
+                text(
+                    f"EXISTS (SELECT 1 FROM json_each(entries.tags) WHERE json_each.value = :{pname})"
+                ).bindparams(**{pname: tag})
+            )
 
     # Team scope
     if team is not None:
