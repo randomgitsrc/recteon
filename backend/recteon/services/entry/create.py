@@ -5,8 +5,6 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import json
 import secrets
 from datetime import datetime, timezone
 from typing import Any
@@ -55,43 +53,12 @@ from .helpers import (
     _resolve_primary_file_flags,
     validate_unique_entry_file_paths,
 )
-
-
-def _compute_create_idempotency_fingerprint(
-    *,
-    summary: str,
-    explicit_slug: str | None,
-    tags: list[str] | None,
-    is_public: bool,
-    team_ids: list[int],
-    primary_path: str | None,
-    expires_in: str | None,
-    files_info: list[dict[str, Any]],
-) -> str:
-    """Compute canonical SHA-256 fingerprint for create_entry idempotency validation."""
-    canonical_files = sorted(
-        [
-            [
-                fi.get("path") or fi["filename"],
-                fi["filename"],
-                hashlib.sha256(fi.get("content_bytes", b"")).hexdigest(),
-                bool(fi.get("is_primary", False)),
-            ]
-            for fi in files_info
-        ]
-    )
-    payload = {
-        "summary": summary.strip(),
-        "slug": explicit_slug,
-        "tags": sorted(tags or []),
-        "is_public": bool(is_public),
-        "team_ids": sorted(team_ids),
-        "primary_path": primary_path,
-        "expires_in": (expires_in or "").strip() or None,
-        "files": canonical_files,
-    }
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+from .idempotency import (
+    compute_create_idempotency_fingerprint as _compute_create_idempotency_fingerprint,
+)
+from .idempotency import (
+    verify_legacy_idempotency_match,
+)
 
 
 class EntryCreateMixin:
@@ -336,15 +303,8 @@ class EntryCreateMixin:
         # Resolve and enforce at-most-one primary file (G3-C4)
         _resolve_primary_file_flags(files_info, primary_path)
 
-        # Validate limits
+        # Validate per-request limits
         self._validate_limits(files_info)
-        if effective_user_id is not None and not is_api_key_auth:
-            self._validate_user_quota(
-                user_id=effective_user_id,
-                added_entries=1,
-                added_files=len(files_info),
-                added_bytes=sum(f.get("size", 0) for f in files_info),
-            )
 
         # Visibility: anonymous users cannot create private entries (service-layer enforcement)
         if effective_user_id is None:
@@ -354,6 +314,7 @@ class EntryCreateMixin:
         if entry_team_id is not None:
             is_public = False
 
+        # Check idempotency BEFORE user quota so legitimate replays never fail with 413 at quota cap.
         idem_fingerprint: str | None = None
         if idempotency_key:
             idem_fingerprint = _compute_create_idempotency_fingerprint(
@@ -371,11 +332,22 @@ class EntryCreateMixin:
                 effective_user_id=effective_user_id,
                 expected_fingerprint=idem_fingerprint,
                 expected_summary=summary.strip(),
+                expected_explicit_slug=explicit_slug,
+                expected_tags=tags,
                 expected_is_public=is_public,
+                expected_team_ids=resolved_team_ids,
                 expected_files_info=files_info,
             )
             if existing is not None:
                 return existing, True
+
+        if effective_user_id is not None and not is_api_key_auth:
+            self._validate_user_quota(
+                user_id=effective_user_id,
+                added_entries=1,
+                added_files=len(files_info),
+                added_bytes=sum(f.get("size", 0) for f in files_info),
+            )
 
         # Stamp immutable server-side origin provenance & isolated unverified declared_context
         origin_snapshot = (
@@ -535,7 +507,10 @@ class EntryCreateMixin:
                     effective_user_id=effective_user_id,
                     expected_fingerprint=idem_fingerprint,
                     expected_summary=summary.strip(),
+                    expected_explicit_slug=explicit_slug,
+                    expected_tags=tags,
                     expected_is_public=is_public,
+                    expected_team_ids=resolved_team_ids,
                     expected_files_info=files_info,
                 )
                 if existing is not None:
@@ -581,7 +556,10 @@ class EntryCreateMixin:
         effective_user_id: int | None = None,
         expected_fingerprint: str | None = None,
         expected_summary: str | None = None,
+        expected_explicit_slug: str | None = None,
+        expected_tags: list[str] | None = None,
         expected_is_public: bool | None = None,
+        expected_team_ids: list[int] | None = None,
         expected_files_info: list[dict[str, Any]] | None = None,
     ) -> CreateEntryResponse | None:
         with Session(self.engine) as session:
@@ -598,26 +576,18 @@ class EntryCreateMixin:
                             "idempotency_key already used with different request payload"
                         )
                 else:
-                    # Legacy row created before idempotency_fingerprint existed:
-                    # verify core invariants (summary, visibility, file list) without destructive migration.
-                    if expected_summary is not None and entry.summary != expected_summary:
-                        raise ConflictError(
-                            "idempotency_key already used with different request payload"
-                        )
-                    if expected_is_public is not None and bool(entry.is_public) != bool(expected_is_public):
-                        raise ConflictError(
-                            "idempotency_key already used with different request payload"
-                        )
-                    if expected_files_info is not None:
-                        existing_sig = sorted((f.path or f.filename, f.filename) for f in files)
-                        incoming_sig = sorted(
-                            (fi.get("path") or fi["filename"], fi["filename"])
-                            for fi in expected_files_info
-                        )
-                        if existing_sig != incoming_sig:
-                            raise ConflictError(
-                                "idempotency_key already used with different request payload"
-                            )
+                    verify_legacy_idempotency_match(
+                        session=session,
+                        storage=self.storage,
+                        entry=entry,
+                        files=files,
+                        expected_summary=expected_summary,
+                        expected_explicit_slug=expected_explicit_slug,
+                        expected_tags=expected_tags,
+                        expected_is_public=expected_is_public,
+                        expected_team_ids=expected_team_ids,
+                        expected_files_info=expected_files_info,
+                    )
             file_responses = [
                 FileResponse(
                     id=f.id,

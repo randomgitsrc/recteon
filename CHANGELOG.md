@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.9-beta.2] - 2026-12-30
+
+### Fixed
+- **测试环境前提加固**：`publishFiles.test.ts` 的默认白名单拒绝测试不再硬编码假设 `/var/tmp` 一定在 `os.tmpdir()` 之外，自动解析实路径并动态探测真正位于默认白名单外的可写目录（若宿主机环境不存在则干净跳过），不放宽任何路径安全策略。
+
+## [0.1.17-beta.2] - 2026-12-30
+
+### Fixed
+- **历史空指纹行幂等核验加固**：当 `entries.idempotency_fingerprint IS NULL` 时，`_find_by_idempotency_key` 除校验 `summary` / `is_public` / `explicit_slug` / `tags` / `team_ids` 外，进一步逐文件校验 `is_primary` 与原始字节 SHA-256（优先读取 `files.sha256`，历史空值时回退读取落盘字节计算；无法读取或核验时 fail-closed 返回 `409 Conflict`），封堵同文件名异内容误回放 `200` 的缺口。
+- **用户配额上限下的幂等重试修复**：将 `create_entry` 中的幂等键查找提前至 `_validate_user_quota` 之前，确保达到 `max_user_entries` / `max_user_files` / `max_user_storage` 上限后，同键同载荷幂等重试正常回放 `200`、异载荷返回 `409 Conflict`，而真正新建条目继续严格触发 `413` 配额限制。
+
 ## [mcp-v0.1.9-beta.1] - 2026-12-30
 
 ### Added
