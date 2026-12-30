@@ -355,3 +355,64 @@ async def test_origin_filter_db_pushdown_scale_and_query_count(tmp_path: Path):
     # DB pushdown must NOT loop through pages in Python (must be bounded O(1) SQL queries)
     assert sql_count <= 25, f"Expected O(1) SQL queries for 10-item page with DB pushdown (not 200-row scan), got {sql_count}"
     assert elapsed_ms < 2000, f"Filtered page query unexpectedly slow: {elapsed_ms:.1f}ms"
+
+
+@pytest.mark.asyncio
+async def test_body_only_full_version_search_and_origin_options_tag_scope(tmp_path: Path):
+    """Full version strings in file body (e.g. `Forge v0.5.25`) must be searchable,
+    and `origin-options` must honor `tags` scope accurately.
+    """
+    app, _alice, _bob, alice_headers, _bob_headers = _setup_app(tmp_path)
+
+    async with _client(app) as client:
+        key_resp = await client.post(
+            "/api/v1/apikeys",
+            headers=alice_headers,
+            json={"name": "oc-key", "agent_key": "oc-bot", "client_type": "opencode"},
+        )
+        assert key_resp.status_code == 201, key_resp.text
+        oc_headers = {"Authorization": f"Bearer {key_resp.json()['key']}"}
+
+        # Version string appears ONLY in file body — not in summary, tags, slug, or filename
+        c1 = await client.post(
+            "/api/v1/entries",
+            headers=oc_headers,
+            json={
+                "summary": "Unrelated milestone notes",
+                "tags": ["alpha"],
+                "is_public": True,
+                "files": [{"filename": "notes.md", "content": "Upgraded pipeline to Forge v0.5.25 cleanly."}],
+            },
+        )
+        assert c1.status_code == 201, c1.text
+        slug1 = c1.json()["slug"]
+
+        c2 = await client.post(
+            "/api/v1/entries",
+            headers=oc_headers,
+            json={
+                "summary": "Another doc",
+                "tags": ["beta"],
+                "is_public": True,
+                "files": [{"filename": "other.md", "content": "Plain text without version."}],
+            },
+        )
+        assert c2.status_code == 201, c2.text
+
+        for q in ["Forge v0.5.25", '"Forge v0.5.25"', "v0.5.25", "0.5.25"]:
+            res = await client.get("/api/v1/entries", params={"q": q})
+            assert res.status_code == 200
+            slugs = [item["slug"] for item in res.json()["items"]]
+            assert slug1 in slugs, f"Expected body-only version query {q!r} to match {slug1}, got {slugs}"
+
+        miss = await client.get("/api/v1/entries", params={"q": "Forge v0.5.26"})
+        assert miss.status_code == 200
+        assert miss.json()["total"] == 0
+
+        # origin-options with tags=alpha should count 1 opencode entry, not 2
+        opts_all = (await client.get("/api/v1/entries/origin-options", headers=alice_headers)).json()
+        opts_alpha = (
+            await client.get("/api/v1/entries/origin-options", headers=alice_headers, params={"tags": "alpha"})
+        ).json()
+        assert {c["value"]: c["count"] for c in opts_all["clients"]}["opencode"] == 2
+        assert {c["value"]: c["count"] for c in opts_alpha["clients"]}["opencode"] == 1

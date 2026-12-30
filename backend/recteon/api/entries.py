@@ -455,6 +455,7 @@ async def list_origin_options(
     owner: str | None = Query(None),
     starred: bool = Query(False),
     team: str | None = Query(None),
+    tags: str | None = Query(None),
     current_user: User | None = Depends(get_current_user),
 ):
     """Return dynamic platform-neutral origin filter options for entries the caller can inspect."""
@@ -468,11 +469,13 @@ async def list_origin_options(
         raise ParameterValidationError(
             f"Invalid status value: {status}. Must be one of: {', '.join(sorted(valid_status_values))}"
         )
+    tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else None
     return service.get_origin_filter_options(
         status=status,
         owner=owner,
         team=team,
         starred=starred,
+        tags=tag_list,
         current_user_id=current_user.id if current_user else None,
         is_admin=current_user.is_admin if current_user else False,
         credential=cred,

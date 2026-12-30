@@ -689,5 +689,5 @@ class EntryQueryMixin:
                 session, effective_user_id=uid, effective_is_admin=is_adm,
                 is_api_key_auth=api_key_auth, status=kwargs.get("status"),
                 owner=kwargs.get("owner"), team=kwargs.get("team"),
-                starred=bool(kwargs.get("starred", False)),
+                starred=bool(kwargs.get("starred", False)), tags=kwargs.get("tags"),
             )
