@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.8-beta.2] - 2026-12-29
+
+### Fixed
+- **创建条目附带上传会话的部分失败恢复**：`CreateEntryResponse` 新增 `upload_session_error` 字段；当后端已成功创建条目但内联签发上传会话失败时，`create_entry` 不再发起必然重复失败的二次请求，而是直接返回已创建条目的 `URL`/`Slug`、具体错误原因及 `create_upload_session(slug="...")` 恢复指引。
+
+## [0.1.16-beta.2] - 2026-12-29
+
+### Fixed
+- **修复多进程（`--workers > 1`）SQLite 写事务并发竞态（P1）**：新增 `begin_immediate_write()` 辅助函数并在 `upload_session_service.py`（创建/撤销/上传/封口）与 `entry/lifecycle.py`（更新/删除）的写路径中采用 SQLite `BEGIN IMMEDIATE`（含有限 busy 重试），在多 worker 并发场景下严格保持单条目最多 3 个活跃上传会话、请求配额、路径冲突检测与终态流转的原子性，无需引入外部锁设施。
+- **修复 `create_entry` 内联签发上传会话失败导致条目不可恢复（P1）**：`POST /api/v1/entries` 在 `request_upload_session=true` 且内联签发上传会话抛出异常时不再导致整条响应失败，而是返回已落库条目的 `slug`/`url` 并附带 `upload_session: null` 与 `upload_session_error`，便于调用方直接调用 `create_upload_session` 恢复而避免重复创建空条目。
+- **修复活跃会话耗尽最后一次配额后的同键幂等重试被误判 `429`（P2）**：`precheck_token` 在配额耗尽但会话仍为 `active` 时，允许命中既有 `Idempotency-Key` 的重试进入幂等核验（同载荷回放 `200` 不额外扣配额、异载荷返回 `409`、新请求返回 `429`），同时保持终态会话一律 `410` 及预检/流式体积上限不退化；并统一 `complete_session` 在归档/过期条目上返回 `409 Conflict`。
+
+
 ## [mcp-v0.1.8-beta.1] - 2026-12-29
 
 ### Added

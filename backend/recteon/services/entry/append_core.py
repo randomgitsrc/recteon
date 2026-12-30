@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from recteon.exceptions import ConflictError
@@ -27,6 +29,34 @@ from recteon.services.entry.helpers import (
 # Shared lock serializing concurrent file-append mutations and quota checks
 # across both EntryService.update_entry and UploadSessionService.upload_files.
 _ENTRY_APPEND_LOCK = threading.RLock()
+
+
+def begin_immediate_write(session: Session, *, max_retries: int = 3) -> None:
+    """Acquire SQLite's RESERVED write lock immediately before reading mutable state.
+
+    SQLAlchemy's default pysqlite transaction is DEFERRED, which lets multiple
+    Uvicorn worker processes read the same pre-write snapshot concurrently before
+    upgrading to a write lock. Calling ``BEGIN IMMEDIATE`` on a fresh session
+    serializes cross-process read-check-write transactions via SQLite's native
+    ``busy_timeout``.
+    """
+    bind = session.get_bind()
+    if bind is None or bind.dialect.name != "sqlite":
+        return
+    conn = session.connection()
+    raw = getattr(conn.connection, "dbapi_connection", None)
+    if raw is not None and getattr(raw, "in_transaction", False):
+        return
+    for attempt in range(max_retries):
+        try:
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            return
+        except OperationalError as exc:
+            msg = str(exc).lower()
+            if ("locked" in msg or "busy" in msg) and attempt + 1 < max_retries:
+                time.sleep(0.05 * (attempt + 1))
+                continue
+            raise
 
 
 def ensure_entry_appendable(entry: Entry, slug: str) -> None:

@@ -199,8 +199,8 @@ TEAM VISIBILITY:
 
       // If upload session was requested, use inline response or issue via dedicated endpoint
       let uploadSession: UploadSessionCreatedResponse | null = entry.upload_session ?? null;
-      let uploadSessionError: string | null = null;
-      if (params.request_upload_session && !uploadSession) {
+      let uploadSessionError: string | null = entry.upload_session_error ?? null;
+      if (params.request_upload_session && !uploadSession && !uploadSessionError) {
         try {
           uploadSession = await client.createUploadSession(
             entry.slug,
