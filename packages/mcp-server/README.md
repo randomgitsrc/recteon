@@ -10,8 +10,8 @@ The toolset depends on deployment topology:
 
 | Mode | Topology | Tools | Use case |
 |------|----------|-------|----------|
-| `remote` (default) | Agent → MCP Server → Recteon | `create_entry`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams` | MCP Server cannot read agent-local files; publish agent-generated content |
-| `local` | Agent + MCP Server → Recteon | `publish_files`, `get_entry`, `list_entries`, `delete_entry`, `get_profile`, `list_teams` | MCP Server shares the filesystem with the agent; reads files directly |
+| `remote` (default) | Agent → MCP Server → Recteon | `create_entry`, `create_upload_session`, `get_entry`, `list_entries`, `list_audit_events`, `delete_entry`, `get_profile`, `list_teams` | Cloud/remote agents; publish text directly or mint short-lived upload sessions for sandbox binaries |
+| `local` | Agent + MCP Server → Recteon | `publish_files`, `append_files`, `create_entry`, `create_upload_session`, `get_entry`, `list_entries`, `list_audit_events`, `delete_entry`, `get_profile`, `list_teams` | Local workstation/CI agents sharing the filesystem; read/append local files directly plus full remote tool parity |
 
 `get_entry` works in both modes and accepts **any Recteon link** (see below).
 
@@ -47,9 +47,12 @@ Besides tools, the server exposes every visible entry as an MCP **resource**, wh
 
 | Tool | Description |
 |------|-------------|
-| `create_entry` (remote) | Create an entry from content in the LLM context |
-| `publish_files` (local) | Publish local files/directories (respects `allowed_paths`) |
-| `list_entries` | List/search entries (optional project/team filter) |
+| `create_entry` (local & remote) | Create an entry from UTF-8 text in LLM context (or empty binary-only shell with `request_upload_session: true`) |
+| `create_upload_session` (local & remote) | Issue a short-lived, single-entry, append-only upload token for uploading binary/large files from a networked sandbox |
+| `publish_files` (local only) | Publish local files/directories (respects `allowed_paths`, `preserve_paths`/`base_dir`, `idempotency_key`, honest failure) |
+| `append_files` (local only) | Append local files/directories to an existing entry via authenticated multipart upload (append-only; never overwrites or changes primary/visibility) |
+| `list_entries` | List/search entries (optional project/team/origin filter) |
+| `list_audit_events` | Inspect entry provenance and audit history |
 | `list_teams` | List teams accessible to the authenticated user |
 | `get_profile` | Return stable authenticated user profile (supports ChatGPT multi-account identification) |
 | `delete_entry` | Delete an entry (requires `delete` scope under OAuth) |
@@ -58,11 +61,12 @@ Besides tools, the server exposes every visible entry as an MCP **resource**, wh
 
 | Scenario | Recommended Tool | Binary / Nested Paths |
 |---|---|---|
-| **Local workstation / CI agent** with files on disk (HTML + CSS/JS/SVG + binaries) | Local MCP `publish_files` (`MCP_MODE=local`) or CLI `recteon create <dir> --primary index.html` | Native raw bytes & full relative directory structure preserved |
-| **Remote OAuth connector** (e.g. ChatGPT / Claude cloud) with text/source in context | Remote MCP `create_entry` (`MCP_MODE=remote`) | String `files[].content` only (no native model-sandbox binary transfer); pass nested `path` per file |
-| **CLI explicit file list** (e.g. `index.html assets/app.js`) | Prefer passing the folder `recteon create ./bundle --primary index.html`, or add `--preserve-paths` / `--base-dir` | Without `--preserve-paths`, explicit file arguments flatten to basenames (CLI emits a stderr warning) |
+| **Local workstation / CI agent** with files on disk (HTML + CSS/JS/SVG + binaries) | Local MCP `publish_files` / `append_files` (`MCP_MODE=local`) or CLI `recteon create <dir> --primary index.html` | Native raw bytes & directory structure preserved (pass a directory, or set `preserve_paths: true` / `base_dir` for explicit multi-dir file lists) |
+| **Remote cloud agent with networked sandbox** (text + binaries on sandbox disk) | `create_entry(..., request_upload_session: true)` (allows `files: []` for binary-only entries) or `create_upload_session(slug)`, then `curl` multipart upload | Raw binary bytes uploaded directly to `api_upload_url` with short-lived `ru_` token; call `complete_url` or `-F "finalize=true"` |
+| **Remote cloud agent without egress** | `create_entry` for text files + hand user `<public_url>/<slug>?action=upload` for binaries | Honest delivery: never fabricate placeholder images; report undelivered binaries explicitly |
+| **REST API metadata-only entry** | `POST /api/v1/entries` with `files: []` (REST supports 0-file entries; MCP `create_entry` requires `>=1` file unless `request_upload_session: true`) | Append files later via `POST /api/v1/entries/{slug}/files` or an upload session |
 
-### Copy-Pasteable Local MCP (`publish_files`) Startup
+### Copy-Pasteable Local MCP (`publish_files` / `append_files`) Startup
 
 ```bash
 # 1. Start local MCP server scoped to your workspace
@@ -75,14 +79,18 @@ npx -y recteon-mcp serve
 
 # 2. Point your MCP HTTP client at http://127.0.0.1:33333/mcp
 #    and authenticate with a Recteon API Key (Authorization: Bearer rc_live_...)
-# 3. Call publish_files with a directory path to preserve nested assets and raw binary bytes:
-#    publish_files({ summary: "Demo bundle", paths: ["./sample"], primary_path: "index.html" })
+# 3. Call publish_files with ABSOLUTE paths (directories preserve nested assets; for explicit files across dirs, set preserve_paths: true):
+#    publish_files({ summary: "Demo bundle", paths: ["/abs/path/to/workspace/sample"], primary_path: "index.html" })
+# 4. Append additional local files later without overwriting existing files or changing primary/visibility:
+#    append_files({ slug: "<slug>", paths: ["/abs/path/to/workspace/assets/chart.png"], path_prefix: "assets" })
 ```
 
-### Reading Back & Binary Downloads
+### Reading Back, `sha256` Verification & Failure Recovery
 
-- `get_entry` returns structured JSON with `view_url`, `raw_url`, `zip_url`, `primary_file`, `visibility`, and `auth_required`.
+- `get_entry` returns structured JSON with `view_url`, `raw_url`, `zip_url`, `primary_file`, `visibility`, `auth_required`, and per-file `sha256` (raw original-byte SHA-256; `null` only for legacy pre-hash rows).
+- `create_entry`, `publish_files`, and `append_files` receipts all return per-file size + `sha256` alongside `Add Files URL` (`<public_url>/<slug>?action=upload`).
 - Binary files stay `content: null` in text context and include `download_url` (authenticated `/api/v1/entries/{slug}/files/{id}/content` or `/download` ZIP) plus `download_note`. Private/team entries never expose unauthenticated download links.
+- **Failure & retry recovery**: pass `idempotency_key` on `create_entry`, `publish_files`, or `append_files` for safe retries (reusing the same key with a different payload returns `409 Conflict`). In `publish_files` / `append_files`, any missing, relative, blocked, or oversized explicit path aborts the entire call (`isError: true`) rather than silently dropping files. If a remote upload session expires or is revoked, call `create_upload_session(slug)` to mint a fresh token.
 
 ### Full-Chain Body & Timeout Limits
 

@@ -31,6 +31,7 @@ interface OutputFile {
   path: string | null;
   is_binary: boolean;
   size: number;
+  sha256: string | null;
   content: string | null;
   download_url?: string;
   download_note?: string;
@@ -89,6 +90,7 @@ function toOutputFile(f: RawFileItem, snippet: boolean, delivery?: DeliveryConte
     path: f.path,
     is_binary: f.is_binary,
     size: f.size,
+    sha256: f.sha256 ?? null,
     content,
   };
   if (delivery) {

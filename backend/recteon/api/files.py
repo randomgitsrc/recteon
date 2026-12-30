@@ -690,6 +690,7 @@ async def resolve_entry_raw(
                     content=None,
                     content_encoding=None,
                     file_url=f"{base}/api/v1/entries/{entry_slug}/files/{f.id}/content",
+                    sha256=f.sha256,
                 )
             )
         else:
@@ -706,6 +707,7 @@ async def resolve_entry_raw(
                     content=content_str,
                     content_encoding="utf-8",
                     file_url=None,
+                    sha256=f.sha256,
                 )
             )
 

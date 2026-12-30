@@ -7,6 +7,28 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.9-beta.1] - 2026-12-30
+
+### Added
+- **Local / Remote 模式能力对齐与 `append_files`**：
+  - `local` 与 `remote` 两种模式统一暴露 `create_entry` 与 `create_upload_session`；本地文件系统工具 `publish_files` 与新增 `append_files` 严格限定为 `local` 模式专属。
+  - 新增 `append_files(slug, paths, ...)` 工具，复用 `publish_files` 路径安全规则（绝对路径、allowlist、敏感文件 denylist、namespace 映射），通过认证 multipart `POST /api/v1/entries/{slug}/files` 向已有条目仅追加文件，不覆盖旧文件且不修改主文件或可见性。
+- **`publish_files` 可靠交付加固与 `sha256` 统一回执**：
+  - `publish_files` 新增 `idempotency_key`、`preserve_paths` 与 `base_dir` 参数；跨子目录显式多文件未开启 `preserve_paths` 时输出展平提示；显式路径不存在、为相对路径或超限时诚实失败（`isError: true`），不再静默跳过。
+  - `create_entry`、`publish_files`、`append_files` 回执与 `get_entry` JSON 输出统一暴露原始文件字节 `sha256`（含 0 字节文件；历史空行保持 `null`）。
+- **文档更新**：同步更新 `packages/mcp-server/README.md` 双模式工具清单、修正 `publish_files` 绝对路径示例，并补充云端上传会话、`append_files`、`sha256` 核验与失败恢复说明。
+
+## [0.1.17-beta.1] - 2026-12-30
+
+### Added
+- **原始文件字节 `sha256` 暴露**：`FileResponse` 与 `RawFileItem` 新增 `sha256` 字段（返回落盘前原始字节 SHA-256，含 0 字节文件；历史 `NULL` 记录保持 `null` 不强行回填）。
+
+### Fixed
+- **`create_entry` 幂等键绑定请求指纹与主体/可见性**：`entries` 表增量迁移新增 `idempotency_fingerprint` 列；同 `idempotency_key` + 相同规范化 payload/actor/visibility 幂等回放 `200`（且 `request_upload_session=true` 回放时不无限新签发会话），异 payload/visibility 返回明确 `409 Conflict`，同时兼容既有 `idempotency_fingerprint IS NULL` 历史数据。
+- **归档与凭证吊销联动失效活跃上传会话**：手动归档、过期自动归档及吊销/删除签发 API key 时在同事务中撤销关联的活跃 `upload_sessions`，且用户禁用后活跃令牌立即失效（`410 Gone`），恢复条目为 `active` 不会复活旧令牌。
+- **清理空条目死参数**：保留 REST `POST /api/v1/entries` 创建 0 文件元数据条目的语义，移除内部未使用的 `allow_empty_files` 死参数并统一 0 字节文件 `sha256` 存储。
+
+
 ## [mcp-v0.1.8] - 2026-12-30
 
 ### Added

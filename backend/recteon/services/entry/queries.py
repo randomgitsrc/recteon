@@ -508,6 +508,7 @@ class EntryQueryMixin:
                     is_primary=f.is_primary,
                     size=f.size,
                     line_count=f.line_count,
+                    sha256=f.sha256,
                 )
             )
 

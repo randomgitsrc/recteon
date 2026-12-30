@@ -430,13 +430,15 @@ async def test_default_policy_precedence_and_idempotency_preserves_origin(tmp_pa
             assert e1.is_public is False
             original_snapshot = dict(e1.created_by_snapshot or {})
 
-        # Idempotency replay from a DIFFERENT credential (user_jwt) must preserve first-write origin
+        # Idempotency replay from a DIFFERENT credential (user_jwt) with matching effective visibility/payload must preserve first-write origin
         r1_replay = await ac.post(
             "/api/v1/entries",
             headers={"Authorization": f"Bearer {user_jwt}"},
             json={
                 "summary": "Default Team Entry",
                 "content": "uses credential default team",
+                "team_id": "alpha",
+                "is_public": False,
                 "idempotency_key": "idem-origin-1",
             },
         )

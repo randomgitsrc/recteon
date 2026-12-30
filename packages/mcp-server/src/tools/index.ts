@@ -4,6 +4,7 @@ import type { ToolDefinition } from '../types.js';
 import { createEntryTool } from './createEntry.js';
 import { createUploadSessionTool } from './createUploadSession.js';
 import { publishFilesTool } from './publishFiles.js';
+import { appendFilesTool } from './appendFiles.js';
 import { getEntryTool } from './getEntry.js';
 import { listEntriesTool } from './listEntries.js';
 import { deleteEntryTool } from './deleteEntry.js';
@@ -12,9 +13,9 @@ import { getProfileTool } from './getProfile.js';
 import { listAuditEventsTool } from './listAuditEvents.js';
 
 /**
- * 根据部署模式返回工具集（详见 docs/plans/mcp-dual-mode-final-v0.7.md）
- * - local 模式：publish_files + 通用工具（不暴露 create_entry）
- * - remote 模式（默认）：create_entry + 通用工具（不暴露 publish_files）
+ * 根据部署模式返回工具集：
+ * - local / remote 模式均暴露 create_entry 与 create_upload_session + 通用工具
+ * - local 模式额外暴露本地文件工具：publish_files 与 append_files（remote 模式绝不暴露）
  */
 function resolveEffectiveOAuthScopes(config: ServerConfig): string[] {
   if (config.oauthScopes && config.oauthScopes.length > 0) {
@@ -34,6 +35,8 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   );
 
   const common: ToolDefinition[] = [
+    createEntryTool(client, config.publicUrl),
+    createUploadSessionTool(client, config.publicUrl),
     getEntryTool(client, { recteonUrl: config.recteonUrl, publicUrl: config.publicUrl }),
     listEntriesTool(client),
     ...(allowDelete ? [deleteEntryTool(client)] : []),
@@ -43,15 +46,20 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   ];
 
   if (config.mode === 'local') {
-    return [publishFilesTool(client, config), ...common];
+    return [
+      publishFilesTool(client, config),
+      appendFilesTool(client, config),
+      ...common,
+    ];
   }
-  return [createEntryTool(client, config.publicUrl), createUploadSessionTool(client, config.publicUrl), ...common];
+  return common;
 }
 
 export {
   createEntryTool,
   createUploadSessionTool,
   publishFilesTool,
+  appendFilesTool,
   getEntryTool,
   listEntriesTool,
   deleteEntryTool,

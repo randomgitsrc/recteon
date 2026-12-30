@@ -403,7 +403,6 @@ async def create_entry(
         is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
         mcp_tool_name=mcp_tool_name,
         request_id=request_id,
-        allow_empty_files=bool(data.request_upload_session),
     )
     if data.request_upload_session and not is_idempotent:
         upload_svc = request.app.state.upload_session_service
@@ -441,6 +440,11 @@ async def create_entry(
             result.upload_session = None
             result.upload_session_error = f"Failed to issue upload session: {type(exc).__name__}"
     if is_idempotent:
+        if data.request_upload_session and result.upload_session is None and not result.upload_session_error:
+            result.upload_session_error = (
+                "Idempotent replay of existing entry; call create_upload_session(slug) "
+                "to issue a new upload session if needed."
+            )
         return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
     return result
 

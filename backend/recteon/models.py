@@ -411,6 +411,11 @@ class Entry(EntryBase, table=True):
         max_length=128,
         sa_column_kwargs={"nullable": True, "default": None},
     )
+    idempotency_fingerprint: str | None = Field(
+        default=None,
+        max_length=64,
+        sa_column_kwargs={"nullable": True, "default": None},
+    )
 
     # G4 unforgeable server-side origin provenance & isolated declared context
     created_by_auth_type: str | None = Field(default=None, max_length=32)
@@ -1076,6 +1081,10 @@ class FileResponse(SQLModel):
         default=None,
         description="Number of lines (for text files)",
     )
+    sha256: str | None = Field(
+        default=None,
+        description="SHA-256 hex digest of original file bytes",
+    )
 
 
 class EntryShareContext(SQLModel):
@@ -1222,6 +1231,7 @@ class RawFileItem(SQLModel):
     content: str | None = None
     content_encoding: str | None = None
     file_url: str | None = None
+    sha256: str | None = None
 
 
 class EntryRawResponse(UtcSerializeMixin):

@@ -230,7 +230,18 @@ TEAM VISIBILITY:
       const createdByLine = entry.origin?.created_by
         ? `\nCreated By: ${formatOriginLabel(entry.origin.created_by)}`
         : '';
-      const primaryLine = params.primary_path ? `\nPrimary: ${params.primary_path}` : '';
+      const resolvedPrimary =
+        params.primary_path ??
+        entry.files.find((f) => f.is_primary)?.path ??
+        entry.files.find((f) => f.is_primary)?.filename;
+      const primaryLine = resolvedPrimary ? `\nPrimary: ${resolvedPrimary}` : '';
+      const fileListBlock = entry.files.length > 0
+        ? '\n' + entry.files.map((f) => {
+            const label = f.path || f.filename;
+            const shaPart = f.sha256 ? `, sha256: ${f.sha256}` : '';
+            return `  - ${label} (${f.size} B${shaPart})`;
+          }).join('\n')
+        : '';
       let responseText = `✓ Entry created successfully
 
 ${titleLine}URL: ${publicUrl}/${entry.slug}
@@ -238,7 +249,7 @@ Raw URL: ${publicUrl}/api/v1/entries/${entry.slug}/raw
 ZIP Download: ${publicUrl}/api/v1/entries/${entry.slug}/download
 Add Files URL: ${publicUrl}/${entry.slug}?action=upload
 Slug: ${entry.slug}
-Files: ${entry.files.length}${primaryLine}
+Files: ${entry.files.length}${fileListBlock}${primaryLine}
 Visibility: ${entry.is_public ? 'public' : 'private'}${teamLine}${createdByLine}
 Created: ${entry.created_at}`;
 

@@ -52,6 +52,7 @@ from .append_core import (
     begin_immediate_write,
     cleanup_entry_upload_sessions,
     ensure_entry_appendable,
+    revoke_entry_upload_sessions,
 )
 from .helpers import (
     _fallback_credential,
@@ -393,6 +394,8 @@ class EntryLifecycleMixin:
                     or (entry.team_id != prev_team_id)
                     or (current_team_ids != prev_team_ids)
                 )
+                if entry.status == EntryStatus.ARCHIVED:
+                    revoke_entry_upload_sessions(session, entry.id)
                 if entry.status == EntryStatus.ARCHIVED and prev_status != EntryStatus.ARCHIVED:
                     audit_action = "archive"
                 elif prev_status == EntryStatus.ARCHIVED and entry.status == EntryStatus.ACTIVE:

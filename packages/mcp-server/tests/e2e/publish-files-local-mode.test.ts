@@ -71,7 +71,9 @@ describeIfEnabled('E2E: publish_files local mode', () => {
 
       const toolNames = createTools(client, config).map((tool) => tool.name);
       expect(toolNames).toContain('publish_files');
-      expect(toolNames).not.toContain('create_entry');
+      expect(toolNames).toContain('append_files');
+      expect(toolNames).toContain('create_entry');
+      expect(toolNames).toContain('create_upload_session');
       expect(toolNames).toContain('get_entry');
       expect(toolNames).toContain('list_entries');
       expect(toolNames).toContain('delete_entry');

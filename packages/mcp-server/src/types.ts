@@ -149,6 +149,8 @@ export interface EntryFileResponse {
   path: string | null;
   language: string;
   size: number;
+  is_primary?: boolean;
+  sha256?: string | null;
 }
 
 export interface CreateEntryResponse {
@@ -203,6 +205,7 @@ export interface RawFileItem {
   content: string | null;
   content_encoding: string | null;
   file_url: string | null;
+  sha256?: string | null;
 }
 
 export interface EntryRawResponse {
