@@ -315,56 +315,42 @@ describe('publish_files', () => {
   });
 
   it('默认白名单：拒绝 cwd/tmpdir 外文件', async () => {
-    // The "outside" directory must live on a writable filesystem whose realpath
-    // is neither inside process.cwd() nor os.tmpdir() (some environments symlink
-    // /var/tmp -> /tmp, making /var/tmp inside the default allowlist).
-    const defaultAllowed = await Promise.all(
-      [process.cwd(), os.tmpdir()].map(async (d) => {
-        try {
-          return await fs.realpath(d);
-        } catch {
-          return path.resolve(d);
-        }
-      }),
-    );
-    const isInsideDefault = (candidate: string) =>
-      defaultAllowed.some((base) => candidate === base || candidate.startsWith(base + path.sep));
+    // Isolate cwd and tmpdir to sibling ordinary directories inside tmpDir so
+    // the outside file is guaranteed writable, outside both default allowlist
+    // roots (even when /var/tmp -> /tmp), and never collides with sensitive
+    // path denylists (such as /dev).
+    const fakeCwd = path.join(tmpDir, 'isolated-cwd');
+    const fakeTmp = path.join(tmpDir, 'isolated-tmp');
+    const outsideDir = path.join(tmpDir, 'isolated-outside');
+    await fs.mkdir(fakeCwd, { recursive: true });
+    await fs.mkdir(fakeTmp, { recursive: true });
+    await fs.mkdir(outsideDir, { recursive: true });
 
-    let outsideDir: string | null = null;
-    for (const parent of ['/var/tmp', '/dev/shm']) {
-      try {
-        const realParent = await fs.realpath(parent);
-        if (isInsideDefault(realParent)) continue;
-        const created = await fs.mkdtemp(path.join(realParent, 'pv-outside-'));
-        const realCreated = await fs.realpath(created);
-        if (isInsideDefault(realCreated)) {
-          await fs.rm(created, { recursive: true, force: true }).catch(() => {});
-          continue;
-        }
-        outsideDir = created;
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === 'EROFS' || code === 'EACCES' || code === 'ENOENT') {
-          continue;
-        }
-        throw error;
-      }
-    }
-    if (!outsideDir) {
-      console.warn('[skip] no writable directory outside default cwd/tmpdir allowlist in this environment');
-      return;
-    }
     const file = path.join(outsideDir, 'notes.md');
     await fs.writeFile(file, '# notes');
+
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(fakeCwd);
+    const prevTmpdir = process.env.TMPDIR;
+    const prevTmp = process.env.TMP;
+    const prevTemp = process.env.TEMP;
+    process.env.TMPDIR = fakeTmp;
+    process.env.TMP = fakeTmp;
+    process.env.TEMP = fakeTmp;
 
     try {
       const tool = publishFilesTool(client, makeConfig('local', []));
       const result = await tool.handler({ summary: 'X', paths: [file] }, ctx);
       expect(result.content[0].text).toContain('发布被拒绝');
       expect(result.content[0].text).toContain('超出允许范围');
+      expect(result.content[0].text).not.toContain('敏感文件保护规则');
     } finally {
-      await fs.rm(outsideDir, { recursive: true, force: true }).catch(() => {});
+      cwdSpy.mockRestore();
+      if (prevTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmpdir;
+      if (prevTmp === undefined) delete process.env.TMP;
+      else process.env.TMP = prevTmp;
+      if (prevTemp === undefined) delete process.env.TEMP;
+      else process.env.TEMP = prevTemp;
     }
   });
 
