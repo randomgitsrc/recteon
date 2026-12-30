@@ -64,7 +64,6 @@ from recteon.services.entry_service import EntryService
 from recteon.services.origin_service import (
     build_entry_origin_payload,
     build_entry_origin_summary,
-    entry_matches_origin_filters,
     hydrate_credential,
     sanitize_declared_context,
     serialize_audit_event,
@@ -449,6 +448,38 @@ async def create_entry(
     return result
 
 
+@router.get("/origin-options")
+async def list_origin_options(
+    request: Request,
+    status: str | None = Query(None),
+    owner: str | None = Query(None),
+    starred: bool = Query(False),
+    team: str | None = Query(None),
+    current_user: User | None = Depends(get_current_user),
+):
+    """Return dynamic platform-neutral origin filter options for entries the caller can inspect."""
+    service = request.app.state.entry_service
+    global_key_auth = _is_global_api_key_auth(request, current_user)
+    cred = _user_or_master_credential(request, current_user)
+    if current_user is None and not global_key_auth:
+        return {"clients": [], "agents": [], "auth_types": [], "unknown_client_count": 0}
+    valid_status_values = {"active", "archived", "published"}
+    if status is not None and status not in valid_status_values:
+        raise ParameterValidationError(
+            f"Invalid status value: {status}. Must be one of: {', '.join(sorted(valid_status_values))}"
+        )
+    return service.get_origin_filter_options(
+        status=status,
+        owner=owner,
+        team=team,
+        starred=starred,
+        current_user_id=current_user.id if current_user else None,
+        is_admin=current_user.is_admin if current_user else False,
+        credential=cred,
+        is_api_key_auth=global_key_auth,
+    )
+
+
 @router.get("")
 async def list_entries(
     request: Request,
@@ -466,11 +497,12 @@ async def list_entries(
     auth_type: str | None = Query(None, description="Filter by origin auth_type (authenticated only)"),
     created_by_auth_type: str | None = Query(None, description="Alias for auth_type filter"),
     created_by_credential_id: int | None = Query(None, description="Filter by origin credential id (authenticated only)"),
+    sort: str | None = Query(None, description="Sort order: relevance (default when q is set), newest, or oldest"),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     current_user: User | None = Depends(get_current_user),
 ):
-    """List entries with search, filter, and pagination."""
+    """List entries with search, filter, sort, and pagination."""
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
     cred = _user_or_master_credential(request, current_user)
@@ -478,6 +510,11 @@ async def list_entries(
     if status is not None and status not in valid_status_values:
         raise ParameterValidationError(
             f"Invalid status value: {status}. Must be one of: {', '.join(sorted(valid_status_values))}"
+        )
+    valid_sort_values = {"relevance", "newest", "oldest"}
+    if sort is not None and sort not in valid_sort_values:
+        raise ParameterValidationError(
+            f"Invalid sort value: {sort}. Must be one of: {', '.join(sorted(valid_sort_values))}"
         )
     if starred and current_user is None:
         raise AuthenticationError("Authentication required to list starred entries")
@@ -499,55 +536,26 @@ async def list_entries(
     if has_origin_filter and not can_view_origin:
         return {"items": [], "total": 0, "page": page, "per_page": per_page}
 
-    if has_origin_filter:
-        all_items: list[dict] = []
-        scan_page = 1
-        base_payload: dict = {}
-        while True:
-            batch_res = service.list_entries(
-                q=q,
-                tags=tag_list,
-                status=status,
-                page=scan_page,
-                per_page=100,
-                current_user_id=current_user_id,
-                is_admin=is_admin,
-                owner=owner,
-                starred=starred,
-                team=team,
-                credential=cred,
-                is_api_key_auth=global_key_auth,
-            )
-            batch_payload = (
-                batch_res.model_dump(mode="json")
-                if hasattr(batch_res, "model_dump")
-                else dict(batch_res)
-            )
-            if scan_page == 1:
-                base_payload = batch_payload
-            batch_items = batch_payload.get("items") or []
-            all_items.extend(batch_items)
-            total_avail = int(batch_payload.get("total") or len(all_items))
-            if not batch_items or len(all_items) >= total_avail:
-                break
-            scan_page += 1
-        payload = {**base_payload, "items": all_items}
-    else:
-        result = service.list_entries(
-            q=q,
-            tags=tag_list,
-            status=status,
-            page=page,
-            per_page=per_page,
-            current_user_id=current_user_id,
-            is_admin=is_admin,
-            owner=owner,
-            starred=starred,
-            team=team,
-            credential=cred,
-            is_api_key_auth=global_key_auth,
-        )
-        payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+    result = service.list_entries(
+        q=q,
+        tags=tag_list,
+        status=status,
+        page=page,
+        per_page=per_page,
+        current_user_id=current_user_id,
+        is_admin=is_admin,
+        owner=owner,
+        starred=starred,
+        team=team,
+        credential=cred,
+        is_api_key_auth=global_key_auth,
+        created_by_agent=created_by_agent,
+        client_type=client_type,
+        auth_type=effective_auth_filter,
+        created_by_credential_id=created_by_credential_id,
+        sort=sort,
+    )
+    payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
     if can_view_origin and payload.get("items"):
         item_ids = [item["id"] for item in payload["items"] if item.get("id") is not None]
         entries_by_id: dict[int, Entry] = {}
@@ -566,7 +574,6 @@ async def list_entries(
                             ):
                                 member_entry_ids.add(row.id)
 
-        filtered_items = []
         for item in payload["items"]:
             row = entries_by_id.get(item.get("id"))
             authorized_origin = row is not None and (
@@ -575,30 +582,8 @@ async def list_entries(
                 or (current_user_id is not None and row.owner_id == current_user_id)
                 or (row.id is not None and row.id in member_entry_ids)
             )
-            if has_origin_filter and (
-                not authorized_origin
-                or not entry_matches_origin_filters(
-                    row,
-                    created_by_agent=created_by_agent,
-                    client_type=client_type,
-                    auth_type=effective_auth_filter,
-                    created_by_credential_id=created_by_credential_id,
-                )
-            ):
-                continue
             if authorized_origin:
                 item["origin"] = build_entry_origin_summary(row)
-            filtered_items.append(item)
-
-        if has_origin_filter:
-            total = len(filtered_items)
-            start = (page - 1) * per_page
-            payload["items"] = filtered_items[start : start + per_page]
-            payload["total"] = total
-            payload["page"] = page
-            payload["per_page"] = per_page
-        else:
-            payload["items"] = filtered_items
 
     channel = _detect_channel(request)
     reader_ip = request.client.host if request.client else None

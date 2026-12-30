@@ -16,6 +16,8 @@ const schema = z.object({
   created_by_auth_type: z.string().min(1).optional(),
   created_by_credential_id: z.number().int().positive().optional(),
   team: z.string().min(1).optional(),
+  sort: z.enum(['relevance', 'newest', 'oldest']).optional()
+    .describe('Sort order: relevance (default when query is set), newest (default otherwise), or oldest.'),
 });
 
 export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
@@ -39,6 +41,11 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
       created_by_auth_type: { type: 'string', description: 'Alias for auth_type filter' },
       created_by_credential_id: { type: 'number', description: 'Filter by creator credential id' },
       team: { type: 'string', description: 'Filter entries shared with a specific team slug' },
+      sort: {
+        type: 'string',
+        enum: ['relevance', 'newest', 'oldest'],
+        description: 'Sort order: relevance (default when query is set), newest (default otherwise), or oldest',
+      },
     },
   },
   handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
@@ -50,7 +57,8 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
         params.auth_type ||
         params.created_by_auth_type ||
         params.created_by_credential_id !== undefined ||
-        params.team,
+        params.team ||
+        params.sort,
       );
       const originFilters = hasOriginFilters
         ? {
@@ -60,6 +68,7 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
             created_by_auth_type: params.created_by_auth_type,
             created_by_credential_id: params.created_by_credential_id,
             team: params.team,
+            ...(params.sort ? { sort: params.sort } : {}),
           }
         : undefined;
 

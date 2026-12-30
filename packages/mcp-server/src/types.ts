@@ -85,6 +85,8 @@ export interface TeamRef {
   name: string;
 }
 
+export type EntrySortOrder = 'relevance' | 'newest' | 'oldest';
+
 export interface ListEntriesOriginFilters {
   created_by_agent?: string;
   client_type?: string;
@@ -92,6 +94,7 @@ export interface ListEntriesOriginFilters {
   created_by_auth_type?: string;
   created_by_credential_id?: number;
   team?: string;
+  sort?: EntrySortOrder;
 }
 
 export interface ListAuditEventsParams {

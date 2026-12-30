@@ -88,7 +88,7 @@ class TestBDD1TextFileContentSearchable:
     def test_search_file_content_with_base64_binary_skipped(self, entry_service):
         import base64
 
-        binary_data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
+        binary_data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 50 + b"BINARYHEADERMARKER"
         result, _ = entry_service.create_entry(
             summary="Logo asset",
             slug="logo",
@@ -108,8 +108,11 @@ class TestBDD1TextFileContentSearchable:
         found_brand = entry_service.list_entries(q="brand")
         assert len(found_brand.items) == 1
 
-        found_png = entry_service.list_entries(q="PNG")
-        assert len(found_png.items) == 0
+        # Filename logo.png is searchable metadata, while binary body bytes are NOT indexed
+        found_filename = entry_service.list_entries(q="logo.png")
+        assert len(found_filename.items) == 1
+        found_bin_body = entry_service.list_entries(q="BINARYHEADERMARKER")
+        assert len(found_bin_body.items) == 0
 
 
 class TestBDD2BinaryFileNotIndexed:

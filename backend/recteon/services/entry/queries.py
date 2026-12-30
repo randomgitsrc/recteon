@@ -45,6 +45,11 @@ from .helpers import (
     _files_of_entry_query,
     team_visible_expr,
 )
+from .search import (
+    build_origin_filter_clauses,
+    query_origin_filter_options,
+    search_matching_entry_scores,
+)
 
 
 class EntryQueryMixin:
@@ -153,6 +158,11 @@ class EntryQueryMixin:
         team: str | None = None,
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
+        created_by_agent: str | None = None,
+        client_type: str | None = None,
+        auth_type: str | None = None,
+        created_by_credential_id: int | None = None,
+        sort: str | None = None,
     ) -> EntryListResponse:
         """List entries with search, filter, pagination, and visibility.
 
@@ -371,38 +381,48 @@ class EntryQueryMixin:
                     query = query.where(tag_filter)
                     count_query = count_query.where(tag_filter)
 
-            # FTS5 search
-            if q and q.strip():
-                from recteon.text_utils import tokenize_query
+            if any([created_by_agent, client_type, auth_type, created_by_credential_id is not None]):
+                if not (is_api_key_auth or effective_is_admin or effective_user_id is not None):
+                    return EntryListResponse(items=[], total=0, page=page, per_page=per_page, owner_found=owner_found)
+                for clause in build_origin_filter_clauses(
+                    effective_user_id=effective_user_id, effective_is_admin=effective_is_admin,
+                    is_api_key_auth=is_api_key_auth, created_by_agent=created_by_agent,
+                    client_type=client_type, auth_type=auth_type,
+                    created_by_credential_id=created_by_credential_id,
+                ):
+                    query = query.where(clause)
+                    count_query = count_query.where(clause)
 
-                tokenized = tokenize_query(q)
-                if tokenized:
-                    safe_q = tokenized.replace('"', '""').replace("'", "''")
-                    try:
-                        fts_result = session.exec(
-                            text("SELECT rowid FROM entries_fts WHERE entries_fts MATCH :q"),
-                            params={"q": safe_q},
-                        )
-                        fts_ids = [row[0] for row in fts_result]
-                        if fts_ids:
-                            query = query.where(Entry.id.in_(fts_ids))
-                            count_query = count_query.where(Entry.id.in_(fts_ids))
-                        else:
-                            return EntryListResponse(
-                                items=[],
-                                total=0,
-                                page=page,
-                                per_page=per_page,
-                                owner_found=owner_found,
-                            )
-                    except Exception:
-                        pass
+            # Safe hybrid search (FTS5 + literal verification; never swallows errors)
+            normalized_q = q.strip() if q else ""
+            effective_sort = sort or ("relevance" if normalized_q else "newest")
+            search_scores: dict[int, float] | None = None
 
-            # Order by created_at desc
-            query = query.order_by(Entry.created_at.desc())
+            if normalized_q:
+                search_scores = search_matching_entry_scores(
+                    session, getattr(self, "storage", None), normalized_q
+                )
+                if not search_scores:
+                    return EntryListResponse(
+                        items=[], total=0, page=page, per_page=per_page, owner_found=owner_found
+                    )
+                matched_ids = list(search_scores.keys())
+                query = query.where(Entry.id.in_(matched_ids))
+                count_query = count_query.where(Entry.id.in_(matched_ids))
 
             total = session.exec(count_query).one()
-            entries = session.exec(query.offset(offset).limit(per_page)).all()
+
+            if normalized_q and effective_sort == "relevance" and search_scores is not None:
+                scoped = session.exec(query).all()
+                scoped.sort(
+                    key=lambda e: (search_scores.get(e.id or 0, 0.0), e.created_at.timestamp() if e.created_at else 0.0, e.id or 0),
+                    reverse=True,
+                )
+                entries = scoped[offset : offset + per_page]
+            elif effective_sort == "oldest":
+                entries = session.exec(query.order_by(Entry.created_at.asc(), Entry.id.asc()).offset(offset).limit(per_page)).all()
+            else:
+                entries = session.exec(query.order_by(Entry.created_at.desc(), Entry.id.desc()).offset(offset).limit(per_page)).all()
 
             # Batch resolve usernames (solve N+1 problem)
             owner_ids = [e.owner_id for e in entries if e.owner_id is not None]
@@ -649,4 +669,25 @@ class EntryQueryMixin:
                         File.entry_id == entry_id,
                     )
                 ).all()
+            )
+
+    def get_origin_filter_options(self, **kwargs: Any) -> dict[str, Any]:
+        """Return dynamic origin filter options strictly within caller's authorized scope."""
+        cred = kwargs.get("credential")
+        uid = cred.user_id if cred is not None else kwargs.get("current_user_id")
+        is_adm = (
+            bool(getattr(cred.user, "is_admin", False))
+            if cred is not None and cred.user is not None
+            else bool(kwargs.get("is_admin", False))
+        )
+        api_key_auth = bool(kwargs.get("is_api_key_auth", False))
+        with Session(self.engine) as session:
+            if not api_key_auth:
+                eff = cred if cred is not None else _fallback_credential(session, uid, is_admin=is_adm)
+                raise_for_decision(decide(eff, "read", None))
+            return query_origin_filter_options(
+                session, effective_user_id=uid, effective_is_admin=is_adm,
+                is_api_key_auth=api_key_auth, status=kwargs.get("status"),
+                owner=kwargs.get("owner"), team=kwargs.get("team"),
+                starred=bool(kwargs.get("starred", False)),
             )
