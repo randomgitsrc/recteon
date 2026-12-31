@@ -318,6 +318,8 @@ async def test_append_files_json_inline_copy_and_combined(app, client):
     )
     assert r2.status_code == 200, r2.text
     b2 = r2.json()
+    assert b2["added_file_count"] == 3
+    assert set(b2["added_files"]) == {"extra.txt", "notes.txt", "assets/blob.bin"}
     by_path2 = {(f.get("path") or f["filename"]): f for f in b2["files"]}
     assert by_path2["extra.txt"]["sha256"] == _sha256(extra_text.encode("utf-8"))
     assert by_path2["notes.txt"]["sha256"] == _sha256(raw_map["notes.txt"])
@@ -341,9 +343,35 @@ async def test_append_files_json_inline_copy_and_combined(app, client):
         files=[("files", ("mp.txt", mp_bytes, "text/plain"))],
     )
     assert r3.status_code == 200, r3.text
-    by_path3 = {(f.get("path") or f["filename"]): f for f in r3.json()["files"]}
+    b3 = r3.json()
+    assert b3["added_file_count"] == 2
+    assert set(b3["added_files"]) == {"mp.txt", "dir1/dup.txt"}
+    by_path3 = {(f.get("path") or f["filename"]): f for f in b3["files"]}
     assert by_path3["mp.txt"]["sha256"] == _sha256(mp_bytes)
     assert by_path3["dir1/dup.txt"]["sha256"] == _sha256(raw_map["dir1/dup.txt"])
+
+    # 4. Full-entry copy_files_from (omitting files) reports exact copied count
+    target2_resp = await client.post(
+        "/api/v1/entries",
+        headers=headers,
+        json={
+            "summary": "Full copy target",
+            "is_public": True,
+            "files": [{"path": "existing.txt", "filename": "existing.txt", "content": "keep\n"}],
+        },
+    )
+    assert target2_resp.status_code == 201, target2_resp.text
+    target2_slug = target2_resp.json()["slug"]
+    r4 = await client.post(
+        f"/api/v1/entries/{target2_slug}/files",
+        headers=headers,
+        json={"copy_files_from": {"source_slug": source["slug"]}},
+    )
+    assert r4.status_code == 200, r4.text
+    b4 = r4.json()
+    assert b4["added_file_count"] == 4
+    assert set(b4["added_files"]) == set(raw_map.keys())
+    assert len(b4["files"]) == 5
 
 
 @pytest.mark.asyncio

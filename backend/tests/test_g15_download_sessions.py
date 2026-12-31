@@ -17,7 +17,16 @@ from sqlmodel import Session, select
 
 from recteon.auth import _load_or_generate_secret_key, create_access_token
 from recteon.main import create_app
-from recteon.models import ApiKey, DownloadSession, EntryAuditEvent, Team, TeamMember, User
+from recteon.models import (
+    ApiKey,
+    DownloadSession,
+    Entry,
+    EntryAuditEvent,
+    EntryStatus,
+    Team,
+    TeamMember,
+    User,
+)
 
 _PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -156,6 +165,9 @@ def test_private_download_session_single_file_and_archive(tmp_path: Path):
             assert f_txt.headers["x-content-sha256"] == _sha256(text_body.encode("utf-8"))
             assert "attachment" in f_txt.headers["content-disposition"]
             assert f_txt.headers["x-download-session-remaining"] == "4"
+            assert f_txt.headers["cache-control"] == "no-store"
+            assert f_txt.headers["referrer-policy"] == "no-referrer"
+            assert f_txt.headers["x-content-type-options"] == "nosniff"
 
             # Download binary PNG via dl_ token
             f_png = await client.get(
@@ -167,6 +179,9 @@ def test_private_download_session_single_file_and_archive(tmp_path: Path):
             assert f_png.headers["x-content-sha256"] == _sha256(_PNG_BYTES)
             assert f_png.headers["content-type"] == "image/png"
             assert f_png.headers["x-download-session-remaining"] == "3"
+            assert f_png.headers["cache-control"] == "no-store"
+            assert f_png.headers["referrer-policy"] == "no-referrer"
+            assert f_png.headers["x-content-type-options"] == "nosniff"
 
             # Download archive.zip via dl_ token
             zip_resp = await client.get(
@@ -176,6 +191,9 @@ def test_private_download_session_single_file_and_archive(tmp_path: Path):
             assert zip_resp.status_code == 200
             assert zip_resp.headers["content-type"] == "application/zip"
             assert zip_resp.headers["x-download-session-remaining"] == "2"
+            assert zip_resp.headers["cache-control"] == "no-store"
+            assert zip_resp.headers["referrer-policy"] == "no-referrer"
+            assert zip_resp.headers["x-content-type-options"] == "nosniff"
             with zipfile.ZipFile(io.BytesIO(zip_resp.content), "r") as zf:
                 names = set(zf.namelist())
                 assert names == {"notes/readme.txt", "img/dot.png"}
@@ -488,3 +506,304 @@ def test_dl_token_passthrough_with_global_api_key(tmp_path: Path):
             assert blocked.status_code == 401
 
     asyncio.run(_run())
+
+
+def test_list_sessions_caller_isolation(tmp_path: Path):
+    app, _users, tokens, team_slug = _setup_app(tmp_path)
+
+    async def _run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # Create team entry owned by alice (bob is member, carol is outsider)
+            team_entry = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Team isolation entry",
+                        "is_public": False,
+                        "team_id": team_slug,
+                        "files": [{"filename": "shared.txt", "content": "shared"}],
+                    },
+                )
+            ).json()
+            slug = team_entry["slug"]
+
+            ds_alice = (
+                await client.post(
+                    f"/api/v1/entries/{slug}/download-sessions",
+                    headers=_auth(tokens["alice"]),
+                    json={},
+                )
+            ).json()
+            ds_bob = (
+                await client.post(
+                    f"/api/v1/entries/{slug}/download-sessions",
+                    headers=_auth(tokens["bob"]),
+                    json={},
+                )
+            ).json()
+
+            # Team member bob sees ONLY his own session
+            bob_list = (
+                await client.get(
+                    f"/api/v1/entries/{slug}/download-sessions",
+                    headers=_auth(tokens["bob"]),
+                )
+            ).json()
+            assert bob_list["total"] == 1
+            assert [item["session_id"] for item in bob_list["items"]] == [ds_bob["session_id"]]
+
+            # Entry owner alice sees both sessions
+            alice_list = (
+                await client.get(
+                    f"/api/v1/entries/{slug}/download-sessions",
+                    headers=_auth(tokens["alice"]),
+                )
+            ).json()
+            assert alice_list["total"] == 2
+            assert {item["session_id"] for item in alice_list["items"]} == {
+                ds_alice["session_id"],
+                ds_bob["session_id"],
+            }
+
+            # Non-member admin respects team boundary (404)
+            admin_team_list = await client.get(
+                f"/api/v1/entries/{slug}/download-sessions",
+                headers=_auth(tokens["admin"]),
+            )
+            assert admin_team_list.status_code == 404
+
+            # Outsider carol still gets 404
+            carol_list = await client.get(
+                f"/api/v1/entries/{slug}/download-sessions",
+                headers=_auth(tokens["carol"]),
+            )
+            assert carol_list.status_code == 404
+
+            # Public entry: non-owner reader carol sees only her own session
+            pub_entry = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Public isolation entry",
+                        "is_public": True,
+                        "files": [{"filename": "pub.txt", "content": "public"}],
+                    },
+                )
+            ).json()
+            pub_slug = pub_entry["slug"]
+            ds_pub_alice = (
+                await client.post(
+                    f"/api/v1/entries/{pub_slug}/download-sessions",
+                    headers=_auth(tokens["alice"]),
+                    json={},
+                )
+            ).json()
+            ds_carol = (
+                await client.post(
+                    f"/api/v1/entries/{pub_slug}/download-sessions",
+                    headers=_auth(tokens["carol"]),
+                    json={},
+                )
+            ).json()
+            carol_pub_list = (
+                await client.get(
+                    f"/api/v1/entries/{pub_slug}/download-sessions",
+                    headers=_auth(tokens["carol"]),
+                )
+            ).json()
+            assert carol_pub_list["total"] == 1
+            assert [item["session_id"] for item in carol_pub_list["items"]] == [
+                ds_carol["session_id"]
+            ]
+
+            # Admin sees both sessions on non-team public entry
+            admin_pub_list = (
+                await client.get(
+                    f"/api/v1/entries/{pub_slug}/download-sessions",
+                    headers=_auth(tokens["admin"]),
+                )
+            ).json()
+            assert admin_pub_list["total"] == 2
+            assert {item["session_id"] for item in admin_pub_list["items"]} == {
+                ds_pub_alice["session_id"],
+                ds_carol["session_id"],
+            }
+
+    asyncio.run(_run())
+
+
+def test_download_session_rechecks_archive_expiry_and_permissions(tmp_path: Path):
+    app, users, tokens, team_slug = _setup_app(tmp_path)
+
+    async def _run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # 1. Entry archived after issuing dl_ token -> 410 Gone
+            e_arch = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Will archive",
+                        "is_public": False,
+                        "files": [{"filename": "arch.txt", "content": "data"}],
+                    },
+                )
+            ).json()
+            ds_arch = (
+                await client.post(
+                    f"/api/v1/entries/{e_arch['slug']}/download-sessions",
+                    headers=_auth(tokens["alice"]),
+                    json={"ttl_seconds": 300, "max_requests": 5},
+                )
+            ).json()
+            with Session(app.state.engine) as session:
+                row = session.get(Entry, e_arch["id"])
+                row.status = EntryStatus.ARCHIVED
+                row.archived_at = datetime.now(timezone.utc)
+                session.add(row)
+                session.commit()
+
+            assert (
+                await client.get(
+                    f"/api/v1/download-sessions/files/{e_arch['files'][0]['id']}/content",
+                    headers=_auth(ds_arch["download_token"]),
+                )
+            ).status_code == 410
+            assert (
+                await client.get(
+                    "/api/v1/download-sessions/archive.zip",
+                    headers=_auth(ds_arch["download_token"]),
+                )
+            ).status_code == 410
+
+            # 2. Entry expired after issuing dl_ token -> 410 Gone
+            e_exp = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Will expire",
+                        "is_public": False,
+                        "files": [{"filename": "exp.txt", "content": "data"}],
+                    },
+                )
+            ).json()
+            ds_exp = (
+                await client.post(
+                    f"/api/v1/entries/{e_exp['slug']}/download-sessions",
+                    headers=_auth(tokens["alice"]),
+                    json={"ttl_seconds": 300, "max_requests": 5},
+                )
+            ).json()
+            with Session(app.state.engine) as session:
+                row = session.get(Entry, e_exp["id"])
+                row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+                session.add(row)
+                session.commit()
+
+            assert (
+                await client.get(
+                    f"/api/v1/download-sessions/files/{e_exp['files'][0]['id']}/content",
+                    headers=_auth(ds_exp["download_token"]),
+                )
+            ).status_code == 410
+            assert (
+                await client.get(
+                    "/api/v1/download-sessions/archive.zip",
+                    headers=_auth(ds_exp["download_token"]),
+                )
+            ).status_code == 410
+
+            # 3. Public entry switched to private after non-owner issued dl_ token -> 410 + revoked
+            e_priv = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Will go private",
+                        "is_public": True,
+                        "files": [{"filename": "pub.txt", "content": "data"}],
+                    },
+                )
+            ).json()
+            ds_carol = (
+                await client.post(
+                    f"/api/v1/entries/{e_priv['slug']}/download-sessions",
+                    headers=_auth(tokens["carol"]),
+                    json={"ttl_seconds": 300, "max_requests": 5},
+                )
+            ).json()
+            with Session(app.state.engine) as session:
+                row = session.get(Entry, e_priv["id"])
+                row.is_public = False
+                session.add(row)
+                session.commit()
+
+            assert (
+                await client.get(
+                    f"/api/v1/download-sessions/files/{e_priv['files'][0]['id']}/content",
+                    headers=_auth(ds_carol["download_token"]),
+                )
+            ).status_code == 410
+            assert (
+                await client.get(
+                    "/api/v1/download-sessions/archive.zip",
+                    headers=_auth(ds_carol["download_token"]),
+                )
+            ).status_code == 410
+            with Session(app.state.engine) as session:
+                ds_row = session.get(DownloadSession, ds_carol["session_id"])
+                assert ds_row is not None
+                assert ds_row.status == "revoked"
+
+            # 4. Team member removed from team after issuing dl_ token -> 410 + revoked
+            e_team = (
+                await client.post(
+                    "/api/v1/entries",
+                    headers=_auth(tokens["alice"]),
+                    json={
+                        "summary": "Team entry revoke test",
+                        "is_public": False,
+                        "team_id": team_slug,
+                        "files": [{"filename": "team.txt", "content": "data"}],
+                    },
+                )
+            ).json()
+            ds_bob = (
+                await client.post(
+                    f"/api/v1/entries/{e_team['slug']}/download-sessions",
+                    headers=_auth(tokens["bob"]),
+                    json={"ttl_seconds": 300, "max_requests": 5},
+                )
+            ).json()
+            with Session(app.state.engine) as session:
+                tm = session.exec(
+                    select(TeamMember).where(TeamMember.user_id == users["bob"].id)
+                ).first()
+                assert tm is not None
+                session.delete(tm)
+                session.commit()
+
+            assert (
+                await client.get(
+                    f"/api/v1/download-sessions/files/{e_team['files'][0]['id']}/content",
+                    headers=_auth(ds_bob["download_token"]),
+                )
+            ).status_code == 410
+            assert (
+                await client.get(
+                    "/api/v1/download-sessions/archive.zip",
+                    headers=_auth(ds_bob["download_token"]),
+                )
+            ).status_code == 410
+            with Session(app.state.engine) as session:
+                ds_row = session.get(DownloadSession, ds_bob["session_id"])
+                assert ds_row is not None
+                assert ds_row.status == "revoked"
+
+    asyncio.run(_run())
+
