@@ -7,8 +7,11 @@ import { CREDENTIAL_PREFIXES } from './credential.js';
 import { defaultOAuthStatePath, RecteonOAuthClientProvider } from './oauth-provider.js';
 import { RecteonApiError } from './types.js';
 import type {
+  CopyFilesFromSpec,
   CreateEntryRequest,
   CreateEntryResponse,
+  DownloadSessionCreatedResponse,
+  EntryFile,
   UploadSessionCreatedResponse,
   CredentialInfo,
   EntryRawResponse,
@@ -82,6 +85,8 @@ export class RecteonClient {
   private oauthResourceUrl?: string;
   private currentGrant: DownstreamGrant | null = null;
   private exchangeInFlight: Promise<DownstreamGrant | null> | null = null;
+  private introspectInFlight = new Map<string, Promise<OAuthIdentity | null>>();
+  private inboundExchangeInFlight = new Map<string, Promise<DownstreamGrant | null>>();
   private exchangedGrants = new Map<string, DownstreamGrant>();
   private issuedDownstreamTokens = new Map<string, number>();
   private oauthProvider?: RecteonOAuthClientProvider;
@@ -339,52 +344,69 @@ export class RecteonClient {
       return null;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
+    const flightKey = createHash('sha256')
+      .update(`${tokenUnderInspection}\0${expectedAudience ?? ''}\0${callerToken}`)
+      .digest('hex');
+    const existing = this.introspectInFlight.get(flightKey);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = (async (): Promise<OAuthIdentity | null> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${this.baseUrl}/api/v1/auth/oauth/introspect`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${callerToken}`,
+            'X-Recteon-Source': 'mcp',
+          },
+          body: JSON.stringify({
+            token: tokenUnderInspection,
+            ...(expectedAudience ? { expected_audience: expectedAudience } : {}),
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as {
+          active?: unknown;
+          user_id?: unknown;
+          username?: unknown;
+          scopes?: unknown;
+        };
+        if (data?.active !== true) {
+          return null;
+        }
+        if (typeof data.user_id !== 'number' || typeof data.username !== 'string') {
+          return null;
+        }
+        const scopes = Array.isArray(data.scopes)
+          ? data.scopes.filter((item): item is string => typeof item === 'string' && item.length > 0)
+          : undefined;
+        return {
+          id: data.user_id,
+          username: data.username,
+          ...(scopes !== undefined ? { scopes } : {}),
+        };
+      } catch (e) {
+        clearTimeout(timeout);
+        if (e instanceof Error && e.name === 'AbortError') {
+          throw new Error('Recteon connection timeout during token introspection');
+        }
+        return null;
+      }
+    })();
+
+    this.introspectInFlight.set(flightKey, promise);
     try {
-      const res = await fetch(`${this.baseUrl}/api/v1/auth/oauth/introspect`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${callerToken}`,
-          'X-Recteon-Source': 'mcp',
-        },
-        body: JSON.stringify({
-          token: tokenUnderInspection,
-          ...(expectedAudience ? { expected_audience: expectedAudience } : {}),
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-      if (!res.ok) {
-        return null;
-      }
-      const data = (await res.json()) as {
-        active?: unknown;
-        user_id?: unknown;
-        username?: unknown;
-        scopes?: unknown;
-      };
-      if (data?.active !== true) {
-        return null;
-      }
-      if (typeof data.user_id !== 'number' || typeof data.username !== 'string') {
-        return null;
-      }
-      const scopes = Array.isArray(data.scopes)
-        ? data.scopes.filter((item): item is string => typeof item === 'string' && item.length > 0)
-        : undefined;
-      return {
-        id: data.user_id,
-        username: data.username,
-        ...(scopes !== undefined ? { scopes } : {}),
-      };
-    } catch (e) {
-      clearTimeout(timeout);
-      if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('Recteon connection timeout during token introspection');
-      }
-      return null;
+      return await promise;
+    } finally {
+      this.introspectInFlight.delete(flightKey);
     }
   }
 
@@ -413,83 +435,97 @@ export class RecteonClient {
       return null;
     }
     const cacheKey = createHash('sha256').update(subjectToken).digest('hex');
-    const cached = this.exchangedGrants.get(cacheKey);
-    if (cached && cached.expiresAt - DOWNSTREAM_EXPIRY_SKEW_MS > Date.now()) {
-      // Re-verify inbound token state so grant/token revocation takes effect immediately
-      // without minting a new downstream token row on every request.
-      const stillActive = await this.introspectToken(
-        subjectToken,
-        callerToken,
-        this.oauthResourceUrl,
-      );
-      if (stillActive && stillActive.id === cached.userId) {
-        return cached;
-      }
-      this.exchangedGrants.delete(cacheKey);
-      this.issuedDownstreamTokens.delete(cached.accessToken);
-      return null;
-    }
-    if (cached) {
-      this.exchangedGrants.delete(cacheKey);
+    const existing = this.inboundExchangeInFlight.get(cacheKey);
+    if (existing) {
+      return existing;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-      const res = await fetch(`${this.baseUrl}/api/v1/auth/oauth/exchange`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${callerToken}`,
-          'X-Recteon-Source': 'mcp',
-        },
-        body: JSON.stringify({
-          subject_token: subjectToken,
-          ...(this.oauthResourceUrl ? { expected_audience: this.oauthResourceUrl } : {}),
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-      if (!res.ok) {
-        return null;
-      }
-      const data = (await res.json()) as {
-        access_token?: unknown;
-        expires_in?: unknown;
-        user_id?: unknown;
-        username?: unknown;
-      };
-      if (
-        typeof data?.access_token !== 'string' ||
-        data.access_token.length === 0 ||
-        data.access_token === subjectToken ||
-        typeof data.user_id !== 'number' ||
-        typeof data.username !== 'string'
-      ) {
-        return null;
-      }
-      const expiresIn = typeof data.expires_in === 'number' && data.expires_in > 0 ? data.expires_in : 300;
-      const grant: DownstreamGrant = {
-        accessToken: data.access_token,
-        expiresAt: Date.now() + expiresIn * 1000,
-        userId: data.user_id,
-        username: data.username,
-      };
-      this.recordIssuedDownstreamToken(grant.accessToken, grant.expiresAt);
-      if (this.exchangedGrants.size >= MAX_EXCHANGED_CACHE_SIZE) {
-        const oldestKey = this.exchangedGrants.keys().next().value;
-        if (oldestKey) {
-          this.exchangedGrants.delete(oldestKey);
+    const promise = (async (): Promise<DownstreamGrant | null> => {
+      const cached = this.exchangedGrants.get(cacheKey);
+      if (cached && cached.expiresAt - DOWNSTREAM_EXPIRY_SKEW_MS > Date.now()) {
+        // Re-verify inbound token state so grant/token revocation takes effect immediately
+        // without minting a new downstream token row on every request.
+        const stillActive = await this.introspectToken(
+          subjectToken,
+          callerToken,
+          this.oauthResourceUrl,
+        );
+        if (stillActive && stillActive.id === cached.userId) {
+          return cached;
         }
+        this.exchangedGrants.delete(cacheKey);
+        this.issuedDownstreamTokens.delete(cached.accessToken);
+        return null;
       }
-      this.exchangedGrants.set(cacheKey, grant);
-      return grant;
-    } catch (e) {
-      clearTimeout(timeout);
-      if (e instanceof Error && e.name === 'AbortError') {
-        throw new Error('Recteon connection timeout during token exchange');
+      if (cached) {
+        this.exchangedGrants.delete(cacheKey);
       }
-      return null;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${this.baseUrl}/api/v1/auth/oauth/exchange`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${callerToken}`,
+            'X-Recteon-Source': 'mcp',
+          },
+          body: JSON.stringify({
+            subject_token: subjectToken,
+            ...(this.oauthResourceUrl ? { expected_audience: this.oauthResourceUrl } : {}),
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as {
+          access_token?: unknown;
+          expires_in?: unknown;
+          user_id?: unknown;
+          username?: unknown;
+        };
+        if (
+          typeof data?.access_token !== 'string' ||
+          data.access_token.length === 0 ||
+          data.access_token === subjectToken ||
+          typeof data.user_id !== 'number' ||
+          typeof data.username !== 'string'
+        ) {
+          return null;
+        }
+        const expiresIn = typeof data.expires_in === 'number' && data.expires_in > 0 ? data.expires_in : 300;
+        const grant: DownstreamGrant = {
+          accessToken: data.access_token,
+          expiresAt: Date.now() + expiresIn * 1000,
+          userId: data.user_id,
+          username: data.username,
+        };
+        this.recordIssuedDownstreamToken(grant.accessToken, grant.expiresAt);
+        if (this.exchangedGrants.size >= MAX_EXCHANGED_CACHE_SIZE) {
+          const oldestKey = this.exchangedGrants.keys().next().value;
+          if (oldestKey) {
+            this.exchangedGrants.delete(oldestKey);
+          }
+        }
+        this.exchangedGrants.set(cacheKey, grant);
+        return grant;
+      } catch (e) {
+        clearTimeout(timeout);
+        if (e instanceof Error && e.name === 'AbortError') {
+          throw new Error('Recteon connection timeout during token exchange');
+        }
+        return null;
+      }
+    })();
+
+    this.inboundExchangeInFlight.set(cacheKey, promise);
+    try {
+      return await promise;
+    } finally {
+      this.inboundExchangeInFlight.delete(cacheKey);
     }
   }
 
@@ -746,7 +782,7 @@ export class RecteonClient {
   async appendFiles(
     slug: string,
     files: Array<{ filename: string; path?: string; content: Buffer }>,
-    opts: { idempotency_key?: string; path_prefix?: string } | undefined,
+    opts: { idempotency_key?: string; path_prefix?: string; copy_files_from?: CopyFilesFromSpec } | undefined,
     userToken: string,
     mcpToolName = 'append_files',
   ): Promise<EntryResponse> {
@@ -757,6 +793,9 @@ export class RecteonClient {
     const form = new FormData();
     if (opts?.path_prefix) {
       form.append('path_prefix', opts.path_prefix);
+    }
+    if (opts?.copy_files_from) {
+      form.append('copy_files_from', JSON.stringify(opts.copy_files_from));
     }
     for (const f of files) {
       const blob = new Blob([new Uint8Array(f.content)]);
@@ -804,6 +843,55 @@ export class RecteonClient {
     }
   }
 
+  async appendFilesJson(
+    slug: string,
+    body: { files?: EntryFile[]; copy_files_from?: CopyFilesFromSpec },
+    opts: { idempotency_key?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'append_files',
+  ): Promise<EntryResponse> {
+    const outboundToken = await this.resolveOutboundToken(userToken);
+    const url = `${this.baseUrl}/api/v1/entries/${encodeURIComponent(slug)}/files`;
+    const effectiveToolName = mcpToolName ?? mcpToolContext.getStore();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${outboundToken}`,
+      'X-Recteon-Source': 'mcp',
+      ...(effectiveToolName ? { 'X-Recteon-MCP-Tool': effectiveToolName } : {}),
+      ...(opts?.idempotency_key ? { 'Idempotency-Key': opts.idempotency_key } : {}),
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let errorText: string;
+        try {
+          errorText = await this.readTextWithLimit(response, controller, MAX_ERROR_BYTES, 'error response');
+        } catch {
+          errorText = response.statusText;
+        }
+        throw new RecteonApiError(response.status, errorText || response.statusText);
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (!contentType?.includes('application/json')) {
+        throw new RecteonApiError(response.status, `Expected JSON response, got ${contentType}`);
+      }
+
+      return this.readJsonWithLimit(response, controller, MAX_RESPONSE_BYTES, 'response') as Promise<EntryResponse>;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   async createUploadSession(
     slug: string,
     opts: { ttl_seconds?: number; max_requests?: number } | undefined,
@@ -812,6 +900,23 @@ export class RecteonClient {
   ): Promise<UploadSessionCreatedResponse> {
     return this.request<UploadSessionCreatedResponse>(
       `/api/v1/entries/${encodeURIComponent(slug)}/upload-sessions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(opts ?? {}),
+      },
+      userToken,
+      mcpToolName,
+    );
+  }
+
+  async createDownloadSession(
+    slug: string,
+    opts: { ttl_seconds?: number; max_requests?: number } | undefined,
+    userToken: string,
+    mcpToolName?: string,
+  ): Promise<DownloadSessionCreatedResponse> {
+    return this.request<DownloadSessionCreatedResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/download-sessions`,
       {
         method: 'POST',
         body: JSON.stringify(opts ?? {}),
@@ -914,11 +1019,13 @@ export class RecteonClient {
   async fetchEntryRaw(
     host: string,
     slug: string,
-    opts?: { shareToken?: string; timeoutMs?: number },
+    opts?: { shareToken?: string; file?: string; metadataOnly?: boolean; timeoutMs?: number },
   ): Promise<EntryRawResponse> {
     const base = host.replace(/\/$/, '');
     const params = new URLSearchParams({ purify: 'true' });
     if (opts?.shareToken) params.set('share', opts.shareToken);
+    if (opts?.metadataOnly) params.set('metadata_only', 'true');
+    if (opts?.file) params.set('file', opts.file);
     const url = `${base}/api/v1/entries/${encodeURIComponent(slug)}/raw?${params}`;
 
     const controller = new AbortController();
@@ -954,9 +1061,16 @@ export class RecteonClient {
     }
   }
 
-  async fetchEntryRawAuthenticated(slug: string, userToken: string): Promise<EntryRawResponse> {
+  async fetchEntryRawAuthenticated(
+    slug: string,
+    userToken: string,
+    opts?: { file?: string; metadataOnly?: boolean },
+  ): Promise<EntryRawResponse> {
+    const params = new URLSearchParams({ purify: 'true' });
+    if (opts?.metadataOnly) params.set('metadata_only', 'true');
+    if (opts?.file) params.set('file', opts.file);
     return this.request<EntryRawResponse>(
-      `/api/v1/entries/${encodeURIComponent(slug)}/raw?purify=true`,
+      `/api/v1/entries/${encodeURIComponent(slug)}/raw?${params}`,
       { redirect: 'manual' },
       userToken,
     );

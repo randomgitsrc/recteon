@@ -3,6 +3,7 @@ import type { RecteonClient } from '../client.js';
 import type { ServerConfig } from '../config.js';
 import { parseEntryRef, isTrustedEntryOrigin, EntryRefError, type EntryRefConfig } from '../lib/entryRef.js';
 // contract: G11-C6 — rely solely on backend ?purify=true (duplicate client purify.ts removed)
+// contract: G15-C1, G15-C2, G15-C3
 import type {
   EntryAuditEvent,
   EntryOrigin,
@@ -19,20 +20,39 @@ import { formatOriginLabel, translateError } from './utils.js';
 const schema = z.object({
   ref: z.string().min(1),
   file: z.string().optional(),
+  mode: z.enum(['auto', 'manifest', 'preview']).optional().default('auto'),
+  start_line: z.number().int().min(1).optional(),
+  end_line: z.number().int().min(1).optional(),
   include_audit: z.boolean().optional(),
+}).superRefine((val, ctx) => {
+  if (val.start_line !== undefined && val.end_line !== undefined && val.end_line < val.start_line) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['end_line'],
+      message: 'end_line must be greater than or equal to start_line',
+    });
+  }
 });
 
 const MAX_SINGLE_FULL = 200 * 1024;
 const MAX_TOTAL_FULL = 32 * 1024;
 const SNIPPET_LEN = 2000;
+const LARGE_ENTRY_FILE_COUNT = 5;
+const LARGE_ENTRY_TOTAL_BYTES = 500_000;
 
 interface OutputFile {
   filename: string;
   path: string | null;
   is_binary: boolean;
+  is_primary?: boolean;
   size: number;
+  line_count?: number | null;
   sha256: string | null;
   content: string | null;
+  total_lines?: number;
+  returned_range?: string;
+  truncated?: boolean;
+  next_start_line?: number | null;
   download_url?: string;
   download_note?: string;
 }
@@ -51,6 +71,11 @@ interface GetEntryOutput {
   slug: string;
   summary: string;
   tags: string[];
+  mode?: 'manifest' | 'preview' | 'file';
+  file_count: number;
+  text_file_count: number;
+  binary_file_count: number;
+  total_size_bytes: number;
   files: OutputFile[];
   team: { slug: string; name: string } | null;
   teams: Array<{ slug: string; name: string }>;
@@ -80,19 +105,108 @@ function canonicalizePath(filename: string, rawPath?: string | null): string {
   return `${cleaned}/${filename}`;
 }
 
-function toOutputFile(f: RawFileItem, snippet: boolean, delivery?: DeliveryContext): OutputFile {
-  let content: string | null = null;
-  if (!f.is_binary && f.content) {
-    content = snippet ? f.content.slice(0, SNIPPET_LEN) : f.content;
+function computeStats(raw: EntryRawResponse) {
+  const fileCount = typeof raw.file_count === 'number' ? raw.file_count : raw.files.length;
+  const totalSizeBytes = typeof raw.total_size_bytes === 'number'
+    ? raw.total_size_bytes
+    : raw.files.reduce((sum, f) => sum + (f.size || 0), 0);
+  const binaryFileCount = raw.files.filter((f) => f.is_binary).length;
+  const textFileCount = raw.files.length - binaryFileCount;
+  return {
+    file_count: fileCount,
+    text_file_count: textFileCount,
+    binary_file_count: binaryFileCount,
+    total_size_bytes: totalSizeBytes,
+  };
+}
+
+function isLargeEntry(raw: EntryRawResponse): boolean {
+  const stats = computeStats(raw);
+  return stats.file_count > LARGE_ENTRY_FILE_COUNT || stats.total_size_bytes > LARGE_ENTRY_TOTAL_BYTES;
+}
+
+function sliceLines(
+  content: string,
+  startLine?: number,
+  endLine?: number,
+): {
+  content: string;
+  total_lines: number;
+  returned_range: string;
+  truncated: boolean;
+  next_start_line: number | null;
+} {
+  const lines = content.split(/\r?\n/);
+  const totalLines = lines.length;
+  const start = Math.max(1, startLine ?? 1);
+  const end = Math.min(totalLines, endLine ?? totalLines);
+
+  if (start > totalLines) {
+    return {
+      content: '',
+      total_lines: totalLines,
+      returned_range: `${start}-${start - 1}`,
+      truncated: false,
+      next_start_line: null,
+    };
   }
+
+  const sliced = lines.slice(start - 1, end).join('\n');
+  const truncated = end < totalLines;
+  return {
+    content: sliced,
+    total_lines: totalLines,
+    returned_range: `${start}-${end}`,
+    truncated,
+    next_start_line: truncated ? end + 1 : null,
+  };
+}
+
+function toOutputFile(
+  f: RawFileItem,
+  opts: { snippet: boolean; omitContent?: boolean; startLine?: number; endLine?: number },
+  delivery?: DeliveryContext,
+): OutputFile {
+  let content: string | null = null;
+  let sliceMeta: Pick<OutputFile, 'total_lines' | 'returned_range' | 'truncated' | 'next_start_line'> = {};
+
+  if (!opts.omitContent && !f.is_binary && f.content !== null && f.content !== undefined) {
+    if (opts.startLine !== undefined || opts.endLine !== undefined) {
+      const sliced = sliceLines(f.content, opts.startLine, opts.endLine);
+      content = sliced.content;
+      sliceMeta = {
+        total_lines: sliced.total_lines,
+        returned_range: sliced.returned_range,
+        truncated: sliced.truncated,
+        next_start_line: sliced.next_start_line,
+      };
+    } else if (opts.snippet && f.content.length > SNIPPET_LEN) {
+      const fullLines = f.content.split(/\r?\n/).length;
+      content = f.content.slice(0, SNIPPET_LEN);
+      const returnedLines = content.split(/\r?\n/).length;
+      sliceMeta = {
+        total_lines: fullLines,
+        returned_range: `1-${returnedLines}`,
+        truncated: true,
+        next_start_line: Math.min(fullLines, returnedLines + 1),
+      };
+    } else {
+      content = opts.snippet ? f.content.slice(0, SNIPPET_LEN) : f.content;
+    }
+  }
+
   const out: OutputFile = {
     filename: f.filename,
     path: f.path,
     is_binary: f.is_binary,
+    ...(f.is_primary !== undefined ? { is_primary: f.is_primary } : {}),
     size: f.size,
+    ...(f.line_count !== undefined && f.line_count !== null ? { line_count: f.line_count } : {}),
     sha256: f.sha256 ?? null,
     content,
+    ...sliceMeta,
   };
+
   if (delivery) {
     const shareQs = delivery.shareToken ? `?share=${encodeURIComponent(delivery.shareToken)}` : '';
     const canon = canonicalizePath(f.filename, f.path);
@@ -107,15 +221,25 @@ function toOutputFile(f: RawFileItem, snippet: boolean, delivery?: DeliveryConte
     }
     if (f.is_binary) {
       out.download_note = delivery.authRequired
-        ? 'Binary bytes omitted from text context; fetch raw bytes via download_url or zip_url using authorized Bearer credentials (private/team access boundary preserved).'
-        : 'Binary bytes omitted from text context; fetch raw bytes via download_url or zip_url.';
+        ? `Binary bytes omitted from text context (private/team entry). Call create_download_session(slug="${delivery.slug}", files=["${canon}"]) to obtain a short-lived read-only dl_ token and ready-to-run curl command (do not fetch raw /content URLs without Authorization).`
+        : 'Binary bytes omitted from text context; fetch raw bytes via download_url or zip_url (or call create_download_session for a scoped token).';
     }
   }
   return out;
 }
 
-function buildOutput(raw: EntryRawResponse, file?: string, delivery?: DeliveryContext): GetEntryOutput {
+function buildOutput(
+  raw: EntryRawResponse,
+  opts: {
+    file?: string;
+    effectiveMode: 'manifest' | 'preview' | 'file';
+    startLine?: number;
+    endLine?: number;
+  },
+  delivery?: DeliveryContext,
+): GetEntryOutput {
   const shareQs = delivery?.shareToken ? `?share=${encodeURIComponent(delivery.shareToken)}` : '';
+  const stats = computeStats(raw);
   const deliveryFields = delivery
     ? {
         view_url: `${delivery.publicBase}/${raw.slug}${shareQs}`,
@@ -130,41 +254,33 @@ function buildOutput(raw: EntryRawResponse, file?: string, delivery?: DeliveryCo
     slug: raw.slug,
     summary: raw.summary,
     tags: raw.tags,
+    mode: opts.effectiveMode,
+    ...stats,
     team: raw.team ?? (raw.teams?.[0] ?? null),
     teams: raw.teams ?? (raw.team ? [raw.team] : []),
     warning: null as string | null,
     ...deliveryFields,
   };
 
-  const canonicalFilePath = (f: RawFileItem): string => {
-    if (!f.path) return f.filename;
-    const cleaned = f.path.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
-    if (!cleaned) return f.filename;
-    if (cleaned === f.filename || cleaned.endsWith('/' + f.filename)) {
-      return cleaned;
-    }
-    return `${cleaned}/${f.filename}`;
-  };
+  const canonicalFilePath = (f: RawFileItem): string => canonicalizePath(f.filename, f.path);
 
-  if (file) {
-    const normalizedQuery = file.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
-    // First pass: exact canonical relative path match (handles same-basename files in different dirs)
-    let matches = raw.files.filter(f => canonicalFilePath(f) === normalizedQuery);
-    // Second pass: filename-only fallback when query has no directory separator
+  if (opts.file) {
+    const normalizedQuery = opts.file.trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').replace(/\/+$/, '');
+    let matches = raw.files.filter((f) => canonicalFilePath(f) === normalizedQuery);
     if (matches.length === 0) {
-      matches = raw.files.filter(f => f.filename === normalizedQuery);
+      matches = raw.files.filter((f) => f.filename === normalizedQuery);
     }
     if (matches.length === 0) {
       const names = raw.files.map(canonicalFilePath);
-      throw new Error(`未找到文件 ${file}。可用文件：${names.join(', ')}`);
+      throw new Error(`未找到文件 ${opts.file}。可用文件：${names.join(', ')}`);
     }
     if (matches.length > 1) {
       const names = matches.map(canonicalFilePath);
-      throw new Error(`文件 ${file} 匹配多个文件（${names.join(', ')}），请提供更精确的 path/filename`);
+      throw new Error(`文件 ${opts.file} 匹配多个文件（${names.join(', ')}），请提供更精确的 path/filename`);
     }
     return {
       ...base,
-      files: [toOutputFile(matches[0], false, delivery)],
+      files: [toOutputFile(matches[0], { snippet: false, startLine: opts.startLine, endLine: opts.endLine }, delivery)],
     };
   }
 
@@ -172,9 +288,17 @@ function buildOutput(raw: EntryRawResponse, file?: string, delivery?: DeliveryCo
     return { ...base, files: [], warning: 'entry 没有文件' };
   }
 
+  if (opts.effectiveMode === 'manifest') {
+    return {
+      ...base,
+      files: raw.files.map((f) => toOutputFile(f, { snippet: false, omitContent: true }, delivery)),
+      warning: `已以 manifest 模式返回文件清单（共 ${stats.file_count} 个文件，${stats.total_size_bytes} 字节）。可用 file=（及可选 start_line/end_line）读取单个文本文件，或用 create_download_session 下载二进制/ZIP。`,
+    };
+  }
+
   if (raw.files.length === 1) {
     const f = raw.files[0];
-    const output = toOutputFile(f, false, delivery);
+    const output = toOutputFile(f, { snippet: false }, delivery);
     if (!f.is_binary && f.content && f.content.length > MAX_SINGLE_FULL) {
       return { ...base, files: [output], warning: '文件较大（>200KB），内容已完整返回' };
     }
@@ -183,12 +307,12 @@ function buildOutput(raw: EntryRawResponse, file?: string, delivery?: DeliveryCo
 
   const totalSize = raw.files.reduce((sum, f) => sum + f.size, 0);
   if (totalSize <= MAX_TOTAL_FULL) {
-    return { ...base, files: raw.files.map(f => toOutputFile(f, false, delivery)) };
+    return { ...base, files: raw.files.map((f) => toOutputFile(f, { snippet: false }, delivery)) };
   }
 
   return {
     ...base,
-    files: raw.files.map(f => toOutputFile(f, true, delivery)),
+    files: raw.files.map((f) => toOutputFile(f, { snippet: true }, delivery)),
     warning: '多文件总量超过 32KB，已截断为片段。可用 file= 取单个文件全量内容。',
   };
 }
@@ -203,7 +327,7 @@ export const getEntryTool = (
   };
   return {
     name: 'get_entry',
-    description: 'Get details of a Recteon entry from a page/raw/share URL or bare slug.',
+    description: 'Get details of a Recteon entry from a page/raw/share URL or bare slug. Supports progressive consumption (mode: auto/manifest/preview) and single-file line slicing (start_line/end_line).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -215,6 +339,19 @@ export const getEntryTool = (
           type: 'string',
           description: 'Fetch a single file by filename or path/filename',
         },
+        mode: {
+          type: 'string',
+          enum: ['auto', 'manifest', 'preview'],
+          description: 'Listing mode when file is omitted: "auto" (default: manifest for large entries with >5 files or >500KB, preview otherwise), "manifest" (metadata only, zero content snippets), or "preview" (compact snippets).',
+        },
+        start_line: {
+          type: 'number',
+          description: 'Optional 1-indexed inclusive start line when file is specified.',
+        },
+        end_line: {
+          type: 'number',
+          description: 'Optional 1-indexed inclusive end line when file is specified.',
+        },
         include_audit: {
           type: 'boolean',
           description: 'When true, include origin provenance and entry audit_events timeline (authenticated owners/members only).',
@@ -224,61 +361,147 @@ export const getEntryTool = (
     },
     handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
       try {
-        const { ref, file, include_audit } = schema.parse(args);
+        const { ref, file, mode, start_line, end_line, include_audit } = schema.parse(args);
         const parsed = parseEntryRef(ref, effectiveConfig);
 
         let raw: EntryRawResponse;
+        let effectiveMode: 'manifest' | 'preview' | 'file' = file ? 'file' : (mode === 'manifest' ? 'manifest' : 'preview');
         let detailOrigin: EntryOrigin | OriginSummary | null | undefined;
         let auditEvents: EntryAuditEvent[] | undefined;
         let detailIsPublic: boolean | undefined;
         let primaryFile: string | null | undefined;
         const fileIdByCanonicalPath = new Map<string, number>();
 
+        const applyDetail = (detail: Awaited<ReturnType<RecteonClient['getEntry']>> | null | undefined) => {
+          if (!detail) return;
+          detailOrigin = detail.origin;
+          if (typeof detail.is_public === 'boolean') {
+            detailIsPublic = detail.is_public;
+          }
+          if (Array.isArray(detail.files)) {
+            for (const df of detail.files) {
+              const canon = canonicalizePath(df.filename, df.path);
+              if (typeof df.id === 'number') {
+                fileIdByCanonicalPath.set(canon, df.id);
+              }
+              if ((df as { is_primary?: boolean }).is_primary && primaryFile === undefined) {
+                primaryFile = canon;
+              }
+            }
+          }
+          if (include_audit && Array.isArray(detail.audit_events)) {
+            auditEvents = detail.audit_events;
+          }
+        };
+
+        const applyRawMetadata = (r: EntryRawResponse) => {
+          if (r.origin !== undefined && detailOrigin === undefined) {
+            detailOrigin = r.origin;
+          }
+          if (typeof r.is_public === 'boolean' && detailIsPublic === undefined) {
+            detailIsPublic = r.is_public;
+          }
+          if (r.primary_file !== undefined && primaryFile === undefined) {
+            primaryFile = r.primary_file;
+          }
+          if (Array.isArray(r.files)) {
+            for (const rf of r.files) {
+              const canon = canonicalizePath(rf.filename, rf.path);
+              if (typeof rf.id === 'number' && !fileIdByCanonicalPath.has(canon)) {
+                fileIdByCanonicalPath.set(canon, rf.id);
+              }
+              if (rf.is_primary && primaryFile === undefined) {
+                primaryFile = canon;
+              }
+            }
+          }
+        };
+
         const trusted = isTrustedEntryOrigin(parsed, effectiveConfig);
         if (trusted && !parsed.shareToken) {
-          // Trusted instance (bare slug, internal recteonUrl, or configured publicUrl) without share token:
-          // authenticate via internal client base URL and fetch provenance/audit metadata.
-          raw = await client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken);
-          if (typeof client.getEntry === 'function') {
+          const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
+          const detailPromise = (include_audit && typeof client.getEntry === 'function')
+            ? client.getEntry(parsed.slug, ctx.userToken, { includeAudit: true }).catch(() => null)
+            : Promise.resolve(null);
+
+          const [firstRaw, detailResult] = await Promise.all([
+            client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken, {
+              ...(file ? { file } : {}),
+              ...(wantMetadataOnly ? { metadataOnly: true } : {}),
+            }),
+            detailPromise,
+          ]);
+          raw = firstRaw;
+          applyDetail(detailResult);
+
+          if (!file && mode === 'auto') {
+            if (isLargeEntry(raw)) {
+              effectiveMode = 'manifest';
+            } else {
+              effectiveMode = 'preview';
+              const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
+              if (needsContent) {
+                raw = await client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken);
+              }
+            }
+          }
+
+          applyRawMetadata(raw);
+
+          // Avoid redundant serial GET /api/v1/entries/{slug} when /raw already provided metadata.
+          // Only fall back when include_audit was false and /raw lacked visibility/origin fields.
+          const rawHadMetadata = raw.is_public !== undefined || raw.origin !== undefined || raw.file_count !== undefined;
+          if (!include_audit && !rawHadMetadata && typeof client.getEntry === 'function') {
             try {
-              const detail = await client.getEntry(
-                parsed.slug,
-                ctx.userToken,
-                include_audit ? { includeAudit: true } : undefined,
-              );
-              detailOrigin = detail?.origin;
-              if (typeof detail?.is_public === 'boolean') {
-                detailIsPublic = detail.is_public;
-              }
-              if (Array.isArray(detail?.files)) {
-                for (const df of detail.files) {
-                  const canon = canonicalizePath(df.filename, df.path);
-                  if (typeof df.id === 'number') {
-                    fileIdByCanonicalPath.set(canon, df.id);
-                  }
-                  if ((df as { is_primary?: boolean }).is_primary && primaryFile === undefined) {
-                    primaryFile = canon;
-                  }
-                }
-              }
-              if (include_audit && Array.isArray(detail?.audit_events)) {
-                auditEvents = detail.audit_events;
-              }
+              const detail = await client.getEntry(parsed.slug, ctx.userToken);
+              applyDetail(detail);
             } catch {
               // Stay backward-compatible when detail endpoint is unmocked or unavailable.
             }
           }
         } else if (trusted && parsed.shareToken) {
-          // Trusted instance with explicit ?share= token: preserve share semantics without forwarding Bearer
-          // credentials (avoids anti-enumeration conflict on team share links) while routing via internal client URL.
+          const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
           raw = await client.fetchEntryRaw(client.getBaseUrl(), parsed.slug, {
             shareToken: parsed.shareToken,
+            ...(file ? { file } : {}),
+            ...(wantMetadataOnly ? { metadataOnly: true } : {}),
           });
+          if (!file && mode === 'auto') {
+            if (isLargeEntry(raw)) {
+              effectiveMode = 'manifest';
+            } else {
+              effectiveMode = 'preview';
+              const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
+              if (needsContent) {
+                raw = await client.fetchEntryRaw(client.getBaseUrl(), parsed.slug, {
+                  shareToken: parsed.shareToken,
+                });
+              }
+            }
+          }
+          applyRawMetadata(raw);
         } else {
           // Cross-instance / untrusted origin: never forward user credentials.
+          const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
           raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
             shareToken: parsed.shareToken,
+            ...(file ? { file } : {}),
+            ...(wantMetadataOnly ? { metadataOnly: true } : {}),
           });
+          if (!file && mode === 'auto') {
+            if (isLargeEntry(raw)) {
+              effectiveMode = 'manifest';
+            } else {
+              effectiveMode = 'preview';
+              const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
+              if (needsContent) {
+                raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
+                  shareToken: parsed.shareToken,
+                });
+              }
+            }
+          }
+          applyRawMetadata(raw);
         }
 
         const publicBase = (
@@ -292,7 +515,7 @@ export const getEntryTool = (
             ? (detailIsPublic ? 'public' : 'private')
             : (hasTeam ? 'private' : undefined);
         const authRequired = Boolean(
-          trusted && !parsed.shareToken && (detailIsPublic === false || hasTeam)
+          trusted && !parsed.shareToken && (detailIsPublic === false || hasTeam),
         );
 
         const delivery: DeliveryContext = {
@@ -304,7 +527,11 @@ export const getEntryTool = (
           primaryFile,
           fileIdByCanonicalPath,
         };
-        const output = buildOutput(raw, file, delivery);
+        const output = buildOutput(
+          raw,
+          { file, effectiveMode, startLine: start_line, endLine: end_line },
+          delivery,
+        );
         if (detailOrigin !== undefined || include_audit) {
           const isFullOrigin = (o: EntryOrigin | OriginSummary | null | undefined): o is EntryOrigin =>
             Boolean(o && 'created_by' in o);

@@ -9,6 +9,7 @@ import re
 from typing import Any
 from urllib.parse import quote
 
+import anyio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from sqlmodel import Session, select
@@ -19,7 +20,7 @@ from recteon.api._shared import (
     _record_read_async,
 )
 from recteon.auth import resolve_principal
-from recteon.exceptions import NotFoundError
+from recteon.exceptions import NotFoundError, ParameterValidationError, ValidationError
 from recteon.language import detect_language
 from recteon.models import Entry, EntryRawResponse, EntryStatus, File, RawFileItem, TeamRef
 from recteon.security.access_decision import decide, raise_for_decision
@@ -37,6 +38,7 @@ from recteon.services.html_render_service import (
     plan_referenced_sibling_ids,
     select_inject_ids,
 )
+from recteon.services.origin_service import build_entry_origin_payload
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import (
     entry_has_team_member,
@@ -289,15 +291,16 @@ async def download_file(
     """Download a single file (with Content-Disposition: attachment)."""
     service = request.app.state.entry_service
 
-    entry_id = _resolve_entry(request, slug, principal, share=share)
+    def _load_download():
+        entry_id = _resolve_entry(request, slug, principal, share=share)
+        file_record = service.get_file_record(entry_id, file_id)
+        if not file_record:
+            raise NotFoundError(f"File not found: {file_id}")
+        content = service.read_file_content(entry_id, file_record.filename, file_record.path)
+        entry_record = service.get_entry_record(entry_id)
+        return entry_id, file_record, content, entry_record
 
-    file_record = service.get_file_record(entry_id, file_id)
-    if not file_record:
-        raise NotFoundError(f"File not found: {file_id}")
-
-    content = service.read_file_content(entry_id, file_record.filename, file_record.path)
-
-    entry_record = service.get_entry_record(entry_id)
+    entry_id, file_record, content, entry_record = await anyio.to_thread.run_sync(_load_download)
     channel = _detect_channel(request, slug=slug)
     current_user_id_dl = principal.user_id if principal and principal.user is not None else None
     asyncio.create_task(
@@ -338,15 +341,16 @@ async def get_file_content(
     """
     service = request.app.state.entry_service
 
-    entry_id = _resolve_entry(request, slug, principal, share=share)
+    def _load_content():
+        entry_id = _resolve_entry(request, slug, principal, share=share)
+        file_record = service.get_file_record(entry_id, file_id)
+        if not file_record:
+            raise NotFoundError(f"File not found: {file_id}")
+        content = service.read_file_content(entry_id, file_record.filename, file_record.path)
+        entry_record = service.get_entry_record(entry_id)
+        return entry_id, file_record, content, entry_record
 
-    file_record = service.get_file_record(entry_id, file_id)
-    if not file_record:
-        raise NotFoundError(f"File not found: {file_id}")
-
-    content = service.read_file_content(entry_id, file_record.filename, file_record.path)
-
-    entry_record = service.get_entry_record(entry_id)
+    entry_id, file_record, content, entry_record = await anyio.to_thread.run_sync(_load_content)
     channel = _detect_channel(request, slug=slug)
     current_user_id_fc = principal.user_id if principal and principal.user is not None else None
     asyncio.create_task(
@@ -578,11 +582,13 @@ async def render_html_file(
     """
     service = request.app.state.entry_service
     storage = service.storage
-    entry_id, file_record = _resolve_html_file_for_render(
-        request, slug, file_id, principal, share=share
-    )
+    def _load_render():
+        entry_id, file_record = _resolve_html_file_for_render(
+            request, slug, file_id, principal, share=share
+        )
+        return _build_render_result(entry_id, file_record, inject, service, storage)
 
-    html, report = _build_render_result(entry_id, file_record, inject, service, storage)
+    html, report = await anyio.to_thread.run_sync(_load_render)
     html = _append_inject_report(
         html,
         build_skip_report_html(
@@ -616,11 +622,14 @@ async def get_html_render_report(
     """Return the server-authoritative sibling injection report for an HTML file."""
     service = request.app.state.entry_service
     storage = service.storage
-    entry_id, file_record = _resolve_html_file_for_render(
-        request, slug, file_id, principal, share=share
-    )
 
-    _html, report = _build_render_result(entry_id, file_record, inject, service, storage)
+    def _load_report():
+        entry_id, file_record = _resolve_html_file_for_render(
+            request, slug, file_id, principal, share=share
+        )
+        return _build_render_result(entry_id, file_record, inject, service, storage)
+
+    _html, report = await anyio.to_thread.run_sync(_load_report)
     return JSONResponse(
         content=report,
         headers={
@@ -646,100 +655,198 @@ def _append_inject_report(html: str, block: str) -> str:
     return html[:idx] + block + html[idx:]
 
 
+def _normalize_rel_path(value: str) -> str:
+    """Normalize a relative file path for matching in /raw?file=..."""
+    parts = [p for p in value.strip().replace("\\", "/").lstrip("/").split("/") if p and p != "."]
+    return "/".join(parts)
+
+
+def _select_raw_file(db_files: list[File], requested: str) -> File:
+    """Match a single file by normalized relative path, falling back to unique basename."""
+    target = _normalize_rel_path(requested)
+    if not target:
+        raise ParameterValidationError("Query parameter 'file' cannot be empty")
+
+    exact = [
+        f for f in db_files if _normalize_rel_path(f.path or f.filename) == target
+    ]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        raise ValidationError(
+            f"Ambiguous file path '{requested}': matched {len(exact)} files"
+        )
+
+    if "/" not in target:
+        by_name = [
+            f for f in db_files if _normalize_rel_path(f.filename) == target
+            or _normalize_rel_path(f.path or f.filename).rsplit("/", 1)[-1] == target
+        ]
+        if len(by_name) == 1:
+            return by_name[0]
+        if len(by_name) > 1:
+            raise ValidationError(
+                f"Ambiguous file name '{requested}': matched {len(by_name)} files; specify full relative path"
+            )
+
+    raise NotFoundError(f"File not found: {requested}")
+
+
+def _can_view_entry_origin(
+    request: Request,
+    entry_record: Entry,
+    resolved_principal: Credential | None,
+) -> bool:
+    """Check whether the caller is authorized to inspect entry origin metadata."""
+    current_user = resolved_principal.user if resolved_principal else None
+    global_key_auth = _is_global_api_key_auth(request, current_user)
+    if global_key_auth or (current_user is not None and current_user.is_admin):
+        return True
+    current_user_id = current_user.id if current_user is not None else None
+    if current_user_id is None:
+        return False
+    if entry_record.owner_id == current_user_id:
+        return True
+    with Session(request.app.state.engine) as session:
+        return entry_has_team_member(
+            session, current_user_id, entry_record.id, entry_record.team_id
+        ) or entry_has_team_owner(
+            session, current_user_id, entry_record.id, entry_record.team_id
+        )
+
+
 async def resolve_entry_raw(
     request: Request,
     slug: str,
     share: str | None = None,
     purify: bool = False,
+    file: str | None = None,
+    metadata_only: bool = False,
     principal: Any = _UNSET,
 ) -> Response:
     import json as _json
 
     service = request.app.state.entry_service
     storage = service.storage
-    resolved_principal: Credential | None = (
-        resolve_principal(request) if principal is _UNSET else principal
-    )
-
-    entry_record, entry_team_refs = _resolve_entry_access(
-        request, slug, resolved_principal, share=share
-    )
-    entry_id = entry_record.id
-    entry_slug = entry_record.slug
-    entry_summary = entry_record.summary
-    entry_tags = entry_record.tags or []
-    entry_created_at = entry_record.created_at
-    entry_owner_id = entry_record.owner_id
-
     base = str(request.base_url).rstrip("/")
-    raw_url = f"{base}/api/v1/entries/{entry_slug}/raw"
 
-    db_files = service.get_entry_files(entry_id)
+    def _build_raw_payload():
+        resolved_principal: Credential | None = (
+            resolve_principal(request) if principal is _UNSET else principal
+        )
 
-    raw_files: list[RawFileItem] = []
-    for f in db_files:
-        if f.is_binary:
-            raw_files.append(
-                RawFileItem(
-                    id=f.id,
-                    filename=f.filename,
-                    path=f.path,
-                    language=f.language,
-                    is_binary=True,
-                    size=f.size,
-                    content=None,
-                    content_encoding=None,
-                    file_url=f"{base}/api/v1/entries/{entry_slug}/files/{f.id}/content",
-                    sha256=f.sha256,
+        entry_record, entry_team_refs = _resolve_entry_access(
+            request, slug, resolved_principal, share=share
+        )
+        entry_id = entry_record.id
+        entry_slug = entry_record.slug
+        entry_summary = entry_record.summary
+        entry_tags = entry_record.tags or []
+        entry_created_at = entry_record.created_at
+        entry_owner_id = entry_record.owner_id
+        entry_is_public = entry_record.is_public
+
+        raw_url = f"{base}/api/v1/entries/{entry_slug}/raw"
+        db_files = service.get_entry_files(entry_id)
+
+        file_count = len(db_files)
+        total_size_bytes = sum(int(f.size or 0) for f in db_files)
+        primary_record = next((f for f in db_files if f.is_primary), None)
+        primary_file = (
+            (primary_record.path or primary_record.filename)
+            if primary_record is not None
+            else None
+        )
+        origin = (
+            build_entry_origin_payload(entry_record)
+            if _can_view_entry_origin(request, entry_record, resolved_principal)
+            else None
+        )
+
+        selected_files = db_files
+        if not metadata_only and file is not None:
+            selected_files = [_select_raw_file(db_files, file)]
+
+        raw_files: list[RawFileItem] = []
+        for f in selected_files:
+            content_url = f"{base}/api/v1/entries/{entry_slug}/files/{f.id}/content"
+            if metadata_only or f.is_binary:
+                raw_files.append(
+                    RawFileItem(
+                        id=f.id,
+                        filename=f.filename,
+                        path=f.path,
+                        language=f.language,
+                        is_binary=f.is_binary,
+                        is_primary=bool(f.is_primary),
+                        size=f.size,
+                        line_count=f.line_count,
+                        content=None,
+                        content_encoding=None,
+                        file_url=content_url,
+                        sha256=f.sha256,
+                    )
                 )
-            )
-        else:
-            raw_bytes = storage.read_file(entry_id, f.filename, f.path)
-            content_str = raw_bytes.decode("utf-8", errors="replace")
-            raw_files.append(
-                RawFileItem(
-                    id=f.id,
-                    filename=f.filename,
-                    path=f.path,
-                    language=f.language,
-                    is_binary=False,
-                    size=f.size,
-                    content=content_str,
-                    content_encoding="utf-8",
-                    file_url=None,
-                    sha256=f.sha256,
+            else:
+                raw_bytes = storage.read_file(entry_id, f.filename, f.path)
+                content_str = raw_bytes.decode("utf-8", errors="replace")
+                raw_files.append(
+                    RawFileItem(
+                        id=f.id,
+                        filename=f.filename,
+                        path=f.path,
+                        language=f.language,
+                        is_binary=False,
+                        is_primary=bool(f.is_primary),
+                        size=f.size,
+                        line_count=f.line_count,
+                        content=content_str,
+                        content_encoding="utf-8",
+                        file_url=None,
+                        sha256=f.sha256,
+                    )
                 )
-            )
 
-    if purify:
-        from recteon.services.purify import purify_content
+        if purify and not metadata_only:
+            from recteon.services.purify import purify_content
 
-        for item in raw_files:
-            if not item.is_binary and item.content is not None:
-                item.content = purify_content(item.content)
+            for item in raw_files:
+                if not item.is_binary and item.content is not None:
+                    item.content = purify_content(item.content)
 
-    result = EntryRawResponse(
-        slug=entry_slug,
-        summary=entry_summary,
-        tags=entry_tags,
-        created_at=entry_created_at,
-        files=raw_files,
-        raw_url=raw_url,
-        team=entry_team_refs[0] if entry_team_refs else None,
-        teams=entry_team_refs,
+        result = EntryRawResponse(
+            slug=entry_slug,
+            summary=entry_summary,
+            tags=entry_tags,
+            created_at=entry_created_at,
+            is_public=entry_is_public,
+            primary_file=primary_file,
+            origin=origin,
+            file_count=file_count,
+            total_size_bytes=total_size_bytes,
+            files=raw_files,
+            raw_url=raw_url,
+            team=entry_team_refs[0] if entry_team_refs else None,
+            teams=entry_team_refs,
+        )
+
+        serialized = _json.dumps(
+            result.model_dump(mode="json"),
+            ensure_ascii=False,
+            default=str,
+        ).replace("</", "<\\/")
+
+        current_user_id_raw = (
+            resolved_principal.user_id
+            if resolved_principal and resolved_principal.user is not None
+            else None
+        )
+        return serialized, entry_id, entry_owner_id, entry_slug, current_user_id_raw
+
+    serialized, entry_id, entry_owner_id, entry_slug, current_user_id_raw = (
+        await anyio.to_thread.run_sync(_build_raw_payload)
     )
 
-    serialized = _json.dumps(
-        result.model_dump(mode="json"),
-        ensure_ascii=False,
-        default=str,
-    ).replace("</", "<\\/")
-
-    current_user_id_raw = (
-        resolved_principal.user_id
-        if resolved_principal and resolved_principal.user is not None
-        else None
-    )
     channel = _detect_channel(request, slug=entry_slug)
     reader_ip = request.client.host if request.client else None
     asyncio.create_task(
@@ -767,10 +874,18 @@ async def get_entry_raw(
     request: Request,
     share: str | None = Query(None, max_length=64),
     purify: bool | None = Query(None),
+    file: str | None = Query(None),
+    metadata_only: bool = Query(False),
     principal: Credential | None = Depends(resolve_principal),
 ):
     return await resolve_entry_raw(
-        request, slug, share=share, purify=bool(purify), principal=principal
+        request,
+        slug,
+        share=share,
+        purify=bool(purify),
+        file=file,
+        metadata_only=metadata_only,
+        principal=principal,
     )
 
 
@@ -805,31 +920,37 @@ async def resolve_entry_markdown(
     principal: Any = _UNSET,
 ) -> Response:
     """Serve the entry's markdown file as `text/markdown` for `/{slug}.md`."""
-    resolved_principal: Credential | None = (
-        resolve_principal(request) if principal is _UNSET else principal
-    )
-    entry_record, _team_ref = _resolve_entry_access(
-        request, slug, resolved_principal, share=share
-    )
-    entry_id = entry_record.id
-
     service = request.app.state.entry_service
-    md_file = select_markdown_file(service.get_entry_files(entry_id))
-    if md_file is None:
-        raise NotFoundError(f"Entry has no markdown file: {slug}")
 
-    raw_bytes = service.storage.read_file(entry_id, md_file.filename, md_file.path)
+    def _load_markdown():
+        resolved_principal: Credential | None = (
+            resolve_principal(request) if principal is _UNSET else principal
+        )
+        entry_record, _team_ref = _resolve_entry_access(
+            request, slug, resolved_principal, share=share
+        )
+        entry_id = entry_record.id
 
-    current_user_id_md = (
-        resolved_principal.user_id
-        if resolved_principal and resolved_principal.user is not None
-        else None
+        md_file = select_markdown_file(service.get_entry_files(entry_id))
+        if md_file is None:
+            raise NotFoundError(f"Entry has no markdown file: {slug}")
+
+        raw_bytes = service.storage.read_file(entry_id, md_file.filename, md_file.path)
+        current_user_id_md = (
+            resolved_principal.user_id
+            if resolved_principal and resolved_principal.user is not None
+            else None
+        )
+        return raw_bytes, entry_id, entry_record.owner_id, current_user_id_md
+
+    raw_bytes, entry_id, entry_owner_id, current_user_id_md = await anyio.to_thread.run_sync(
+        _load_markdown
     )
     asyncio.create_task(
         _record_read_async(
             request.app.state,
             entry_id=entry_id,
-            entry_owner_id=entry_record.owner_id,
+            entry_owner_id=entry_owner_id,
             action="md",
             channel=_detect_channel(request, slug=slug),
             reader_id=current_user_id_md,

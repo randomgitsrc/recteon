@@ -103,6 +103,8 @@ async function loginBrowserAsAlice(page: Page): Promise<void> {
     await page.locator('#login-username').fill(ALICE_USER)
     await page.locator('#login-password').fill(ALICE_PASS)
     await page.locator('.login__submit').click()
+    await expect(page.locator('.login-dialog')).not.toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.explore-actions button:has-text("Sign in")')).toHaveCount(0, { timeout: 15000 })
     await page.waitForURL('**/explore', { timeout: 15000 })
   }
 }

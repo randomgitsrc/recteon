@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "goal_id": "G15",
+  "goal_obligation_digest": "9cd6fb4aad7d0b72aa0fb93f776c906d79bba16dddc81c2adc5e647b4e503616",
+  "obligations": {
+    "G15-C1": {
+      "criterion": "Backend synchronous SQLite/disk/lock routes no longer block the single-worker Uvicorn event loop; GET /api/v1/entries/{slug}/raw supports ?file= and ?metadata_only=true; MCP RecteonClient deduplicates in-flight OAuth token exchange/introspection per token hash and eliminates redundant serial get_entry round-trips; 10-way concurrent mixed get_entry + create_upload_session + cold-cache OAuth tests pass with zero timeouts or database lock errors.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "backend/tests/test_g15_concurrency_and_raw.py (T101), packages/mcp-server vitest OAuth singleflight tests (T104), and live/target 10-way concurrent mixed test (T999)."
+    },
+    "G15-C2": {
+      "criterion": "MCP get_entry supports mode (auto | manifest | preview) with top-level file_count, text_file_count, binary_file_count, total_size_bytes (manifest skips disk content reads; auto avoids 2000-char snippet spam across all attachments on large entries) and single-file line slicing (start_line, end_line) returning total_lines, returned_range, truncated, and next_start_line.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "packages/mcp-server vitest get_entry tests covering manifest, preview, auto, and line-slicing bounds (T104)."
+    },
+    "G15-C3": {
+      "criterion": "Backend provides POST /api/v1/entries/{slug}/download-sessions and GET /api/v1/download-sessions/files/{file_id}/content plus GET /api/v1/download-sessions/archive.zip using dl_ single-entry read-only tokens enforcing source read authorization, TTL, max_requests, revocation, and audit logging; MCP exposes create_download_session in both local and remote modes and updates private binary download_note guidance.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "backend/tests/test_g15_download_sessions.py (T102) and packages/mcp-server vitest tests for create_download_session and download_note (T104)."
+    },
+    "G15-C4": {
+      "criterion": "Backend POST /api/v1/entries and POST /api/v1/entries/{slug}/files plus MCP create_entry and append tools support copy_files_from ({ source_slug, files? }) enforcing source read authorization (404 anti-enumeration), quota/size limits, exact raw-byte copy preserving sha256 for both text and binary files, FTS indexing, and audit logging.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "backend/tests/test_g15_copy_files_from.py (T103) and packages/mcp-server vitest tests for copy_files_from (T104)."
+    },
+    "G15-C5": {
+      "criterion": "MCP remote and local modes support append-only inline UTF-8 text appending to existing active entries without overwriting existing files or changing primary file or visibility; CreateUploadSessionResponse exposes max_file_size_bytes, max_entry_size_bytes, current_entry_size_bytes, and remaining_entry_size_bytes; create_entry and append receipts report authoritative file sha256.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "backend/tests/test_g15_download_sessions.py verifying UploadSessionCreatedResponse limit fields (T102) and packages/mcp-server vitest tests for inline UTF-8 append and sha256 receipts (T104)."
+    },
+    "G15-C6": {
+      "criterion": "Version manifests and CHANGELOG.md are updated for v0.1.19-beta.1 and mcp-v0.1.11-beta.1; backend pytest + ruff, MCP tsc + vitest, and frontend vue-tsc pass cleanly with full backward compatibility.",
+      "applicability": "REQUIRED",
+      "environment": "TARGET",
+      "verification_basis": "VERSIONS.json, backend/pyproject.toml, backend/recteon/__init__.py, frontend/package.json, packages/mcp-server/package.json, packages/recteon-mcp/package.json, CHANGELOG.md, plus T105 full cross-layer verify_cmd."
+    }
+  },
+  "kickoff_review": {
+    "reviewed_at": "2026-12-31T03:04:00-08:00",
+    "base_sha": "c5a30c3e29ab9f78443170765594d8e2f2062dc0",
+    "reviewer_session": "subagent-t001-e215",
+    "verdict": "PASS_WITH_NOTES",
+    "findings": [
+      "T103 write_scope lists backend/recteon/services/entry/append.py, which does not exist in this repository; actual append logic lives in backend/recteon/services/entry/append_core.py, backend/recteon/services/entry/teams_and_files.py, and backend/recteon/api/entries.py.",
+      "GOAL.md/ACCEPTANCE.json/spec refer to CreateUploadSessionResponse, whereas the actual backend Pydantic/SQLModel class is UploadSessionCreatedResponse (backend/recteon/models.py:1781) and the MCP TypeScript interface is UploadSessionCreatedResponse (packages/mcp-server/src/types.ts:109). T102/T104 must extend UploadSessionCreatedResponse rather than creating a duplicate model.",
+      "Confirmed backend/recteon/api/files.py resolve_entry_raw (lines 649-761) currently reads all text files eagerly with no ?file= or ?metadata_only=true query parameters, verifying G15-C1 is grounded in a real gap.",
+      "All 6 Goal clauses (G15-C1..G15-C6) map 1:1 to TASKS.yaml tasks T101..T105 with falsifiable test/check verify_cmds; no uncovered Goal clauses found."
+    ]
+  }
+}

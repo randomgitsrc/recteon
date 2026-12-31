@@ -373,8 +373,55 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
         # G4: credential governance metadata, entry provenance snapshots, and audit events
         _ensure_g4_origin_schema(conn)
 
+        # G15-T102: scoped short-lived read-only download sessions
+        _ensure_download_sessions_table(conn)
+
         if oauth_enabled:
             _ensure_oauth_tables(conn)
+
+
+def _ensure_download_sessions_table(conn) -> None:
+    """Idempotently ensure download_sessions table and indexes exist."""
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS download_sessions (
+            id INTEGER PRIMARY KEY,
+            entry_id INTEGER NOT NULL REFERENCES entries(id),
+            created_by INTEGER REFERENCES users(id),
+            credential_id INTEGER,
+            credential_auth_type VARCHAR(32),
+            token_prefix VARCHAR(24) NOT NULL,
+            token_hash VARCHAR(64) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            max_requests INTEGER NOT NULL DEFAULT 20,
+            request_count INTEGER NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            expires_at DATETIME NOT NULL,
+            last_used_at DATETIME DEFAULT NULL,
+            revoked_at DATETIME DEFAULT NULL
+        )
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_download_sessions_entry_id
+        ON download_sessions(entry_id)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_download_sessions_created_by
+        ON download_sessions(created_by)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_download_sessions_token_prefix
+        ON download_sessions(token_prefix)
+    """))
+    conn.execute(text("""
+        CREATE UNIQUE INDEX IF NOT EXISTS ix_download_sessions_token_hash
+        ON download_sessions(token_hash)
+    """))
+    conn.execute(text("""
+        CREATE INDEX IF NOT EXISTS ix_download_sessions_status
+        ON download_sessions(status)
+    """))
+    conn.commit()
+    logger.info("Migration: ensured download_sessions table and indexes")
 
 
 def _ensure_oauth_grant_governance_columns(conn) -> None:
@@ -850,6 +897,24 @@ def _setup_indexes(engine: Engine) -> None:
             logger.info(
                 "Setup: added partial unique index ux_oauth_grants_user_agent_key on oauth_grants"
             )
+
+        # G15-T102: ensure download_sessions indexes exist even when run_migrations=False
+        has_download_sessions = (
+            conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table' AND name='download_sessions'")
+            ).scalar()
+            is not None
+        )
+        if has_download_sessions:
+            for idx_sql in (
+                "CREATE INDEX IF NOT EXISTS ix_download_sessions_entry_id ON download_sessions(entry_id)",
+                "CREATE INDEX IF NOT EXISTS ix_download_sessions_created_by ON download_sessions(created_by)",
+                "CREATE INDEX IF NOT EXISTS ix_download_sessions_token_prefix ON download_sessions(token_prefix)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_download_sessions_token_hash ON download_sessions(token_hash)",
+                "CREATE INDEX IF NOT EXISTS ix_download_sessions_status ON download_sessions(status)",
+            ):
+                conn.execute(text(idx_sql))
+            conn.commit()
 
 
 _MONOTONIC_TABLES = frozenset({"entries", "api_keys", "users", "teams"})

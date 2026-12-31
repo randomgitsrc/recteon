@@ -40,20 +40,30 @@ describe('Dual-mode tool parity & delivery hardening', () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it('exposes create_entry & create_upload_session in both modes, and publish_files & append_files only in local mode', () => {
+  it('exposes create_entry, create_upload_session, create_download_session & append_files in both modes, and publish_files only in local mode', () => {
     const mockClient = { getBaseUrl: () => 'http://localhost:8080' } as unknown as RecteonClient;
-    const localNames = createTools(mockClient, makeConfig('local', [tmpDir])).map((t) => t.name);
-    const remoteNames = createTools(mockClient, makeConfig('remote')).map((t) => t.name);
+    const localTools = createTools(mockClient, makeConfig('local', [tmpDir]));
+    const remoteTools = createTools(mockClient, makeConfig('remote'));
+    const localNames = localTools.map((t) => t.name);
+    const remoteNames = remoteTools.map((t) => t.name);
 
     expect(localNames).toContain('publish_files');
     expect(localNames).toContain('append_files');
     expect(localNames).toContain('create_entry');
     expect(localNames).toContain('create_upload_session');
+    expect(localNames).toContain('create_download_session');
 
     expect(remoteNames).toContain('create_entry');
     expect(remoteNames).toContain('create_upload_session');
+    expect(remoteNames).toContain('create_download_session');
+    expect(remoteNames).toContain('append_files');
     expect(remoteNames).not.toContain('publish_files');
-    expect(remoteNames).not.toContain('append_files');
+
+    const remoteAppend = remoteTools.find((t) => t.name === 'append_files');
+    const props = (remoteAppend?.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {};
+    expect(props).not.toHaveProperty('paths');
+    expect(props).toHaveProperty('files');
+    expect(props).toHaveProperty('copy_files_from');
   });
 
   it('publish_files forwards idempotency_key, preserves paths with base_dir, and reports sha256', async () => {

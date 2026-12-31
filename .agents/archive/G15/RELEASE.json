@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "goal_id": "G15",
+  "verdict": "PASS",
+  "candidate": "49fd2def4447e50791cd60537c361d4f713aaed4",
+  "verified_by": "validator-t999",
+  "results": {
+    "G15-C1": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".tmp/venv/bin/pytest backend/tests -q && .tmp/venv/bin/ruff check backend && npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: full backend pytest suite exited 0 (including test_g15_concurrency_and_raw.py and test_g15_contracts.py), .tmp/venv/bin/ruff check backend reported 'All checks passed!', and MCP vitest passed (38 passed | 1 skipped of 39 files, 415 passed | 6 skipped of 421 tests, including g15-concurrency-and-large-entry.test.ts OAuth singleflight tests). Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    },
+    "G15-C2": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: MCP TypeScript build (tsc) exited 0 and vitest passed 38/39 test files (415 passed, 6 skipped, exit 0), including tests/g15-concurrency-and-large-entry.test.ts (11 tests) covering progressive get_entry modes (auto, manifest, preview) and single-file line slicing. Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    },
+    "G15-C3": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".tmp/venv/bin/pytest backend/tests -q && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: full backend pytest suite exited 0 (including test_g15_download_sessions.py for dl_ scoped download sessions, TTL/max_requests/revocation/audit) and MCP vitest passed 415/421 tests (exit 0) covering create_download_session and binary download_note guidance. Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    },
+    "G15-C4": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".tmp/venv/bin/pytest backend/tests -q && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: full backend pytest suite exited 0 (including test_g15_copy_files_from.py covering 404 anti-enumeration, quota/size limits, exact raw-byte sha256 preservation, FTS indexing, and audit logging) and MCP vitest passed 415/421 tests (exit 0) covering copy_files_from. Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    },
+    "G15-C5": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": ".tmp/venv/bin/pytest backend/tests -q && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: backend pytest suite exited 0 (verifying UploadSessionCreatedResponse limit fields in test_g15_download_sessions.py) and MCP vitest passed 415/421 tests (exit 0, verifying inline UTF-8 append and authoritative sha256 receipts). Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    },
+    "G15-C6": {
+      "execution": "OBSERVED",
+      "result": "PASS",
+      "verdict": "PASS",
+      "environment": "TARGET",
+      "entrypoint": "python3 scripts/sync_versions.py --check --verbose && python3 .agents/scripts/hygiene_check.py --strict-contracts && .tmp/venv/bin/pytest backend/tests -q && .tmp/venv/bin/ruff check backend && (cd frontend && PATH=/home/spark/.local/node22/bin:$PATH ./node_modules/.bin/vue-tsc --noEmit) && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
+      "observation": "Independently verified on candidate 49fd2def4447e50791cd60537c361d4f713aaed4: sync_versions.py --check confirmed recteon=0.1.19-beta.1, mcp_server=0.1.11-beta.1, and CHANGELOG.md entries; hygiene_check.py --strict-contracts confirmed 6/6 clauses mapped, 125 Markdown files checked, 0 broken links, 0 stale claims, 0 platform assumptions; backend pytest + ruff exited 0; MCP tsc + vitest exited 0 (38/39 files, 415/421 tests passed); frontend vue-tsc --noEmit exited 0. Bound to fresh verify-T106.json receipt (product_tree_digest a6117c09355d).",
+      "producer": "worker-t106",
+      "verifier": "validator-t999",
+      "artifact": ".agents/goals/G15/evidence/verify-T106.json",
+      "sha256": "4a3aee22306a449e42e69b4ba001f52949c71b12891cd4e64cfeef23888a029e"
+    }
+  }
+}

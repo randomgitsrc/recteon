@@ -15,6 +15,7 @@ import zipfile
 from collections import OrderedDict
 from pathlib import Path
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -41,6 +42,7 @@ from recteon.exceptions import (
 )
 from recteon.language import is_binary_content
 from recteon.models import (
+    AppendFilesRequest,
     CreateEntryRequest,
     Entry,
     EntryAuditEvent,
@@ -268,6 +270,22 @@ async def _parse_create_entry_request(
                 file_entry["is_primary"] = True
             parsed_files.append(file_entry)
 
+        raw_copy_files_from = form.get("copy_files_from")
+        parsed_copy_files_from: object | None = None
+        if isinstance(raw_copy_files_from, str) and raw_copy_files_from.strip():
+            try:
+                parsed_copy_files_from = json.loads(raw_copy_files_from)
+            except json.JSONDecodeError as exc:
+                raise RequestValidationError(
+                    [
+                        {
+                            "loc": ["body", "copy_files_from"],
+                            "msg": f"Invalid JSON in copy_files_from form field: {exc}",
+                            "type": "json_invalid",
+                        }
+                    ]
+                ) from None
+
         payload: dict[str, object] = {
             "summary": raw_summary if isinstance(raw_summary, str) else "",
             "slug": raw_slug if isinstance(raw_slug, str) and raw_slug.strip() else None,
@@ -287,6 +305,7 @@ async def _parse_create_entry_request(
                 else query_primary_path
             ),
             "files": parsed_files,
+            "copy_files_from": parsed_copy_files_from,
         }
         request.state._create_is_public_explicit = "is_public" in form
         request.state._create_declared_context = (
@@ -383,61 +402,71 @@ async def create_entry(
     if data.request_upload_session and current_user is None and not global_key_auth:
         raise AuthenticationError("Authentication required to request an upload session")
 
-    result, is_idempotent = service.create_entry(
-        summary=data.summary,
-        slug=data.slug,
-        tags=data.tags,
-        files_data=files_data if files_data else None,
-        dirs_data=dirs_data if dirs_data else None,
-        expires_in=data.expires_in,
-        is_public=is_public,
-        current_user_id=current_user_id,
-        idempotency_key=data.idempotency_key,
-        team_id=data.team_id,
-        team_ids=data.team_ids,
-        credential=cred,
-        is_api_key_auth=global_key_auth,
-        primary_path=data.primary_path,
-        declared_context=getattr(request.state, "_create_declared_context", None),
-        is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
-        mcp_tool_name=mcp_tool_name,
-        request_id=request_id,
-    )
-    if data.request_upload_session and not is_idempotent:
-        upload_svc = request.app.state.upload_session_service
-        public_url = (
-            getattr(cfg.server, "public_url", None)
-            or getattr(cfg.oauth, "issuer_url", None)
-            or str(request.base_url)
+    def _create_entry_and_optional_session():
+        created_result, created_idempotent = service.create_entry(
+            summary=data.summary,
+            slug=data.slug,
+            tags=data.tags,
+            files_data=files_data if files_data else None,
+            dirs_data=dirs_data if dirs_data else None,
+            expires_in=data.expires_in,
+            is_public=is_public,
+            current_user_id=current_user_id,
+            idempotency_key=data.idempotency_key,
+            team_id=data.team_id,
+            team_ids=data.team_ids,
+            credential=cred,
+            is_api_key_auth=global_key_auth,
+            primary_path=data.primary_path,
+            declared_context=getattr(request.state, "_create_declared_context", None),
+            is_public_explicit=bool(getattr(request.state, "_create_is_public_explicit", True)),
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+            copy_files_from=(
+                data.copy_files_from.model_dump()
+                if data.copy_files_from is not None
+                else None
+            ),
+            is_admin=current_user.is_admin if current_user else False,
         )
-        try:
-            result.upload_session = upload_svc.create_session(
-                slug=result.slug,
-                public_base_url=str(public_url),
-                ttl_seconds=data.upload_session_ttl_seconds or 600,
-                max_requests=data.upload_session_max_requests or 10,
-                current_user_id=current_user_id,
-                is_api_key_auth=global_key_auth,
-                is_admin=current_user.is_admin if current_user else False,
-                credential=cred,
-                mcp_tool_name=mcp_tool_name,
-                request_id=request_id,
+        if data.request_upload_session and not created_idempotent:
+            upload_svc = request.app.state.upload_session_service
+            public_url = (
+                getattr(cfg.server, "public_url", None)
+                or getattr(cfg.oauth, "issuer_url", None)
+                or str(request.base_url)
             )
-        except RecteonError as exc:
-            logger.warning(
-                "Upload session issuance failed after entry creation for slug=%s: %s",
-                result.slug,
-                exc.message,
-            )
-            result.upload_session = None
-            result.upload_session_error = exc.message
-        except Exception as exc:
-            logger.exception(
-                "Unexpected error issuing upload session after entry creation for slug=%s",
-                result.slug,
-            )
-            result.upload_session = None
-            result.upload_session_error = f"Failed to issue upload session: {type(exc).__name__}"
+            try:
+                created_result.upload_session = upload_svc.create_session(
+                    slug=created_result.slug,
+                    public_base_url=str(public_url),
+                    ttl_seconds=data.upload_session_ttl_seconds or 600,
+                    max_requests=data.upload_session_max_requests or 10,
+                    current_user_id=current_user_id,
+                    is_api_key_auth=global_key_auth,
+                    is_admin=current_user.is_admin if current_user else False,
+                    credential=cred,
+                    mcp_tool_name=mcp_tool_name,
+                    request_id=request_id,
+                )
+            except RecteonError as exc:
+                logger.warning(
+                    "Upload session issuance failed after entry creation for slug=%s: %s",
+                    created_result.slug,
+                    exc.message,
+                )
+                created_result.upload_session = None
+                created_result.upload_session_error = exc.message
+            except Exception as exc:
+                logger.exception(
+                    "Unexpected error issuing upload session after entry creation for slug=%s",
+                    created_result.slug,
+                )
+                created_result.upload_session = None
+                created_result.upload_session_error = f"Failed to issue upload session: {type(exc).__name__}"
+        return created_result, created_idempotent
+
+    result, is_idempotent = await anyio.to_thread.run_sync(_create_entry_and_optional_session)
     if is_idempotent:
         if data.request_upload_session and result.upload_session is None and not result.upload_session_error:
             result.upload_session_error = (
@@ -470,16 +499,20 @@ async def list_origin_options(
             f"Invalid status value: {status}. Must be one of: {', '.join(sorted(valid_status_values))}"
         )
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else None
-    return service.get_origin_filter_options(
-        status=status,
-        owner=owner,
-        team=team,
-        starred=starred,
-        tags=tag_list,
-        current_user_id=current_user.id if current_user else None,
-        is_admin=current_user.is_admin if current_user else False,
-        credential=cred,
-        is_api_key_auth=global_key_auth,
+    current_user_id = current_user.id if current_user else None
+    is_admin = current_user.is_admin if current_user else False
+    return await anyio.to_thread.run_sync(
+        lambda: service.get_origin_filter_options(
+            status=status,
+            owner=owner,
+            team=team,
+            starred=starred,
+            tags=tag_list,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+            credential=cred,
+            is_api_key_auth=global_key_auth,
+        )
     )
 
 
@@ -539,54 +572,58 @@ async def list_entries(
     if has_origin_filter and not can_view_origin:
         return {"items": [], "total": 0, "page": page, "per_page": per_page}
 
-    result = service.list_entries(
-        q=q,
-        tags=tag_list,
-        status=status,
-        page=page,
-        per_page=per_page,
-        current_user_id=current_user_id,
-        is_admin=is_admin,
-        owner=owner,
-        starred=starred,
-        team=team,
-        credential=cred,
-        is_api_key_auth=global_key_auth,
-        created_by_agent=created_by_agent,
-        client_type=client_type,
-        auth_type=effective_auth_filter,
-        created_by_credential_id=created_by_credential_id,
-        sort=sort,
-    )
-    payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
-    if can_view_origin and payload.get("items"):
-        item_ids = [item["id"] for item in payload["items"] if item.get("id") is not None]
-        entries_by_id: dict[int, Entry] = {}
-        member_entry_ids: set[int] = set()
-        if item_ids:
-            with Session(request.app.state.engine) as session:
-                rows = session.exec(select(Entry).where(Entry.id.in_(item_ids))).all()
-                entries_by_id = {row.id: row for row in rows if row.id is not None}
-                if current_user_id is not None:
-                    accessible_tids = user_accessible_team_ids(session, current_user_id)
-                    if accessible_tids:
-                        for row in rows:
-                            if row.id is not None and any(
-                                tid in accessible_tids
-                                for tid in entry_team_ids(session, row.id, row.team_id)
-                            ):
-                                member_entry_ids.add(row.id)
+    def _query_entries():
+        result = service.list_entries(
+            q=q,
+            tags=tag_list,
+            status=status,
+            page=page,
+            per_page=per_page,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+            owner=owner,
+            starred=starred,
+            team=team,
+            credential=cred,
+            is_api_key_auth=global_key_auth,
+            created_by_agent=created_by_agent,
+            client_type=client_type,
+            auth_type=effective_auth_filter,
+            created_by_credential_id=created_by_credential_id,
+            sort=sort,
+        )
+        out = result.model_dump(mode="json") if hasattr(result, "model_dump") else dict(result)
+        if can_view_origin and out.get("items"):
+            item_ids = [item["id"] for item in out["items"] if item.get("id") is not None]
+            entries_by_id: dict[int, Entry] = {}
+            member_entry_ids: set[int] = set()
+            if item_ids:
+                with Session(request.app.state.engine) as session:
+                    rows = session.exec(select(Entry).where(Entry.id.in_(item_ids))).all()
+                    entries_by_id = {row.id: row for row in rows if row.id is not None}
+                    if current_user_id is not None:
+                        accessible_tids = user_accessible_team_ids(session, current_user_id)
+                        if accessible_tids:
+                            for row in rows:
+                                if row.id is not None and any(
+                                    tid in accessible_tids
+                                    for tid in entry_team_ids(session, row.id, row.team_id)
+                                ):
+                                    member_entry_ids.add(row.id)
 
-        for item in payload["items"]:
-            row = entries_by_id.get(item.get("id"))
-            authorized_origin = row is not None and (
-                global_key_auth
-                or is_admin
-                or (current_user_id is not None and row.owner_id == current_user_id)
-                or (row.id is not None and row.id in member_entry_ids)
-            )
-            if authorized_origin:
-                item["origin"] = build_entry_origin_summary(row)
+            for item in out["items"]:
+                row = entries_by_id.get(item.get("id"))
+                authorized_origin = row is not None and (
+                    global_key_auth
+                    or is_admin
+                    or (current_user_id is not None and row.owner_id == current_user_id)
+                    or (row.id is not None and row.id in member_entry_ids)
+                )
+                if authorized_origin:
+                    item["origin"] = build_entry_origin_summary(row)
+        return out
+
+    payload = await anyio.to_thread.run_sync(_query_entries)
 
     channel = _detect_channel(request)
     reader_ip = request.client.host if request.client else None
@@ -621,39 +658,42 @@ async def list_audit_events(
     decision = decide(cred, "read", Resource(kind=ResourceKind.ENTRY, owner_id=current_user.id))
     raise_for_decision(decision, ResourceKind.ENTRY)
 
-    with Session(request.app.state.engine) as session:
-        stmt = select(EntryAuditEvent).order_by(EntryAuditEvent.id.desc())
-        if not current_user.is_admin:
-            stmt = stmt.where(
-                (EntryAuditEvent.owner_user_id == current_user.id)
-                | (
-                    (EntryAuditEvent.actor_user_id == current_user.id)
-                    & (EntryAuditEvent.action != "permission_denied")
+    def _query_audit():
+        with Session(request.app.state.engine) as session:
+            stmt = select(EntryAuditEvent).order_by(EntryAuditEvent.id.desc())
+            if not current_user.is_admin:
+                stmt = stmt.where(
+                    (EntryAuditEvent.owner_user_id == current_user.id)
+                    | (
+                        (EntryAuditEvent.actor_user_id == current_user.id)
+                        & (EntryAuditEvent.action != "permission_denied")
+                    )
                 )
-            )
-        if entry_slug:
-            stmt = stmt.where(EntryAuditEvent.entry_slug == entry_slug)
-        if action:
-            stmt = stmt.where(EntryAuditEvent.action == action)
-        rows = session.exec(stmt).all()
+            if entry_slug:
+                stmt = stmt.where(EntryAuditEvent.entry_slug == entry_slug)
+            if action:
+                stmt = stmt.where(EntryAuditEvent.action == action)
+            rows = session.exec(stmt).all()
 
-    if agent_key:
-        target = agent_key.strip().lower()
-        rows = [
-            ev
-            for ev in rows
-            if isinstance(ev.actor_snapshot, dict)
-            and (ev.actor_snapshot.get("agent_key") or "").lower() == target
-        ]
+        if agent_key:
+            target = agent_key.strip().lower()
+            rows = [
+                ev
+                for ev in rows
+                if isinstance(ev.actor_snapshot, dict)
+                and (ev.actor_snapshot.get("agent_key") or "").lower() == target
+            ]
 
-    total = len(rows)
-    page_rows = rows[offset : offset + limit]
-    return {
-        "items": [serialize_audit_event(ev) for ev in page_rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+        total = len(rows)
+        page_rows = rows[offset : offset + limit]
+        return {
+            "items": [serialize_audit_event(ev) for ev in page_rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    return await anyio.to_thread.run_sync(_query_audit)
 
 
 @router.get("/{slug}")
@@ -681,116 +721,109 @@ async def get_entry(
 
         share_service: ShareService = request.app.state.share_service
 
-        with Session(request.app.state.engine) as session:
-            entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-            if not entry:
+        def _load_shared_entry():
+            with Session(request.app.state.engine) as session:
+                entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if not entry:
+                    raise NotFoundError(f"Entry not found: {slug}")
+
+                # Normal access takes priority via unified decide() (L3 -> L2 -> L4).
+                is_team_member = (
+                    entry_has_team_member(session, current_user_id, entry.id, entry.team_id)
+                    if current_user_id is not None
+                    else False
+                )
+                is_team_owner = (
+                    entry_has_team_owner(session, current_user_id, entry.id, entry.team_id)
+                    if current_user_id is not None
+                    else False
+                )
+                has_live_star = (
+                    find_live_star(session, entry.id, current_user_id) is not None
+                    if entry.status == EntryStatus.ARCHIVED and current_user_id is not None
+                    else False
+                )
+                resource = Resource.for_entry(
+                    entry,
+                    is_team_member=is_team_member,
+                    is_team_owner=is_team_owner,
+                    has_live_star=has_live_star,
+                )
+                normal_decision = decide(user_cred, "read", resource)
+                if not normal_decision.allow and normal_decision.failed_layer in ("L3", "L2"):
+                    raise_for_decision(
+                        normal_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
+                    )
+
+                if normal_decision.allow or global_key_auth:
+                    include_stats = (
+                        True
+                        if global_key_auth
+                        else (
+                            decide(user_cred, "read", Resource.for_read_stats(entry)).allow
+                            if user_cred is not None
+                            else False
+                        )
+                    )
+                    resp = service.get_entry(
+                        slug,
+                        current_user_id=current_user_id,
+                        is_admin=is_admin,
+                        include_read_stats=include_stats,
+                        credential=user_cred,
+                        is_api_key_auth=global_key_auth,
+                    )
+                    return ("normal", resp, entry.id, entry.owner_id, None)
+
+                # Anti-enumeration (BDD-2 / R11): a logged-in user without normal
+                # read access (including non-member admin) never gets team-entry
+                # content through a share token — shares are for external visitors.
+                if entry.team_id is not None and current_user_id is not None:
+                    raise NotFoundError(f"Entry not found: {slug}")
+
+                grant_resource = Resource(
+                    kind=ResourceKind.ENTRY,
+                    key=entry.id,
+                    owner_id=entry.owner_id,
+                    team_id=entry.team_id,
+                    is_public=entry.is_public,
+                )
+
+            result = service.get_entry_with_share(slug, share, share_service)
+            if result is None:
                 raise NotFoundError(f"Entry not found: {slug}")
 
-            # Normal access takes priority via unified decide() (L3 -> L2 -> L4).
-            is_team_member = (
-                entry_has_team_member(session, current_user_id, entry.id, entry.team_id)
-                if current_user_id is not None
-                else False
+            entry_response, entry_share = result
+            # Lifecycle (revoked / expired / exhausted) is already enforced inside
+            # share_service.verify_share_token *before* it consumes one view, so the
+            # returned row is post-consumption and must not be re-checked here —
+            # re-checking would treat a just-consumed last view as exhausted.
+            adapter = EntryShareAdapter(entry_share)
+            share_cred = Credential(
+                kind=CredentialKind.SHARE_TOKEN,
+                material=share,
+                scopes=adapter.scopes,
+                resource_keys=frozenset({adapter.resource_key}),
             )
-            is_team_owner = (
-                entry_has_team_owner(session, current_user_id, entry.id, entry.team_id)
-                if current_user_id is not None
-                else False
+            share_decision = decide(share_cred, "read", grant_resource)
+            raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+
+            cookie_params = share_service.build_share_cookie_params(
+                slug=slug,
+                token_prefix=entry_share.token_prefix,
+                expires_at=entry_share.expires_at,
+                request=request,
             )
-            has_live_star = (
-                find_live_star(session, entry.id, current_user_id) is not None
-                if entry.status == EntryStatus.ARCHIVED and current_user_id is not None
-                else False
-            )
-            resource = Resource.for_entry(
-                entry,
-                is_team_member=is_team_member,
-                is_team_owner=is_team_owner,
-                has_live_star=has_live_star,
-            )
-            normal_decision = decide(user_cred, "read", resource)
-            if not normal_decision.allow and normal_decision.failed_layer in ("L3", "L2"):
-                raise_for_decision(
-                    normal_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
-                )
+            return ("share", entry_response, entry_response.id, entry_response.owner_id, cookie_params)
 
-            if normal_decision.allow or global_key_auth:
-                include_stats = (
-                    True
-                    if global_key_auth
-                    else (
-                        decide(user_cred, "read", Resource.for_read_stats(entry)).allow
-                        if user_cred is not None
-                        else False
-                    )
-                )
-                resp = service.get_entry(
-                    slug,
-                    current_user_id=current_user_id,
-                    is_admin=is_admin,
-                    include_read_stats=include_stats,
-                    credential=user_cred,
-                    is_api_key_auth=global_key_auth,
-                )
-                asyncio.create_task(
-                    _record_read_async(
-                        request.app.state,
-                        entry_id=entry.id,
-                        entry_owner_id=entry.owner_id,
-                        action="read",
-                        channel="share",
-                        reader_id=current_user_id,
-                        reader_ip=request.client.host if request.client else None,
-                        request=request,
-                    )
-                )
-                return resp
-
-            # Anti-enumeration (BDD-2 / R11): a logged-in user without normal
-            # read access (including non-member admin) never gets team-entry
-            # content through a share token — shares are for external visitors.
-            if entry.team_id is not None and current_user_id is not None:
-                raise NotFoundError(f"Entry not found: {slug}")
-
-            grant_resource = Resource(
-                kind=ResourceKind.ENTRY,
-                key=entry.id,
-                owner_id=entry.owner_id,
-                team_id=entry.team_id,
-                is_public=entry.is_public,
-            )
-
-        result = service.get_entry_with_share(slug, share, share_service)
-        if result is None:
-            raise NotFoundError(f"Entry not found: {slug}")
-
-        entry_response, entry_share = result
-        # Lifecycle (revoked / expired / exhausted) is already enforced inside
-        # share_service.verify_share_token *before* it consumes one view, so the
-        # returned row is post-consumption and must not be re-checked here —
-        # re-checking would treat a just-consumed last view as exhausted.
-        adapter = EntryShareAdapter(entry_share)
-        share_cred = Credential(
-            kind=CredentialKind.SHARE_TOKEN,
-            material=share,
-            scopes=adapter.scopes,
-            resource_keys=frozenset({adapter.resource_key}),
+        mode, payload_or_resp, rec_entry_id, rec_owner_id, cookie_params = (
+            await anyio.to_thread.run_sync(_load_shared_entry)
         )
-        share_decision = decide(share_cred, "read", grant_resource)
-        raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-
-        cookie_params = share_service.build_share_cookie_params(
-            slug=slug,
-            token_prefix=entry_share.token_prefix,
-            expires_at=entry_share.expires_at,
-            request=request,
-        )
-
         asyncio.create_task(
             _record_read_async(
                 request.app.state,
-                entry_id=entry_response.id,
-                entry_owner_id=entry_response.owner_id,
+                entry_id=rec_entry_id,
+                entry_owner_id=rec_owner_id,
                 action="read",
                 channel="share",
                 reader_id=current_user_id,
@@ -798,61 +831,103 @@ async def get_entry(
                 request=request,
             )
         )
-
-        content = entry_response.model_dump(mode="json")
+        if mode == "normal":
+            return payload_or_resp
+        content = payload_or_resp.model_dump(mode="json")
         response = JSONResponse(content=content)
         response.set_cookie(**cookie_params)
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
-    cookie_result = _check_share_cookie(request, slug, service, current_user)
-    if cookie_result is not None:
+    def _load_cookie_or_regular():
+        cookie_result = _check_share_cookie(request, slug, service, current_user)
+        if cookie_result is not None:
+            with Session(request.app.state.engine) as session:
+                cookie_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            return ("cookie", cookie_result, cookie_entry.id if cookie_entry else None, cookie_entry.owner_id if cookie_entry else None)
+
         with Session(request.app.state.engine) as session:
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-            if entry:
-                asyncio.create_task(
-                    _record_read_async(
-                        request.app.state,
-                        entry_id=entry.id,
-                        entry_owner_id=entry.owner_id,
-                        action="read",
-                        channel="share",
-                        reader_id=current_user_id,
-                        reader_ip=request.client.host if request.client else None,
-                        request=request,
-                    )
-                )
-        return cookie_result
+            if not entry:
+                raise NotFoundError(f"Entry not found: {slug}")
 
-    with Session(request.app.state.engine) as session:
-        entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-        if not entry:
-            raise NotFoundError(f"Entry not found: {slug}")
-
-    include_stats = (
-        True
-        if global_key_auth
-        else (
-            decide(user_cred, "read", Resource.for_read_stats(entry)).allow
-            if user_cred is not None
-            else False
+        include_stats = (
+            True
+            if global_key_auth
+            else (
+                decide(user_cred, "read", Resource.for_read_stats(entry)).allow
+                if user_cred is not None
+                else False
+            )
         )
+        resp = service.get_entry(
+            slug,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+            include_read_stats=include_stats,
+            credential=user_cred,
+            is_api_key_auth=global_key_auth,
+        )
+
+        can_view_origin = False
+        if global_key_auth or is_admin:
+            can_view_origin = True
+        elif current_user_id is not None:
+            if entry.owner_id == current_user_id:
+                can_view_origin = True
+            else:
+                with Session(request.app.state.engine) as session:
+                    can_view_origin = entry_has_team_member(
+                        session, current_user_id, entry.id, entry.team_id
+                    ) or entry_has_team_owner(
+                        session, current_user_id, entry.id, entry.team_id
+                    )
+
+        if can_view_origin:
+            payload = resp.model_dump(mode="json") if hasattr(resp, "model_dump") else dict(resp)
+            payload["origin"] = build_entry_origin_payload(entry)
+            if include_audit:
+                with Session(request.app.state.engine) as session:
+                    audit_stmt = select(EntryAuditEvent).where(
+                        EntryAuditEvent.entry_id == entry.id
+                    )
+                    if entry.owner_id is not None:
+                        audit_stmt = audit_stmt.where(
+                            EntryAuditEvent.owner_user_id == entry.owner_id
+                        )
+                    audit_rows = session.exec(
+                        audit_stmt.order_by(EntryAuditEvent.id.desc())
+                    ).all()
+                payload["audit_events"] = [serialize_audit_event(ev) for ev in audit_rows]
+            return ("regular", payload, entry.id, entry.owner_id)
+
+        return ("regular", resp, entry.id, entry.owner_id)
+
+    mode, result_obj, rec_entry_id, rec_owner_id = await anyio.to_thread.run_sync(
+        _load_cookie_or_regular
     )
-    resp = service.get_entry(
-        slug,
-        current_user_id=current_user_id,
-        is_admin=is_admin,
-        include_read_stats=include_stats,
-        credential=user_cred,
-        is_api_key_auth=global_key_auth,
-    )
+    if mode == "cookie":
+        if rec_entry_id is not None:
+            asyncio.create_task(
+                _record_read_async(
+                    request.app.state,
+                    entry_id=rec_entry_id,
+                    entry_owner_id=rec_owner_id,
+                    action="read",
+                    channel="share",
+                    reader_id=current_user_id,
+                    reader_ip=request.client.host if request.client else None,
+                    request=request,
+                )
+            )
+        return result_obj
 
     channel = _detect_channel(request, slug=slug)
     asyncio.create_task(
         _record_read_async(
             request.app.state,
-            entry_id=entry.id,
-            entry_owner_id=entry.owner_id,
+            entry_id=rec_entry_id,
+            entry_owner_id=rec_owner_id,
             action="read",
             channel=channel,
             reader_id=current_user_id,
@@ -860,40 +935,7 @@ async def get_entry(
             request=request,
         )
     )
-
-    can_view_origin = False
-    if global_key_auth or is_admin:
-        can_view_origin = True
-    elif current_user_id is not None:
-        if entry.owner_id == current_user_id:
-            can_view_origin = True
-        else:
-            with Session(request.app.state.engine) as session:
-                can_view_origin = entry_has_team_member(
-                    session, current_user_id, entry.id, entry.team_id
-                ) or entry_has_team_owner(
-                    session, current_user_id, entry.id, entry.team_id
-                )
-
-    if can_view_origin:
-        payload = resp.model_dump(mode="json") if hasattr(resp, "model_dump") else dict(resp)
-        payload["origin"] = build_entry_origin_payload(entry)
-        if include_audit:
-            with Session(request.app.state.engine) as session:
-                audit_stmt = select(EntryAuditEvent).where(
-                    EntryAuditEvent.entry_id == entry.id
-                )
-                if entry.owner_id is not None:
-                    audit_stmt = audit_stmt.where(
-                        EntryAuditEvent.owner_user_id == entry.owner_id
-                    )
-                audit_rows = session.exec(
-                    audit_stmt.order_by(EntryAuditEvent.id.desc())
-                ).all()
-            payload["audit_events"] = [serialize_audit_event(ev) for ev in audit_rows]
-        return payload
-
-    return resp
+    return result_obj
 
 
 @router.get("/{slug}/reads")
@@ -904,22 +946,26 @@ async def get_entry_reads(
     per_page: int = Query(20, ge=1, le=100),
     current_user: User = Depends(require_auth),
 ):
-    with Session(request.app.state.engine) as session:
-        entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-        if not entry:
-            raise NotFoundError(f"Entry not found: {slug}")
-
     cred = _user_or_master_credential(request, current_user) or _credential_for_user(current_user)
-    decision = decide(cred, "read", Resource.for_read_stats(entry))
-    raise_for_decision(
-        decision, ResourceKind.ENTRY_READ_STATS, message=f"Entry not found: {slug}"
-    )
 
-    return request.app.state.read_tracking_service.get_read_events(
-        entry_id=entry.id,
-        page=page,
-        per_page=per_page,
-    )
+    def _load_reads():
+        with Session(request.app.state.engine) as session:
+            entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            if not entry:
+                raise NotFoundError(f"Entry not found: {slug}")
+
+        decision = decide(cred, "read", Resource.for_read_stats(entry))
+        raise_for_decision(
+            decision, ResourceKind.ENTRY_READ_STATS, message=f"Entry not found: {slug}"
+        )
+
+        return request.app.state.read_tracking_service.get_read_events(
+            entry_id=entry.id,
+            page=page,
+            per_page=per_page,
+        )
+
+    return await anyio.to_thread.run_sync(_load_reads)
 
 
 @router.patch("/{slug}")
@@ -988,27 +1034,29 @@ async def update_entry(
     except (ValueError, TypeError):
         declared_context = None
 
-    return service.update_entry(
-        slug=slug,
-        summary=data.summary,
-        status=data.status,
-        tags=data.tags,
-        is_public=data.is_public,
-        expires_in=data.expires_in,
-        add_files=add_files,
-        remove_file_ids=data.remove_file_ids,
-        add_dirs=add_dirs,
-        current_user_id=current_user_id,
-        is_api_key_auth=global_key_auth,
-        is_admin=is_admin,
-        team_id=team_id,
-        team_id_set=team_id_set,
-        team_ids=team_ids,
-        team_ids_set=team_ids_set,
-        credential=cred,
-        declared_context=declared_context,
-        mcp_tool_name=mcp_tool_name,
-        request_id=request_id,
+    return await anyio.to_thread.run_sync(
+        lambda: service.update_entry(
+            slug=slug,
+            summary=data.summary,
+            status=data.status,
+            tags=data.tags,
+            is_public=data.is_public,
+            expires_in=data.expires_in,
+            add_files=add_files,
+            remove_file_ids=data.remove_file_ids,
+            add_dirs=add_dirs,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            is_admin=is_admin,
+            team_id=team_id,
+            team_id_set=team_id_set,
+            team_ids=team_ids,
+            team_ids_set=team_ids_set,
+            credential=cred,
+            declared_context=declared_context,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+        )
     )
 
 
@@ -1043,73 +1091,143 @@ async def append_entry_files(
     request: Request,
     current_user: User | None = Depends(get_current_user),
 ):
-    """Append one or more files to an existing entry via multipart/form-data (G12-C1)."""
+    """Append files to an existing entry via multipart/form-data or application/json (G12-C1, G15-T103)."""
     global_key_auth = _is_global_api_key_auth(request, current_user)
     if current_user is None and not global_key_auth:
         raise AuthenticationError("Authentication required to append files")
 
     raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip()
     content_type = (request.headers.get("content-type") or "").lower()
-    if "multipart/form-data" not in content_type:
-        raise ParameterValidationError("Content-Type must be multipart/form-data")
-
-    form = await request.form()
-    uploads = [
-        item
-        for key, item in form.multi_items()
-        if key in {"files", "file"} and hasattr(item, "read")
-    ]
-    if not uploads:
-        raise ParameterValidationError("At least one file is required")
-
-    raw_prefix = form.get("path_prefix")
-    clean_prefix = (
-        _validate_upload_rel_path(raw_prefix, field_name="path_prefix")
-        if isinstance(raw_prefix, str) and raw_prefix.strip()
-        else None
-    )
-    explicit_paths = [
-        str(item)
-        for key, item in form.multi_items()
-        if key in {"file_paths", "paths"} and isinstance(item, str)
-    ]
-    raw_is_primary = form.get("is_primary")
-    declared_context = sanitize_declared_context(
-        None,
-        client_ref=form.get("client_ref")
-        if isinstance(form.get("client_ref"), str) and form.get("client_ref").strip()
-        else None,
-    )
 
     add_files: list[dict[str, object]] = []
-    for idx, upload in enumerate(uploads):
-        raw_bytes = await upload.read()
-        upload_name = getattr(upload, "filename", None) or "untitled"
-        raw_explicit = (
-            explicit_paths[idx]
-            if idx < len(explicit_paths) and explicit_paths[idx].strip()
+    copy_files_from_dict: dict[str, object] | None = None
+    clean_prefix: str | None = None
+    declared_context: dict | None = None
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        uploads = [
+            item
+            for key, item in form.multi_items()
+            if key in {"files", "file"} and hasattr(item, "read")
+        ]
+        raw_copy_files_from = form.get("copy_files_from")
+        if isinstance(raw_copy_files_from, str) and raw_copy_files_from.strip():
+            try:
+                parsed_copy = json.loads(raw_copy_files_from)
+            except json.JSONDecodeError as exc:
+                raise RequestValidationError(
+                    [
+                        {
+                            "loc": ["body", "copy_files_from"],
+                            "msg": f"Invalid JSON in copy_files_from form field: {exc}",
+                            "type": "json_invalid",
+                        }
+                    ]
+                ) from None
+            try:
+                copy_spec = AppendFilesRequest.model_validate(
+                    {"copy_files_from": parsed_copy}
+                ).copy_files_from
+            except PydanticValidationError as exc:
+                raise RequestValidationError(exc.errors()) from None
+            if copy_spec is not None:
+                copy_files_from_dict = copy_spec.model_dump()
+
+        if not uploads and copy_files_from_dict is None:
+            raise ParameterValidationError("At least one file or copy_files_from is required")
+
+        raw_prefix = form.get("path_prefix")
+        clean_prefix = (
+            _validate_upload_rel_path(raw_prefix, field_name="path_prefix")
+            if isinstance(raw_prefix, str) and raw_prefix.strip()
             else None
         )
-        candidate = raw_explicit if raw_explicit is not None else upload_name
-        rel_path = _validate_upload_rel_path(candidate, field_name="path")
-        if clean_prefix:
-            rel_path = f"{clean_prefix}/{rel_path}"
-        filename = rel_path.rsplit("/", 1)[-1] or "untitled"
-        file_entry: dict[str, object] = {
-            "path": rel_path,
-            "filename": filename,
-        }
-        if is_binary_content(raw_bytes):
-            file_entry["content_base64"] = base64.b64encode(raw_bytes).decode("ascii")
-        else:
-            file_entry["content"] = raw_bytes.decode("utf-8", errors="replace")
-        if (
-            raw_is_primary is not None
-            and len(uploads) == 1
-            and _parse_bool_form(raw_is_primary, False)
-        ):
-            file_entry["is_primary"] = True
-        add_files.append(file_entry)
+        explicit_paths = [
+            str(item)
+            for key, item in form.multi_items()
+            if key in {"file_paths", "paths"} and isinstance(item, str)
+        ]
+        raw_is_primary = form.get("is_primary")
+        declared_context = sanitize_declared_context(
+            None,
+            client_ref=form.get("client_ref")
+            if isinstance(form.get("client_ref"), str) and form.get("client_ref").strip()
+            else None,
+        )
+
+        for idx, upload in enumerate(uploads):
+            raw_bytes = await upload.read()
+            upload_name = getattr(upload, "filename", None) or "untitled"
+            raw_explicit = (
+                explicit_paths[idx]
+                if idx < len(explicit_paths) and explicit_paths[idx].strip()
+                else None
+            )
+            candidate = raw_explicit if raw_explicit is not None else upload_name
+            rel_path = _validate_upload_rel_path(candidate, field_name="path")
+            if clean_prefix:
+                rel_path = f"{clean_prefix}/{rel_path}"
+            filename = rel_path.rsplit("/", 1)[-1] or "untitled"
+            file_entry: dict[str, object] = {
+                "path": rel_path,
+                "filename": filename,
+            }
+            if is_binary_content(raw_bytes):
+                file_entry["content_base64"] = base64.b64encode(raw_bytes).decode("ascii")
+            else:
+                file_entry["content"] = raw_bytes.decode("utf-8", errors="replace")
+            if (
+                raw_is_primary is not None
+                and len(uploads) == 1
+                and _parse_bool_form(raw_is_primary, False)
+            ):
+                file_entry["is_primary"] = True
+            add_files.append(file_entry)
+    elif "application/json" in content_type:
+        try:
+            raw_body = await request.json()
+        except Exception as exc:
+            raise RequestValidationError(
+                [{"loc": ["body"], "msg": f"Invalid JSON body: {exc}", "type": "json_invalid"}]
+            ) from None
+        if not isinstance(raw_body, dict):
+            raise RequestValidationError(
+                [{"loc": ["body"], "msg": "Input should be a valid dictionary", "type": "dict_type"}]
+            )
+        try:
+            append_req = AppendFilesRequest.model_validate(raw_body)
+        except PydanticValidationError as exc:
+            raise RequestValidationError(exc.errors()) from None
+        for f in append_req.files or []:
+            file_dict: dict[str, object] = {}
+            if f.path is not None:
+                file_dict["path"] = _validate_upload_rel_path(f.path, field_name="path")
+            if f.filename is not None:
+                file_dict["filename"] = _validate_upload_rel_path(f.filename, field_name="filename")
+            if f.content is not None:
+                file_dict["content"] = f.content
+            if f.content_base64 is not None:
+                file_dict["content_base64"] = f.content_base64
+            if f.local_path is not None:
+                file_dict["local_path"] = f.local_path
+            if f.is_primary:
+                file_dict["is_primary"] = True
+            add_files.append(file_dict)
+        if append_req.copy_files_from is not None:
+            copy_files_from_dict = append_req.copy_files_from.model_dump()
+        if not add_files and copy_files_from_dict is None:
+            raise ParameterValidationError("At least one file or copy_files_from is required")
+        declared_context = sanitize_declared_context(
+            raw_body.get("declared_context"),
+            client_ref=raw_body.get("client_ref")
+            if isinstance(raw_body.get("client_ref"), str)
+            else None,
+        )
+    else:
+        raise ParameterValidationError(
+            "Content-Type must be multipart/form-data or application/json"
+        )
 
     service = request.app.state.entry_service
     cred = _user_or_master_credential(request, current_user)
@@ -1124,9 +1242,9 @@ async def append_entry_files(
     if raw_idem_key:
         hasher = hashlib.sha256()
         hasher.update((clean_prefix or "").encode("utf-8"))
-        for fitem in sorted(add_files, key=lambda d: str(d["path"])):
+        for fitem in sorted(add_files, key=lambda d: str(d.get("path") or d.get("filename") or "")):
             hasher.update(b"\x00")
-            hasher.update(str(fitem["path"]).encode("utf-8"))
+            hasher.update(str(fitem.get("path") or fitem.get("filename") or "").encode("utf-8"))
             hasher.update(b"\x00")
             hasher.update(b"1" if fitem.get("is_primary") else b"0")
             hasher.update(b"\x00")
@@ -1136,6 +1254,13 @@ async def append_entry_files(
             else:
                 hasher.update(b"txt:")
                 hasher.update(str(fitem.get("content", "")).encode("utf-8"))
+        if copy_files_from_dict is not None:
+            hasher.update(b"\x00copy:")
+            hasher.update(
+                json.dumps(copy_files_from_dict, sort_keys=True, separators=(",", ":")).encode(
+                    "utf-8"
+                )
+            )
         payload_fingerprint = hasher.hexdigest()
 
     # G13-W0: Serialize same-key concurrent appends and enforce write auth, ownership,
@@ -1185,17 +1310,31 @@ async def append_entry_files(
                     _APPEND_IDEMPOTENCY_CACHE.move_to_end(idem_cache_key)
                     return JSONResponse(status_code=200, content=cached_payload)
 
-        result = service.update_entry(
-            slug=slug,
-            add_files=add_files,
-            current_user_id=current_user.id if current_user else None,
-            is_api_key_auth=global_key_auth,
-            is_admin=current_user.is_admin if current_user else False,
-            credential=cred,
-            declared_context=declared_context,
-            mcp_tool_name=mcp_tool_name,
-            request_id=request_id,
-        )
+        if copy_files_from_dict is None and "multipart/form-data" in content_type:
+            result = service.update_entry(
+                slug=slug,
+                add_files=add_files,
+                current_user_id=current_user.id if current_user else None,
+                is_api_key_auth=global_key_auth,
+                is_admin=current_user.is_admin if current_user else False,
+                credential=cred,
+                declared_context=declared_context,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+            )
+        else:
+            result = service.append_entry_files(
+                slug=slug,
+                add_files=add_files if add_files else None,
+                copy_files_from=copy_files_from_dict,
+                current_user_id=current_user.id if current_user else None,
+                is_api_key_auth=global_key_auth,
+                is_admin=current_user.is_admin if current_user else False,
+                credential=cred,
+                declared_context=declared_context,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+            )
 
         if idem_cache_key is not None:
             payload = (
@@ -1210,10 +1349,13 @@ async def append_entry_files(
 
         return result
 
-    if raw_idem_key:
-        with _ENTRY_APPEND_LOCK:
-            return _execute_append()
-    return _execute_append()
+    def _run_append():
+        if raw_idem_key:
+            with _ENTRY_APPEND_LOCK:
+                return _execute_append()
+        return _execute_append()
+
+    return await anyio.to_thread.run_sync(_run_append)
 
 
 @router.delete("/{slug}")
@@ -1227,32 +1369,35 @@ async def delete_entry(
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
 
-    if global_key_auth:
-        # Global master key: bypass ownership checks
-        service.delete_entry_by_api_key(slug)
-    else:
-        # JWT or user-level API key: normal ownership checks
-        no_server_auth = not request.app.state.config.server.api_key
-        allow_local = no_server_auth and current_user is None
-        current_user_id = current_user.id if current_user else None
-        is_admin = current_user.is_admin if current_user else False
-        cred = _user_or_master_credential(request, current_user)
-        mcp_tool_name = (
-            sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
-            if cred is not None
-            else None
-        )
-        request_id = request.headers.get("X-Request-Id")
+    def _delete() -> None:
+        if global_key_auth:
+            # Global master key: bypass ownership checks
+            service.delete_entry_by_api_key(slug)
+        else:
+            # JWT or user-level API key: normal ownership checks
+            no_server_auth = not request.app.state.config.server.api_key
+            allow_local = no_server_auth and current_user is None
+            current_user_id = current_user.id if current_user else None
+            is_admin = current_user.is_admin if current_user else False
+            cred = _user_or_master_credential(request, current_user)
+            mcp_tool_name = (
+                sanitize_mcp_tool_name(request.headers.get("X-Recteon-MCP-Tool"))
+                if cred is not None
+                else None
+            )
+            request_id = request.headers.get("X-Request-Id")
 
-        service.delete_entry(
-            slug,
-            current_user_id=current_user_id,
-            allow_local=allow_local,
-            is_admin=is_admin,
-            credential=cred,
-            mcp_tool_name=mcp_tool_name,
-            request_id=request_id,
-        )
+            service.delete_entry(
+                slug,
+                current_user_id=current_user_id,
+                allow_local=allow_local,
+                is_admin=is_admin,
+                credential=cred,
+                mcp_tool_name=mcp_tool_name,
+                request_id=request_id,
+            )
+
+    await anyio.to_thread.run_sync(_delete)
     return {"ok": True}
 
 
@@ -1279,14 +1424,17 @@ async def remove_entry_from_team(
         else None
     )
     request_id = request.headers.get("X-Request-Id")
-    return service.remove_entry_from_team(
-        slug=slug,
-        team_slug=team_slug,
-        current_user_id=current_user.id if current_user else None,
-        is_api_key_auth=global_key_auth,
-        credential=cred,
-        mcp_tool_name=mcp_tool_name,
-        request_id=request_id,
+    current_user_id = current_user.id if current_user else None
+    return await anyio.to_thread.run_sync(
+        lambda: service.remove_entry_from_team(
+            slug=slug,
+            team_slug=team_slug,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            credential=cred,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+        )
     )
 
 
@@ -1304,15 +1452,19 @@ async def star_entry(
     service = request.app.state.entry_service
     star_service = request.app.state.star_service
     cred = _user_or_master_credential(request, current_user) or _credential_for_user(current_user)
-    entry = service.get_entry(
-        slug,
-        current_user_id=current_user.id,
-        is_admin=current_user.is_admin,
-        credential=cred,
-        action="write",
-        tier="read",
-    )
-    return star_service.star(entry.id, current_user.id)
+
+    def _star():
+        entry = service.get_entry(
+            slug,
+            current_user_id=current_user.id,
+            is_admin=current_user.is_admin,
+            credential=cred,
+            action="write",
+            tier="read",
+        )
+        return star_service.star(entry.id, current_user.id)
+
+    return await anyio.to_thread.run_sync(_star)
 
 
 @router.delete("/{slug}/star")
@@ -1331,28 +1483,32 @@ async def unstar_entry(
     service = request.app.state.entry_service
     star_service = request.app.state.star_service
     cred = _user_or_master_credential(request, current_user) or _credential_for_user(current_user)
-    entry = service.get_entry_by_slug(slug)
-    if not entry:
-        raise NotFoundError(f"Entry not found: {slug}")
-    if star_service.has_star(entry.id, current_user.id):
-        decision = decide(
-            cred,
-            "write",
-            Resource.for_entry(entry, has_live_star=True),
-            tier="read",
-        )
-        if not decision.allow and decision.failed_layer in ("L3", "L2"):
-            raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-    else:
-        service.get_entry(
-            slug,
-            current_user_id=current_user.id,
-            is_admin=current_user.is_admin,
-            credential=cred,
-            action="write",
-            tier="read",
-        )
-    return star_service.unstar(entry.id, current_user.id)
+
+    def _unstar():
+        entry = service.get_entry_by_slug(slug)
+        if not entry:
+            raise NotFoundError(f"Entry not found: {slug}")
+        if star_service.has_star(entry.id, current_user.id):
+            decision = decide(
+                cred,
+                "write",
+                Resource.for_entry(entry, has_live_star=True),
+                tier="read",
+            )
+            if not decision.allow and decision.failed_layer in ("L3", "L2"):
+                raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+        else:
+            service.get_entry(
+                slug,
+                current_user_id=current_user.id,
+                is_admin=current_user.is_admin,
+                credential=cred,
+                action="write",
+                tier="read",
+            )
+        return star_service.unstar(entry.id, current_user.id)
+
+    return await anyio.to_thread.run_sync(_unstar)
 
 
 @router.get("/{slug}/download")
@@ -1366,15 +1522,15 @@ async def download_entry_files(
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
 
-    if global_key_auth:
-        entry = service.get_entry_by_api_key(slug)
-    else:
+    def _resolve_download_entry():
+        if global_key_auth:
+            return service.get_entry_by_api_key(slug)
         current_user_id = current_user.id if current_user else None
         is_admin = current_user.is_admin if current_user else False
         cred = _user_or_master_credential(request, current_user)
 
         try:
-            entry = service.get_entry(
+            return service.get_entry(
                 slug,
                 current_user_id=current_user_id,
                 is_admin=is_admin,
@@ -1413,12 +1569,13 @@ async def download_entry_files(
                 raise_for_decision(
                     share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
                 )
-                entry = entry_response
-            else:
-                cookie_result = _check_share_cookie(request, slug, service, current_user)
-                if cookie_result is None:
-                    raise
-                entry = cookie_result
+                return entry_response
+            cookie_result = _check_share_cookie(request, slug, service, current_user)
+            if cookie_result is None:
+                raise
+            return cookie_result
+
+    entry = await anyio.to_thread.run_sync(_resolve_download_entry)
 
     # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
     def _build_entry_zip() -> io.BytesIO:

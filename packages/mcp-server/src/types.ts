@@ -106,6 +106,11 @@ export interface ListAuditEventsParams {
   offset?: number;
 }
 
+export interface CopyFilesFromSpec {
+  source_slug: string;
+  files?: string[];
+}
+
 export interface UploadSessionCreatedResponse {
   session_id: number;
   entry_slug: string;
@@ -118,12 +123,31 @@ export interface UploadSessionCreatedResponse {
   request_count: number;
   created_at: string;
   expires_at: string;
+  max_file_size_bytes?: number | null;
+  max_entry_size_bytes?: number | null;
+  current_entry_size_bytes?: number | null;
+  remaining_entry_size_bytes?: number | null;
+}
+
+export interface DownloadSessionCreatedResponse {
+  session_id: number;
+  entry_slug: string;
+  token_prefix: string;
+  download_token: string;
+  file_download_url_template: string;
+  archive_download_url: string;
+  status: string;
+  max_requests: number;
+  request_count: number;
+  created_at: string;
+  expires_at: string;
 }
 
 export interface CreateEntryRequest {
   slug?: string;
   summary: string;
   files?: EntryFile[];
+  copy_files_from?: CopyFilesFromSpec;
   tags?: string[];
   expires_in?: string;
   is_public?: boolean;
@@ -230,7 +254,9 @@ export interface RawFileItem {
   path: string | null;
   language: string | null;
   is_binary: boolean;
+  is_primary?: boolean;
   size: number;
+  line_count?: number | null;
   content: string | null;
   content_encoding: string | null;
   file_url: string | null;
@@ -242,6 +268,11 @@ export interface EntryRawResponse {
   summary: string;
   tags: string[];
   created_at: string;
+  is_public?: boolean;
+  primary_file?: string | null;
+  origin?: EntryOrigin | OriginSummary | null;
+  file_count?: number;
+  total_size_bytes?: number;
   files: RawFileItem[];
   raw_url: string;
   team?: TeamRef | null;

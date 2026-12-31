@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import hashlib
 
+import anyio
 from fastapi import APIRouter, Depends, Request
 from slowapi.util import get_remote_address
 
@@ -143,17 +144,23 @@ async def create_upload_session(
         else None
     )
     service = request.app.state.upload_session_service
-    return service.create_session(
-        slug=slug,
-        public_base_url=_resolve_public_base_url(request),
-        ttl_seconds=req_body.ttl_seconds,
-        max_requests=req_body.max_requests,
-        current_user_id=current_user.id if current_user else None,
-        is_api_key_auth=global_key_auth,
-        is_admin=current_user.is_admin if current_user else False,
-        credential=cred,
-        mcp_tool_name=mcp_tool_name,
-        request_id=request.headers.get("X-Request-Id"),
+    public_base_url = _resolve_public_base_url(request)
+    current_user_id = current_user.id if current_user else None
+    is_admin = current_user.is_admin if current_user else False
+    request_id = request.headers.get("X-Request-Id")
+    return await anyio.to_thread.run_sync(
+        lambda: service.create_session(
+            slug=slug,
+            public_base_url=public_base_url,
+            ttl_seconds=req_body.ttl_seconds,
+            max_requests=req_body.max_requests,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            is_admin=is_admin,
+            credential=cred,
+            mcp_tool_name=mcp_tool_name,
+            request_id=request_id,
+        )
     )
 
 
@@ -170,12 +177,16 @@ async def list_upload_sessions(
 
     cred = _user_or_master_credential(request, current_user)
     service = request.app.state.upload_session_service
-    return service.list_sessions(
-        slug=slug,
-        current_user_id=current_user.id if current_user else None,
-        is_api_key_auth=global_key_auth,
-        is_admin=current_user.is_admin if current_user else False,
-        credential=cred,
+    current_user_id = current_user.id if current_user else None
+    is_admin = current_user.is_admin if current_user else False
+    return await anyio.to_thread.run_sync(
+        lambda: service.list_sessions(
+            slug=slug,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            is_admin=is_admin,
+            credential=cred,
+        )
     )
 
 
@@ -194,14 +205,19 @@ async def revoke_upload_session(
 
     cred = _user_or_master_credential(request, current_user)
     service = request.app.state.upload_session_service
-    return service.revoke_session(
-        slug=slug,
-        session_id=session_id,
-        current_user_id=current_user.id if current_user else None,
-        is_api_key_auth=global_key_auth,
-        is_admin=current_user.is_admin if current_user else False,
-        credential=cred,
-        request_id=request.headers.get("X-Request-Id"),
+    current_user_id = current_user.id if current_user else None
+    is_admin = current_user.is_admin if current_user else False
+    request_id = request.headers.get("X-Request-Id")
+    return await anyio.to_thread.run_sync(
+        lambda: service.revoke_session(
+            slug=slug,
+            session_id=session_id,
+            current_user_id=current_user_id,
+            is_api_key_auth=global_key_auth,
+            is_admin=is_admin,
+            credential=cred,
+            request_id=request_id,
+        )
     )
 
 
@@ -215,7 +231,9 @@ async def upload_session_files(request: Request):
     service = request.app.state.upload_session_service
     raw_idem_key = (request.headers.get("Idempotency-Key") or "").strip() or None
     # Pre-parse validation: verify token, session state, entry state, and request budget BEFORE reading body.
-    service.precheck_token(raw_token, idempotency_key=raw_idem_key)
+    await anyio.to_thread.run_sync(
+        lambda: service.precheck_token(raw_token, idempotency_key=raw_idem_key)
+    )
 
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" not in content_type:
@@ -297,14 +315,18 @@ async def upload_session_files(request: Request):
                 hasher.update(str(fitem.get("content", "")).encode("utf-8"))
         payload_fingerprint = hasher.hexdigest()
 
-    return service.upload_files(
-        raw_token=raw_token,
-        add_files=add_files,
-        finalize=finalize,
-        public_base_url=_resolve_public_base_url(request),
-        idempotency_key=raw_idem_key,
-        payload_fingerprint=payload_fingerprint,
-        request_id=request.headers.get("X-Request-Id"),
+    public_base_url = _resolve_public_base_url(request)
+    request_id = request.headers.get("X-Request-Id")
+    return await anyio.to_thread.run_sync(
+        lambda: service.upload_files(
+            raw_token=raw_token,
+            add_files=add_files,
+            finalize=finalize,
+            public_base_url=public_base_url,
+            idempotency_key=raw_idem_key,
+            payload_fingerprint=payload_fingerprint,
+            request_id=request_id,
+        )
     )
 
 
@@ -315,4 +337,4 @@ async def complete_upload_session(request: Request):
     _enforce_https_in_cloud(request)
     raw_token = _extract_bearer_token(request)
     service = request.app.state.upload_session_service
-    return service.complete_session(raw_token)
+    return await anyio.to_thread.run_sync(service.complete_session, raw_token)

@@ -291,6 +291,9 @@ def create_app(
     from recteon.services.upload_session_service import UploadSessionService
 
     app.state.upload_session_service = UploadSessionService(engine, entry_service)
+    from recteon.services.download_session_service import DownloadSessionService
+
+    app.state.download_session_service = DownloadSessionService(engine, entry_service)
     app.state.apikey_service = apikey_service
     app.state.admin_service = admin_service
     app.state.share_service = share_service
@@ -430,6 +433,10 @@ def create_app(
                     (CREDENTIAL_PREFIXES["API_KEY"], CREDENTIAL_PREFIXES["OAUTH_ACCESS_TOKEN"])
                 ):
                     return await call_next(request)
+                if token.startswith("dl_") and request.url.path.startswith(
+                    "/api/v1/download-sessions/"
+                ):
+                    return await call_next(request)
 
             # Check X-API-Key header (global master key, constant-time)
             if x_api_key and hmac.compare_digest(x_api_key, api_key):
@@ -511,6 +518,7 @@ def create_app(
     from recteon.api.auth import router as auth_router
     from recteon.api.captcha_router import router as captcha_router
     from recteon.api.config_router import router as config_router
+    from recteon.api.download_sessions import router as download_sessions_router
     from recteon.api.entries import router as entries_router
     from recteon.api.files import router as files_router
     from recteon.api.shares import router as shares_router
@@ -529,6 +537,7 @@ def create_app(
     app.include_router(stars_router)
     app.include_router(teams_router)
     app.include_router(upload_sessions_router)
+    app.include_router(download_sessions_router)
 
     # --- Rate limit binding (dynamic, respects config values) ---
     from recteon.api.rate_limit import (

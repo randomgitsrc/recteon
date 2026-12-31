@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from recteon.exceptions import (
@@ -23,6 +24,7 @@ from recteon.exceptions import (
 from recteon.models import (
     Entry,
     EntryAuditEvent,
+    File,
     UploadSession,
     UploadSessionAddedFile,
     UploadSessionCompleteResponse,
@@ -248,6 +250,17 @@ class UploadSessionService:
             )
             session.commit()
 
+            current_entry_size_bytes = int(
+                session.exec(
+                    select(func.coalesce(func.sum(File.size), 0)).where(File.entry_id == entry.id)
+                ).one()
+                or 0
+            )
+            limits = self.entry_service.config.limits
+            max_file_size_bytes = int(limits.max_file_size)
+            max_entry_size_bytes = int(limits.max_entry_size)
+            remaining_entry_size_bytes = max(0, max_entry_size_bytes - current_entry_size_bytes)
+
             return UploadSessionCreatedResponse(
                 session_id=us.id,
                 entry_slug=entry.slug,
@@ -260,6 +273,10 @@ class UploadSessionService:
                 request_count=us.request_count,
                 created_at=us.created_at,
                 expires_at=us.expires_at,
+                max_file_size_bytes=max_file_size_bytes,
+                max_entry_size_bytes=max_entry_size_bytes,
+                current_entry_size_bytes=current_entry_size_bytes,
+                remaining_entry_size_bytes=remaining_entry_size_bytes,
             )
 
     def list_sessions(

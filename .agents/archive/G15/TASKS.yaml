@@ -1,0 +1,154 @@
+goal_id: G15
+tasks:
+  - id: T000
+    milestone: G15
+    title: Verify baseline environment and test suite
+    status: DONE
+    context_files:
+      - .agents/PLAYBOOK.md
+      - docs/specs/g15-mcp-concurrency-and-large-entry.md
+      - VERSIONS.json
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G15
+    title: Holistic Goal kickoff quality review and acceptance baseline
+    status: DONE
+    context_files:
+      - .agents/goals/G15/GOAL.md
+      - .agents/goals/G15/TASKS.yaml
+      - docs/specs/g15-mcp-concurrency-and-large-entry.md
+      - VERSIONS.json
+    write_scope:
+      - .agents/goals/G15/GOAL.md
+      - .agents/goals/G15/ACCEPTANCE.json
+    bdd_criteria:
+      - "Independent reviewer verifies semantic completeness of user intent, specs, design, plan, and ACCEPTANCE.json"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T101
+    milestone: G15
+    title: Unblock backend Uvicorn event loop for sync SQLite/disk routes and add on-demand ?file= & ?metadata_only=true to /raw
+    status: DONE
+    write_scope:
+      - backend/recteon/api/entries.py
+      - backend/recteon/api/files.py
+      - backend/recteon/api/auth.py
+      - backend/recteon/api/upload_sessions.py
+      - backend/recteon/models.py
+      - backend/tests/test_g15_concurrency_and_raw.py
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g15_concurrency_and_raw.py -q && .tmp/venv/bin/ruff check backend/recteon/api/entries.py backend/recteon/api/files.py backend/recteon/api/auth.py backend/recteon/api/upload_sessions.py backend/recteon/models.py backend/tests/test_g15_concurrency_and_raw.py
+  - id: T102
+    milestone: G15
+    title: Add scoped short-lived download sessions (dl_) and upload limit discovery fields
+    status: DONE
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/services/download_session_service.py
+      - backend/recteon/api/download_sessions.py
+      - backend/recteon/services/upload_session_service.py
+      - backend/recteon/main.py
+      - backend/tests/test_g15_download_sessions.py
+    depends_on: [T101]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g15_download_sessions.py -q && .tmp/venv/bin/ruff check backend/recteon/models.py backend/recteon/database.py backend/recteon/services/download_session_service.py backend/recteon/api/download_sessions.py backend/recteon/services/upload_session_service.py backend/recteon/main.py backend/tests/test_g15_download_sessions.py
+  - id: T103
+    milestone: G15
+    title: Add server-side zero-copy copy_files_from to entry create and append endpoints
+    status: DONE
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/services/entry/create.py
+      - backend/recteon/services/entry/teams_and_files.py
+      - backend/recteon/services/entry/append_core.py
+      - backend/recteon/api/entries.py
+      - backend/tests/test_g15_copy_files_from.py
+    depends_on: [T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g15_copy_files_from.py -q && .tmp/venv/bin/ruff check backend/recteon/models.py backend/recteon/services/entry/create.py backend/recteon/services/entry/teams_and_files.py backend/recteon/services/entry/append_core.py backend/recteon/api/entries.py backend/tests/test_g15_copy_files_from.py
+  - id: T104
+    milestone: G15
+    title: "Update MCP server with OAuth singleflight, progressive/sliced get_entry, create_download_session, copy_files_from, and remote UTF-8 text append"
+    status: DONE
+    write_scope:
+      - packages/mcp-server/src
+      - packages/mcp-server/tests
+    depends_on: [T103]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test"
+  - id: T105
+    milestone: G15
+    title: "Bump versions to v0.1.19-beta.1 / mcp-v0.1.11-beta.1, update CHANGELOG.md, and run full cross-layer verification"
+    status: DONE
+    write_scope:
+      - VERSIONS.json
+      - backend/pyproject.toml
+      - backend/recteon/__init__.py
+      - frontend/package.json
+      - packages/mcp-server/package.json
+      - packages/recteon-mcp/package.json
+      - CHANGELOG.md
+    depends_on: [T104]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "python3 scripts/sync_versions.py --check --verbose && .tmp/venv/bin/pytest backend/tests/test_g15_concurrency_and_raw.py backend/tests/test_g15_download_sessions.py backend/tests/test_g15_copy_files_from.py backend/tests/test_mcp_backend_contract.py -q && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test && (cd frontend && PATH=/home/spark/.local/node22/bin:$PATH ./node_modules/.bin/vue-tsc --noEmit)"
+  - id: T106
+    milestone: G15
+    title: Align full-suite backend mechanical guards (datetime/table/OpenAPI/create.py line budget) and map G15-C1..G15-C6 contract tests
+    status: DONE
+    write_scope:
+      - backend/recteon/services/entry/create.py
+      - backend/recteon/services/entry/teams_and_files.py
+      - backend/tests/test_datetime_naive_compat.py
+      - backend/tests/test_g2_data_reliability.py
+      - backend/tests/test_tpv0107_oauth_lifecycle.py
+      - backend/tests/test_g15_contracts.py
+    depends_on: [T105]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_datetime_naive_compat.py backend/tests/test_g11_contracts.py backend/tests/test_g2_data_reliability.py backend/tests/test_tpv0107_oauth_lifecycle.py backend/tests/test_g15_contracts.py -q && .tmp/venv/bin/ruff check backend && python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T998
+    milestone: G15
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: DONE
+    context_files:
+      - .agents/goals/G15/GOAL.md
+      - docs/specs/g15-mcp-concurrency-and-large-entry.md
+      - VERSIONS.json
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T106]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G15
+    title: Validate the release candidate in the target environment
+    status: DONE
+    context_files:
+      - .agents/goals/G15/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+      - docs/specs/g15-mcp-concurrency-and-large-entry.md
+      - VERSIONS.json
+    write_scope:
+      - .agents/goals/G15/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release

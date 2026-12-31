@@ -7,6 +7,21 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.11-beta.1] - 2026-12-31
+
+### Added
+- **并发 OAuth Token 单飞刷新**：`RecteonClient` 合并并发过期刷新请求，避免并发工具调用互相作废 refresh token。
+- **渐进式 / 分片 `get_entry`**：支持按需元数据与单文件切片读取，降低大条目响应体开销。
+- **受限下载会话工具 `create_download_session`**：暴露短时只读 `dl_` 下载会话创建能力，并配合 `create_upload_session` 返回的大小限制发现字段。
+- **服务端零拷贝 `copy_files_from` 与远程 UTF-8 追加**：`create_entry` / `append_files` 支持服务端 `copy_files_from` 复用与 JSON 内联 UTF-8 追加，回执统一携带权威 `sha256`。
+
+## [0.1.19-beta.1] - 2026-12-31
+
+### Added
+- **事件循环解耦与按需 `/raw` 读取**：将同步 SQLite、磁盘、bcrypt 与 `_ENTRY_APPEND_LOCK` 工作经 `anyio.to_thread.run_sync` 卸载出 asyncio 事件循环（覆盖 `api/entries.py`、`api/files.py`、`api/auth.py`、`api/upload_sessions.py`）；`RawFileItem` 新增 `is_primary` / `line_count`，`EntryRawResponse` 新增 `is_public` / `primary_file` / `origin` / `file_count` / `total_size_bytes`；`GET /api/v1/entries/{slug}/raw` 新增 `?file=` 与 `?metadata_only=true`。
+- **受限只读下载会话（`dl_`）与上传限制发现**：新增 `download_sessions` 表、`DownloadSessionService` 与 `/api/v1/download-sessions/` 路由（SHA-256 令牌哈希、TTL 60..3600s 默认 900s、`max_requests` 1..200 默认 20、团队感知 404 防枚举、原子配额消费与审计）；`UploadSessionCreatedResponse` 新增 `max_file_size_bytes`、`max_entry_size_bytes`、`current_entry_size_bytes`、`remaining_entry_size_bytes`。
+- **服务端零拷贝 `copy_files_from` 与 JSON 内联 UTF-8 追加**：`POST /api/v1/entries`（JSON/multipart）与 `POST /api/v1/entries/{slug}/files`（JSON/multipart）支持 `copy_files_from` 原字节零拷贝复用（保留二进制/CRLF/SHA-256、源条目 404 防枚举、400 歧义/重复校验、409 追加冲突校验与 FTS/审计同步），并支持 JSON 内联 UTF-8 追加。
+
 ## [mcp-v0.1.10] - 2026-12-31
 
 ### Fixed

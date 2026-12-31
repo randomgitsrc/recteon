@@ -60,7 +60,7 @@ describe('Unified minimal delivery contract in get_entry', () => {
     const binFile = payload.files.find((f: { filename: string }) => f.filename === 'attachment.bin');
     expect(binFile.content).toBeNull();
     expect(binFile.download_url).toBe('https://hub.recteon.com/api/v1/entries/bin-pack/files/102/content');
-    expect(binFile.download_note).toContain('authorized Bearer credentials');
+    expect(binFile.download_note).toContain('create_download_session');
   });
 
   it('preserves share token and uses RawFileItem.id for direct per-file download_url without Bearer auth', async () => {
