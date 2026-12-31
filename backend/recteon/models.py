@@ -1333,6 +1333,7 @@ class CreateEntryResponse(UtcSerializeMixin):
     team_id: int | None = None
     team: TeamRef | None = None
     teams: list[TeamRef] = Field(default_factory=list)
+    origin: dict[str, Any] | None = None
     upload_session: "UploadSessionCreatedResponse | None" = None
     upload_session_error: str | None = None
 

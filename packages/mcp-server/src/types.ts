@@ -23,6 +23,7 @@ export interface CredentialInfo {
   display_label?: string | null;
   client_type?: string | null;
   default_team_id?: number | string | null;
+  default_team_slug?: string | null;
   default_visibility?: string | null;
   delete_policy?: string | null;
   scopes?: string[];
@@ -59,7 +60,7 @@ export interface EntryAuditEvent {
   id: number;
   entry_id?: number | null;
   entry_slug?: string | null;
-  team_id?: string | null;
+  team_id?: number | null;
   owner_user_id?: number | null;
   action: string;
   actor_user_id?: number | null;
@@ -167,7 +168,7 @@ export interface CreateEntryResponse {
   created_at: string;
   expires_at: string | null;
   is_public: boolean;
-  team_id?: string | null;
+  team_id?: number | null;
   team?: TeamRef | null;
   teams?: TeamRef[];
   origin?: EntryOrigin | null;
@@ -180,22 +181,47 @@ export interface EntryResponse {
   slug: string;
   summary: string;
   tags: string[];
+  status?: string;
   files: EntryFileResponse[];
   created_at: string;
+  updated_at?: string;
   expires_at: string | null;
   is_public: boolean;
-  team_id?: string | null;
+  team_id?: number | null;
   team?: TeamRef | null;
   teams?: TeamRef[];
   origin?: OriginSummary | EntryOrigin | null;
   audit_events?: EntryAuditEvent[];
 }
 
+export interface EntryListItemResponse {
+  id: number;
+  slug: string;
+  summary: string;
+  tags: string[];
+  status?: string;
+  file_count: number;
+  is_public: boolean;
+  owner_id?: number | null;
+  username?: string | null;
+  team_id?: number | null;
+  team?: TeamRef | null;
+  teams?: TeamRef[];
+  expires_at: string | null;
+  archived_at?: string | null;
+  created_at: string;
+  updated_at?: string;
+  star_count?: number;
+  is_starred?: boolean;
+  origin?: OriginSummary | null;
+}
+
 export interface ListEntriesResponse {
-  items: EntryResponse[];
+  items: EntryListItemResponse[];
   total: number;
   page: number;
   per_page: number;
+  owner_found?: boolean | null;
 }
 
 export interface RawFileItem {

@@ -100,7 +100,7 @@ describe('G4-C5: MCP origin provenance, credential introspection, and audit tool
           slug: 'abc123',
           summary: 'From Agent',
           tags: ['g4'],
-          files: [{ id: 1, filename: 'a.md', path: null, language: 'md', size: 10 }],
+          file_count: 3,
           created_at: '2026-12-23T00:00:00Z',
           expires_at: null,
           is_public: false,
@@ -117,7 +117,7 @@ describe('G4-C5: MCP origin provenance, credential introspection, and audit tool
           slug: 'legacy1',
           summary: 'Old Entry',
           tags: [],
-          files: [],
+          file_count: 0,
           created_at: '2025-01-01T00:00:00Z',
           expires_at: null,
           is_public: true,
@@ -150,6 +150,8 @@ describe('G4-C5: MCP origin provenance, credential introspection, and audit tool
       },
     );
     const text = res.content[0].text ?? '';
+    expect(text).toContain('Files: 3');
+    expect(text).toContain('Files: 0');
     expect(text).toContain('Origin: OpenCode Bot (opencode-bot)');
     expect(text).toContain('Origin: Legacy / Unknown');
   });
@@ -228,7 +230,8 @@ describe('G4-C5: MCP origin provenance, credential introspection, and audit tool
       created_at: '2026-12-23T00:00:00Z',
       expires_at: null,
       is_public: false,
-      team_id: 'core',
+      team_id: 3,
+      team: { slug: 'core', name: 'Core' },
       origin: {
         created_by: {
           auth_type: 'api_key',
