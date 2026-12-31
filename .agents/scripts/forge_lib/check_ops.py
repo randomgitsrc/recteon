@@ -648,7 +648,8 @@ def verify_diff(
     require_verify_proof: bool = True,
 ) -> list[str]:
     """Blocking transition audit comparing current working tree/HEAD against `base_ref`."""
-    cfg = _PROTO.load_config(repo_root)["protocol"]
+    full_cfg = _PROTO.load_config(repo_root)
+    cfg = full_cfg["protocol"]
     errors: list[str] = []
     resolved_ref = _resolve_base_ref(repo_root, base_ref)
 
@@ -684,10 +685,35 @@ def verify_diff(
     )
     changed_files = {os.fsdecode(item) for item in diff_proc.stdout.split(b"\0") if item}
     if target_ref is None:
+        raw_tmp_dir = (
+            (full_cfg.get("paths") or {}).get("local_tmp_dir")
+            if isinstance(full_cfg.get("paths"), dict)
+            else None
+        ) or full_cfg.get("local_tmp_dir") or ".tmp"
+        tmp_norm = str(raw_tmp_dir).strip().replace("\\", "/")
+        while tmp_norm.startswith("./"):
+            tmp_norm = tmp_norm[2:]
+        tmp_norm = tmp_norm.strip("/")
+        tmp_prefix = f"{tmp_norm}/" if tmp_norm else ""
+
         untracked = _PROTO._release_git(repo_root, "ls-files", "--others", "--exclude-standard", "-z")
         if untracked.returncode:
             return ["Unable to list untracked files for transition audit"]
-        changed_files.update(os.fsdecode(item) for item in untracked.stdout.split(b"\0") if item)
+        for item in untracked.stdout.split(b"\0"):
+            if not item:
+                continue
+            rel = os.fsdecode(item).replace("\\", "/")
+            while rel.startswith("./"):
+                rel = rel[2:]
+            if tmp_norm and (rel == tmp_norm or rel.startswith(tmp_prefix)):
+                continue
+            if (
+                rel.startswith("__pycache__/")
+                or "/__pycache__/" in rel
+                or rel.endswith((".pyc", ".pyo"))
+            ):
+                continue
+            changed_files.add(rel)
     changed_files = sorted(changed_files)
 
     def read_file(path: str, ref: str | None) -> str:
@@ -1504,22 +1530,45 @@ def _is_post_release_archive_sync_merge(
         return False
     archived_parent = halted_parents[0]
 
-    if (
-        _PROTO._release_git(
-            repo_root,
-            "diff",
-            "--quiet",
-            archived_parent,
-            commit,
-            "--",
-            ".agents/current",
-            ".agents/lock.json",
-            coordination.COORDINATION_REL,
-            coordination.GOALS_DIR_REL,
-        ).returncode
-        != 0
-    ):
-        return False
+    auth_paths = (
+        ".agents/current",
+        ".agents/lock.json",
+        coordination.COORDINATION_REL,
+        coordination.GOALS_DIR_REL,
+    )
+    matches_archived = (
+        _PROTO._release_git(repo_root, "diff", "--quiet", archived_parent, commit, "--", *auth_paths).returncode
+        == 0
+    )
+    if not matches_archived:
+        # Allow a clean 2-parent sync-goal-branch merge from dormant halted main into an
+        # active Goal branch when the merge preserves the active parent's authoritative
+        # Goal/coordination state byte-for-byte with a monotonic fencing_token.
+        if len(parents) != 2:
+            return False
+        dev_parent = [p for p in parents if p != archived_parent][0]
+        if (
+            _PROTO._release_git(repo_root, "diff", "--quiet", dev_parent, commit, "--", *auth_paths).returncode
+            != 0
+        ):
+            return False
+        dev_tasks = _read_tasks(dev_parent)
+        if not dev_tasks or not dev_tasks.get("tasks") or not str(dev_tasks.get("goal_id", "")).strip():
+            return False
+        commit_lock = _read_lock(commit)
+        if not commit_lock:
+            return False
+        commit_token = commit_lock.get("fencing_token")
+        if not isinstance(commit_token, int) or isinstance(commit_token, bool) or commit_token < 0:
+            return False
+        parent_tokens = [
+            p_tok
+            for p_lock in (_read_lock(p) for p in parents)
+            if p_lock is not None
+            for p_tok in (p_lock.get("fencing_token"),)
+            if isinstance(p_tok, int) and not isinstance(p_tok, bool)
+        ]
+        return not (parent_tokens and commit_token < max(parent_tokens))
 
     # (b) Every other changed parent had an active goal_id whose TASKS.yaml was legitimately
     # archived under .agents/archive/<goal_id>/TASKS.yaml in archived_parent and in the merge commit,

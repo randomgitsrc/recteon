@@ -273,8 +273,21 @@ def compute_engineering_cost(
     manual_touches = sum(
         1
         for e in entries
-        if e.get("manual_touch") is True
-        or str(e.get("action") or "").strip() in {"manual_intervention", "human_intervention", "plan_update"}
+        if (
+            (e.get("manual_touch") is True and str(e.get("action") or "").strip() != "plan_update")
+            or str(e.get("action") or "").strip()
+            in {"manual_intervention", "human_intervention", "manual_recovery", "authorization", "approval"}
+            or str(e.get("intervention_category") or "").strip().lower()
+            in {
+                "authorization",
+                "approval",
+                "manual_recovery",
+                "recovery",
+                "guidance",
+                "manual_guidance",
+                "manual_edit",
+            }
+        )
     )
     rework_count = sum(
         1
@@ -1084,6 +1097,8 @@ def build_worker_result_template(
         "summary": "",
         "evidence_refs": [],
     }
+    if delivery_type == "accept" or str(task_id or "").strip().upper() == "T999":
+        tpl_out["release_obligations"] = {}
     if host_driver:
         tpl_out["isolation_mode"] = "fresh_subagent" if requires_fresh_independent_session else "fresh_subagent"
         tpl_out["worker_session_id"] = ""
