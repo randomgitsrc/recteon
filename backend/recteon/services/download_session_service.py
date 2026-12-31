@@ -25,6 +25,7 @@ from recteon.models import (
     DownloadSessionMetadataResponse,
     DownloadSessionStatus,
     Entry,
+    EntryStatus,
     File,
     OAuthGrant,
     User,
@@ -39,6 +40,7 @@ from recteon.services.origin_service import (
     record_audit_event,
     touch_credential_usage,
 )
+from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import (
     entry_has_team_member,
     entry_has_team_owner,
@@ -339,7 +341,7 @@ class DownloadSessionService:
         credential: Credential | None = None,
     ) -> DownloadSessionListResponse:
         with Session(self.engine) as session:
-            entry, _ = self._resolve_authorized_entry(
+            entry, resolved_cred = self._resolve_authorized_entry(
                 session,
                 slug,
                 action="read",
@@ -348,12 +350,17 @@ class DownloadSessionService:
                 is_admin=is_admin,
                 credential=credential,
             )
+            effective_user_id = (
+                resolved_cred.user_id if resolved_cred is not None else current_user_id
+            )
+            is_owner = entry.owner_id is not None and effective_user_id == entry.owner_id
+            stmt = select(DownloadSession).where(DownloadSession.entry_id == entry.id)
+            if not (is_api_key_auth or is_admin or is_owner):
+                if effective_user_id is None:
+                    return DownloadSessionListResponse(items=[], total=0)
+                stmt = stmt.where(DownloadSession.created_by == effective_user_id)
             now = datetime.now(timezone.utc)
-            rows = session.exec(
-                select(DownloadSession)
-                .where(DownloadSession.entry_id == entry.id)
-                .order_by(DownloadSession.created_at.desc())
-            ).all()
+            rows = session.exec(stmt.order_by(DownloadSession.created_at.desc())).all()
             dirty = False
             items: list[DownloadSessionMetadataResponse] = []
             for ds in rows:
@@ -495,6 +502,62 @@ class DownloadSessionService:
         entry = session.get(Entry, ds.entry_id)
         if not entry:
             raise GoneError("Target entry no longer exists")
+
+        if entry.expires_at is not None and _as_utc(entry.expires_at) <= now:
+            ds.status = DownloadSessionStatus.REVOKED.value
+            ds.revoked_at = now
+            session.add(ds)
+            session.commit()
+            raise GoneError("Target entry has expired")
+
+        issuer_has_live_star = (
+            find_live_star(session, entry.id, ds.created_by) is not None
+            if entry.status == EntryStatus.ARCHIVED and ds.created_by is not None
+            else False
+        )
+        if entry.status == EntryStatus.ARCHIVED and not issuer_has_live_star:
+            ds.status = DownloadSessionStatus.REVOKED.value
+            ds.revoked_at = now
+            session.add(ds)
+            session.commit()
+            raise GoneError("Target entry is archived")
+
+        if (ds.credential_auth_type or "").strip().lower() != "global_api_key" and not (
+            entry.owner_id is not None and ds.created_by == entry.owner_id
+        ):
+            issuer_user = session.get(User, ds.created_by) if ds.created_by is not None else None
+            issuer_cred = _fallback_credential(
+                session,
+                ds.created_by,
+                is_admin=bool(issuer_user and issuer_user.is_admin),
+            )
+            hydrate_credential(session, issuer_cred)
+            is_team_member = (
+                entry_has_team_member(session, ds.created_by, entry.id, entry.team_id)
+                if ds.created_by is not None
+                else False
+            )
+            is_team_owner = (
+                entry_has_team_owner(session, ds.created_by, entry.id, entry.team_id)
+                if ds.created_by is not None
+                else False
+            )
+            decision = decide(
+                issuer_cred,
+                "read",
+                Resource.for_entry(
+                    entry,
+                    is_team_member=is_team_member,
+                    is_team_owner=is_team_owner,
+                    has_live_star=issuer_has_live_star,
+                ),
+            )
+            if not decision.allow:
+                ds.status = DownloadSessionStatus.REVOKED.value
+                ds.revoked_at = now
+                session.add(ds)
+                session.commit()
+                raise GoneError("Download session issuer no longer has access to target entry")
 
         if ds.request_count >= ds.max_requests:
             ds.status = DownloadSessionStatus.EXHAUSTED.value

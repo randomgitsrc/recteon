@@ -106,6 +106,32 @@ function formatAuthoritativeReceipt(
   return text;
 }
 
+function resolveJsonAppendReceiptArgs(
+  updated: EntryResponse,
+  params: { files?: Array<unknown>; copy_files_from?: { files?: string[] } },
+): { addedCount: number; explicitEntries?: Array<{ path: string; size: number; sha256?: string | null }> } {
+  const addedCount =
+    updated.added_file_count
+    ?? updated.added_files?.length
+    ?? (
+      params.copy_files_from === undefined || params.copy_files_from.files !== undefined
+        ? (params.files?.length ?? 0) + (params.copy_files_from?.files?.length ?? 0)
+        : (updated.files?.length ?? 0)
+    );
+
+  let explicitEntries: Array<{ path: string; size: number; sha256?: string | null }> | undefined;
+  if (Array.isArray(updated.added_files) && updated.added_files.length > 0 && Array.isArray(updated.files)) {
+    const addedSet = new Set(updated.added_files);
+    const matched = updated.files
+      .filter((bf) => addedSet.has(bf.path || bf.filename))
+      .map((bf) => ({ path: bf.path || bf.filename, size: bf.size, sha256: bf.sha256 }));
+    if (matched.length > 0) {
+      explicitEntries = matched;
+    }
+  }
+  return { addedCount, explicitEntries };
+}
+
 // contract: G15-C4, G15-C5
 export const appendFilesTool = (client: RecteonClient, config: ServerConfig): ToolDefinition => {
   const isLocal = config.mode === 'local';
@@ -205,8 +231,8 @@ export const appendFilesTool = (client: RecteonClient, config: ServerConfig): To
             ctx.userToken,
             'append_files',
           );
-          const addedCount = params.files?.length ?? params.copy_files_from?.files?.length ?? updated.files?.length ?? 0;
-          const text = formatAuthoritativeReceipt(updated, config.publicUrl, addedCount);
+          const { addedCount, explicitEntries } = resolveJsonAppendReceiptArgs(updated, params);
+          const text = formatAuthoritativeReceipt(updated, config.publicUrl, addedCount, [], explicitEntries);
           return { content: [{ type: 'text', text }] };
         }
 
@@ -224,8 +250,8 @@ export const appendFilesTool = (client: RecteonClient, config: ServerConfig): To
             ctx.userToken,
             'append_files',
           );
-          const addedCount = params.files?.length ?? params.copy_files_from?.files?.length ?? updated.files?.length ?? 0;
-          const text = formatAuthoritativeReceipt(updated, config.publicUrl, addedCount);
+          const { addedCount, explicitEntries } = resolveJsonAppendReceiptArgs(updated, params);
+          const text = formatAuthoritativeReceipt(updated, config.publicUrl, addedCount, [], explicitEntries);
           return { content: [{ type: 'text', text }] };
         }
 

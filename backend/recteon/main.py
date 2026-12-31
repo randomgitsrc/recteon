@@ -322,6 +322,7 @@ def create_app(
         is_raw_or_file_route = path.startswith("/api/v1/entries/") and (
             path.endswith("/raw") or "/files/" in path
         )
+        is_download_session_route = path.startswith("/api/v1/download-sessions/")
         is_slug_display_route = (
             not path.startswith("/api")
             and path not in ("/", "/health", "/metrics", "/llms.txt")
@@ -333,7 +334,12 @@ def create_app(
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
-            if has_share_param or is_render_route or is_raw_or_file_route:
+            if (
+                has_share_param
+                or is_render_route
+                or is_raw_or_file_route
+                or is_download_session_route
+            ):
                 response.headers["Referrer-Policy"] = "no-referrer"
             else:
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

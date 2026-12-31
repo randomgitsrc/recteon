@@ -690,6 +690,8 @@ class EntryTeamsAndFilesMixin:
                 archived_at=entry.archived_at,
                 created_at=entry.created_at,
                 updated_at=entry.updated_at,
+                added_file_count=len(all_new_files),
+                added_files=[str(f.get("path") or f.get("filename") or "") for f in all_new_files],
             )
 
         self._update_fts_content(entry_id)

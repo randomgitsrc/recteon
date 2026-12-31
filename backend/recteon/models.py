@@ -1197,6 +1197,8 @@ class EntryResponse(UtcSerializeMixin):
     star_count: int = 0
     is_starred: bool = False
     countdown: CountdownInfo | None = None
+    added_file_count: int | None = None
+    added_files: list[str] | None = None
 
 
 class EntryListItem(UtcSerializeMixin):

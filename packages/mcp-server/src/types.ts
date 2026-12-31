@@ -216,6 +216,8 @@ export interface EntryResponse {
   teams?: TeamRef[];
   origin?: OriginSummary | EntryOrigin | null;
   audit_events?: EntryAuditEvent[];
+  added_file_count?: number | null;
+  added_files?: string[] | null;
 }
 
 export interface EntryListItemResponse {

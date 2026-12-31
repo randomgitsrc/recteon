@@ -474,4 +474,104 @@ describe('G15-C4 & G15-C5: copy_files_from, inline UTF-8 append, upload limits, 
     expect(text).toContain('Current Entry Size Bytes: 1024');
     expect(text).toContain('Remaining Entry Size Bytes: 52427776');
   });
+
+  it('append_files uses backend added_file_count/added_files for combined and full-entry copy_files_from receipts', async () => {
+    const client = new RecteonClient({ recteonUrl: BASE_URL });
+    const jsonSpy = vi.spyOn(client, 'appendFilesJson').mockResolvedValueOnce({
+      id: 1,
+      slug: 'target',
+      summary: 'Target',
+      tags: [],
+      files: [
+        { id: 1, filename: 'old.txt', path: 'old.txt', language: 'text', size: 3, sha256: 'sha_old' },
+        { id: 2, filename: 'new.txt', path: 'new.txt', language: 'text', size: 5, sha256: 'sha_new' },
+        { id: 3, filename: 'copied1.txt', path: 'copied1.txt', language: 'text', size: 7, sha256: 'sha_c1' },
+        { id: 4, filename: 'copied2.txt', path: 'copied2.txt', language: 'text', size: 8, sha256: 'sha_c2' },
+      ],
+      added_file_count: 3,
+      added_files: ['new.txt', 'copied1.txt', 'copied2.txt'],
+      created_at: '2026-12-30T00:00:00Z',
+      expires_at: null,
+      is_public: true,
+    });
+
+    const tool = appendFilesTool(client, makeConfig('remote'));
+    const combinedRes = await tool.handler(
+      {
+        slug: 'target',
+        files: [{ filename: 'new.txt', content: 'hello' }],
+        copy_files_from: { source_slug: 'src-entry', files: ['copied1.txt', 'copied2.txt'] },
+      },
+      CTX,
+    );
+    expect(combinedRes.isError).toBeFalsy();
+    const combinedText = combinedRes.content[0].text!;
+    expect(combinedText).toContain('已追加 3 个文件到条目 target');
+    expect(combinedText).toContain('new.txt');
+    expect(combinedText).toContain('copied1.txt');
+    expect(combinedText).toContain('copied2.txt');
+    expect(combinedText).not.toContain('old.txt');
+    expect(combinedText).toContain('Total Files: 4');
+
+    // Full-entry copy_files_from (omitting files) with backend added_file_count
+    jsonSpy.mockResolvedValueOnce({
+      id: 1,
+      slug: 'target2',
+      summary: 'Target 2',
+      tags: [],
+      files: [
+        { id: 1, filename: 'base.txt', path: 'base.txt', language: 'text', size: 4, sha256: 'sha_base' },
+        { id: 2, filename: 'a.txt', path: 'a.txt', language: 'text', size: 1, sha256: 'sha_a' },
+        { id: 3, filename: 'b.txt', path: 'b.txt', language: 'text', size: 2, sha256: 'sha_b' },
+      ],
+      added_file_count: 2,
+      added_files: ['a.txt', 'b.txt'],
+      created_at: '2026-12-30T00:00:00Z',
+      expires_at: null,
+      is_public: true,
+    });
+
+    const fullCopyRes = await tool.handler(
+      {
+        slug: 'target2',
+        copy_files_from: { source_slug: 'src-entry' },
+      },
+      CTX,
+    );
+    expect(fullCopyRes.isError).toBeFalsy();
+    const fullCopyText = fullCopyRes.content[0].text!;
+    expect(fullCopyText).toContain('已追加 2 个文件到条目 target2');
+    expect(fullCopyText).toContain('a.txt');
+    expect(fullCopyText).toContain('b.txt');
+    expect(fullCopyText).not.toContain('base.txt');
+    expect(fullCopyText).toContain('Total Files: 3');
+
+    // Fallback without backend added_file_count: sums files + copy_files_from.files
+    jsonSpy.mockResolvedValueOnce({
+      id: 1,
+      slug: 'target3',
+      summary: 'Target 3',
+      tags: [],
+      files: [
+        { id: 1, filename: 'base.txt', path: 'base.txt', language: 'text', size: 4, sha256: 'sha_base' },
+        { id: 2, filename: 'new.txt', path: 'new.txt', language: 'text', size: 5, sha256: 'sha_new' },
+        { id: 3, filename: 'c.txt', path: 'c.txt', language: 'text', size: 3, sha256: 'sha_c' },
+      ],
+      created_at: '2026-12-30T00:00:00Z',
+      expires_at: null,
+      is_public: true,
+    });
+
+    const fallbackRes = await tool.handler(
+      {
+        slug: 'target3',
+        files: [{ filename: 'new.txt', content: 'hello' }],
+        copy_files_from: { source_slug: 'src-entry', files: ['c.txt'] },
+      },
+      CTX,
+    );
+    expect(fallbackRes.isError).toBeFalsy();
+    expect(fallbackRes.content[0].text!).toContain('已追加 2 个文件到条目 target3');
+    expect(fallbackRes.content[0].text!).toContain('Total Files: 3');
+  });
 });

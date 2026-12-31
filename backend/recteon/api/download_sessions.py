@@ -204,6 +204,9 @@ async def download_session_file_content(file_id: int, request: Request):
     headers = {
         "Content-Disposition": _build_content_disposition(file_record.filename),
         "X-Download-Session-Remaining": str(consumed.remaining_requests),
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
     }
     if file_record.sha256:
         headers["X-Content-SHA256"] = file_record.sha256
@@ -242,6 +245,9 @@ async def download_session_archive(request: Request):
     headers = {
         "Content-Disposition": _build_content_disposition(f"{consumed.entry_slug}.zip"),
         "X-Download-Session-Remaining": str(consumed.remaining_requests),
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
     }
     return StreamingResponse(
         buf,
