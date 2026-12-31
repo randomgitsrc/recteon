@@ -31,9 +31,7 @@ from recteon.models import (
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import Credential
 from recteon.security.resource_policy import Resource, ResourceKind
-from recteon.services.file_service import (
-    parse_expires_in,
-)
+from recteon.services.file_service import parse_expires_in
 from recteon.services.origin_service import (
     build_entry_origin_payload,
     hydrate_credential,
@@ -43,10 +41,7 @@ from recteon.services.origin_service import (
     sanitize_declared_context,
     touch_credential_usage,
 )
-from recteon.services.team_membership import (
-    team_membership_exists,
-    visible_entry_team_refs,
-)
+from recteon.services.team_membership import team_membership_exists, visible_entry_team_refs
 
 from .helpers import (
     SLUG_PATTERN,
@@ -58,9 +53,7 @@ from .helpers import (
 from .idempotency import (
     compute_create_idempotency_fingerprint as _compute_create_idempotency_fingerprint,
 )
-from .idempotency import (
-    verify_legacy_idempotency_match,
-)
+from .idempotency import verify_legacy_idempotency_match
 
 
 class EntryCreateMixin:
@@ -86,27 +79,10 @@ class EntryCreateMixin:
         is_public_explicit: bool = True,
         mcp_tool_name: str | None = None,
         request_id: str | None = None,
+        copy_files_from: dict[str, Any] | None = None,
+        is_admin: bool = False,
     ) -> tuple[CreateEntryResponse, bool]:
-        """Create a new entry with files.
-
-        All DB + file operations are wrapped in a transaction. If any file write
-        fails, the DB entry is rolled back.
-
-        Args:
-            summary: Entry description.
-            slug: Custom URL slug (auto-generated if None).
-            tags: List of tags.
-            files_data: List of file dicts with keys: path, content, content_base64, local_path.
-            dirs_data: List of dir dicts with key: path.
-            expires_in: Duration string like "7d".
-            idempotency_key: Optional key for idempotent creation.
-            team_id: Team slug to publish to (team-visible). Forces is_public=false.
-            credential: Classified request credential for L3/L2/L4 decision.
-            is_api_key_auth: True for instance-level global master key bypass.
-
-        Returns:
-            Tuple of (CreateEntryResponse, is_idempotent).
-        """
+        """Create a new entry with files atomically; returns (CreateEntryResponse, is_idempotent)."""
         effective_user_id = credential.user_id if credential is not None else current_user_id
 
         # Normalize target team slugs from team_ids + legacy team_id (preserving order, deduplicated).
@@ -299,8 +275,36 @@ class EntryCreateMixin:
         # Collect all files
         files_info = self._collect_files(files_data or [], dirs_data or [])
 
-        # Reject duplicate full paths and file-vs-directory prefix collisions
+        # Reject duplicate full paths and file-vs-directory prefix collisions in uploaded/inline files
         validate_unique_entry_file_paths(files_info)
+
+        # Server-side zero-copy reuse from another entry (G15-T103)
+        copied_from_slug: str | None = None
+        copied_file_count = 0
+        if copy_files_from is not None:
+            override_paths = {
+                (fi.get("path") or fi["filename"]).strip().replace("\\", "/").lstrip("/")
+                for fi in files_info
+            }
+            with Session(self.engine) as copy_session:
+                copied_infos, copied_from_slug = self._resolve_copy_files_from(
+                    session=copy_session,
+                    source_slug=str(copy_files_from.get("source_slug") or ""),
+                    requested_files=copy_files_from.get("files"),
+                    override_paths=override_paths,
+                    effective_user_id=effective_user_id,
+                    is_admin=is_admin,
+                    is_api_key_auth=is_api_key_auth,
+                    credential=resolved_cred,
+                )
+            copied_file_count = len(copied_infos)
+            files_info = files_info + copied_infos
+            if not files_info:
+                raise ValidationError(
+                    "Entry must contain at least one file when using copy_files_from"
+                )
+            # Re-validate combined paths for file-vs-directory prefix collisions
+            validate_unique_entry_file_paths(files_info)
 
         # Resolve and enforce at-most-one primary file (G3-C4)
         _resolve_primary_file_flags(files_info, primary_path)
@@ -461,6 +465,14 @@ class EntryCreateMixin:
                         resolved_cred,
                         mcp_tool_name=mcp_tool_name,
                     )
+                    audit_diff: dict[str, Any] = {
+                        "is_public": entry_is_public,
+                        "team_id": entry_team_id,
+                        "file_count": len(file_records),
+                    }
+                    if copied_from_slug is not None:
+                        audit_diff["copied_from_slug"] = copied_from_slug
+                        audit_diff["copied_file_count"] = copied_file_count
                     record_audit_event(
                         session,
                         entry_id=entry_id,
@@ -472,11 +484,7 @@ class EntryCreateMixin:
                         mcp_tool_name=mcp_tool_name,
                         request_id=request_id,
                         declared_session_ref=declared_session_ref,
-                        diff_summary={
-                            "is_public": entry_is_public,
-                            "team_id": entry_team_id,
-                            "file_count": len(file_records),
-                        },
+                        diff_summary=audit_diff,
                     )
                     session.commit()
 
@@ -537,6 +545,8 @@ class EntryCreateMixin:
                 credential=credential,
                 is_api_key_auth=is_api_key_auth,
                 primary_path=primary_path,
+                copy_files_from=copy_files_from,
+                is_admin=is_admin,
             )
 
         self._update_fts_content(entry_id)
@@ -598,15 +608,9 @@ class EntryCreateMixin:
                     )
             file_responses = [
                 FileResponse(
-                    id=f.id,
-                    path=f.path,
-                    filename=f.filename,
-                    language=f.language,
-                    is_binary=f.is_binary,
-                    is_primary=f.is_primary,
-                    size=f.size,
-                    line_count=f.line_count,
-                    sha256=f.sha256,
+                    id=f.id, path=f.path, filename=f.filename, language=f.language,
+                    is_binary=f.is_binary, is_primary=f.is_primary, size=f.size,
+                    line_count=f.line_count, sha256=f.sha256,
                 )
                 for f in files
             ]
@@ -653,6 +657,8 @@ class EntryCreateMixin:
         credential: Credential | None = None,
         is_api_key_auth: bool = False,
         primary_path: str | None = None,
+        copy_files_from: dict[str, Any] | None = None,
+        is_admin: bool = False,
     ) -> tuple[CreateEntryResponse, bool]:
         """Retry entry creation with slug-N suffix on IntegrityError (TOCTOU protection)."""
         for n in range(2, 100):
@@ -673,6 +679,8 @@ class EntryCreateMixin:
                     credential=credential,
                     is_api_key_auth=is_api_key_auth,
                     primary_path=primary_path,
+                    copy_files_from=copy_files_from,
+                    is_admin=is_admin,
                 )
             except IntegrityError:
                 continue

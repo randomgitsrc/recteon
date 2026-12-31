@@ -16,17 +16,32 @@ export function formatUploadSessionBlock(
   const base = publicUrl.replace(/\/$/, '');
   const apiUploadUrl = session.api_upload_url || `${base}/api/v1/upload-sessions/files`;
   const completeUrl = session.complete_url || `${base}/api/v1/upload-sessions/complete`;
-  return [
+  const lines = [
     `Upload Session (short-lived, single-entry, append-only):`,
     `API Upload URL: ${apiUploadUrl}`,
     `Complete URL: ${completeUrl}`,
     `Upload Token: ${session.upload_token}`,
     `Expires At: ${session.expires_at}`,
     `Max Requests: ${session.max_requests}`,
+  ];
+  if (session.max_file_size_bytes !== undefined && session.max_file_size_bytes !== null) {
+    lines.push(`Max File Size Bytes: ${session.max_file_size_bytes}`);
+  }
+  if (session.max_entry_size_bytes !== undefined && session.max_entry_size_bytes !== null) {
+    lines.push(`Max Entry Size Bytes: ${session.max_entry_size_bytes}`);
+  }
+  if (session.current_entry_size_bytes !== undefined && session.current_entry_size_bytes !== null) {
+    lines.push(`Current Entry Size Bytes: ${session.current_entry_size_bytes}`);
+  }
+  if (session.remaining_entry_size_bytes !== undefined && session.remaining_entry_size_bytes !== null) {
+    lines.push(`Remaining Entry Size Bytes: ${session.remaining_entry_size_bytes}`);
+  }
+  lines.push(
     `Example (zero-dependency curl):`,
     `curl -fsSL -X POST "${apiUploadUrl}" -H "Authorization: Bearer ${session.upload_token}" -F "files=@/path/to/file.png" -F "finalize=true"`,
     `SECURITY: Never print or leak the plaintext Upload Token in user-facing chat messages or reports.`,
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 // contract: G13-W2

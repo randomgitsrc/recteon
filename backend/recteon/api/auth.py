@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -76,19 +77,21 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     config = request.app.state.config
 
     # Check if registration is allowed
-    with Session(engine) as session:
-        user_count = session.exec(select(User)).first()
+    def _check_registration_allowed() -> bool:
+        with Session(engine) as session:
+            user_count = session.exec(select(User)).first()
+            is_first = user_count is None
+            if not is_first and not config.auth.allow_registration:
+                from recteon.exceptions import RecteonError
 
-        # First user exception: always allowed (and will be admin)
-        is_first_user = user_count is None
-        if not is_first_user and not config.auth.allow_registration:
-            from recteon.exceptions import RecteonError
+                class RegistrationDisabledError(RecteonError):
+                    status_code = 403
+                    error_code = "REGISTRATION_DISABLED"
 
-            class RegistrationDisabledError(RecteonError):
-                status_code = 403
-                error_code = "REGISTRATION_DISABLED"
+                raise RegistrationDisabledError("Registration is disabled")
+            return is_first
 
-            raise RegistrationDisabledError("Registration is disabled")
+    is_first_user = await anyio.to_thread.run_sync(_check_registration_allowed)
 
     # Captcha verification (skipped for first user if exempt_first_user=True)
     await enforce_captcha(
@@ -101,27 +104,29 @@ async def register(data: UserRegister, request: Request, response: Response) -> 
     if data.username.lower() in RESERVED_USERNAMES:
         raise RegistrationError("Registration failed. Please try a different username.")
 
-    # Hash password
-    password_hash = hash_password(data.password)
-
-    # Create user (first user is automatically admin) with strictly monotonic non-reusable ID
+    # Hash password & create user (first user is automatically admin) with strictly monotonic ID
     from recteon.database import allocate_monotonic_id
 
-    try:
-        with Session(engine) as session:
-            user = User(
-                id=allocate_monotonic_id(session, "users"),
-                username=data.username,
-                password_hash=password_hash,
-                display_name=data.display_name,
-                is_admin=is_first_user,
-            )
-            session.add(user)
-            session.commit()
-            session.refresh(user)
-    except IntegrityError:
-        # Username already taken - return generic error to prevent enumeration
-        raise RegistrationError("Registration failed. Please try a different username.") from None
+    def _create_user() -> User:
+        password_hash = hash_password(data.password)
+        try:
+            with Session(engine) as session:
+                user = User(
+                    id=allocate_monotonic_id(session, "users"),
+                    username=data.username,
+                    password_hash=password_hash,
+                    display_name=data.display_name,
+                    is_admin=is_first_user,
+                )
+                session.add(user)
+                session.commit()
+                session.refresh(user)
+                return user
+        except IntegrityError:
+            # Username already taken - return generic error to prevent enumeration
+            raise RegistrationError("Registration failed. Please try a different username.") from None
+
+    user = await anyio.to_thread.run_sync(_create_user)
 
     # Generate JWT
     from recteon.auth import _load_or_generate_secret_key
@@ -172,17 +177,19 @@ async def login(data: UserLogin, request: Request, response: Response) -> AuthRe
         is_first_user=False,  # login never exempts
     )
 
-    with Session(engine) as session:
-        user = session.exec(select(User).where(User.username == data.username)).first()
-
-    # Generic error: don't reveal whether username exists or password is wrong
-    if user is None or not user.is_active:
-        raise InvalidCredentialsError("Invalid username or password")
-
     from recteon.auth import verify_password
 
-    if not verify_password(data.password, user.password_hash):
-        raise InvalidCredentialsError("Invalid username or password")
+    def _authenticate_user() -> User:
+        with Session(engine) as session:
+            user = session.exec(select(User).where(User.username == data.username)).first()
+        # Generic error: don't reveal whether username exists or password is wrong
+        if user is None or not user.is_active:
+            raise InvalidCredentialsError("Invalid username or password")
+        if not verify_password(data.password, user.password_hash):
+            raise InvalidCredentialsError("Invalid username or password")
+        return user
+
+    user = await anyio.to_thread.run_sync(_authenticate_user)
 
     # Generate JWT
     from recteon.auth import _load_or_generate_secret_key
@@ -234,8 +241,11 @@ async def get_me(request: Request, user: User = Depends(require_auth)) -> dict[s
 
     cred = getattr(request.state, "credential", None)
     if cred is not None:
-        with Session(request.app.state.engine) as session:
-            introspection = build_credential_introspection(session, cred)
+        def _introspect():
+            with Session(request.app.state.engine) as session:
+                return build_credential_introspection(session, cred)
+
+        introspection = await anyio.to_thread.run_sync(_introspect)
         if introspection is not None:
             payload["credential"] = introspection
     return payload
@@ -248,16 +258,21 @@ async def update_profile(
     current_user: User = Depends(require_trusted_management_auth),
 ) -> UserResponse:
     engine = request.app.state.engine
-    with Session(engine) as session:
-        user = session.get(User, current_user.id)
-        if not user:
-            raise NotFoundError("User not found")
-        if data.display_name is not None:
-            trimmed = data.display_name.strip()
-            user.display_name = trimmed if trimmed else None
-        session.add(user)
-        session.commit()
-        session.refresh(user)
+
+    def _update() -> User:
+        with Session(engine) as session:
+            user = session.get(User, current_user.id)
+            if not user:
+                raise NotFoundError("User not found")
+            if data.display_name is not None:
+                trimmed = data.display_name.strip()
+                user.display_name = trimmed if trimmed else None
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            return user
+
+    user = await anyio.to_thread.run_sync(_update)
     return UserResponse(
         id=user.id,
         username=user.username,
@@ -274,7 +289,9 @@ async def get_my_quota(
     current_user: User = Depends(require_auth),
 ) -> UserQuotaResponse:
     """Return current user tenant quota usage and configured limits."""
-    return request.app.state.entry_service.get_user_quota(current_user.id)
+    return await anyio.to_thread.run_sync(
+        request.app.state.entry_service.get_user_quota, current_user.id
+    )
 
 
 @router.delete("/me", status_code=204)
@@ -285,19 +302,22 @@ async def delete_self(
     engine = request.app.state.engine
     admin_service = request.app.state.admin_service
 
-    if current_user.is_admin:
-        from sqlalchemy import func as sa_func
+    def _delete() -> None:
+        if current_user.is_admin:
+            from sqlalchemy import func as sa_func
 
-        with Session(engine) as s:
-            count = s.exec(
-                select(sa_func.count()).where(
-                    User.is_admin.is_(True), User.is_active.is_(True)
-                )
-            ).one()
-        if count <= 1:
-            raise LastAdminError("Cannot delete the last active admin")
+            with Session(engine) as s:
+                count = s.exec(
+                    select(sa_func.count()).where(
+                        User.is_admin.is_(True), User.is_active.is_(True)
+                    )
+                ).one()
+            if count <= 1:
+                raise LastAdminError("Cannot delete the last active admin")
 
-    admin_service.delete_user(current_user.id, current_user_id=-1)
+        admin_service.delete_user(current_user.id, current_user_id=-1)
+
+    await anyio.to_thread.run_sync(_delete)
 
 
 @router.post("/change-password", status_code=204)
@@ -308,16 +328,19 @@ async def change_password(
 ) -> None:
     engine = request.app.state.engine
 
-    if not verify_password(data.old_password, current_user.password_hash):
-        raise InvalidPasswordError("Old password is incorrect")
+    def _change() -> None:
+        if not verify_password(data.old_password, current_user.password_hash):
+            raise InvalidPasswordError("Old password is incorrect")
 
-    with Session(engine) as session:
-        user = session.get(User, current_user.id)
-        if not user:
-            raise NotFoundError("User not found")
-        user.password_hash = hash_password(data.new_password)
-        session.add(user)
-        session.commit()
+        with Session(engine) as session:
+            user = session.get(User, current_user.id)
+            if not user:
+                raise NotFoundError("User not found")
+            user.password_hash = hash_password(data.new_password)
+            session.add(user)
+            session.commit()
+
+    await anyio.to_thread.run_sync(_change)
 
 
 class TokenIntrospectionRequest(BaseModel):
@@ -369,11 +392,14 @@ async def introspect_oauth_token(
     """Validate a third-party OAuth access token **on behalf of** a trusted first-party caller."""
     from recteon.oauth.store import resolve_access_token
 
-    credential = resolve_access_token(
-        request,
-        data.token,
-        expected_aud=data.expected_audience,
-    )
+    def _introspect():
+        return resolve_access_token(
+            request,
+            data.token,
+            expected_aud=data.expected_audience,
+        )
+
+    credential = await anyio.to_thread.run_sync(_introspect)
     if credential is None or credential.user is None:
         return TokenIntrospectionResponse(active=False)
 
@@ -412,74 +438,77 @@ async def exchange_oauth_token(
     )
     from recteon.security.grant_model import GrantLifecycle, GrantState
 
-    credential = resolve_access_token(
-        request,
-        data.subject_token,
-        expected_aud=data.expected_audience,
-    )
-    if credential is None or credential.user is None or credential.grant_id is None:
-        raise AuthenticationError("Invalid or expired subject token")
+    def _exchange() -> TokenExchangeResponse:
+        credential = resolve_access_token(
+            request,
+            data.subject_token,
+            expected_aud=data.expected_audience,
+        )
+        if credential is None or credential.user is None or credential.grant_id is None:
+            raise AuthenticationError("Invalid or expired subject token")
 
-    granted_scopes = set(_credential_scopes_list(credential.scopes))
-    if data.scope:
-        requested = parse_scopes(data.scope)
-        effective_scopes = sorted(granted_scopes & requested)
-    else:
-        effective_scopes = sorted(granted_scopes)
-    if not effective_scopes:
-        raise AuthenticationError("Subject token has no valid scopes for exchange")
+        granted_scopes = set(_credential_scopes_list(credential.scopes))
+        if data.scope:
+            requested = parse_scopes(data.scope)
+            effective_scopes = sorted(granted_scopes & requested)
+        else:
+            effective_scopes = sorted(granted_scopes)
+        if not effective_scopes:
+            raise AuthenticationError("Subject token has no valid scopes for exchange")
 
-    store = get_oauth_store(request)
-    with Session(store.engine) as session:
-        grant = session.get(OAuthGrant, credential.grant_id)
-        if grant is None:
-            raise AuthenticationError("Associated grant not found")
-        if GrantLifecycle.check(OAuthGrantAdapter(grant)) is not GrantState.ACTIVE:
-            raise AuthenticationError("Associated grant is inactive or revoked")
-        client_id = grant.client_id
-        grant_id = grant.id
-        grant_client_type = grant.client_type
+        store = get_oauth_store(request)
+        with Session(store.engine) as session:
+            grant = session.get(OAuthGrant, credential.grant_id)
+            if grant is None:
+                raise AuthenticationError("Associated grant not found")
+            if GrantLifecycle.check(OAuthGrantAdapter(grant)) is not GrantState.ACTIVE:
+                raise AuthenticationError("Associated grant is inactive or revoked")
+            client_id = grant.client_id
+            grant_id = grant.id
+            grant_client_type = grant.client_type
 
-    scope_str = " ".join(effective_scopes)
-    ttl = min(300, store.access_token_ttl)
-    issuer = derive_issuer(getattr(request.app.state, "config", None), request)
-    downstream_token = store.generate_access_token(
-        client=client_id,
-        user=credential.user,
-        scope=scope_str,
-        expires_in=ttl,
-        issuer=issuer,
-        audience=DEFAULT_ACCESS_AUDIENCE,
-        credential_id=grant_id,
-        client_type=grant_client_type,
-    )
+        scope_str = " ".join(effective_scopes)
+        ttl = min(300, store.access_token_ttl)
+        issuer = derive_issuer(getattr(request.app.state, "config", None), request)
+        downstream_token = store.generate_access_token(
+            client=client_id,
+            user=credential.user,
+            scope=scope_str,
+            expires_in=ttl,
+            issuer=issuer,
+            audience=DEFAULT_ACCESS_AUDIENCE,
+            credential_id=grant_id,
+            client_type=grant_client_type,
+        )
 
-    save_req = SimpleNamespace(
-        user=credential.user,
-        client=SimpleNamespace(get_client_id=lambda: client_id),
-        grant_id=credential.grant_id,
-        parent_token_id=None,
-        resource=None,
-        persist_refresh_token=False,
-    )
-    store.save_token(
-        {
-            "access_token": downstream_token,
-            "token_type": "Bearer",
-            "expires_in": ttl,
-            "scope": scope_str,
-        },
-        save_req,
-    )
+        save_req = SimpleNamespace(
+            user=credential.user,
+            client=SimpleNamespace(get_client_id=lambda: client_id),
+            grant_id=credential.grant_id,
+            parent_token_id=None,
+            resource=None,
+            persist_refresh_token=False,
+        )
+        store.save_token(
+            {
+                "access_token": downstream_token,
+                "token_type": "Bearer",
+                "expires_in": ttl,
+                "scope": scope_str,
+            },
+            save_req,
+        )
 
-    return TokenExchangeResponse(
-        access_token=downstream_token,
-        token_type="Bearer",
-        expires_in=ttl,
-        user_id=int(credential.user.id or 0),
-        username=credential.user.username,
-        scopes=effective_scopes,
-    )
+        return TokenExchangeResponse(
+            access_token=downstream_token,
+            token_type="Bearer",
+            expires_in=ttl,
+            user_id=int(credential.user.id or 0),
+            username=credential.user.username,
+            scopes=effective_scopes,
+        )
+
+    return await anyio.to_thread.run_sync(_exchange)
 
 
 _SUPPORTED_SOCIAL_PROVIDERS = ("github", "google")
@@ -806,12 +835,14 @@ async def social_oauth_callback(
         config.auth,
     )
 
-    user = _provision_or_get_social_user(
-        request.app.state.engine,
-        provider=provider_norm,
-        provider_user_id=identity.get("provider_user_id", ""),
-        raw_username=identity.get("username", ""),
-        display_name=identity.get("display_name"),
+    user = await anyio.to_thread.run_sync(
+        lambda: _provision_or_get_social_user(
+            request.app.state.engine,
+            provider=provider_norm,
+            provider_user_id=identity.get("provider_user_id", ""),
+            raw_username=identity.get("username", ""),
+            display_name=identity.get("display_name"),
+        )
     )
 
     secret_key = _load_or_generate_secret_key(config.auth.secret_key)

@@ -1065,6 +1065,10 @@ class FileInfo(SQLModel):
         default=None,
         description="Number of lines (for text files)",
     )
+    sha256: str | None = Field(
+        default=None,
+        description="SHA-256 hex digest of original file bytes",
+    )
 
 
 class FileResponse(SQLModel):
@@ -1227,7 +1231,9 @@ class RawFileItem(SQLModel):
     path: str | None = None
     language: str | None = None
     is_binary: bool
+    is_primary: bool = False
     size: int
+    line_count: int | None = None
     content: str | None = None
     content_encoding: str | None = None
     file_url: str | None = None
@@ -1241,6 +1247,11 @@ class EntryRawResponse(UtcSerializeMixin):
     summary: str
     tags: list[str]
     created_at: datetime
+    is_public: bool | None = None
+    primary_file: str | None = None
+    origin: dict[str, Any] | None = None
+    file_count: int | None = None
+    total_size_bytes: int | None = None
     files: list[RawFileItem]
     raw_url: str
     team: TeamRef | None = None
@@ -1259,6 +1270,38 @@ class EntryListResponse(SQLModel):
         description="Tri-state: None=owner not specified or 'me' (N/A), "
         "True=username exists in database, "
         "False=username not found",
+    )
+
+
+class CopyFilesFromSpec(SQLModel):
+    """Specification for server-side zero-copy file reuse from an existing entry (G15-T103)."""
+
+    source_slug: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        description="Slug of the source entry to copy files from server-side.",
+    )
+    files: list[str] | None = Field(
+        default=None,
+        description=(
+            "Optional list of relative paths or unambiguous basenames to copy. "
+            "When omitted, copies all files from the source entry (on create, "
+            "paths colliding with newly provided files are skipped so new files override old ones)."
+        ),
+    )
+
+
+class AppendFilesRequest(SQLModel):
+    """JSON request schema for POST /api/v1/entries/{slug}/files (G15-T103)."""
+
+    files: list[FileCreate] | None = Field(
+        default=None,
+        description="Inline UTF-8/base64 files to append (append-only).",
+    )
+    copy_files_from: CopyFilesFromSpec | None = Field(
+        default=None,
+        description="Optional server-side zero-copy file reuse specification.",
     )
 
 
@@ -1284,6 +1327,10 @@ class CreateEntryRequest(SQLModel):
     )
     files: list[FileCreate] = Field(default_factory=list)
     dirs: list[DirCreate] = Field(default_factory=list)
+    copy_files_from: CopyFilesFromSpec | None = Field(
+        default=None,
+        description="Optional server-side zero-copy source entry specification to copy files from.",
+    )
     primary_path: str | None = Field(
         default=None,
         max_length=500,
@@ -1792,6 +1839,10 @@ class UploadSessionCreatedResponse(UtcSerializeMixin):
     request_count: int
     created_at: datetime
     expires_at: datetime
+    max_file_size_bytes: int | None = None
+    max_entry_size_bytes: int | None = None
+    current_entry_size_bytes: int | None = None
+    remaining_entry_size_bytes: int | None = None
 
 
 class UploadSessionMetadataResponse(UtcSerializeMixin):
@@ -1841,6 +1892,95 @@ class UploadSessionCompleteResponse(UtcSerializeMixin):
     entry_slug: str
     status: str
     completed_at: datetime
+
+
+class DownloadSessionStatus(str, Enum):
+    """Lifecycle status of a scoped short-lived read-only download session (G15-T102)."""
+
+    ACTIVE = "active"
+    EXHAUSTED = "exhausted"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+
+
+class DownloadSession(SQLModel, table=True):
+    """Scoped short-lived single-entry read-only download session (G15-T102)."""
+
+    __tablename__ = "download_sessions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    created_by: int | None = Field(default=None, foreign_key="users.id", index=True)
+    credential_id: int | None = Field(default=None)
+    credential_auth_type: str | None = Field(default=None, max_length=32)
+    token_prefix: str = Field(max_length=24, index=True)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    status: str = Field(default=DownloadSessionStatus.ACTIVE.value, max_length=20, index=True)
+    max_requests: int = Field(default=20)
+    request_count: int = Field(default=0)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=False), nullable=False),
+    )
+    last_used_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+    revoked_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+
+
+class CreateDownloadSessionRequest(SQLModel):
+    """Request body for POST /api/v1/entries/{slug}/download-sessions."""
+
+    ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    max_requests: int = Field(default=20, ge=1, le=200)
+
+
+class DownloadSessionCreatedResponse(UtcSerializeMixin):
+    """One-time response when issuing a short-lived read-only download session."""
+
+    session_id: int
+    entry_slug: str
+    token_prefix: str
+    download_token: str
+    file_download_url_template: str
+    archive_download_url: str
+    status: str
+    max_requests: int
+    request_count: int
+    created_at: datetime
+    expires_at: datetime
+
+
+class DownloadSessionMetadataResponse(UtcSerializeMixin):
+    """Non-secret metadata for a download session (never exposes plaintext token)."""
+
+    session_id: int
+    token_prefix: str
+    status: str
+    max_requests: int
+    request_count: int
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
+class DownloadSessionListResponse(SQLModel):
+    """List response for GET /api/v1/entries/{slug}/download-sessions."""
+
+    items: list[DownloadSessionMetadataResponse]
+    total: int
 
 
 CreateEntryResponse.model_rebuild()

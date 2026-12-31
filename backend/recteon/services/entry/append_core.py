@@ -74,6 +74,28 @@ def ensure_entry_appendable(entry: Entry, slug: str) -> None:
             raise ConflictError(f"Cannot append files to expired entry: {slug}")
 
 
+def ensure_no_append_path_conflicts(
+    *,
+    new_files: list[dict[str, Any]],
+    existing_files: list[File],
+) -> None:
+    """Reject appending files whose normalized target path collides with existing entry files (409)."""
+    existing_paths: set[str] = set()
+    for ef in existing_files:
+        eff = (ef.path or ef.filename).strip().replace("\\", "/").lstrip("/")
+        if eff:
+            existing_paths.add(eff)
+    for fi in new_files:
+        eff = (fi.get("path") or fi["filename"]).strip().replace("\\", "/").lstrip("/")
+        if eff in existing_paths:
+            raise ConflictError(f"File path already exists in entry: '{eff}'")
+        for other in existing_paths:
+            if eff.startswith(other + "/") or other.startswith(eff + "/"):
+                raise ConflictError(
+                    f"Conflicting file and directory path in entry: '{other}' conflicts with '{eff}'"
+                )
+
+
 def append_files_in_session(
     *,
     session: Session,
@@ -166,6 +188,13 @@ def append_files_in_session(
             written_disk_paths.append(Path(disk_path))
             sha256_hex = storage.compute_sha256(content)
 
+            line_count = None
+            if content and not is_binary:
+                try:
+                    line_count = content.decode("utf-8").count("\n") + 1
+                except (UnicodeDecodeError, AttributeError):
+                    line_count = None
+
             file_record = File(
                 entry_id=entry_id,
                 path=file_path,
@@ -175,6 +204,7 @@ def append_files_in_session(
                 is_primary=mark_primary,
                 size=len(content),
                 sha256=sha256_hex,
+                line_count=line_count,
             )
             session.add(file_record)
             added_descriptors.append(

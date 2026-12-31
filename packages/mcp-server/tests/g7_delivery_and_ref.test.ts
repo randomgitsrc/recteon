@@ -50,7 +50,9 @@ describe('G7-C1: MCP get_entry trusted-origin auth, share semantics, and cross-i
     const res = await tool.handler({ ref: `${publicUrl}/priv-doc`, include_audit: true }, ctx);
 
     expect(res.isError).toBeFalsy();
-    expect(client.fetchEntryRawAuthenticated).toHaveBeenCalledWith('priv-doc', 'user-secret-token');
+    expect(client.fetchEntryRawAuthenticated).toHaveBeenCalledWith('priv-doc', 'user-secret-token', {
+      metadataOnly: true,
+    });
     expect(client.fetchEntryRaw).not.toHaveBeenCalled();
     expect(client.getEntry).toHaveBeenCalledWith('priv-doc', 'user-secret-token', { includeAudit: true });
     const parsed = JSON.parse(res.content[0].text);
@@ -64,7 +66,9 @@ describe('G7-C1: MCP get_entry trusted-origin auth, share semantics, and cross-i
     const res = await tool.handler({ ref: `${internalUrl}/priv-doc` }, ctx);
 
     expect(res.isError).toBeFalsy();
-    expect(client.fetchEntryRawAuthenticated).toHaveBeenCalledWith('priv-doc', 'user-secret-token');
+    expect(client.fetchEntryRawAuthenticated).toHaveBeenCalledWith('priv-doc', 'user-secret-token', {
+      metadataOnly: true,
+    });
     expect(client.fetchEntryRaw).not.toHaveBeenCalled();
   });
 
@@ -75,7 +79,10 @@ describe('G7-C1: MCP get_entry trusted-origin auth, share semantics, and cross-i
 
     expect(res.isError).toBeFalsy();
     expect(client.fetchEntryRawAuthenticated).not.toHaveBeenCalled();
-    expect(client.fetchEntryRaw).toHaveBeenCalledWith(internalUrl, 'priv-doc', { shareToken: 'tok_abc123' });
+    expect(client.fetchEntryRaw).toHaveBeenCalledWith(internalUrl, 'priv-doc', {
+      shareToken: 'tok_abc123',
+      metadataOnly: true,
+    });
   });
 
   it('never forwards credentials to third-party Recteon instances (cross-instance isolation)', async () => {
@@ -88,6 +95,7 @@ describe('G7-C1: MCP get_entry trusted-origin auth, share semantics, and cross-i
     expect(client.getEntry).not.toHaveBeenCalled();
     expect(client.fetchEntryRaw).toHaveBeenCalledWith('https://third-party.example.org', 'ext-slug', {
       shareToken: undefined,
+      metadataOnly: true,
     });
   });
 });

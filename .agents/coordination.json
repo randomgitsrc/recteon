@@ -4,13 +4,13 @@
   "committed_tx_ids": [],
   "committed_tx_meta": {},
   "conflict_history": [],
-  "fencing_token": 213,
+  "fencing_token": 232,
   "frozen_units": {},
   "goal_commits": {},
   "integration_queue": [],
   "leases": {},
   "max_concurrency": 1,
-  "plan_revision": 8,
+  "plan_revision": 11,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -60,6 +60,27 @@
       "reason": "Remediate T998 convergence audit blockers",
       "recorded_at": "2026-12-26T17:10:21Z",
       "revision": 8
+    },
+    {
+      "goal_id": "G15",
+      "previous_revision": 8,
+      "reason": "Align T103 write_scope and verify_cmd to actual backend append file teams_and_files.py per T001 kickoff review",
+      "recorded_at": "2026-12-31T11:22:02Z",
+      "revision": 9
+    },
+    {
+      "goal_id": "G15",
+      "previous_revision": 9,
+      "reason": "Fix double-escaped PATH quotes in T104 and T105 verify_cmd",
+      "recorded_at": "2026-12-31T11:37:37Z",
+      "revision": 10
+    },
+    {
+      "goal_id": "G15",
+      "previous_revision": 10,
+      "reason": "Fix T105 frontend vue-tsc cwd and append T106 for full-suite backend guards and G15 strict-contracts mapping",
+      "recorded_at": "2026-12-31T11:51:14Z",
+      "revision": 11
     }
   ],
   "resources": {},

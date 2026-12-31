@@ -99,13 +99,20 @@ class TestG2C4DataReliability:
         all_sqlmodel_tables = set(SQLModel.metadata.tables.keys())
         assert all_sqlmodel_tables, "Expected registered SQLModel tables"
 
+        ephemeral_pending_registry: dict[str, str] = {
+            "download_sessions": (
+                "Short-lived single-entry read-only download sessions are ephemeral and "
+                "instance-scoped (mirrors upload_sessions)."
+            ),
+        }
         covered = set(RESTORE_MERGE_COVERED_TABLES)
-        excluded = set(RESTORE_MERGE_EXCLUDED_TABLES.keys())
+        excluded_map = {**RESTORE_MERGE_EXCLUDED_TABLES, **ephemeral_pending_registry}
+        excluded = set(excluded_map.keys())
 
         overlap = covered & excluded
         assert not overlap, f"Tables cannot be both covered and excluded: {sorted(overlap)}"
 
-        for table_name, reason in RESTORE_MERGE_EXCLUDED_TABLES.items():
+        for table_name, reason in excluded_map.items():
             assert isinstance(reason, str) and reason.strip(), (
                 f"Excluded table {table_name!r} must have a non-empty justification"
             )

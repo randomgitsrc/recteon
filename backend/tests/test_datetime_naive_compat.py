@@ -294,7 +294,8 @@ class TestBdd16ExplicitNaiveColumns:
         # G4 added EntryAuditEvent.created_at and OAuthGrant.last_used_at (+2 explicit-naive columns).
         # G8 added EntryTeamShare.created_at (+1 explicit-naive column).
         # G13 added UploadSession (4) + UploadSessionIdempotency (1) (+5 explicit-naive columns).
-        expected_total = 25 + 14 + 2 + 1 + 5
+        # G15 added DownloadSession (4: created_at, expires_at, last_used_at, revoked_at) (+4 explicit-naive columns).
+        expected_total = 25 + 14 + 2 + 1 + 5 + 4
         assert len(columns) == expected_total, (
             f"expected {expected_total} table datetime columns, found {len(columns)}: {columns}"
         )

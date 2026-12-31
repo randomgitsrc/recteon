@@ -3,6 +3,7 @@ import type { ServerConfig } from '../config.js';
 import type { ToolDefinition } from '../types.js';
 import { createEntryTool } from './createEntry.js';
 import { createUploadSessionTool } from './createUploadSession.js';
+import { createDownloadSessionTool } from './createDownloadSession.js';
 import { publishFilesTool } from './publishFiles.js';
 import { appendFilesTool } from './appendFiles.js';
 import { getEntryTool } from './getEntry.js';
@@ -14,8 +15,8 @@ import { listAuditEventsTool } from './listAuditEvents.js';
 
 /**
  * 根据部署模式返回工具集：
- * - local / remote 模式均暴露 create_entry 与 create_upload_session + 通用工具
- * - local 模式额外暴露本地文件工具：publish_files 与 append_files（remote 模式绝不暴露）
+ * - local / remote 模式均暴露 create_entry、create_upload_session、create_download_session、append_files（remote 仅 inline UTF-8/copy_files_from）+ 通用工具
+ * - local 模式额外暴露本地文件工具：publish_files，且 append_files 支持本地 paths（remote 模式绝不暴露 paths）
  */
 function resolveEffectiveOAuthScopes(config: ServerConfig): string[] {
   if (config.oauthScopes && config.oauthScopes.length > 0) {
@@ -37,6 +38,8 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   const common: ToolDefinition[] = [
     createEntryTool(client, config.publicUrl),
     createUploadSessionTool(client, config.publicUrl),
+    createDownloadSessionTool(client, config.publicUrl),
+    appendFilesTool(client, config),
     getEntryTool(client, { recteonUrl: config.recteonUrl, publicUrl: config.publicUrl }),
     listEntriesTool(client),
     ...(allowDelete ? [deleteEntryTool(client)] : []),
@@ -48,7 +51,6 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
   if (config.mode === 'local') {
     return [
       publishFilesTool(client, config),
-      appendFilesTool(client, config),
       ...common,
     ];
   }
@@ -58,6 +60,7 @@ export function createTools(client: RecteonClient, config: ServerConfig): ToolDe
 export {
   createEntryTool,
   createUploadSessionTool,
+  createDownloadSessionTool,
   publishFilesTool,
   appendFilesTool,
   getEntryTool,

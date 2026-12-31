@@ -53,6 +53,11 @@ function normalizeCreateFile(file: {
   };
 }
 
+const copyFilesFromSchema = z.object({
+  source_slug: z.string().min(1).max(64),
+  files: z.array(z.string().min(1)).optional(),
+});
+
 const schema = z.object({
   summary: z.string().min(1),
   files: z.array(z.object({
@@ -61,6 +66,7 @@ const schema = z.object({
     path: z.string().optional(),
     is_primary: z.boolean().optional(),
   })).optional(),
+  copy_files_from: copyFilesFromSchema.optional(),
   request_upload_session: z.boolean().optional(),
   slug: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -73,11 +79,11 @@ const schema = z.object({
   client_ref: z.string().min(1).max(128).optional(),
 }).superRefine((val, ctx) => {
   const count = val.files?.length ?? 0;
-  if (!val.request_upload_session && count < 1) {
+  if (!val.request_upload_session && !val.copy_files_from && count < 1) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['files'],
-      message: 'At least one file is required unless request_upload_session is true',
+      message: 'At least one file is required unless request_upload_session is true or copy_files_from is provided',
     });
   }
 });
@@ -146,6 +152,19 @@ TEAM VISIBILITY:
           required: ['filename', 'content'],
         },
       },
+      copy_files_from: {
+        type: 'object',
+        description: 'Optional server-side zero-copy reuse: copy files from another readable entry without transferring bytes through the MCP server. Allows omitting files.',
+        properties: {
+          source_slug: { type: 'string', description: 'Slug of the source entry to copy files from' },
+          files: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional relative paths or unambiguous filenames to copy (copies all files if omitted)',
+          },
+        },
+        required: ['source_slug'],
+      },
       request_upload_session: {
         type: 'boolean',
         description: 'Optional (default false). Set true to issue a short-lived single-entry upload token for uploading binary files directly from a networked sandbox; also allows files: [] for binary-only entries.',
@@ -185,6 +204,7 @@ TEAM VISIBILITY:
       const entry = await client.createEntry({
         summary: params.summary,
         files: normalizedFiles,
+        ...(params.copy_files_from !== undefined ? { copy_files_from: params.copy_files_from } : {}),
         slug: params.slug,
         tags: params.tags,
         is_public: params.is_public,

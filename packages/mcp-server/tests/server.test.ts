@@ -389,11 +389,12 @@ describe('Streamable HTTP Server', () => {
 
       expect(toolNames).toContain('create_entry');
       expect(toolNames).toContain('create_upload_session');
+      expect(toolNames).toContain('create_download_session');
+      expect(toolNames).toContain('append_files');
       expect(toolNames).toContain('get_entry');
       expect(toolNames).toContain('list_entries');
       expect(toolNames).toContain('delete_entry');
       expect(toolNames).not.toContain('publish_files');
-      expect(toolNames).not.toContain('append_files');
     });
 
     it('should expose correct tools for local mode', async () => {
@@ -406,6 +407,7 @@ describe('Streamable HTTP Server', () => {
       expect(toolNames).toContain('append_files');
       expect(toolNames).toContain('create_entry');
       expect(toolNames).toContain('create_upload_session');
+      expect(toolNames).toContain('create_download_session');
       expect(toolNames).toContain('get_entry');
       expect(toolNames).toContain('list_entries');
       expect(toolNames).toContain('delete_entry');
