@@ -358,8 +358,17 @@ def create_app(
         ):
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
-            if path.startswith("/assets/") and response.status_code == 200:
-                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            if response.status_code == 200:
+                content_type = response.headers.get("content-type", "")
+                if path.startswith("/assets/"):
+                    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+                elif not content_type.startswith("text/html") and (
+                    path.startswith(("/js/", "/css/", "/fonts/", "/vendor/", "/wasm/"))
+                    or path in ("/logo.svg", "/favicon.ico")
+                ):
+                    response.headers["Cache-Control"] = (
+                        "public, max-age=86400, stale-while-revalidate=604800"
+                    )
             if has_share_param or is_slug_display_route:
                 response.headers["Referrer-Policy"] = "no-referrer"
                 response.headers["X-Robots-Tag"] = "noindex, nofollow"
