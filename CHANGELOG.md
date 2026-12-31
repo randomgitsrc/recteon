@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.10] - 2026-12-31
+
+### Fixed
+- **修复 `list_entries` 恒显示 `Files: 0`（`rmqyxb`）及前后端契约对齐**：拆分 `EntryListItemResponse`（显式声明 `file_count: number`、移除不存在的 `files` 数组），`list_entries` 直接读取 `file_count` 并在 `teams` 为空时回退 `[team]`。
+- **修复跨工具 `team_id` / `origin` / `default_team_slug` 契约漂移**：修正 `EntryResponse` / `CreateEntryResponse` / `EntryAuditEvent` 的 `team_id?: number | null`，避免 `create_entry` 将数字 `team_id` 当作 team slug 输出；`publish_files` 增加 `entry.team?.slug` 回退；`get_profile` 补齐 `default_team_slug` schema 声明；`resources.ts` 的 `serializeEntry` 补齐 `teams` 与 `sha256`。
+
+## [0.1.18] - 2026-12-31
+
+### Fixed
+- **对齐 `CreateEntryResponse` 来源与幂等重放契约**：`CreateEntryResponse` 新增 `origin` 字段，在正常创建与 `idempotency_key` 幂等重放路径同步返回 `origin`（幂等重放同时补齐 `team_id` / `team` / `teams`），并补充后端到 MCP 真实 HTTP 契约测试。
+- **前端类型对齐**：修正 `frontend/src/types/index.ts` 中 `EntryAuditEvent.team_id?: number | null` 与后端整型 ID 一致。
+
 ## [mcp-v0.1.9] - 2026-12-30
 
 ### Added
