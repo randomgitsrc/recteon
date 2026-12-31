@@ -223,7 +223,7 @@ TEAM VISIBILITY:
       const teamSlugs = entry.teams?.length
         ? entry.teams.map((t) => t.slug)
         : (params.team_ids?.length ? params.team_ids : []);
-      const effectiveTeam = entry.team_id ?? entry.team?.slug ?? params.team_id;
+      const effectiveTeam = entry.team?.slug ?? params.team_id;
       const teamLine = teamSlugs.length > 0
         ? `\nTeams: ${teamSlugs.join(', ')}`
         : (effectiveTeam ? `\nTeam: ${effectiveTeam}` : '');

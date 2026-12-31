@@ -70,7 +70,7 @@ export interface EntryAuditEvent {
   id: number
   entry_id?: number | null
   entry_slug?: string | null
-  team_id?: string | null
+  team_id?: number | null
   owner_user_id?: number | null
   action: string
   actor_user_id?: number | null

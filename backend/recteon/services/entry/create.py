@@ -35,6 +35,7 @@ from recteon.services.file_service import (
     parse_expires_in,
 )
 from recteon.services.origin_service import (
+    build_entry_origin_payload,
     hydrate_credential,
     record_audit_event,
     resolve_effective_credential_defaults,
@@ -44,6 +45,7 @@ from recteon.services.origin_service import (
 )
 from recteon.services.team_membership import (
     team_membership_exists,
+    visible_entry_team_refs,
 )
 
 from .helpers import (
@@ -407,6 +409,11 @@ class EntryCreateMixin:
                 entry_is_public = entry.is_public
                 entry_owner_id = entry.owner_id
                 entry_created_at = entry.created_at
+                origin_payload = (
+                    build_entry_origin_payload(entry)
+                    if (resolved_cred is not None or safe_declared is not None)
+                    else None
+                )
 
                 # Write files to disk + create File records
                 file_records = []
@@ -546,6 +553,7 @@ class EntryCreateMixin:
             team_id=entry_team_id,
             team=resolved_team_refs[0] if resolved_team_refs else None,
             teams=resolved_team_refs,
+            origin=origin_payload,
         ), False
 
 
@@ -602,6 +610,18 @@ class EntryCreateMixin:
                 )
                 for f in files
             ]
+            team_refs = visible_entry_team_refs(
+                session,
+                entry,
+                effective_user_id,
+                is_global_api_key=(effective_user_id is None),
+            )
+            has_origin = bool(
+                entry.created_by_snapshot
+                or entry.created_by_auth_type
+                or entry.created_by_credential_id is not None
+                or entry.declared_context
+            )
             return CreateEntryResponse(
                 id=entry.id,
                 slug=entry.slug,
@@ -611,6 +631,10 @@ class EntryCreateMixin:
                 expires_at=entry.expires_at,
                 created_at=entry.created_at,
                 files=file_responses,
+                team_id=entry.team_id,
+                team=team_refs[0] if team_refs else None,
+                teams=team_refs,
+                origin=build_entry_origin_payload(entry) if has_origin else None,
             )
 
     def _retry_with_slug_suffix(

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { RecteonClient } from '../client.js';
-import type { OriginSummary, SessionContext, ToolDefinition, ToolResult } from '../types.js';
+import type { SessionContext, ToolDefinition, ToolResult } from '../types.js';
 import { formatOriginLabel, translateError } from './utils.js';
 
 const schema = z.object({
@@ -99,12 +99,12 @@ export const listEntriesTool = (client: RecteonClient): ToolDefinition => ({
 
       const entries = result.items
         .map((e, i) => {
-          const fileCount = e.files?.length ?? 0;
-          const originObj = e.origin && 'created_by' in e.origin
-            ? e.origin.created_by
-            : (e.origin as OriginSummary | null | undefined);
-          const originLabel = formatOriginLabel(originObj);
-          const teamsSuffix = e.teams?.length ? ` | Teams: ${e.teams.map((t) => t.slug).join(', ')}` : '';
+          const fileCount = typeof e.file_count === 'number' ? e.file_count : 0;
+          const originLabel = formatOriginLabel(e.origin);
+          const teamSlugs = e.teams?.length
+            ? e.teams.map((t) => t.slug)
+            : (e.team ? [e.team.slug] : []);
+          const teamsSuffix = teamSlugs.length ? ` | Teams: ${teamSlugs.join(', ')}` : '';
           return `${i + 1}. ${e.summary} (${e.slug})\n   Files: ${fileCount} | Tags: ${e.tags?.join(', ') || 'none'} | ${e.is_public ? 'public' : 'private'}${teamsSuffix} | Origin: ${originLabel}`;
         })
         .join('\n\n');

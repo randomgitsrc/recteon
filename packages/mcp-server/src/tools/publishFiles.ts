@@ -230,7 +230,9 @@ Namespace: use X-Recteon-Namespace header when Agent runs in a container with pa
       text += `\nVisibility: ${entry.is_public ? 'public' : 'private'}`;
       const publishedTeams = entry.teams?.length
         ? entry.teams.map((t) => t.slug)
-        : (params.team_ids?.length ? params.team_ids : []);
+        : (params.team_ids?.length
+          ? params.team_ids
+          : (entry.team?.slug ? [entry.team.slug] : (params.team_id ? [params.team_id] : [])));
       if (publishedTeams.length > 0) {
         text += `\nTeams: ${publishedTeams.join(', ')}`;
       }

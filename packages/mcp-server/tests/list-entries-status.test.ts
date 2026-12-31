@@ -39,7 +39,7 @@ describe('BDD-M1: list_entries default behavior (no status param)', () => {
       http.get('http://localhost:8080/api/v1/entries', ({ request }) => {
         capturedUrl = request.url
         return mockListResponse([
-          { id: 1, slug: 'active-1', summary: 'Active 1', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
+          { id: 1, slug: 'active-1', summary: 'Active 1', tags: [], file_count: 2, created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
         ])
       })
     )
@@ -60,8 +60,8 @@ describe('BDD-M1: list_entries default behavior (no status param)', () => {
         // Server should only return active when no status param
         expect(url.searchParams.has('status')).toBe(false)
         return mockListResponse([
-          { id: 1, slug: 'entry-a', summary: 'Item A', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
-          { id: 2, slug: 'entry-b', summary: 'Item B', tags: [], files: [], created_at: '2026-01-02T00:00:00Z', expires_at: null, is_public: false },
+          { id: 1, slug: 'entry-a', summary: 'Item A', tags: [], file_count: 2, created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
+          { id: 2, slug: 'entry-b', summary: 'Item B', tags: [], file_count: 2, created_at: '2026-01-02T00:00:00Z', expires_at: null, is_public: false },
         ])
       })
     )
@@ -86,7 +86,7 @@ describe('BDD-M2: list_entries with status parameter', () => {
       http.get('http://localhost:8080/api/v1/entries', ({ request }) => {
         capturedUrl = request.url
         return mockListResponse([
-          { id: 1, slug: 'archived-1', summary: 'Archived Entry', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
+          { id: 1, slug: 'archived-1', summary: 'Archived Entry', tags: [], file_count: 2, created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
         ])
       })
     )
@@ -107,7 +107,7 @@ describe('BDD-M2: list_entries with status parameter', () => {
       http.get('http://localhost:8080/api/v1/entries', ({ request }) => {
         capturedUrl = request.url
         return mockListResponse([
-          { id: 1, slug: 'active-1', summary: 'Active Entry', tags: [], files: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
+          { id: 1, slug: 'active-1', summary: 'Active Entry', tags: [], file_count: 2, created_at: '2026-01-01T00:00:00Z', expires_at: null, is_public: true },
         ])
       })
     )
