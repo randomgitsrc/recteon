@@ -6,6 +6,7 @@ from __future__ import annotations
 # contract: V518-C2
 import ctypes
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -14,12 +15,23 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import config_policy
+try:
+    from . import config_policy
+except ImportError:  # pragma: no cover
+    _cp_spec = importlib.util.spec_from_file_location(
+        "forge_lib_config_policy",
+        Path(__file__).resolve().with_name("config_policy.py"),
+    )
+    if _cp_spec is None or _cp_spec.loader is None:
+        raise
+    config_policy = importlib.util.module_from_spec(_cp_spec)
+    _cp_spec.loader.exec_module(config_policy)
 
 # Full CSI ANSI escape sequence pattern (colors, cursor movement, line erase, etc.)
 ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -1250,7 +1262,31 @@ def validate_structured_evidence_contract(
 ) -> str | None:
     """Validate OBSERVED/PASS against structured evidence schema and obligation contract (no prose regex matching)."""
     req_ev = obligation.get("required_evidence")
-    req_ev_dict = req_ev if isinstance(req_ev, dict) else {}
+    ev_contract = obligation.get("evidence_contract")
+    req_ev_dict: dict[str, Any] = {}
+    if isinstance(req_ev, dict):
+        req_ev_dict.update(req_ev)
+    if isinstance(ev_contract, dict):
+        for ck, cv in ev_contract.items():
+            if ck == "required_keys" and isinstance(cv, list):
+                existing_rk = req_ev_dict.get("required_keys")
+                merged_rk: list[str] = []
+                for src_list in (existing_rk if isinstance(existing_rk, list) else [], cv):
+                    for item in src_list:
+                        s_item = str(item)
+                        if s_item not in merged_rk:
+                            merged_rk.append(s_item)
+                req_ev_dict["required_keys"] = merged_rk
+            elif ck not in req_ev_dict or req_ev_dict[ck] in (None, "", [], {}):
+                req_ev_dict[ck] = cv
+    ev_format = str(req_ev_dict.get("format") or "").strip().lower()
+    require_json_artifact = bool(
+        req_ev_dict.get("require_structured_artifact") is True or ev_format == "json"
+    )
+    has_required_keys = isinstance(req_ev_dict.get("required_keys"), list) and len(req_ev_dict["required_keys"]) > 0
+    has_structured_contract = bool(req_ev_dict) and (
+        require_json_artifact or has_required_keys or bool(req_ev_dict.get("min_distinct_harnesses"))
+    )
 
     art_rel = str(result.get("artifact") or "").strip()
     if not art_rel:
@@ -1260,13 +1296,19 @@ def validate_structured_evidence_contract(
     try:
         art_path.relative_to(repo_root.resolve())
     except ValueError:
-        return None
+        return "evidence artifact path escapes repository root" if has_structured_contract else None
     if not art_path.is_file():
-        return None
+        return f"cited evidence artifact {art_rel!r} does not exist" if has_structured_contract else None
 
     suffix = art_path.suffix.lower()
-    if req_ev_dict.get("require_structured_artifact") is True and suffix != ".json":
+    if require_json_artifact and suffix != ".json":
         return f"obligation requires structured JSON evidence artifact, got {art_rel!r}"
+
+    if has_structured_contract and art_path.name.startswith("verify-"):
+        return (
+            f"obligation requires structured obligation evidence artifact, "
+            f"cannot substitute verify receipt proxy {art_rel!r}"
+        )
 
     if suffix != ".json" or art_path.name.startswith("verify-"):
         return None
@@ -1277,6 +1319,8 @@ def validate_structured_evidence_contract(
         return f"cited JSON artifact {art_rel} is unreadable/invalid JSON: {exc}"
     if not isinstance(doc, dict):
         return f"cited JSON artifact {art_rel} must be a JSON object"
+    if not doc and req_ev_dict:
+        return f"cited JSON artifact {art_rel} is empty ({{}}), cannot satisfy structured evidence contract"
 
     for key in _STRUCTURED_STATE_KEYS:
         val = doc.get(key)
@@ -1290,6 +1334,15 @@ def validate_structured_evidence_contract(
             if isinstance(val, str) and val.strip().upper() in _NON_PASS_STRUCTURED_STATES:
                 return f"cited artifact {art_rel} declares summary.{key}={val!r}, which contradicts OBSERVED/PASS"
 
+    _FALSE_COMPLETION_BOOL_KEYS = frozenset({
+        "completed",
+        "passed",
+        "all_passed",
+        "verified",
+        "reviewer_ran",
+        "independent_review_ran",
+    })
+
     def _failing_rc_signals(obj: Any, prefix: str = "") -> list[str]:
         bad: list[str] = []
         if isinstance(obj, dict):
@@ -1298,7 +1351,10 @@ def validate_structured_evidence_contract(
             for k, v in obj.items():
                 ks = str(k)
                 p = f"{prefix}.{ks}" if prefix else ks
-                if isinstance(v, int) and not isinstance(v, bool):
+                if isinstance(v, bool):
+                    if ks in _FALSE_COMPLETION_BOOL_KEYS and v is False:
+                        bad.append(f"{p}=false")
+                elif isinstance(v, int):
                     if (ks.endswith("_rc") or ks in {"exit_code", "returncode", "rc"}) and v != 0:
                         bad.append(f"{p}={v}")
                     elif ks == "failed" and v > 0:
@@ -1314,7 +1370,20 @@ def validate_structured_evidence_contract(
     if req_ev_dict and expected_candidate_sha and (ev_cand is None or not str(ev_cand).strip()):
         return f"cited artifact {art_rel} missing required candidate_sha (expected {expected_candidate_sha!r})"
     if ev_cand is not None and str(ev_cand).strip() != expected_candidate_sha:
-        return f"cited artifact {art_rel} candidate_sha={ev_cand!r} != release candidate {expected_candidate_sha!r}"
+        ev_cand_s = str(ev_cand).strip()
+        tree_equivalent = False
+        if expected_candidate_sha and ev_cand_s and re.fullmatch(r"[0-9a-f]{7,40}", ev_cand_s):
+            try:
+                from . import auto_exec as _auto_exec
+                expected_tree = _auto_exec.compute_product_tree_digest(repo_root, ref=expected_candidate_sha)
+                ev_tree = _auto_exec.compute_product_tree_digest(repo_root, ref=ev_cand_s)
+                doc_tree = str(doc.get("product_tree_digest") or "").strip()
+                if expected_tree and ev_tree == expected_tree and (not doc_tree or doc_tree == expected_tree):
+                    tree_equivalent = True
+            except Exception:
+                tree_equivalent = False
+        if not tree_equivalent:
+            return f"cited artifact {art_rel} candidate_sha={ev_cand!r} != release candidate {expected_candidate_sha!r}"
 
     # Reject any structured JSON claiming PASS when nested/top-level required exit codes are non-zero.
     top_claims_pass = any(
@@ -1364,6 +1433,12 @@ def validate_structured_evidence_contract(
     return None
 
 
+_OBSERVATION_CONTRADICTION_RE = re.compile(
+    r"(?:\b(?:never\s+ran|did\s+not\s+run|not\s+executed|not\s+completed|remained\s+todo|stayed\s+todo|was\s+not\s+reviewed|reviewer\s+(?:never|did\s+not)\s+run)\b|未完成|未运行|未执行|未审查|停留在\s*TODO|尚未完成)",
+    re.IGNORECASE,
+)
+
+
 def validate_release_result_evidence(
     repo_root: Path,
     obligation_id: str,
@@ -1372,10 +1447,36 @@ def validate_release_result_evidence(
     *,
     expected_candidate_sha: str,
     shared_non_json_counts: dict[str, int],
+    expected_goal_id: str = "",
 ) -> list[str]:
     """Check structured evidence contracts and reject unattributed shared non-JSON rubber-stamp logs."""
     prefix = f"release: {obligation_id}"
     errs: list[str] = []
+    obs_text = str(result.get("observation") or "")
+    m_contra = _OBSERVATION_CONTRADICTION_RE.search(obs_text)
+    if m_contra:
+        errs.append(
+            f"{prefix}: observation contradicts OBSERVED/PASS ({m_contra.group(0)!r})"
+        )
+    art_rel_check = str(result.get("artifact") or "").strip()
+    if art_rel_check and Path(art_rel_check).suffix.lower() == ".json":
+        art_p_check = (repo_root / art_rel_check).resolve()
+        if art_p_check.is_file() and not art_p_check.is_symlink():
+            try:
+                art_doc_check = json.loads(art_p_check.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                art_doc_check = None
+            if isinstance(art_doc_check, dict):
+                ev_gid = str(art_doc_check.get("goal_id") or "").strip()
+                if expected_goal_id and ev_gid and ev_gid != expected_goal_id:
+                    errs.append(
+                        f"{prefix}: cited artifact {art_rel_check} goal_id={ev_gid!r} != {expected_goal_id!r}"
+                    )
+                ev_oid = str(art_doc_check.get("obligation_id") or "").strip()
+                if ev_oid and ev_oid != obligation_id:
+                    errs.append(
+                        f"{prefix}: cited artifact {art_rel_check} obligation_id={ev_oid!r} != {obligation_id!r}"
+                    )
     contract_err = validate_structured_evidence_contract(
         repo_root, obligation, result, expected_candidate_sha=expected_candidate_sha
     )
@@ -1414,3 +1515,384 @@ def validate_release_result_evidence(
                 f"does not record an explicit entry for {obligation_id} and no dedicated structured JSON proof is attached"
             )
     return errs
+
+
+def _extract_native_session_id(harness: str, stdout_text: str) -> str | None:
+    """Extract a native CLI session/thread ID from JSON or JSONL stdout (U6M8-C3)."""
+    text = (stdout_text or "").strip()
+    if not text:
+        return None
+    h = str(harness or "").strip().lower()
+
+    def _from_obj(obj: Any) -> str | None:
+        if not isinstance(obj, dict):
+            return None
+        if h == "codex":
+            for key in ("thread_id", "session_id"):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+            for nest in ("thread", "session"):
+                sub = obj.get(nest)
+                if isinstance(sub, dict):
+                    for key in ("id", "thread_id", "session_id"):
+                        val = sub.get(key)
+                        if isinstance(val, str) and val.strip():
+                            return val.strip()
+        elif h == "claude":
+            val = obj.get("session_id")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        elif h == "opencode":
+            for key in ("sessionID", "session_id"):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+            part = obj.get("part")
+            if isinstance(part, dict):
+                for key in ("sessionID", "session_id"):
+                    val = part.get(key)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+        else:
+            for key in ("session_id", "thread_id", "sessionID"):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+        return None
+
+    # Parse full JSON document first (e.g. claude --output-format json)
+    try:
+        full_obj = json.loads(text)
+        found = _from_obj(full_obj)
+        if found:
+            return found
+    except ValueError:
+        pass
+
+    # Fallback to JSONL event stream (e.g. codex --json, opencode --format json)
+    last_found: str | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        found = _from_obj(obj)
+        if found:
+            last_found = found
+    return last_found
+
+
+def _codex_sandbox_mode_for_slice(
+    mode: str,
+    task_id: str = "",
+    write_scope: list[str] | tuple[str, ...] | None = None,
+) -> str:
+    """Return conservative Codex sandbox mode for a slice role (W529-C1)."""
+    tid = str(task_id or "").strip().upper()
+    m = str(mode or "").strip().upper()
+    if m == "REVIEW" or "AUDIT" in m or tid == "T999":
+        return "read-only"
+    if tid in {"T001", "T998"}:
+        if m in {"IMPLEMENT", "REWORK"} and write_scope and any(str(p).strip() for p in write_scope):
+            return "workspace-write"
+        return "read-only"
+    if m in {"IMPLEMENT", "REWORK"}:
+        return "workspace-write"
+    return "read-only"
+
+
+def _extract_json_object_from_text(text: str) -> dict[str, Any] | None:
+    """Extract a JSON object (dict) from raw JSON, a fenced ```json block, or the last top-level {...} object."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        obj = json.loads(raw)
+        if isinstance(obj, dict):
+            return obj
+    except ValueError:
+        pass
+    fenced_matches = re.findall(r"```(?:json)?\s*(.*?)\s*```", raw, flags=re.IGNORECASE | re.DOTALL)
+    for block in reversed(fenced_matches):
+        try:
+            obj = json.loads(block.strip())
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            continue
+    decoder = json.JSONDecoder()
+    last_dict: dict[str, Any] | None = None
+    idx = 0
+    while idx < len(raw):
+        brace = raw.find("{", idx)
+        if brace < 0:
+            break
+        try:
+            obj, end_idx = decoder.raw_decode(raw, brace)
+            if isinstance(obj, dict):
+                last_dict = obj
+            idx = max(brace + 1, end_idx)
+        except ValueError:
+            idx = brace + 1
+    return last_dict
+
+
+def _build_harness_argv(
+    harness: str,
+    harness_cmd: str,
+    prompt: str,
+    *,
+    session_reuse: bool = False,
+    native_session_id: str | None = None,
+    cwd: Path | None = None,
+    sandbox_mode: str | None = None,
+    ephemeral: bool = False,
+    output_last_message: Path | None = None,
+) -> list[str] | str:
+    if harness_cmd.strip():
+        if is_windows():
+            return harness_cmd
+        return build_shell_argv(harness_cmd)
+    h = harness.strip().lower()
+    sid = str(native_session_id or "").strip() or None
+    if h == "codex":
+        cd_args = ["-C", str(cwd)] if cwd is not None else []
+        if session_reuse and sid:
+            # `codex exec resume` does not accept `-s`/`--sandbox`; never pass `--ephemeral` on resume.
+            return ["codex", "exec", *cd_args, "resume", sid, "--json", prompt]
+        extra_flags: list[str] = []
+        if sandbox_mode:
+            extra_flags.extend(["-s", sandbox_mode])
+        if ephemeral:
+            extra_flags.append("--ephemeral")
+        if output_last_message is not None:
+            extra_flags.extend(["-o", str(output_last_message)])
+        if session_reuse:
+            return ["codex", "exec", *cd_args, *extra_flags, "--json", prompt]
+        return ["codex", "exec", *cd_args, *extra_flags, prompt]
+    if h == "claude":
+        if session_reuse and sid:
+            return ["claude", "-p", "--resume", sid, "--output-format", "json", prompt]
+        if session_reuse:
+            return ["claude", "-p", "--output-format", "json", prompt]
+        return ["claude", "-p", prompt]
+    if h == "opencode":
+        if session_reuse and sid:
+            return ["opencode", "run", "--session", sid, "--format", "json", prompt]
+        if session_reuse:
+            return ["opencode", "run", "--format", "json", prompt]
+        return ["opencode", "run", prompt]
+    raise ValueError(f"Cannot build argv for harness '{harness}' without FORGE_HARNESS_CMD")
+
+
+_ALLOWED_BASE_ENV_KEYS = frozenset({
+    "PATH",
+    "LANG",
+    "TERM",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "WINDIR",
+    "NO_COLOR",
+    "FORCE_COLOR",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "VIRTUAL_ENV",
+    "PYTHONPATH",
+})
+
+_ALLOWED_PROVIDER_API_KEY_ENV_KEYS = frozenset({
+    "OPENAI_API_KEY",
+    "XROUTER_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "OLLAMA_HOST",
+})
+
+_HARNESS_NON_CREDENTIAL_CONFIG_PATHS = (
+    (".codex", "config.toml"),
+    (".claude", "settings.json"),
+    (".config", "opencode", "opencode.json"),
+)
+
+_HARNESS_AUTH_CONFIG_PATHS = (
+    (".codex", "auth.json"),
+)
+
+
+def _session_worker_home_tag(repo_root: Path, goal_id: str, task_id: str, role: str) -> str:
+    """Return a deterministic safe directory tag for a persisted same-role session worker HOME."""
+    def _clean(val: str) -> str:
+        cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", str(val or "").strip()).strip("-.")
+        return cleaned or "default"
+
+    repo_tag = _clean(repo_root.name)[:24]
+    goal_tag = _clean(goal_id)[:24]
+    task_tag = _clean(task_id)[:24]
+    role_tag = _clean(role).lower()[:24]
+    return f"worker-session-{repo_tag}-{goal_tag}-{role_tag}-{task_tag}"
+
+
+def _alloc_isolated_worker_home(repo_root: Path, tag: str) -> Path:
+    """Allocate a per-slice isolated HOME outside system /tmp when possible (avoids CLI /tmp helper-binary blocks)."""
+    real_home = Path.home()
+    tmp_prefix = str(Path(tempfile.gettempdir()).resolve())
+    cand_base = real_home / ".cache" / "forge-worker-homes"
+    try:
+        cand_base_res = str(cand_base.resolve())
+        if not cand_base_res.startswith(tmp_prefix) and os.access(real_home, os.W_OK):
+            target = cand_base / tag
+            target.mkdir(parents=True, exist_ok=True)
+            return target
+    except OSError:
+        pass
+    target = repo_root / ".tmp" / tag
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def build_isolated_worker_env(
+    base_env: dict[str, str],
+    *,
+    isolated_home: Path | None = None,
+    strip_driver_credentials: bool = True,
+    copy_auth: bool = False,
+    extra_allowlist: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
+) -> dict[str, str]:
+    """Construct a least-privilege worker environment via an explicit allowlist."""
+    del strip_driver_credentials  # Kept for call-site compatibility; allowlist always excludes Driver/unknown secrets.
+    extra = {str(k) for k in (extra_allowlist or ()) if str(k)}
+    worker_env: dict[str, str] = {}
+    for key, val in base_env.items():
+        if key == "CODEX_HOME" or key == "GH_TOKEN" or key == "GITHUB_TOKEN" or key.startswith("FORGE_DRIVER_"):
+            continue
+        if (
+            key in _ALLOWED_BASE_ENV_KEYS
+            or key.startswith("LC_")
+            or key in _ALLOWED_PROVIDER_API_KEY_ENV_KEYS
+            or key in extra
+        ):
+            worker_env[key] = val
+    if isolated_home is not None:
+        real_home = Path(base_env.get("HOME", "")).expanduser() if base_env.get("HOME") else Path.home()
+        isolated_home.mkdir(parents=True, exist_ok=True)
+        config_paths = list(_HARNESS_NON_CREDENTIAL_CONFIG_PATHS)
+        if copy_auth:
+            config_paths.extend(_HARNESS_AUTH_CONFIG_PATHS)
+        for rel_parts in config_paths:
+            src = real_home.joinpath(*rel_parts)
+            if src.is_file():
+                dst = isolated_home.joinpath(*rel_parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    shutil.copy2(src, dst)
+                except OSError:
+                    pass
+        codex_home = isolated_home / ".codex"
+        codex_home.mkdir(parents=True, exist_ok=True)
+        worker_env["HOME"] = str(isolated_home)
+        worker_env["CODEX_HOME"] = str(codex_home)
+        worker_env["XDG_CONFIG_HOME"] = str(isolated_home / ".config")
+        worker_env["XDG_CACHE_HOME"] = str(isolated_home / ".cache")
+        worker_env["NPM_CONFIG_CACHE"] = str(isolated_home / ".npm-cache")
+        worker_env["PIP_CACHE_DIR"] = str(isolated_home / ".pip-cache")
+        worker_env["FORGE_ISOLATED_HOME"] = str(isolated_home)
+    return worker_env
+
+
+_VERIFY_ENV_VOLATILE_KEYS = frozenset({
+    "_",
+    "SHLVL",
+    "OLDPWD",
+    "PWD",
+    "TERM_SESSION_ID",
+    "WINDOWID",
+    "STY",
+    "TMUX",
+    "TMUX_PANE",
+    "SSH_TTY",
+    "GPG_TTY",
+    "LINES",
+    "COLUMNS",
+    "FORGE_OWNER",
+    "FORGE_EPOCH",
+    "FORGE_LEASE_EPOCH",
+    "FORGE_FENCING_TOKEN",
+    "FORGE_TASK_ID",
+    "FORGE_GOAL_ID",
+    "FORGE_BASE_SHA",
+    "FORGE_RESULT_FILE",
+    "FORGE_PROMPT_FILE",
+    "FORGE_EXECUTION_CONTRACT_FILE",
+    "FORGE_WORKER_PROMPT_FILE",
+    "FORGE_FORCE_VERIFY",
+})
+
+
+def compute_verify_env_fingerprint(repo_root: Path) -> str:
+    """Compute a conservative, stack-neutral, credential-safe environment fingerprint.
+
+    Hashes the full normalized process environment (excluding only volatile shell
+    and Forge invocation-envelope metadata) plus runtime/prefix metadata so any
+    project-defined env var change (e.g. APP_MODE, NODE_ENV, RUSTFLAGS, feature
+    flags) invalidates same-task verification reuse without hardcoding any
+    language/framework or leaking env keys/values into receipts or logs.
+    """
+    import platform
+
+    env_hasher = hashlib.sha256()
+    for k in sorted(os.environ.keys()):
+        if k in _VERIFY_ENV_VOLATILE_KEYS or k.startswith("FORGE_SESSION_"):
+            continue
+        v = os.environ.get(k, "")
+        env_hasher.update(k.encode("utf-8", errors="replace"))
+        env_hasher.update(b"\0")
+        env_hasher.update(v.encode("utf-8", errors="replace"))
+        env_hasher.update(b"\0")
+
+    prefix_mtimes: dict[str, int] = {}
+    for label, raw_dir in (
+        ("sys_prefix", str(sys.prefix or "")),
+        ("virtual_env", os.environ.get("VIRTUAL_ENV", "")),
+    ):
+        if raw_dir:
+            try:
+                st = Path(raw_dir).stat()
+                prefix_mtimes[label] = int(st.st_mtime_ns)
+            except OSError:
+                pass
+
+    payload = {
+        "schema_version": 2,
+        "platform": sys.platform,
+        "machine": platform.machine().lower(),
+        "python_ver": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "python_exec": str(sys.executable or ""),
+        "env_sha256": env_hasher.hexdigest(),
+        "prefix_mtimes": prefix_mtimes,
+        "repo_root": str(repo_root.resolve()),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
