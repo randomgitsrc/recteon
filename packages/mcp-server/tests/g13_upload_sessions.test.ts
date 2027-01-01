@@ -40,12 +40,15 @@ describe('G13-W2: MCP create_entry & create_upload_session', () => {
     vi.restoreAllMocks();
   });
 
-  it('registers create_upload_session in remote mode and keeps update_entry absent', () => {
+  it('registers create_upload_session and G16 update_entry in remote mode without local_path', () => {
     const client = new RecteonClient({ baseUrl: BASE_URL });
     const tools = createTools(client, BASE_URL, { mode: 'remote' });
     const names = tools.map((t) => t.name);
     expect(names).toContain('create_upload_session');
-    expect(names).not.toContain('update_entry');
+    expect(names).toContain('update_entry');
+    const updateTool = tools.find((t) => t.name === 'update_entry')!;
+    const upsertsSchema = ((updateTool.inputSchema as { properties?: Record<string, any> }).properties?.upserts?.items?.properties) ?? {};
+    expect(upsertsSchema).not.toHaveProperty('local_path');
   });
 
   it('create_entry rejects empty files when request_upload_session is false/omitted', async () => {

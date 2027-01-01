@@ -237,12 +237,15 @@ describe('G12-C4: Honest delivery contract in create_entry', () => {
     expect(text).toContain('Add Files URL: https://hub.recteon.com/honest-slug?action=upload');
   });
 
-  it('does not register an update_entry tool in createTools', async () => {
+  it('registers G16 versioned update_entry alongside create_entry in createTools', async () => {
     const { createTools } = await import('../src/tools/index.js');
     const client = makeMockClient();
     const tools = createTools(client, makeConfig());
     const names = tools.map((t) => t.name);
-    expect(names).not.toContain('update_entry');
     expect(names).toContain('create_entry');
+    expect(names).toContain('update_entry');
+    const updateTool = tools.find((t) => t.name === 'update_entry')!;
+    const props = (updateTool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+    expect(props).toHaveProperty('base_version');
   });
 });

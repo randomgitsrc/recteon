@@ -58,7 +58,7 @@ from recteon.oauth.store import (
 )
 from recteon.oauth.wellknown import wellknown_router
 from recteon.security.credential_limit import (
-    ALL_SCOPES,
+    GRANTABLE_SCOPES,
     require_trusted_management_auth,
 )
 from recteon.timefmt import utc_iso_z
@@ -145,7 +145,7 @@ def _allowed_config_scopes(request: Request) -> frozenset[str]:
     config = getattr(request.app.state, "config", None)
     oauth_cfg = getattr(config, "oauth", None)
     configured = getattr(oauth_cfg, "allowed_scopes", None) or ["read", "write"]
-    return frozenset(str(scope) for scope in configured) & ALL_SCOPES
+    return frozenset(str(scope) for scope in configured) & GRANTABLE_SCOPES
 
 
 def _allow_public_clients(request: Request) -> bool:

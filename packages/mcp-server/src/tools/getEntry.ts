@@ -8,6 +8,7 @@ import type {
   EntryAuditEvent,
   EntryOrigin,
   EntryRawResponse,
+  ListRevisionsResponse,
   OriginSummary,
   RawFileItem,
   SessionContext,
@@ -24,6 +25,8 @@ const schema = z.object({
   start_line: z.number().int().min(1).optional(),
   end_line: z.number().int().min(1).optional(),
   include_audit: z.boolean().optional(),
+  version: z.number().int().min(1).optional(),
+  include_history: z.boolean().optional(),
 }).superRefine((val, ctx) => {
   if (val.start_line !== undefined && val.end_line !== undefined && val.end_line < val.start_line) {
     ctx.addIssue({
@@ -65,6 +68,8 @@ interface DeliveryContext {
   visibility?: 'public' | 'private';
   primaryFile?: string | null;
   fileIdByCanonicalPath: Map<string, number>;
+  resolvedVersion?: number | null;
+  isHistorical?: boolean;
 }
 
 interface GetEntryOutput {
@@ -86,6 +91,14 @@ interface GetEntryOutput {
   primary_file?: string | null;
   visibility?: 'public' | 'private';
   auth_required?: boolean;
+  entry_uid?: string | null;
+  head_version?: number;
+  resolved_version?: number | null;
+  is_historical?: boolean;
+  audience_generation?: number;
+  team_history_start_version?: number;
+  pinned_url?: string | null;
+  history?: ListRevisionsResponse;
   origin?: {
     created_by: string;
     updated_by: string;
@@ -327,13 +340,13 @@ export const getEntryTool = (
   };
   return {
     name: 'get_entry',
-    description: 'Get details of a Recteon entry from a page/raw/share URL or bare slug. Supports progressive consumption (mode: auto/manifest/preview) and single-file line slicing (start_line/end_line).',
+    description: 'Get details of a Recteon entry from a page/raw/share/pinned (/r/{entry_uid}/{n}) URL or bare slug. Supports progressive consumption (mode: auto/manifest/preview), single-file line slicing (start_line/end_line), pinned version reads (version), and optional revision history (include_history).',
     inputSchema: {
       type: 'object',
       properties: {
         ref: {
           type: 'string',
-          description: 'Recteon page URL, raw URL, share URL, or bare slug',
+          description: 'Recteon page URL, raw URL, share URL, pinned revision URL (/r/{entry_uid}/{n}), or bare slug',
         },
         file: {
           type: 'string',
@@ -356,13 +369,22 @@ export const getEntryTool = (
           type: 'boolean',
           description: 'When true, include origin provenance and entry audit_events timeline (authenticated owners/members only).',
         },
+        version: {
+          type: 'number',
+          description: 'Optional 1-indexed revision version to read (passed as ?v={version}). Overrides version in URL query if both are provided.',
+        },
+        include_history: {
+          type: 'boolean',
+          description: 'When true, include revision history summary from GET /api/v1/entries/{slug}/revisions (authenticated owners/members only).',
+        },
       },
       required: ['ref'],
     },
     handler: async (args: unknown, ctx: SessionContext): Promise<ToolResult> => {
       try {
-        const { ref, file, mode, start_line, end_line, include_audit } = schema.parse(args);
+        const { ref, file, mode, start_line, end_line, include_audit, version, include_history } = schema.parse(args);
         const parsed = parseEntryRef(ref, effectiveConfig);
+        const requestedVersion = version ?? parsed.version;
 
         let raw: EntryRawResponse;
         let effectiveMode: 'manifest' | 'preview' | 'file' = file ? 'file' : (mode === 'manifest' ? 'manifest' : 'preview');
@@ -370,7 +392,36 @@ export const getEntryTool = (
         let auditEvents: EntryAuditEvent[] | undefined;
         let detailIsPublic: boolean | undefined;
         let primaryFile: string | null | undefined;
+        let entryUid: string | null | undefined;
+        let headVersion: number | undefined;
+        let resolvedVersion: number | null | undefined;
+        let isHistorical: boolean | undefined;
+        let audienceGeneration: number | undefined;
+        let teamHistoryStartVersion: number | undefined;
+        let pinnedUrl: string | null | undefined;
+        let history: ListRevisionsResponse | undefined;
+        let resolvedSlug = parsed.slug;
         const fileIdByCanonicalPath = new Map<string, number>();
+
+        const applyVersionMeta = (obj: {
+          entry_uid?: string | null;
+          head_version?: number;
+          resolved_version?: number | null;
+          is_historical?: boolean;
+          audience_generation?: number;
+          team_history_start_version?: number;
+          pinned_url?: string | null;
+        }) => {
+          if (obj.entry_uid !== undefined && entryUid === undefined) entryUid = obj.entry_uid;
+          if (obj.head_version !== undefined && headVersion === undefined) headVersion = obj.head_version;
+          if (obj.resolved_version !== undefined && resolvedVersion === undefined) resolvedVersion = obj.resolved_version;
+          if (obj.is_historical !== undefined && isHistorical === undefined) isHistorical = obj.is_historical;
+          if (obj.audience_generation !== undefined && audienceGeneration === undefined) audienceGeneration = obj.audience_generation;
+          if (obj.team_history_start_version !== undefined && teamHistoryStartVersion === undefined) {
+            teamHistoryStartVersion = obj.team_history_start_version;
+          }
+          if (obj.pinned_url !== undefined && pinnedUrl === undefined) pinnedUrl = obj.pinned_url;
+        };
 
         const applyDetail = (detail: Awaited<ReturnType<RecteonClient['getEntry']>> | null | undefined) => {
           if (!detail) return;
@@ -378,6 +429,7 @@ export const getEntryTool = (
           if (typeof detail.is_public === 'boolean') {
             detailIsPublic = detail.is_public;
           }
+          applyVersionMeta(detail);
           if (Array.isArray(detail.files)) {
             for (const df of detail.files) {
               const canon = canonicalizePath(df.filename, df.path);
@@ -404,6 +456,7 @@ export const getEntryTool = (
           if (r.primary_file !== undefined && primaryFile === undefined) {
             primaryFile = r.primary_file;
           }
+          applyVersionMeta(r);
           if (Array.isArray(r.files)) {
             for (const rf of r.files) {
               const canon = canonicalizePath(rf.filename, rf.path);
@@ -418,16 +471,33 @@ export const getEntryTool = (
         };
 
         const trusted = isTrustedEntryOrigin(parsed, effectiveConfig);
+
+        // If ref is a pinned link /r/{entry_uid}/{n}, resolve it first to obtain slug + version snapshot metadata.
+        if (parsed.entryUid && parsed.version !== undefined) {
+          const pinned = await client.resolvePinnedRevision(parsed.entryUid, parsed.version, {
+            host: trusted ? client.getBaseUrl() : parsed.host,
+            userToken: trusted && !parsed.shareToken ? ctx.userToken : undefined,
+            shareToken: parsed.shareToken,
+          });
+          applyDetail(pinned);
+          resolvedSlug = pinned.slug;
+          if (resolvedVersion === undefined) resolvedVersion = parsed.version;
+          if (entryUid === undefined) entryUid = parsed.entryUid;
+        }
+
+        const versionOpt = requestedVersion !== undefined ? { version: requestedVersion } : {};
+
         if (trusted && !parsed.shareToken) {
           const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
           const detailPromise = (include_audit && typeof client.getEntry === 'function')
-            ? client.getEntry(parsed.slug, ctx.userToken, { includeAudit: true }).catch(() => null)
+            ? client.getEntry(resolvedSlug, ctx.userToken, { includeAudit: true, ...versionOpt }).catch(() => null)
             : Promise.resolve(null);
 
           const [firstRaw, detailResult] = await Promise.all([
-            client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken, {
+            client.fetchEntryRawAuthenticated(resolvedSlug, ctx.userToken, {
               ...(file ? { file } : {}),
               ...(wantMetadataOnly ? { metadataOnly: true } : {}),
+              ...versionOpt,
             }),
             detailPromise,
           ]);
@@ -441,7 +511,9 @@ export const getEntryTool = (
               effectiveMode = 'preview';
               const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
               if (needsContent) {
-                raw = await client.fetchEntryRawAuthenticated(parsed.slug, ctx.userToken);
+                raw = await client.fetchEntryRawAuthenticated(resolvedSlug, ctx.userToken, {
+                  ...versionOpt,
+                });
               }
             }
           }
@@ -453,18 +525,28 @@ export const getEntryTool = (
           const rawHadMetadata = raw.is_public !== undefined || raw.origin !== undefined || raw.file_count !== undefined;
           if (!include_audit && !rawHadMetadata && typeof client.getEntry === 'function') {
             try {
-              const detail = await client.getEntry(parsed.slug, ctx.userToken);
+              const detail = await client.getEntry(resolvedSlug, ctx.userToken, versionOpt);
               applyDetail(detail);
             } catch {
               // Stay backward-compatible when detail endpoint is unmocked or unavailable.
             }
           }
+
+          if (include_history && typeof client.listRevisions === 'function') {
+            try {
+              history = await client.listRevisions(resolvedSlug, ctx.userToken);
+              applyVersionMeta(history);
+            } catch {
+              // History may be hidden for unauthorized/public-only callers; omit gracefully.
+            }
+          }
         } else if (trusted && parsed.shareToken) {
           const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
-          raw = await client.fetchEntryRaw(client.getBaseUrl(), parsed.slug, {
+          raw = await client.fetchEntryRaw(client.getBaseUrl(), resolvedSlug, {
             shareToken: parsed.shareToken,
             ...(file ? { file } : {}),
             ...(wantMetadataOnly ? { metadataOnly: true } : {}),
+            ...versionOpt,
           });
           if (!file && mode === 'auto') {
             if (isLargeEntry(raw)) {
@@ -473,8 +555,9 @@ export const getEntryTool = (
               effectiveMode = 'preview';
               const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
               if (needsContent) {
-                raw = await client.fetchEntryRaw(client.getBaseUrl(), parsed.slug, {
+                raw = await client.fetchEntryRaw(client.getBaseUrl(), resolvedSlug, {
                   shareToken: parsed.shareToken,
+                  ...versionOpt,
                 });
               }
             }
@@ -483,10 +566,11 @@ export const getEntryTool = (
         } else {
           // Cross-instance / untrusted origin: never forward user credentials.
           const wantMetadataOnly = !file && (mode === 'manifest' || mode === 'auto');
-          raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
+          raw = await client.fetchEntryRaw(parsed.host, resolvedSlug, {
             shareToken: parsed.shareToken,
             ...(file ? { file } : {}),
             ...(wantMetadataOnly ? { metadataOnly: true } : {}),
+            ...versionOpt,
           });
           if (!file && mode === 'auto') {
             if (isLargeEntry(raw)) {
@@ -495,8 +579,9 @@ export const getEntryTool = (
               effectiveMode = 'preview';
               const needsContent = raw.files.some((f) => !f.is_binary && (f.content === null || f.content === undefined));
               if (needsContent) {
-                raw = await client.fetchEntryRaw(parsed.host, parsed.slug, {
+                raw = await client.fetchEntryRaw(parsed.host, resolvedSlug, {
                   shareToken: parsed.shareToken,
+                  ...versionOpt,
                 });
               }
             }
@@ -526,12 +611,30 @@ export const getEntryTool = (
           visibility: inferredVisibility,
           primaryFile,
           fileIdByCanonicalPath,
+          resolvedVersion,
+          isHistorical,
         };
         const output = buildOutput(
           raw,
           { file, effectiveMode, startLine: start_line, endLine: end_line },
           delivery,
         );
+
+        if (entryUid !== undefined) output.entry_uid = entryUid;
+        if (headVersion !== undefined) output.head_version = headVersion;
+        if (resolvedVersion !== undefined) output.resolved_version = resolvedVersion;
+        if (isHistorical !== undefined) output.is_historical = isHistorical;
+        if (audienceGeneration !== undefined) output.audience_generation = audienceGeneration;
+        if (teamHistoryStartVersion !== undefined) output.team_history_start_version = teamHistoryStartVersion;
+        if (pinnedUrl !== undefined) {
+          output.pinned_url = pinnedUrl;
+        } else if (entryUid && resolvedVersion && resolvedVersion >= 1) {
+          output.pinned_url = `/r/${entryUid}/${resolvedVersion}`;
+        }
+        if (history !== undefined) {
+          output.history = history;
+        }
+
         if (detailOrigin !== undefined || include_audit) {
           const isFullOrigin = (o: EntryOrigin | OriginSummary | null | undefined): o is EntryOrigin =>
             Boolean(o && 'created_by' in o);

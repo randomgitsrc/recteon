@@ -218,6 +218,13 @@ export interface EntryResponse {
   audit_events?: EntryAuditEvent[];
   added_file_count?: number | null;
   added_files?: string[] | null;
+  entry_uid?: string | null;
+  head_version?: number;
+  resolved_version?: number | null;
+  is_historical?: boolean;
+  audience_generation?: number;
+  team_history_start_version?: number;
+  pinned_url?: string | null;
 }
 
 export interface EntryListItemResponse {
@@ -279,6 +286,13 @@ export interface EntryRawResponse {
   raw_url: string;
   team?: TeamRef | null;
   teams?: TeamRef[];
+  entry_uid?: string | null;
+  head_version?: number;
+  resolved_version?: number | null;
+  is_historical?: boolean;
+  audience_generation?: number;
+  team_history_start_version?: number;
+  pinned_url?: string | null;
 }
 
 export interface SessionContext {
@@ -351,11 +365,212 @@ export function toSDKResult(result: ToolResult): CallToolResult {
   return result as CallToolResult;
 }
 
+export interface RevisionSummary {
+  entry_uid: string | null;
+  slug: string;
+  version: number;
+  parent_version: number | null;
+  message?: string | null;
+  change_summary?: string | null;
+  author?: string | null;
+  author_id?: number | null;
+  created_at?: string | null;
+  file_count: number;
+  total_size: number;
+  primary_file?: string | null;
+  primary_path?: string | null;
+  manifest_sha256?: string | null;
+  restored_from_version?: number | null;
+  pinned_url?: string | null;
+}
+
+export interface ListRevisionsResponse {
+  entry_uid: string | null;
+  slug: string;
+  head_version: number;
+  audience_generation: number;
+  team_history_start_version: number;
+  visible_from_version: number;
+  access_role?: string;
+  total: number;
+  limit: number;
+  offset: number;
+  items: RevisionSummary[];
+}
+
+export interface RevisionUpsertFile {
+  path: string;
+  filename?: string;
+  content?: string;
+  content_base64?: string;
+  is_binary?: boolean;
+  is_primary?: boolean;
+  language?: string | null;
+  part?: string;
+}
+
+export interface RevisionRename {
+  from: string;
+  to: string;
+}
+
+export interface CreateRevisionRequest {
+  base_version?: number;
+  expected_version?: number;
+  entry_uid?: string;
+  audience_generation?: number;
+  idempotency_key?: string;
+  message?: string;
+  change_summary?: string;
+  primary_path?: string;
+  primary_file?: string;
+  upsert_files?: RevisionUpsertFile[];
+  renames?: RevisionRename[];
+  remove_paths?: string[];
+  remove_file_ids?: number[];
+  restore_from_version?: number;
+}
+
+export interface CreateRevisionResponse {
+  entry_uid: string | null;
+  slug: string;
+  version: number;
+  parent_version: number | null;
+  head_version: number;
+  manifest_sha256: string | null;
+  primary_path: string | null;
+  status: 'committed' | 'unchanged' | string;
+  is_replayed?: boolean;
+  restored_from_version?: number | null;
+  pinned_url?: string | null;
+  added?: Array<Record<string, unknown>>;
+  removed_paths?: string[];
+  files: Array<{
+    id: number;
+    path: string | null;
+    filename: string;
+    language: string | null;
+    is_binary: boolean;
+    is_primary: boolean;
+    size: number;
+    line_count: number | null;
+    sha256: string | null;
+  }>;
+}
+
+export interface UpdateEntryMetadataRequest {
+  summary?: string;
+  tags?: string[];
+  expires_in?: string;
+  status?: string;
+}
+
+export type ThreadAnchorType = 'entry' | 'file' | 'text_line_range' | 'image_rect';
+export type ThreadStatus = 'open' | 'resolved';
+export type ThreadStatusFilter = 'open' | 'resolved' | 'all';
+export type ThreadEventType = 'comment' | 'reply' | 'resolve' | 'reopen';
+export type ThreadAnchorState = 'unchanged' | 'modified' | 'deleted';
+
+export interface ThreadEventRecord {
+  id: number;
+  thread_id: number;
+  event_type: ThreadEventType;
+  body: string;
+  body_safe: string;
+  content_trust: string;
+  created_by: number | null;
+  author: string | null;
+  created_by_auth_type: string | null;
+  created_at: string | null;
+  referenced_version: number | null;
+  attachment_ref: string | null;
+  attachment_mode: string | null;
+}
+
+export interface ReviewThread {
+  id: number;
+  entry_id: number;
+  audience_generation: number;
+  target_version: number;
+  anchor_type: ThreadAnchorType;
+  file_path: string | null;
+  file_sha256: string | null;
+  anchor: Record<string, unknown>;
+  anchor_state: ThreadAnchorState;
+  status: ThreadStatus;
+  created_by: number | null;
+  author: string | null;
+  created_by_auth_type: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  resolved_at: string | null;
+  resolved_by: number | null;
+  resolved_by_author: string | null;
+  latest_event_id: number | null;
+  event_count: number;
+  events?: ThreadEventRecord[];
+}
+
+export interface ListThreadsParams {
+  status?: ThreadStatusFilter;
+  cursor?: string;
+  version?: number;
+  include_events?: boolean;
+  limit?: number;
+}
+
+export interface ListThreadsResponse {
+  entry_uid: string | null;
+  slug: string;
+  head_version: number;
+  audience_generation: number;
+  cursor: string | null;
+  next_cursor: string;
+  has_more: boolean;
+  items: ReviewThread[];
+  events: ThreadEventRecord[];
+}
+
+export interface CreateThreadRequest {
+  target_version?: number;
+  anchor_type?: ThreadAnchorType;
+  file_path?: string;
+  anchor?: Record<string, unknown>;
+  body: string;
+  referenced_version?: number;
+  attachment_ref?: string;
+  idempotency_key?: string;
+}
+
+export interface CreateThreadEventRequest {
+  event_type: Exclude<ThreadEventType, 'comment'>;
+  body?: string;
+  referenced_version?: number;
+  attachment_ref?: string;
+  idempotency_key?: string;
+}
+
+export interface ThreadMutationResponse {
+  thread: ReviewThread;
+  event: ThreadEventRecord;
+  is_replayed: boolean;
+}
+
 export class RecteonApiError extends Error {
   status: number;
+  errorCode?: string;
+  details?: Record<string, unknown>;
+  body?: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    extra?: { errorCode?: string; details?: Record<string, unknown>; body?: unknown },
+  ) {
     super(`Recteon API error ${status}: ${message}`);
     this.status = status;
+    if (extra?.errorCode !== undefined) this.errorCode = extra.errorCode;
+    if (extra?.details !== undefined) this.details = extra.details;
+    if (extra?.body !== undefined) this.body = extra.body;
   }
 }

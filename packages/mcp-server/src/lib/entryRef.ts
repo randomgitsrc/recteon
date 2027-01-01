@@ -5,6 +5,8 @@ export interface EntryRef {
   host: string;
   slug: string;
   shareToken?: string;
+  entryUid?: string;
+  version?: number;
 }
 
 export interface EntryRefConfig {
@@ -43,6 +45,14 @@ export function isTrustedEntryOrigin(parsed: EntryRef, config: EntryRefConfig): 
   }
 }
 
+function parseVersionParam(raw: string | null): number | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
+}
+
 export function parseEntryRef(ref: string, config: EntryRefConfig): EntryRef {
   const input = ref.trim();
   if (!input) {
@@ -55,6 +65,12 @@ export function parseEntryRef(ref: string, config: EntryRefConfig): EntryRef {
       host: config.recteonUrl.replace(/\/$/, ''),
       slug: input,
     };
+  }
+
+  // Allow relative pinned link path `/r/{entry_uid}/{n}` against configured recteonUrl
+  if (!input.includes('://') && input.startsWith('/')) {
+    const base = (config.publicUrl || config.recteonUrl).replace(/\/$/, '');
+    return parseEntryRef(`${base}${input}`, config);
   }
 
   let url: URL;
@@ -81,8 +97,29 @@ export function parseEntryRef(ref: string, config: EntryRefConfig): EntryRef {
   }
 
   const shareToken = url.searchParams.get('share') || undefined;
+  const queryVersion = parseVersionParam(url.searchParams.get('v'));
 
   const pathname = url.pathname.replace(/\/+$/, '');
+
+  // Pinned revision links: /r/{entry_uid}/{n} or /api/v1/r/{entry_uid}/{n}
+  const pinnedMatch = pathname.match(/^(?:\/api\/v1)?\/r\/([^/]+)\/(\d+)$/);
+  if (pinnedMatch) {
+    const entryUid = decodeURIComponent(pinnedMatch[1]);
+    const pinnedVersion = Number.parseInt(pinnedMatch[2], 10);
+    if (!entryUid || !Number.isSafeInteger(pinnedVersion) || pinnedVersion < 1) {
+      throw new EntryRefError('无法识别为 Recteon 固定版本链接');
+    }
+    const result: EntryRef = {
+      kind: 'url',
+      host: url.origin,
+      slug: '',
+      entryUid,
+      version: pinnedVersion,
+    };
+    if (shareToken) result.shareToken = shareToken;
+    return result;
+  }
+
   let slug: string;
   if (pathname.startsWith('/api/v1/entries/')) {
     const rest = pathname.slice('/api/v1/entries/'.length);
@@ -110,5 +147,6 @@ export function parseEntryRef(ref: string, config: EntryRefConfig): EntryRef {
     slug,
   };
   if (shareToken) result.shareToken = shareToken;
+  if (queryVersion !== undefined) result.version = queryVersion;
   return result;
 }

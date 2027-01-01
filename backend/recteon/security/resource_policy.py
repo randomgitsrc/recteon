@@ -43,6 +43,7 @@ KIND_TIER: dict[str, dict[str, tuple[str, ...]]] = {
             "grant",
         ),
         "write": ("owner", "admin_domain"),
+        "comment": ("owner", "team_member", "team_owner", "admin_domain"),
         "delete": ("owner", "admin_domain"),
         "share": ("owner", "admin_domain"),
     },
@@ -68,6 +69,7 @@ ENTRY_ARCHIVED_TIER: dict[str, tuple[str, ...]] = {
     "read": ("admin_unconditional", "owner", "live_star"),
     "download": ("admin_unconditional", "owner", "live_star"),
     "write": ("admin_unconditional", "owner"),
+    "comment": ("admin_unconditional", "owner"),
     "delete": ("admin_unconditional", "owner"),
     "share": ("admin_unconditional", "owner"),
 }

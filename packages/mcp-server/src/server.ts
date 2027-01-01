@@ -55,10 +55,16 @@ export function createMCPServer(tools: ToolDefinition[], client?: RecteonClient)
         securitySchemes: [{ type: 'oauth2' as const, scopes: ['delete'] }],
       };
     }
-    if (toolName === 'create_entry' || toolName === 'publish_files') {
+    if (toolName === 'create_entry' || toolName === 'publish_files' || toolName === 'update_entry') {
       return {
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
         securitySchemes: [{ type: 'oauth2' as const, scopes: ['write'] }],
+      };
+    }
+    if (toolName === 'post_feedback') {
+      return {
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        securitySchemes: [{ type: 'oauth2' as const, scopes: ['comment'] }],
       };
     }
     return {

@@ -12,6 +12,9 @@ from recteon.models import User
 from recteon.security.credential import Credential, CredentialKind, classify
 
 ALL_SCOPES: frozenset[str] = frozenset({"read", "write", "share", "delete"})
+COMMENT_SCOPE: str = "comment"
+GRANTABLE_SCOPES: frozenset[str] = ALL_SCOPES | frozenset({COMMENT_SCOPE})
+COMMENT_IMPLYING_SCOPES: frozenset[str] = frozenset({COMMENT_SCOPE, "write"})
 
 ACTION_TO_SCOPE: dict[str, str | None] = {
     "read": "read",
@@ -100,6 +103,20 @@ def credential_limit(
         if scope_action == "write":
             return allow_anonymous_create
         return False
+
+    if scope_action == "comment":
+        if credential is None or credential.kind in (
+            CredentialKind.ANONYMOUS,
+            CredentialKind.SHARE_TOKEN,
+            CredentialKind.SHARE_COOKIE,
+        ):
+            return False
+        if credential.kind in (CredentialKind.SESSION_JWT, CredentialKind.MASTER_KEY):
+            return True
+        scopes = normalize_scopes(credential)
+        if scopes is None:
+            return False
+        return bool(scopes & COMMENT_IMPLYING_SCOPES)
 
     if scope_action not in ACTION_TO_SCOPE:
         return False

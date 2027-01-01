@@ -10,6 +10,10 @@ import type {
   CopyFilesFromSpec,
   CreateEntryRequest,
   CreateEntryResponse,
+  CreateRevisionRequest,
+  CreateRevisionResponse,
+  CreateThreadEventRequest,
+  CreateThreadRequest,
   DownloadSessionCreatedResponse,
   EntryFile,
   UploadSessionCreatedResponse,
@@ -20,7 +24,12 @@ import type {
   ListAuditEventsResponse,
   ListEntriesOriginFilters,
   ListEntriesResponse,
+  ListRevisionsResponse,
+  ListThreadsParams,
+  ListThreadsResponse,
   TeamListResponse,
+  ThreadMutationResponse,
+  UpdateEntryMetadataRequest,
 } from './types.js';
 
 /** Tracks the active MCP tool name across async backend calls so X-Recteon-MCP-Tool is forwarded automatically. */
@@ -646,6 +655,34 @@ export class RecteonClient {
     return grant.accessToken;
   }
 
+  private buildApiError(status: number, errorText: string, fallbackText: string): RecteonApiError {
+    const raw = errorText || fallbackText;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object') {
+        const errorCode =
+          typeof parsed.error === 'string'
+            ? parsed.error
+            : (typeof parsed.code === 'string' ? parsed.code : undefined);
+        const details =
+          parsed.details && typeof parsed.details === 'object' && !Array.isArray(parsed.details)
+            ? { ...(parsed.details as Record<string, unknown>) }
+            : {};
+        if (parsed.current_version !== undefined && details.current_version === undefined) {
+          details.current_version = parsed.current_version;
+        }
+        return new RecteonApiError(status, raw, {
+          errorCode,
+          details: Object.keys(details).length > 0 ? details : undefined,
+          body: parsed,
+        });
+      }
+    } catch {
+      // Non-JSON error body
+    }
+    return new RecteonApiError(status, raw);
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
@@ -655,8 +692,23 @@ export class RecteonClient {
     const outboundToken = await this.resolveOutboundToken(userToken);
     const url = `${this.baseUrl}${endpoint}`;
     const effectiveToolName = mcpToolName ?? mcpToolContext.getStore();
+    const extraHeaders: Record<string, string> = {};
+    if (options.headers) {
+      if (options.headers instanceof Headers) {
+        options.headers.forEach((value, key) => {
+          extraHeaders[key] = value;
+        });
+      } else if (Array.isArray(options.headers)) {
+        for (const [key, value] of options.headers) {
+          extraHeaders[key] = value;
+        }
+      } else {
+        Object.assign(extraHeaders, options.headers);
+      }
+    }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...extraHeaders,
       'Authorization': `Bearer ${outboundToken}`,
       'X-Recteon-Source': 'mcp',
       ...(effectiveToolName ? { 'X-Recteon-MCP-Tool': effectiveToolName } : {}),
@@ -679,7 +731,7 @@ export class RecteonClient {
         } catch {
           errorText = response.statusText;
         }
-        throw new RecteonApiError(response.status, errorText || response.statusText);
+        throw this.buildApiError(response.status, errorText, response.statusText);
       }
 
       if (response.status === 204) {
@@ -929,14 +981,245 @@ export class RecteonClient {
   async getEntry(
     slug: string,
     userToken: string,
-    opts?: { includeAudit?: boolean; mcpToolName?: string },
+    opts?: { includeAudit?: boolean; version?: number; mcpToolName?: string },
   ): Promise<EntryResponse> {
-    const query = opts?.includeAudit ? '?include_audit=true' : '';
+    const params = new URLSearchParams();
+    if (opts?.includeAudit) params.set('include_audit', 'true');
+    if (opts?.version !== undefined) params.set('v', String(opts.version));
+    const qs = params.toString();
     return this.request<EntryResponse>(
-      `/api/v1/entries/${encodeURIComponent(slug)}${query}`,
+      `/api/v1/entries/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
       undefined,
       userToken,
       opts?.mcpToolName,
+    );
+  }
+
+  async resolvePinnedRevision(
+    entryUid: string,
+    version: number,
+    opts?: { host?: string; userToken?: string; shareToken?: string; mcpToolName?: string },
+  ): Promise<EntryResponse> {
+    const base = (opts?.host || this.baseUrl).replace(/\/$/, '');
+    const params = new URLSearchParams();
+    if (opts?.shareToken) params.set('share', opts.shareToken);
+    const qs = params.toString();
+    const endpoint = `/api/v1/r/${encodeURIComponent(entryUid)}/${encodeURIComponent(String(version))}${qs ? `?${qs}` : ''}`;
+
+    if (opts?.userToken && (!opts.host || base === this.baseUrl.replace(/\/$/, ''))) {
+      return this.request<EntryResponse>(endpoint, undefined, opts.userToken, opts?.mcpToolName);
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(`${base}${endpoint}`, {
+        headers: { 'X-Recteon-Source': 'mcp' },
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        let errorText: string;
+        try {
+          errorText = await this.readTextWithLimit(response, controller, MAX_ERROR_BYTES, 'error response');
+        } catch {
+          errorText = response.statusText;
+        }
+        throw this.buildApiError(response.status, errorText, response.statusText);
+      }
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(`无法识别为 Recteon entry（host=${base}, entry_uid=${entryUid}, version=${version}）`);
+      }
+      return await this.readJsonWithLimit(
+        response,
+        controller,
+        MAX_RESPONSE_BYTES,
+        `host=${base}, entry_uid=${entryUid}, version=${version}`,
+      ) as EntryResponse;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async listRevisions(
+    slug: string,
+    userToken: string,
+    opts?: { limit?: number; offset?: number; mcpToolName?: string },
+  ): Promise<ListRevisionsResponse> {
+    const params = new URLSearchParams();
+    if (opts?.limit !== undefined) params.set('limit', String(opts.limit));
+    if (opts?.offset !== undefined) params.set('offset', String(opts.offset));
+    const qs = params.toString();
+    return this.request<ListRevisionsResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/revisions${qs ? `?${qs}` : ''}`,
+      undefined,
+      userToken,
+      opts?.mcpToolName,
+    );
+  }
+
+  async createRevision(
+    slug: string,
+    payload: CreateRevisionRequest,
+    opts: { if_match?: string; idempotency_key?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'update_entry',
+  ): Promise<CreateRevisionResponse> {
+    const headers: Record<string, string> = {};
+    if (opts?.if_match) headers['If-Match'] = opts.if_match;
+    if (opts?.idempotency_key) headers['Idempotency-Key'] = opts.idempotency_key;
+    return this.request<CreateRevisionResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/revisions`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      },
+      userToken,
+      mcpToolName,
+    );
+  }
+
+  async createRevisionMultipart(
+    slug: string,
+    manifest: CreateRevisionRequest,
+    files: Array<{ filename: string; path: string; content: Buffer }>,
+    opts: { if_match?: string; idempotency_key?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'update_entry',
+  ): Promise<CreateRevisionResponse> {
+    const outboundToken = await this.resolveOutboundToken(userToken);
+    const url = `${this.baseUrl}/api/v1/entries/${encodeURIComponent(slug)}/revisions`;
+    const effectiveToolName = mcpToolName ?? mcpToolContext.getStore();
+
+    const form = new FormData();
+    form.append('manifest', JSON.stringify(manifest));
+    for (const f of files) {
+      const blob = new Blob([new Uint8Array(f.content)]);
+      form.append('files', blob, f.filename);
+      form.append('file_paths', f.path);
+    }
+
+    const headers: Record<string, string> = {
+      'Authorization': `Bearer ${outboundToken}`,
+      'X-Recteon-Source': 'mcp',
+      ...(effectiveToolName ? { 'X-Recteon-MCP-Tool': effectiveToolName } : {}),
+      ...(opts?.if_match ? { 'If-Match': opts.if_match } : {}),
+      ...(opts?.idempotency_key ? { 'Idempotency-Key': opts.idempotency_key } : {}),
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let errorText: string;
+        try {
+          errorText = await this.readTextWithLimit(response, controller, MAX_ERROR_BYTES, 'error response');
+        } catch {
+          errorText = response.statusText;
+        }
+        throw this.buildApiError(response.status, errorText, response.statusText);
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (!contentType?.includes('application/json')) {
+        throw new RecteonApiError(response.status, `Expected JSON response, got ${contentType}`);
+      }
+
+      return await this.readJsonWithLimit(response, controller, MAX_RESPONSE_BYTES, 'response') as CreateRevisionResponse;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async updateEntryMetadata(
+    slug: string,
+    payload: UpdateEntryMetadataRequest,
+    userToken: string,
+    mcpToolName = 'update_entry',
+  ): Promise<EntryResponse> {
+    return this.request<EntryResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+      userToken,
+      mcpToolName,
+    );
+  }
+
+  async listThreads(
+    slug: string,
+    userToken: string,
+    params?: ListThreadsParams,
+    mcpToolName = 'list_threads',
+  ): Promise<ListThreadsResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.cursor) qs.set('cursor', params.cursor);
+    if (params?.version !== undefined) qs.set('version', String(params.version));
+    if (params?.include_events !== undefined) qs.set('include_events', String(params.include_events));
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return this.request<ListThreadsResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/threads${query ? `?${query}` : ''}`,
+      undefined,
+      userToken,
+      mcpToolName,
+    );
+  }
+
+  async createThread(
+    slug: string,
+    payload: CreateThreadRequest,
+    opts: { idempotency_key?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'post_feedback',
+  ): Promise<ThreadMutationResponse> {
+    const headers: Record<string, string> = {};
+    const idem = opts?.idempotency_key ?? payload.idempotency_key;
+    if (idem) headers['Idempotency-Key'] = idem;
+    return this.request<ThreadMutationResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/threads`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      },
+      userToken,
+      mcpToolName,
+    );
+  }
+
+  async createThreadEvent(
+    slug: string,
+    threadId: number,
+    payload: CreateThreadEventRequest,
+    opts: { idempotency_key?: string } | undefined,
+    userToken: string,
+    mcpToolName = 'post_feedback',
+  ): Promise<ThreadMutationResponse> {
+    const headers: Record<string, string> = {};
+    const idem = opts?.idempotency_key ?? payload.idempotency_key;
+    if (idem) headers['Idempotency-Key'] = idem;
+    return this.request<ThreadMutationResponse>(
+      `/api/v1/entries/${encodeURIComponent(slug)}/threads/${encodeURIComponent(String(threadId))}/events`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      },
+      userToken,
+      mcpToolName,
     );
   }
 
@@ -1019,13 +1302,14 @@ export class RecteonClient {
   async fetchEntryRaw(
     host: string,
     slug: string,
-    opts?: { shareToken?: string; file?: string; metadataOnly?: boolean; timeoutMs?: number },
+    opts?: { shareToken?: string; file?: string; metadataOnly?: boolean; version?: number; timeoutMs?: number },
   ): Promise<EntryRawResponse> {
     const base = host.replace(/\/$/, '');
     const params = new URLSearchParams({ purify: 'true' });
     if (opts?.shareToken) params.set('share', opts.shareToken);
     if (opts?.metadataOnly) params.set('metadata_only', 'true');
     if (opts?.file) params.set('file', opts.file);
+    if (opts?.version !== undefined) params.set('v', String(opts.version));
     const url = `${base}/api/v1/entries/${encodeURIComponent(slug)}/raw?${params}`;
 
     const controller = new AbortController();
@@ -1064,11 +1348,12 @@ export class RecteonClient {
   async fetchEntryRawAuthenticated(
     slug: string,
     userToken: string,
-    opts?: { file?: string; metadataOnly?: boolean },
+    opts?: { file?: string; metadataOnly?: boolean; version?: number },
   ): Promise<EntryRawResponse> {
     const params = new URLSearchParams({ purify: 'true' });
     if (opts?.metadataOnly) params.set('metadata_only', 'true');
     if (opts?.file) params.set('file', opts.file);
+    if (opts?.version !== undefined) params.set('v', String(opts.version));
     return this.request<EntryRawResponse>(
       `/api/v1/entries/${encodeURIComponent(slug)}/raw?${params}`,
       { redirect: 'manual' },

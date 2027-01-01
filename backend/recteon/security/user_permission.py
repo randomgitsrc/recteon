@@ -48,7 +48,7 @@ def user_permission(
     if not getattr(user, "is_active", False):
         return Authority(ok=False, scope="NONE", user_id=user_id)
 
-    if scope_action not in USER_ACTIONS and scope_action != "forbidden":
+    if scope_action not in USER_ACTIONS and scope_action not in ("forbidden", "comment"):
         return Authority(ok=False, scope="NONE", user_id=user_id)
 
     scope: Literal["ALL", "SELF"] = "ALL" if getattr(user, "is_admin", False) else "SELF"
