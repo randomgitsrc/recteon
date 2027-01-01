@@ -5,7 +5,7 @@
   "task_id": "T001",
   "verify_cmd": "python3 .agents/scripts/proto.py check",
   "exit_code": 0,
-  "head_sha": "2ccf58a7a417e23934c0e1e59ba1748a714ec026",
+  "head_sha": "e91c656537346898e17f27a8b615e2bf124f73f3",
   "product_tree_digest": "25c3a6b36969f23cfac4ac6322c3aa97906c88483b1d1fbc87f0de502574b746",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
   "executed_at": "2027-01-01T13:11:44Z",
@@ -22,5 +22,12 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "c3eb895bac73e9ab78426181c92ead0f9060f8fad12ab6c2aaf703d7c1154ba5"
+  "reused_at": "2027-01-01T13:15:41Z",
+  "reused_by": "reviewer-t001",
+  "reused_fencing_token": 235,
+  "reused_from_task": "T001",
+  "reused_same_task": true,
+  "reused_from_receipt": ".agents/goals/G16/evidence/verify-T001.json",
+  "reused_from_receipt_sha256": "c3eb895bac73e9ab78426181c92ead0f9060f8fad12ab6c2aaf703d7c1154ba5",
+  "receipt_sha256": "3d7e9d5442e21d0010dbf143e288d183342fe0a937293e87582f69415da01186"
 }
