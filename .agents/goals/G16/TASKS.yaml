@@ -175,7 +175,7 @@ tasks:
   - id: T107
     milestone: G16
     title: "Phase D1: Candidate Acceptance Matrix (Scenarios 01-10) & backup/restore/migration drills"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - backend/tests/test_g16_acceptance_matrix.py
     bdd_criteria:
