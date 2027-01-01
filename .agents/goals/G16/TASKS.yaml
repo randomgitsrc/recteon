@@ -39,14 +39,20 @@ tasks:
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/database.py
+      - backend/recteon/storage.py
+      - backend/recteon/main.py
       - backend/recteon/services/revision_service.py
       - backend/recteon/services/entry/create.py
       - backend/recteon/services/entry/lifecycle.py
       - backend/recteon/services/entry/teams_and_files.py
       - backend/recteon/services/entry/append_core.py
       - backend/recteon/services/entry/helpers.py
+      - backend/recteon/services/entry/idempotency.py
+      - backend/recteon/services/entry/queries.py
+      - backend/recteon/services/entry/search.py
       - backend/recteon/services/upload_session_service.py
       - backend/recteon/api/entries.py
+      - backend/recteon/api/upload_sessions.py
       - backend/tests/test_g16_write_safety_and_revisions.py
     bdd_criteria:
       - "Fault-injected remove+oversize, disk write failure, and DB commit failure preserve original files, DB rows, and sha256"
@@ -66,6 +72,9 @@ tasks:
       - backend/recteon/services/revision_service.py
       - backend/recteon/services/download_session_service.py
       - backend/recteon/services/share_service.py
+      - backend/recteon/services/file_service.py
+      - backend/recteon/services/html_render_service.py
+      - backend/recteon/services/entry/queries.py
       - backend/recteon/api/revisions.py
       - backend/recteon/api/entries.py
       - backend/recteon/api/files.py
@@ -88,9 +97,10 @@ tasks:
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/database.py
-      - backend/recteon/authz.py
+      - backend/recteon/auth.py
+      - backend/recteon/security
+      - backend/recteon/oauth
       - backend/recteon/services/apikey_service.py
-      - backend/recteon/services/oauth_service.py
       - backend/recteon/services/thread_service.py
       - backend/recteon/api/threads.py
       - backend/recteon/api/apikeys.py
@@ -139,7 +149,7 @@ tasks:
     depends_on: [T102]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run type-check && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run"
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run"
   - id: T106
     milestone: G16
     title: "Phase C3: Web UI thread sidebar/mobile sheet, text line & image rect annotation, and private screenshot observation flow"

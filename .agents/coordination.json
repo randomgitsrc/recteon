@@ -16,7 +16,7 @@
   "integration_queue": [],
   "leases": {},
   "max_concurrency": 1,
-  "plan_revision": 11,
+  "plan_revision": 12,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -87,6 +87,13 @@
       "reason": "Fix T105 frontend vue-tsc cwd and append T106 for full-suite backend guards and G15 strict-contracts mapping",
       "recorded_at": "2026-12-31T11:51:14Z",
       "revision": 11
+    },
+    {
+      "goal_id": "G16",
+      "previous_revision": 11,
+      "reason": "Align T101/T102/T103 write_scope and T105 verify_cmd to actual repo paths and scripts per T001 kickoff review",
+      "recorded_at": "2027-01-01T13:12:09Z",
+      "revision": 12
     }
   ],
   "resources": {},
