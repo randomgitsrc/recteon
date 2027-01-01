@@ -5,7 +5,7 @@
   "task_id": "T105",
   "verify_cmd": "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run",
   "exit_code": 0,
-  "head_sha": "e60701d32bcfde068a4e90b4ba47a00695713d96",
+  "head_sha": "33179d63a9ddefc6741535646ccd2d66ade0811c",
   "product_tree_digest": "65ef357a9ea0237471040c9f8e0ce902a1b26eb2e2965f1e464ff159c74f67a4",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
   "executed_at": "2027-01-01T14:49:10Z",
@@ -26,5 +26,12 @@
   "blast_radius_hits": [
     "frontend/src/router.ts"
   ],
-  "receipt_sha256": "41e75009bd51df7396d792b9c7d6aecb968cd39d7ef7e6b496da5a44ad535acf"
+  "reused_at": "2027-01-01T14:52:12Z",
+  "reused_by": "reviewer-t105",
+  "reused_fencing_token": 250,
+  "reused_from_task": "T105",
+  "reused_same_task": true,
+  "reused_from_receipt": ".agents/goals/G16/evidence/verify-T105.json",
+  "reused_from_receipt_sha256": "41e75009bd51df7396d792b9c7d6aecb968cd39d7ef7e6b496da5a44ad535acf",
+  "receipt_sha256": "3f1a95272708ab6f29fb5f8c5afa71534309b01f4abe23a9c899c922dd20c54a"
 }
