@@ -1,0 +1,228 @@
+goal_id: G16
+tasks:
+  - id: T000
+    milestone: G16
+    title: Verify baseline environment and test suite
+    status: TODO
+    context_files:
+      - .agents/PLAYBOOK.md
+      - docs/specs/g16-revisions-and-collaboration.md
+      - VERSIONS.json
+    bdd_criteria:
+      - Baseline protocol and project checks pass
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T001
+    milestone: G16
+    title: Holistic Goal kickoff quality review and acceptance baseline
+    status: TODO
+    context_files:
+      - .agents/goals/G16/GOAL.md
+      - .agents/goals/G16/TASKS.yaml
+      - docs/specs/g16-revisions-and-collaboration.md
+      - VERSIONS.json
+    write_scope:
+      - .agents/goals/G16/GOAL.md
+      - .agents/goals/G16/ACCEPTANCE.json
+    bdd_criteria:
+      - "Independent reviewer verifies semantic completeness of user intent, specs, design, plan, and ACCEPTANCE.json"
+    depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check
+  - id: T101
+    milestone: G16
+    title: "Phase A (Alpha): Write-safety failure regressions, revision/blob schema & migration, and single atomic revision commit service"
+    status: TODO
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/services/revision_service.py
+      - backend/recteon/services/entry/create.py
+      - backend/recteon/services/entry/lifecycle.py
+      - backend/recteon/services/entry/teams_and_files.py
+      - backend/recteon/services/entry/append_core.py
+      - backend/recteon/services/entry/helpers.py
+      - backend/recteon/services/upload_session_service.py
+      - backend/recteon/api/entries.py
+      - backend/tests/test_g16_write_safety_and_revisions.py
+    bdd_criteria:
+      - "Fault-injected remove+oversize, disk write failure, and DB commit failure preserve original files, DB rows, and sha256"
+      - "Re-entrant migration maps existing non-empty entries to v1 with entry_uid, entry_blobs, entry_revisions, and revision_members"
+      - "Single atomic revision commit service enforces BEGIN IMMEDIATE, unique-blob quota, idempotent receipts, and durable pre-commit staging"
+    depends_on: [T001]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_write_safety_and_revisions.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_service.py backend/tests/test_g16_write_safety_and_revisions.py
+  - id: T102
+    milestone: G16
+    title: "Phase B1: Unified version resolver, POST/GET revisions REST API, conflict contracts (428/409/412), pinned links & shares"
+    status: TODO
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/services/revision_resolver.py
+      - backend/recteon/services/revision_service.py
+      - backend/recteon/services/download_session_service.py
+      - backend/recteon/services/share_service.py
+      - backend/recteon/api/revisions.py
+      - backend/recteon/api/entries.py
+      - backend/recteon/api/files.py
+      - backend/recteon/api/shares.py
+      - backend/recteon/api/download_sessions.py
+      - backend/recteon/main.py
+      - backend/tests/test_g16_revision_api_and_resolver.py
+    bdd_criteria:
+      - "All read endpoints (GET entry, /raw, file content/download/render/report, ZIP, download sessions, shares, /r/{entry_uid}/{n}) use unified version resolver"
+      - "POST /api/v1/entries/{slug}/revisions supports JSON and single-request multipart with upsert/remove/primary/restore_from and 428/409/412 conflict contract"
+      - Team set changes bump audience_generation and reset team_history_start_version; public readers see current content only
+    depends_on: [T101]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_revision_api_and_resolver.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_resolver.py backend/recteon/api/revisions.py backend/tests/test_g16_revision_api_and_resolver.py
+  - id: T103
+    milestone: G16
+    title: "Phase C1: read+comment capability, anchored threads/events service, and REST API"
+    status: TODO
+    write_scope:
+      - backend/recteon/models.py
+      - backend/recteon/database.py
+      - backend/recteon/authz.py
+      - backend/recteon/services/apikey_service.py
+      - backend/recteon/services/oauth_service.py
+      - backend/recteon/services/thread_service.py
+      - backend/recteon/api/threads.py
+      - backend/recteon/api/apikeys.py
+      - backend/recteon/main.py
+      - backend/tests/test_g16_threads_and_anchors.py
+    bdd_criteria:
+      - API keys and OAuth grants support explicit comment scope (read+comment without write); pure read credentials cannot comment
+      - Threads and events validate entry/file/1-indexed UTF-8 line-range/EXIF-corrected normalized image rect anchors and reject invalid/out-of-bounds anchors
+      - "Audience generation isolation, cursor pagination with resolve/reopen retention, idempotency, and untrusted-content escaping pass"
+    depends_on: [T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_threads_and_anchors.py -q && .tmp/venv/bin/ruff check backend/recteon/services/thread_service.py backend/recteon/api/threads.py backend/tests/test_g16_threads_and_anchors.py
+  - id: T104
+    milestone: G16
+    title: "Phase B2+C2: MCP server (local & remote) versioned get_entry, update_entry, list_threads, and post_feedback"
+    status: TODO
+    write_scope:
+      - packages/mcp-server/src
+      - packages/mcp-server/tests
+    bdd_criteria:
+      - "get_entry supports /r/{entry_uid}/{n}, version, history summary, versioned manifests/slices, and returns entry_uid/version/audience_generation"
+      - "update_entry, list_threads, and post_feedback work in both local and remote modes with structured conflict/recovery errors and remote safety boundaries"
+      - All existing and new MCP vitest tests and tsc build pass
+    depends_on: [T103]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test"
+  - id: T105
+    milestone: G16
+    title: "Phase B3: Web UI version switcher, pinned links, safe revision publish/replace/rename/restore & exposure confirmation"
+    status: TODO
+    write_scope:
+      - frontend/src/api
+      - frontend/src/types
+      - frontend/src/router.ts
+      - frontend/src/stores
+      - frontend/src/components
+      - frontend/src/composables
+      - frontend/src/views
+      - frontend/src/__tests__
+    bdd_criteria:
+      - "Entry detail supports version switcher, pinned link copy, /r/:entryUid/:version route, and non-redirecting historical banner"
+      - "Publish Revision dialog supports replace/rename/remove/inherit/primary preview, conflict draft preservation, and restore as new version"
+      - "Frontend vue-tsc, vite build, and vitest pass"
+    depends_on: [T102]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run type-check && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run"
+  - id: T106
+    milestone: G16
+    title: "Phase C3: Web UI thread sidebar/mobile sheet, text line & image rect annotation, and private screenshot observation flow"
+    status: TODO
+    write_scope:
+      - frontend/src/api
+      - frontend/src/types
+      - frontend/src/stores
+      - frontend/src/components
+      - frontend/src/composables
+      - frontend/src/views
+      - frontend/src/__tests__
+    bdd_criteria:
+      - Collapsible desktop sidebar and mobile bottom sheet display unresolved/version/resolved threads with anchor status badges
+      - Users can select text lines or draw image rectangles (plus keyboard fallback) and paste/upload private screenshots with non-redaction notice and link-only citation badge
+      - "Frontend vue-tsc, vite build, and vitest pass"
+    depends_on: [T103, T105]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run"
+  - id: T107
+    milestone: G16
+    title: "Phase D1: Candidate Acceptance Matrix (Scenarios 01-10) & backup/restore/migration drills"
+    status: TODO
+    write_scope:
+      - backend/tests/test_g16_acceptance_matrix.py
+    bdd_criteria:
+      - All 10 acceptance matrix scenarios (01-10) pass end-to-end on isolated instances
+      - "Re-entrant migration, backup/restore checksum parity, quota enforcement, and orphan cleanup drills pass"
+    depends_on: [T104, T106]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_acceptance_matrix.py -q && .tmp/venv/bin/ruff check backend/tests/test_g16_acceptance_matrix.py
+  - id: T108
+    milestone: G16
+    title: "Phase D2: Version sync (0.1.20-alpha.1 / mcp 0.1.12-alpha.1), docs, CHANGELOG, and full cross-layer verification"
+    status: TODO
+    write_scope:
+      - VERSIONS.json
+      - CHANGELOG.md
+      - INDEX.md
+      - backend/pyproject.toml
+      - backend/recteon/__init__.py
+      - frontend/package.json
+      - packages/mcp-server/package.json
+      - packages/recteon-mcp/package.json
+      - docs
+    bdd_criteria:
+      - "Version manifests, CHANGELOG.md, and docs (install, upgrade, legacy client, tool inventory, rollback) are synced and pass hygiene_check.py"
+      - "Full backend pytest + ruff, MCP build + vitest, and frontend build + type-check + vitest pass cleanly"
+    depends_on: [T107]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 scripts/sync_versions.py --check && python3 .agents/scripts/hygiene_check.py && .tmp/venv/bin/ruff check backend && .tmp/venv/bin/pytest backend/tests -q
+  - id: T998
+    milestone: G16
+    title: "Goal convergence audit, integration review, and repository hygiene"
+    status: TODO
+    context_files:
+      - .agents/goals/G16/GOAL.md
+      - docs/specs/g16-revisions-and-collaboration.md
+      - VERSIONS.json
+    bdd_criteria:
+      - Zero uncovered Goal gaps against specs and design (append remediation tasks if gaps exist)
+      - hygiene_check.py --strict-contracts passes
+    depends_on: [T108]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/hygiene_check.py --strict-contracts
+  - id: T999
+    milestone: G16
+    title: Validate the release candidate in the target environment
+    status: TODO
+    context_files:
+      - .agents/goals/G16/GOAL.md
+      - .agents/RELEASE-ACCEPTANCE.md
+      - docs/specs/g16-revisions-and-collaboration.md
+      - VERSIONS.json
+    write_scope:
+      - .agents/goals/G16/RELEASE.json
+    bdd_criteria:
+      - All applicable ACCEPTANCE.json obligations have candidate-bound OBSERVED/PASS evidence in RELEASE.json
+    depends_on: [T998]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: python3 .agents/scripts/proto.py check --require-release
