@@ -54,6 +54,8 @@ tasks:
       - backend/recteon/api/entries.py
       - backend/recteon/api/upload_sessions.py
       - backend/tests/test_g16_write_safety_and_revisions.py
+      - backend/tests/test_datetime_naive_compat.py
+      - backend/tests/test_g2_data_reliability.py
     bdd_criteria:
       - "Fault-injected remove+oversize, disk write failure, and DB commit failure preserve original files, DB rows, and sha256"
       - "Re-entrant migration maps existing non-empty entries to v1 with entry_uid, entry_blobs, entry_revisions, and revision_members"

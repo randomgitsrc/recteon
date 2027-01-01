@@ -30,7 +30,7 @@
     }
   },
   "max_concurrency": 1,
-  "plan_revision": 12,
+  "plan_revision": 13,
   "plan_revisions": [
     {
       "goal_id": "G8",
@@ -108,6 +108,13 @@
       "reason": "Align T101/T102/T103 write_scope and T105 verify_cmd to actual repo paths and scripts per T001 kickoff review",
       "recorded_at": "2027-01-01T13:12:09Z",
       "revision": 12
+    },
+    {
+      "goal_id": "G16",
+      "previous_revision": 12,
+      "reason": "Include test_datetime_naive_compat.py and test_g2_data_reliability.py mechanical schema guards for new G16 revision tables",
+      "recorded_at": "2027-01-01T13:36:20Z",
+      "revision": 13
     }
   ],
   "resources": {},
