@@ -2155,4 +2155,86 @@ class RevisionIdempotencyReceipt(SQLModel, table=True):
     )
 
 
+class EntryThread(SQLModel, table=True):
+    """Anchored review discussion thread scoped to an entry and audience generation (G16 C1)."""
+
+    __tablename__ = "entry_threads"
+    __table_args__ = (
+        Index("ix_entry_threads_entry_gen_status", "entry_id", "audience_generation", "status"),
+        Index("ix_entry_threads_entry_latest_event", "entry_id", "latest_event_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    audience_generation: int = Field(default=1, ge=1)
+    target_version: int = Field(ge=1)
+    anchor_type: str = Field(max_length=32)
+    file_path: str | None = Field(default=None, max_length=500)
+    file_sha256: str | None = Field(default=None, max_length=64)
+    anchor_payload_json: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    status: str = Field(default="open", max_length=16)
+    created_by: int | None = Field(default=None)
+    created_by_auth_type: str | None = Field(default=None, max_length=32)
+    created_by_credential_id: int | None = Field(default=None)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    resolved_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=False), nullable=True),
+    )
+    resolved_by: int | None = Field(default=None)
+    latest_event_id: int | None = Field(default=None)
+    event_count: int = Field(default=0, ge=0)
+
+
+class ThreadEvent(SQLModel, table=True):
+    """Append-only event inside an EntryThread (comment, reply, resolve, reopen) (G16 C1)."""
+
+    __tablename__ = "thread_events"
+    __table_args__ = (
+        Index("ix_thread_events_thread_id", "thread_id", "id"),
+        Index("ix_thread_events_entry_gen_id", "entry_id", "audience_generation", "id"),
+        Index("ix_thread_events_entry_idem", "entry_id", "idempotency_key"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    thread_id: int = Field(foreign_key="entry_threads.id")
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    audience_generation: int = Field(default=1, ge=1)
+    event_type: str = Field(max_length=16)
+    body: str = Field(default="", sa_column=Column(Text, nullable=False))
+    body_safe: str = Field(default="", sa_column=Column(Text, nullable=False))
+    created_by: int | None = Field(default=None)
+    created_by_auth_type: str | None = Field(default=None, max_length=32)
+    created_by_credential_id: int | None = Field(default=None)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    idempotency_key: str | None = Field(default=None, max_length=128)
+    request_hash: str | None = Field(default=None, max_length=64)
+    referenced_version: int | None = Field(default=None)
+    attachment_ref: str | None = Field(default=None, max_length=500)
+
+
 CreateEntryResponse.model_rebuild()

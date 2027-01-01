@@ -23,7 +23,7 @@ from recteon.models import (
 )
 from recteon.security.access_decision import decide, raise_for_decision
 from recteon.security.credential import SESSION_FULL_SCOPES, Credential, CredentialKind
-from recteon.security.credential_limit import ALL_SCOPES
+from recteon.security.credential_limit import GRANTABLE_SCOPES
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.file_service import parse_expires_in
 
@@ -73,11 +73,11 @@ class ApiKeyService:
         scopes_str: str | None = None
         if scopes is not None:
             cleaned = [s.strip() for s in scopes]
-            invalid = [s for s in cleaned if s not in ALL_SCOPES]
+            invalid = [s for s in cleaned if s not in GRANTABLE_SCOPES]
             if invalid:
                 raise ValidationError(
                     f"Invalid API key scope(s): {', '.join(invalid)}. "
-                    f"Allowed scopes: {', '.join(sorted(ALL_SCOPES))}"
+                    f"Allowed scopes: {', '.join(sorted(GRANTABLE_SCOPES))}"
                 )
             scopes_str = ",".join(dict.fromkeys(cleaned))
 

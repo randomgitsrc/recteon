@@ -547,6 +547,7 @@ def create_app(
     from recteon.api.shares import router as shares_router
     from recteon.api.stars import router as stars_router
     from recteon.api.teams import router as teams_router
+    from recteon.api.threads import router as threads_router
     from recteon.api.upload_sessions import router as upload_sessions_router
 
     app.include_router(auth_router)
@@ -554,6 +555,7 @@ def create_app(
     app.include_router(entries_router)
     app.include_router(files_router)
     app.include_router(revisions_router)
+    app.include_router(threads_router)
     app.include_router(config_router)
     app.include_router(captcha_router)
     app.include_router(admin_router)

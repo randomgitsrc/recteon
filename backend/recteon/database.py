@@ -382,6 +382,8 @@ def _run_migrations(
 
         # G16: revision/blob schema and re-entrant v1 backfill
         _ensure_g16_revision_schema(conn, data_dir=data_dir)
+        # G16-C1: anchored thread/event schema and version-pin columns
+        _ensure_g16_thread_schema(conn)
 
         if oauth_enabled:
             _ensure_oauth_tables(conn)
@@ -670,10 +672,108 @@ def _ensure_g16_revision_schema(conn, data_dir: Path | None = None) -> None:
     logger.info("Migration: ensured G16 revision/blob schema (migrated %d entries)", len(legacy_entries))
 
 
+def _ensure_g16_thread_schema(conn) -> None:
+    """Idempotently ensure G16 Phase C1 thread/event tables, indexes, and version-pin columns."""
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS entry_threads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_id INTEGER NOT NULL REFERENCES entries(id),
+            audience_generation INTEGER NOT NULL DEFAULT 1,
+            target_version INTEGER NOT NULL,
+            anchor_type VARCHAR(32) NOT NULL,
+            file_path VARCHAR(500) DEFAULT NULL,
+            file_sha256 VARCHAR(64) DEFAULT NULL,
+            anchor_payload_json TEXT DEFAULT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'open',
+            created_by INTEGER DEFAULT NULL,
+            created_by_auth_type VARCHAR(32) DEFAULT NULL,
+            created_by_credential_id INTEGER DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            resolved_at DATETIME DEFAULT NULL,
+            resolved_by INTEGER DEFAULT NULL,
+            latest_event_id INTEGER DEFAULT NULL,
+            event_count INTEGER NOT NULL DEFAULT 0
+        )
+    """))
+    conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_entry_threads_entry_gen_status "
+            "ON entry_threads(entry_id, audience_generation, status)"
+        )
+    )
+    conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_entry_threads_entry_latest_event "
+            "ON entry_threads(entry_id, latest_event_id)"
+        )
+    )
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS thread_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            thread_id INTEGER NOT NULL REFERENCES entry_threads(id),
+            entry_id INTEGER NOT NULL REFERENCES entries(id),
+            audience_generation INTEGER NOT NULL DEFAULT 1,
+            event_type VARCHAR(16) NOT NULL,
+            body TEXT NOT NULL DEFAULT '',
+            body_safe TEXT NOT NULL DEFAULT '',
+            created_by INTEGER DEFAULT NULL,
+            created_by_auth_type VARCHAR(32) DEFAULT NULL,
+            created_by_credential_id INTEGER DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            idempotency_key VARCHAR(128) DEFAULT NULL,
+            request_hash VARCHAR(64) DEFAULT NULL,
+            referenced_version INTEGER DEFAULT NULL,
+            attachment_ref VARCHAR(500) DEFAULT NULL
+        )
+    """))
+    conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_thread_events_thread_id "
+            "ON thread_events(thread_id, id)"
+        )
+    )
+    conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_thread_events_entry_gen_id "
+            "ON thread_events(entry_id, audience_generation, id)"
+        )
+    )
+    conn.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_thread_events_entry_idem "
+            "ON thread_events(entry_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+        )
+    )
+
+    for table, column, col_type in (
+        ("entry_shares", "pinned_version", "INTEGER"),
+        ("download_sessions", "locked_version", "INTEGER"),
+    ):
+        has_table = conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name=:t"),
+            {"t": table},
+        ).first()
+        if not has_table:
+            continue
+        cols = {
+            row[1]
+            for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+        }
+        if column not in cols:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
+            logger.info("Migration (G16-C1): added %s.%s", table, column)
+
+    conn.commit()
+    logger.info("Migration: ensured G16 thread/event schema")
+
+
 def migrate_g16_revisions(engine: Engine, data_dir: Path | None = None) -> None:
     """Public re-entrant entrypoint for G16 schema and v1 legacy migration."""
     with engine.connect() as conn:
         _ensure_g16_revision_schema(conn, data_dir=data_dir)
+        _ensure_g16_thread_schema(conn)
 
 
 def _ensure_download_sessions_table(conn) -> None:
