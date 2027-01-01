@@ -1,3 +1,4 @@
+# @contract: G16-C6
 """G16 Phase D1: Candidate Acceptance Matrix (Scenarios 01-10) & backup/restore/migration drills."""
 
 from __future__ import annotations

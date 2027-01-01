@@ -1,3 +1,4 @@
+# @contract: G16-C1
 """G16 Phase A tests: write safety, re-entrant migration, immutable blobs, and RevisionService."""
 
 from __future__ import annotations

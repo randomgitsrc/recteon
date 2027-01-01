@@ -1,3 +1,4 @@
+# @contract: G16-C3
 """Comprehensive tests for G16 Phase C1: read+comment capability, anchored threads/events, and REST API."""
 
 from __future__ import annotations

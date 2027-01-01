@@ -209,7 +209,7 @@ tasks:
   - id: T998
     milestone: G16
     title: "Goal convergence audit, integration review, and repository hygiene"
-    status: TODO
+    status: DONE
     context_files:
       - .agents/goals/G16/GOAL.md
       - docs/specs/g16-revisions-and-collaboration.md

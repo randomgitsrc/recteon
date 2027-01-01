@@ -1,3 +1,4 @@
+# @contract: G16-C2
 """G16 Phase B1 tests: unified version resolver, revisions REST API, conflicts, pinned links & shares."""
 
 from __future__ import annotations
