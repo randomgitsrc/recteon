@@ -55,6 +55,16 @@ const routes: RouteRecordRaw[] = [
     component: () => import('./views/OAuthConsentView.vue'),
   },
   {
+    path: '/r/:entryUid/:version',
+    name: 'pinned-revision',
+    component: () => import('./views/EntryDetailView.vue'),
+    props: (route) => ({
+      slug: '',
+      entryUid: route.params.entryUid as string,
+      pinnedVersion: Number(route.params.version),
+    }),
+  },
+  {
     path: '/:slug',
     name: 'detail',
     component: () => import('./views/EntryDetailView.vue'),

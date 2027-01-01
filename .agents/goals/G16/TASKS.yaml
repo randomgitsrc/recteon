@@ -134,7 +134,7 @@ tasks:
   - id: T105
     milestone: G16
     title: "Phase B3: Web UI version switcher, pinned links, safe revision publish/replace/rename/restore & exposure confirmation"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - frontend/src/api
       - frontend/src/types
