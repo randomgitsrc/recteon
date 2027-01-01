@@ -5,7 +5,7 @@
   "task_id": "T108",
   "verify_cmd": "python3 scripts/sync_versions.py --check && python3 .agents/scripts/hygiene_check.py && .tmp/venv/bin/ruff check backend && .tmp/venv/bin/pytest backend/tests -q",
   "exit_code": 0,
-  "head_sha": "322be90d6284471259dff69de28fded2120d0b95",
+  "head_sha": "e950ec4783e331f359e2251b71971c856678a9a5",
   "product_tree_digest": "7be752d52305bc8d44e91ca449256488a42e987ca4a407470ef729a201d4f2fc",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
   "executed_at": "2027-01-01T15:38:02Z",
@@ -31,5 +31,12 @@
     "packages/mcp-server/package.json",
     "packages/recteon-mcp/package.json"
   ],
-  "receipt_sha256": "8b530c21f36ac975bb9eb05d041ab0c248faba2c3f05bd2408a23da34d668b3e"
+  "reused_at": "2027-01-01T15:40:36Z",
+  "reused_by": "reviewer-t108",
+  "reused_fencing_token": 258,
+  "reused_from_task": "T108",
+  "reused_same_task": true,
+  "reused_from_receipt": ".agents/goals/G16/evidence/verify-T108.json",
+  "reused_from_receipt_sha256": "8b530c21f36ac975bb9eb05d041ab0c248faba2c3f05bd2408a23da34d668b3e",
+  "receipt_sha256": "a76543d48bb3b1dfcdc87765fed075c9ad31ec8a3a21c9e6cb04276258b04d67"
 }
