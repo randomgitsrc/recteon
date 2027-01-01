@@ -4,3 +4,4 @@
 - Verified clauses: none yet
 - Unverified clauses: G16-C1, G16-C2, G16-C3, G16-C4, G16-C5, G16-C6
 - Next step: run `T000` baseline check then `T001` holistic kickoff quality review.
+- [T000 | epoch 233 | implement | host-driver] Baseline environment verified on dev/goal/G16 (branched from main 20bc69b2): proto.py check and sync_versions.py --check pass; Python 3.11 venv (.tmp/venv), Node 22 (/home/spark/.local/node22/bin), and clean G16 spec/goal baseline confirmed.
