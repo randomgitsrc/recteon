@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [mcp-v0.1.12-alpha.1] - 2027-01-01
+
+### Added
+- **内容修订与协同工具（G16）**：新增 `update_entry`（仅内容修订，remote 模式禁用 `local_path`，返回结构化冲突错误）、`list_threads`（默认未解决摘要、过滤与游标分页）与 `post_feedback`（`open` / `reply` / `resolve` / `reopen`）；OAuth 默认 scope 扩展为含 `comment`。
+- **版本化 `get_entry`**：返回 `entry_uid`、`version`、`audience_generation`、固定版本链接与历史摘要，支持按版本读取 manifest 与切片。
+
+## [0.1.20-alpha.1] - 2027-01-01
+
+### Added
+- **原子修订内核与条目级不可变 Blob 存储（G16 Phase A）**：新增 `entry_blobs`、`entry_revisions`、`revision_members`、`revision_idempotency_receipts` 表及 `entries` 的 `entry_uid` / `head_version` / `audience_generation` / `team_history_start_version` 字段；实现可重入 `v1` 存量迁移与单一原子提交内核 `revision_service.py`（锁外落盘校验、`BEGIN IMMEDIATE` 短事务、失败不删旧文件），统一收口全部写入路径。
+- **统一版本解析、固定链接与冲突语义（G16 Phase B）**：新增 `revision_resolver.py` 与 `POST/GET /api/v1/entries/{slug}/revisions`；支持 `428`（缺少基线）、`409`（版本陈旧 / 重复追加 / 幂等冲突）、`412`（`If-Match` 不匹配）；新增固定链接 `/r/{entry_uid}/{n}` 与版本化分享；下载会话锁定签发版本并在每次使用时复核权限。
+- **最小化审阅协同与受众代际隔离（G16 Phase C）**：新增 `read+comment` scope（不授予 `write`）、锚定讨论线程与事件 API（`GET/POST /api/v1/entries/{slug}/threads`、`POST /api/v1/entries/{slug}/threads/{id}/events`，支持条目/文件/UTF-8 行范围/图片归一化矩形锚点）；团队集合变更递增 `audience_generation` 并重置 `team_history_start_version`，公开读者仅见当前版本。
+- **Web UI 版本与协同界面**：新增版本切换器、固定链接复制、历史版本横幅、“发布新版”预览弹窗、桌面侧边栏 / 移动端底栏讨论区、文本行选与图片框选锚点及截图粘贴/拖拽上传。
+
 ## [mcp-v0.1.11-beta.1] - 2026-12-31
 
 ### Added

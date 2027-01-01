@@ -188,7 +188,7 @@ tasks:
   - id: T108
     milestone: G16
     title: "Phase D2: Version sync (0.1.20-alpha.1 / mcp 0.1.12-alpha.1), docs, CHANGELOG, and full cross-layer verification"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - VERSIONS.json
       - CHANGELOG.md

@@ -42,6 +42,7 @@ Recteon 是一个轻量级内容发布服务。AI Agent 通过 API / CLI / MCP �
 | [docs/guides/agent-design-guide.md](docs/guides/agent-design-guide.md) | 面向 AI Agent 的前端 UI 组件构建提示词 |
 | [docs/guides/cap-captcha-integration-guide.md](docs/guides/cap-captcha-integration-guide.md) | 内置 Cap PoW 验证码集成与配置指南 |
 | [docs/guides/plantuml-syntax-guide.md](docs/guides/plantuml-syntax-guide.md) | PlantUML 图表语法与渲染参考 |
+| [docs/guides/g16-upgrade-and-rollback.md](docs/guides/g16-upgrade-and-rollback.md) | G16 单链接修订与协作：升级、迁移、兼容、MCP 工具清单入口与回滚指南 |
 
 ### 流程与发布（`docs/process/`）
 
