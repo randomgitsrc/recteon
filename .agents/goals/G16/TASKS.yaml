@@ -119,7 +119,7 @@ tasks:
   - id: T104
     milestone: G16
     title: "Phase B2+C2: MCP server (local & remote) versioned get_entry, update_entry, list_threads, and post_feedback"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - packages/mcp-server/src
       - packages/mcp-server/tests
