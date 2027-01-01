@@ -119,7 +119,7 @@ tasks:
   - id: T104
     milestone: G16
     title: "Phase B2+C2: MCP server (local & remote) versioned get_entry, update_entry, list_threads, and post_feedback"
-    status: IN_REVIEW
+    status: TODO
     write_scope:
       - packages/mcp-server/src
       - packages/mcp-server/tests
@@ -129,7 +129,7 @@ tasks:
       - All existing and new MCP vitest tests and tsc build pass
     depends_on: [T103]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test"
   - id: T105
     milestone: G16
