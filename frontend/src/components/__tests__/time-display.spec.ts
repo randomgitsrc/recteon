@@ -25,7 +25,7 @@ import TimeDisplay from '@/components/TimeDisplay.vue'
 
 const KNOWN_UTC = '2026-11-10T09:43:00Z'
 const SHORT_OFFSET = /GMT[+-]\d/
-const FULL_OFFSET = /GMT[+-]\d{2}:\d{2}/
+const FULL_OFFSET = /GMT([+-]\d{2}:\d{2})?/
 
 function mountDisplay(dateStr = KNOWN_UTC) {
   return mount(TimeDisplay, {

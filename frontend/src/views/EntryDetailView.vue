@@ -24,9 +24,18 @@
       @star-changed="handleStarChanged" @select-visibility="handleVisibilitySelect"
       @remove-from-team="handleRemoveFromTeam"
       @fullscreen="handleFullscreen" @open-origin-audit="showOriginAuditDialog = true"
+      @select-version="handleSelectVersion" @open-revision-history="showRevisionHistory = true"
+      @open-publish-revision="showPublishRevision = true" @copied-pinned-link="toast.show('已复制固定链接', 'success')"
     />
 
-    <EntryDetailBanners :is-expired-but-active="isExpiredButActive" :is-archived="currentEntry?.status === 'archived'" :is-owner="authStore.isOwner(currentEntry?.ownerId ?? null)" @show-expires-in-dialog="actions.showExpiresInDialog.value = true" />
+    <EntryDetailBanners
+      :is-expired-but-active="isExpiredButActive" :is-archived="currentEntry?.status === 'archived'"
+      :is-owner="authStore.isOwner(currentEntry?.ownerId ?? null)"
+      :is-historical="Boolean(currentEntry?.is_historical)"
+      :resolved-version="currentEntry?.resolved_version ?? null" :head-version="currentEntry?.head_version ?? 0"
+      @show-expires-in-dialog="actions.showExpiresInDialog.value = true"
+      @view-latest-version="handleViewLatestVersion"
+    />
 
     <EntryDetailContent
       :is-file-tree-open="isFileTreeOpen" :is-toc-open="isTocOpen"
@@ -80,6 +89,10 @@
       :shared-by="currentEntry?.shareContext?.sharedBy ?? null"
       :show-origin-audit="showOriginAuditDialog" :origin="currentEntry?.origin"
       :initial-audit-events="currentEntry?.auditEvents"
+      :show-revision-history="showRevisionHistory" :show-publish-revision="showPublishRevision"
+      :entry-uid="currentEntry?.entry_uid ?? null" :head-version="currentEntry?.head_version ?? 0"
+      :resolved-version="currentEntry?.resolved_version ?? null" :audience-generation="currentEntry?.audience_generation ?? 1"
+      :can-publish-revision="canAddFiles" :is-public="isPublicEntry" :team-count="currentEntry?.teams?.length ?? 0"
       @update:show-confirm-delete="actions.showConfirmDelete.value = $event"
       @confirm-delete="actions.handleDelete(router)" @cancel-delete="actions.cancelDelete()"
       @update:show-expires-in-dialog="actions.showExpiresInDialog.value = $event"
@@ -88,6 +101,10 @@
       @files-uploaded="handleFilesUploaded"
       @update:show-login="showLogin = $event"
       @update:show-origin-audit="showOriginAuditDialog = $event"
+      @update:show-revision-history="showRevisionHistory = $event"
+      @update:show-publish-revision="showPublishRevision = $event"
+      @select-version="handleSelectVersion"
+      @revision-published="handleRevisionPublished"
     />
   </div>
 </template>
@@ -146,6 +163,8 @@ const showFileDrawer = ref(false)
 const showTocDrawer = ref(false)
 const showOriginAuditDialog = ref(false)
 const showAddFilesDialog = ref(false)
+const showRevisionHistory = ref(false)
+const showPublishRevision = ref(false)
 const shareDialogOpen = ref(false)
 const shareErrorState = ref(false)
 const isFileTreeOpen = ref(false)
@@ -194,6 +213,16 @@ async function handleFilesUploaded(payload: { entry: Entry; addedPaths: string[]
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
   toast.show(payload.addedPaths.length > 0 ? `已添加 ${payload.addedPaths.length} 个文件` : '文件已更新', 'success')
 }
+function handleSelectVersion(v: number): void {
+  const s = currentEntry.value?.slug || props.slug
+  if (s) router.push(currentEntry.value?.head_version === v ? { path: `/${s}` } : { path: `/${s}`, query: { v: String(v) } })
+}
+const handleViewLatestVersion = (): void => { const s = currentEntry.value?.slug || props.slug; if (s) router.push({ path: `/${s}` }) }
+async function handleRevisionPublished(): Promise<void> {
+  const s = currentEntry.value?.slug || props.slug
+  if (s) await router.push({ path: `/${s}` })
+  await loadFromRoute(s); toast.show('新版本已发布', 'success')
+}
 
 const { suppressUrlSync, syncUrl, handleFullscreen } = useEntryDetailUrlSync(slug, route, router, currentEntry, activeFile)
 const { toggleToc, toggleTocDrawer, resetUserToggledToc } = useTocAutoExpand(tocHeadings, isMarkdown, isDesktop, isTocOpen, showTocDrawer)
@@ -212,13 +241,15 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [props.slug, route.query.file, route.query.share] as const,
+  () => [props.slug, route.query.file, route.query.share, route.query.v, route.params.entryUid, route.params.version] as const,
   async ([newSlug], old) => {
     if (!old || old[0] !== newSlug) {
       isFileTreeOpen.value = false
       isTocOpen.value = false
       showOriginAuditDialog.value = false
       showAddFilesDialog.value = false
+      showRevisionHistory.value = false
+      showPublishRevision.value = false
       resetUserToggledToc()
     }
     await loadFromRoute(newSlug)

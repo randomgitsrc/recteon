@@ -65,6 +65,13 @@ export interface EntryResponse {
   countdown?: CountdownResponse | null
   origin?: import('@/types').EntryOrigin | null
   audit_events?: import('@/types').EntryAuditEvent[]
+  entry_uid?: string | null
+  head_version?: number
+  resolved_version?: number | null
+  is_historical?: boolean
+  audience_generation?: number
+  team_history_start_version?: number
+  pinned_url?: string | null
 }
 
 export interface CountdownResponse {
@@ -166,6 +173,7 @@ export interface ShareResponse {
   created_by: number
   created_at: string
   revoked_at: string | null
+  pinned_version?: number | null
 }
 
 export interface ShareCreateResponse extends ShareResponse {

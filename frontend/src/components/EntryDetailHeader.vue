@@ -94,6 +94,10 @@
           <span>{{ originLabel }}</span>
         </button>
       </template>
+      <template v-if="currentEntry && (currentEntry.head_version || currentEntry.entry_uid)">
+        <span class="meta-dot"></span>
+        <VersionBar :slug="currentEntry.slug || slug" :entry-uid="currentEntry.entry_uid" :head-version="currentEntry.head_version" :resolved-version="currentEntry.resolved_version" :is-historical="currentEntry.is_historical" :can-publish="canAddFiles" @select-version="$emit('select-version', $event)" @open-history="$emit('open-revision-history')" @open-publish-revision="$emit('open-publish-revision')" @copied-pinned-link="$emit('copied-pinned-link', $event)" />
+      </template>
       <template v-if="currentEntry?.status === 'archived'"><span class="meta-dot"></span><span class="status-tag">Archived</span></template>
       <template v-else-if="isExpiredButActive"><span class="meta-dot"></span><span class="status-tag" style="color:var(--c-warning)">Expired</span></template>
       <template v-else-if="currentEntry?.expiresAt"><span class="meta-dot"></span><span>Expires {{ formatExpiresIn(currentEntry.expiresAt) }}</span></template>
@@ -147,6 +151,7 @@ import BaseTag from '@/components/BaseTag.vue'
 import StarToggle from '@/components/StarToggle.vue'
 import TimeDisplay from '@/components/TimeDisplay.vue'
 import VisibilityMenu from '@/components/VisibilityMenu.vue'
+import VersionBar from '@/components/VersionBar.vue'
 import type { Entry, File, TocHeading, AuthState, Team } from '@/types'
 import type { VisibilityTarget } from '@/utils/visibility-options'
 import { ZenModeKey, IsMobileKey } from '@/composables/entryDetailKeys'
@@ -222,6 +227,10 @@ const emit = defineEmits<{
   'remove-from-team': [teamSlug: string]
   'fullscreen': []
   'open-origin-audit': []
+  'select-version': [version: number]
+  'open-revision-history': []
+  'open-publish-revision': []
+  'copied-pinned-link': [url: string]
 }>()
 
 const zenMode = inject(ZenModeKey)!

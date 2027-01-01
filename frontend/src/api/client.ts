@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, File, EntryListResponse, ListEntriesParams, OriginFilterOptions, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota } from '@/types'
+import type { Entry, File, EntryListResponse, ListEntriesParams, OriginFilterOptions, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota, RevisionListResponse, RevisionDetail, CreateRevisionRequest, CreateRevisionResponse } from '@/types'
 import type { EntryResponse, FileResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
@@ -16,6 +16,10 @@ export function extractApiErrorMessage(err: unknown): string {
   const errorMessage = (data?.error as { message?: unknown } | undefined)?.message
   if (typeof errorMessage === 'string' && errorMessage.trim()) {
     return errorMessage
+  }
+
+  if (typeof data?.message === 'string' && data.message.trim()) {
+    return data.message
   }
 
   const detail = data?.detail as unknown
@@ -164,6 +168,13 @@ class RecteonAPI {
       countdown: this.transformCountdown(entry.countdown),
       origin: entry.origin,
       auditEvents: entry.audit_events,
+      entry_uid: entry.entry_uid ?? null,
+      head_version: entry.head_version ?? 0,
+      resolved_version: entry.resolved_version ?? null,
+      is_historical: entry.is_historical ?? false,
+      audience_generation: entry.audience_generation ?? 1,
+      team_history_start_version: entry.team_history_start_version ?? 1,
+      pinned_url: entry.pinned_url ?? null,
     }
   }
 
@@ -251,13 +262,134 @@ class RecteonAPI {
     }
   }
 
-  async getEntry(slug: string, shareToken?: string, includeAudit?: boolean): Promise<Entry> {
+  async getEntry(
+    slug: string,
+    shareTokenOrOptions?: string | { shareToken?: string; includeAudit?: boolean; version?: number },
+    includeAudit?: boolean,
+  ): Promise<Entry> {
     const query: Record<string, string> = {}
-    if (shareToken) query.share = shareToken
-    if (includeAudit) query.include_audit = 'true'
+    if (typeof shareTokenOrOptions === 'object' && shareTokenOrOptions !== null) {
+      if (shareTokenOrOptions.shareToken) query.share = shareTokenOrOptions.shareToken
+      if (shareTokenOrOptions.includeAudit) query.include_audit = 'true'
+      if (shareTokenOrOptions.version != null && shareTokenOrOptions.version >= 1) {
+        query.v = String(shareTokenOrOptions.version)
+      }
+    } else {
+      if (shareTokenOrOptions) query.share = shareTokenOrOptions
+      if (includeAudit) query.include_audit = 'true'
+    }
     const config = Object.keys(query).length > 0 ? { params: query } : undefined
     const response = await this.client.get<EntryResponse>(`/entries/${slug}`, config)
     return this.transformEntry(response.data)
+  }
+
+  async resolvePinnedRevision(
+    entryUid: string,
+    version: number,
+    options?: { shareToken?: string },
+  ): Promise<Entry> {
+    const params: Record<string, string> = {}
+    if (options?.shareToken) params.share = options.shareToken
+    const config = Object.keys(params).length > 0 ? { params } : undefined
+    const response = await this.client.get<EntryResponse>(
+      `/r/${encodeURIComponent(entryUid)}/${version}`,
+      config,
+    )
+    return this.transformEntry(response.data)
+  }
+
+  async listRevisions(
+    slug: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<RevisionListResponse> {
+    const query: Record<string, number> = {}
+    if (params?.limit != null) query.limit = params.limit
+    if (params?.offset != null) query.offset = params.offset
+    const config = Object.keys(query).length > 0 ? { params: query } : undefined
+    const response = await this.client.get<RevisionListResponse>(
+      `/entries/${encodeURIComponent(slug)}/revisions`,
+      config,
+    )
+    return response.data
+  }
+
+  async getRevision(slug: string, version: number): Promise<RevisionDetail> {
+    const response = await this.client.get<RevisionDetail>(
+      `/entries/${encodeURIComponent(slug)}/revisions/${version}`,
+    )
+    return response.data
+  }
+
+  async createRevision(
+    slug: string,
+    payload: CreateRevisionRequest | FormData,
+    options?: { ifMatch?: string; idempotencyKey?: string; onUploadProgress?: (percent: number) => void },
+  ): Promise<CreateRevisionResponse> {
+    const headers: Record<string, string> = {}
+    if (options?.ifMatch) headers['If-Match'] = options.ifMatch
+    if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
+
+    const isFormData = payload instanceof FormData
+    let body: FormData | Record<string, unknown>
+
+    if (payload instanceof FormData) {
+      headers['Content-Type'] = 'multipart/form-data'
+      body = payload
+    } else {
+      const hasBinaryFile = (payload.upsert_files ?? []).some(item => item.file instanceof Blob)
+      if (hasBinaryFile) {
+        const formData = new FormData()
+        const manifestUpserts = (payload.upsert_files ?? []).map((item, idx) => {
+          if (item.file instanceof Blob) {
+            const partName = item.part || `file_${idx}`
+            formData.append(partName, item.file, item.filename || item.path)
+            return {
+              path: item.path,
+              filename: item.filename || item.path.split('/').pop() || item.path,
+              part: partName,
+              ...(item.is_primary !== undefined ? { is_primary: item.is_primary } : {}),
+              ...(item.language !== undefined ? { language: item.language } : {}),
+              ...(item.is_binary !== undefined ? { is_binary: item.is_binary } : {}),
+            }
+          }
+          return {
+            path: item.path,
+            ...(item.filename !== undefined ? { filename: item.filename } : {}),
+            ...(item.content !== undefined ? { content: item.content } : {}),
+            ...(item.content_base64 !== undefined ? { content_base64: item.content_base64 } : {}),
+            ...(item.is_primary !== undefined ? { is_primary: item.is_primary } : {}),
+            ...(item.language !== undefined ? { language: item.language } : {}),
+            ...(item.is_binary !== undefined ? { is_binary: item.is_binary } : {}),
+          }
+        })
+        const manifest: Record<string, unknown> = {
+          ...payload,
+          upsert_files: manifestUpserts,
+        }
+        formData.append('manifest', JSON.stringify(manifest))
+        headers['Content-Type'] = 'multipart/form-data'
+        body = formData
+      } else {
+        body = { ...payload }
+      }
+    }
+
+    const response = await this.client.post<CreateRevisionResponse>(
+      `/entries/${encodeURIComponent(slug)}/revisions`,
+      body,
+      {
+        headers,
+        timeout: isFormData || headers['Content-Type'] === 'multipart/form-data' ? 120_000 : 30_000,
+        onUploadProgress: (progressEvent) => {
+          if (!options?.onUploadProgress) return
+          const total = progressEvent.total ?? 0
+          if (total > 0) {
+            options.onUploadProgress(Math.min(100, Math.round((progressEvent.loaded * 100) / total)))
+          }
+        },
+      },
+    )
+    return response.data
   }
 
   async toggleEntryVisibility(slug: string, isPublic: boolean): Promise<Entry> {
@@ -623,10 +755,14 @@ class RecteonAPI {
       createdBy: share.created_by,
       createdAt: share.created_at,
       revokedAt: share.revoked_at,
+      pinned_version: share.pinned_version ?? null,
     }
   }
 
-  async createShare(slug: string, data: { expires_in: string; max_views: number | null }): Promise<ShareCreateResult> {
+  async createShare(
+    slug: string,
+    data: { expires_in: string; max_views: number | null; pinned_version?: number | null },
+  ): Promise<ShareCreateResult> {
     const response = await this.client.post<ShareCreateResponse>(`/entries/${slug}/shares`, data)
     const d = response.data
     return {
@@ -637,6 +773,7 @@ class RecteonAPI {
       maxViews: d.max_views,
       viewCount: d.view_count,
       createdAt: d.created_at,
+      pinned_version: d.pinned_version ?? null,
     }
   }
 

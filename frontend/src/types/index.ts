@@ -124,6 +124,117 @@ export interface Entry {
   countdown?: CountdownInfo | null
   origin?: OriginSummary | EntryOrigin | null
   auditEvents?: EntryAuditEvent[]
+  // G16 revision metadata
+  entry_uid?: string | null
+  head_version?: number
+  resolved_version?: number | null
+  is_historical?: boolean
+  audience_generation?: number
+  team_history_start_version?: number
+  pinned_url?: string | null
+}
+
+// G16 Revision types
+export interface RevisionMember {
+  id: number
+  path: string | null
+  filename: string
+  language: string | null
+  is_binary: boolean
+  is_primary?: boolean
+  size: number
+  line_count: number
+  sha256?: string | null
+}
+
+export interface RevisionSummary {
+  entry_uid: string | null
+  slug: string
+  version: number
+  parent_version: number | null
+  message: string | null
+  change_summary: string | null
+  author: string | null
+  author_id: number | null
+  created_at: string | null
+  file_count: number
+  total_size: number
+  primary_file: string | null
+  primary_path: string | null
+  manifest_sha256: string | null
+  restored_from_version: number | null
+  pinned_url: string | null
+}
+
+export interface RevisionDetail extends RevisionSummary {
+  head_version: number
+  is_historical: boolean
+  files: RevisionMember[]
+}
+
+export interface RevisionListResponse {
+  entry_uid: string | null
+  slug: string
+  head_version: number
+  audience_generation: number
+  team_history_start_version: number
+  visible_from_version: number
+  access_role: string
+  total: number
+  limit: number
+  offset: number
+  items: RevisionSummary[]
+}
+
+export interface RevisionRenameItem {
+  from: string
+  to: string
+}
+
+export interface RevisionFileUpsertItem {
+  path: string
+  filename?: string
+  content?: string
+  content_base64?: string
+  is_binary?: boolean
+  is_primary?: boolean
+  language?: string | null
+  part?: string
+  file?: globalThis.File
+}
+
+export interface CreateRevisionRequest {
+  base_version?: number
+  expected_version?: number
+  entry_uid?: string | null
+  audience_generation?: number
+  message?: string
+  change_summary?: string
+  primary_path?: string | null
+  primary_file?: string | null
+  idempotency_key?: string
+  restore_from_version?: number
+  upsert_files?: RevisionFileUpsertItem[]
+  renames?: RevisionRenameItem[]
+  remove_paths?: string[]
+  remove_file_ids?: number[]
+}
+
+export interface CreateRevisionResponse {
+  entry_uid: string | null
+  slug: string
+  version: number
+  parent_version: number | null
+  head_version: number
+  manifest_sha256: string | null
+  primary_path: string | null
+  status: string
+  is_replayed: boolean
+  restored_from_version: number | null
+  pinned_url: string | null
+  added?: unknown[]
+  removed_paths?: string[]
+  files: RevisionMember[]
 }
 
 export interface CountdownInfo {
@@ -338,6 +449,7 @@ export interface ShareInfo {
   createdBy: number
   createdAt: string
   revokedAt: string | null
+  pinned_version?: number | null
 }
 
 export interface ShareCreateResult {
@@ -348,6 +460,7 @@ export interface ShareCreateResult {
   maxViews: number | null
   viewCount: number
   createdAt: string
+  pinned_version?: number | null
 }
 
 // Star types

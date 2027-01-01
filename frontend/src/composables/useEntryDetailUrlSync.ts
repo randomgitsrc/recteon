@@ -97,10 +97,17 @@ export function useTocAutoExpand(
  * 本函数保证：用**当前路由**的 file + share 加载对应 slug；等状态建立完成后才规范化 URL。
  * 抽成独立模块是为了守住 t082 的既有行数契约（`EntryDetailView.vue < 300` 行）。
  */
+export function parseVersion(raw: unknown): number | undefined {
+  if (raw == null) return undefined
+  const value = Number(raw)
+  return Number.isInteger(value) && value >= 1 ? value : undefined
+}
+
 export function useRouteDrivenLoad(
-  route: { query: Query },
+  route: { query: Query; params?: Record<string, unknown> },
   store: {
-    loadEntry: (slug: string, fileId?: number, shareToken?: string) => Promise<void>
+    loadEntry: (slug: string, fileId?: number, shareToken?: string, version?: number) => Promise<void>
+    loadPinnedRevision?: (entryUid: string, version: number, fileId?: number, shareToken?: string) => Promise<void>
     error: string | null
   },
   currentEntry: Ref<Entry | null>,
@@ -120,11 +127,18 @@ export function useRouteDrivenLoad(
     const isStale = () => !routeGuard.isCurrent(seq)
     const shareToken = route.query.share as string | undefined
     const fileId = parseFileId(route.query.file)
+    const queryVersion = parseVersion(route.query.v)
+    const pinnedUid = typeof route.params?.entryUid === 'string' ? route.params.entryUid : undefined
+    const pinnedVer = parseVersion(route.params?.version)
 
     // 加载期间禁止 Store→URL 同步，避免用中间态（默认文件）覆写 URL
     suppressUrlSync.value = true
     try {
-      await store.loadEntry(targetSlug, fileId, shareToken)
+      if (pinnedUid && pinnedVer != null && store.loadPinnedRevision) {
+        await store.loadPinnedRevision(pinnedUid, pinnedVer, fileId, shareToken)
+      } else {
+        await store.loadEntry(targetSlug, fileId, shareToken, queryVersion)
+      }
       // 过期请求不得修改 shareErrorState
       if (isStale()) return
       shareErrorState.value = !!(shareToken && !currentEntry.value && store.error)

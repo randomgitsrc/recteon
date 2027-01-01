@@ -33,19 +33,49 @@
     :initial-audit-events="initialAuditEvents"
   />
 
+  <RevisionHistoryDrawer
+    v-if="showRevisionHistoryModel"
+    v-model:open="showRevisionHistoryModel"
+    :slug="slug"
+    :entry-uid="entryUid"
+    :head-version="headVersion"
+    :current-version="resolvedVersion ?? headVersion"
+    :audience-generation="audienceGeneration"
+    :can-restore="canPublishRevision"
+    @select-version="$emit('select-version', $event)"
+    @restored="$emit('revision-published', $event)"
+  />
+
+  <PublishRevisionDialog
+    v-if="showPublishRevisionModel"
+    v-model:visible="showPublishRevisionModel"
+    :entry-slug="slug"
+    :entry-uid="entryUid"
+    :head-version="headVersion"
+    :audience-generation="audienceGeneration"
+    :existing-paths="existingPaths"
+    :is-public="isPublic"
+    :team-count="teamCount"
+    @published="$emit('revision-published', $event)"
+    @baseline-refreshed="$emit('baseline-refreshed', $event)"
+  />
+
   <div v-if="isShareAccess" class="share-watermark">
     Shared by @{{ sharedBy }}
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ExpiresInDialog from '@/components/ExpiresInDialog.vue'
 import AddFilesDialog from '@/components/AddFilesDialog.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
 import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
-import type { Entry, EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
+import type { CreateRevisionResponse, Entry, EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
+
+const RevisionHistoryDrawer = defineAsyncComponent(() => import('@/components/RevisionHistoryDrawer.vue'))
+const PublishRevisionDialog = defineAsyncComponent(() => import('@/components/PublishRevisionDialog.vue'))
 
 const props = withDefaults(defineProps<{
   showConfirmDelete: boolean
@@ -61,10 +91,28 @@ const props = withDefaults(defineProps<{
   showOriginAudit?: boolean
   origin?: EntryOrigin | OriginSummary | null
   initialAuditEvents?: EntryAuditEvent[]
+  showRevisionHistory?: boolean
+  showPublishRevision?: boolean
+  entryUid?: string | null
+  headVersion?: number
+  resolvedVersion?: number | null
+  audienceGeneration?: number
+  canPublishRevision?: boolean
+  isPublic?: boolean
+  teamCount?: number
 }>(), {
   showAddFilesDialog: false,
   existingPaths: () => [],
   showOriginAudit: false,
+  showRevisionHistory: false,
+  showPublishRevision: false,
+  entryUid: null,
+  headVersion: 0,
+  resolvedVersion: null,
+  audienceGeneration: 1,
+  canPublishRevision: false,
+  isPublic: false,
+  teamCount: 0,
 })
 
 const emit = defineEmits<{
@@ -77,6 +125,11 @@ const emit = defineEmits<{
   'files-uploaded': [payload: { entry: Entry; addedPaths: string[] }]
   'update:show-login': [value: boolean]
   'update:show-origin-audit': [value: boolean]
+  'update:show-revision-history': [value: boolean]
+  'update:show-publish-revision': [value: boolean]
+  'select-version': [version: number]
+  'revision-published': [result: CreateRevisionResponse]
+  'baseline-refreshed': [newVersion: number]
 }>()
 
 const showConfirmDeleteModel = computed({
@@ -102,6 +155,16 @@ const showLoginModel = computed({
 const showOriginAuditModel = computed({
   get: () => props.showOriginAudit,
   set: (v: boolean) => emit('update:show-origin-audit', v),
+})
+
+const showRevisionHistoryModel = computed({
+  get: () => props.showRevisionHistory,
+  set: (v: boolean) => emit('update:show-revision-history', v),
+})
+
+const showPublishRevisionModel = computed({
+  get: () => props.showPublishRevision,
+  set: (v: boolean) => emit('update:show-publish-revision', v),
 })
 </script>
 

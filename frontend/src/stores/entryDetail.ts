@@ -22,15 +22,15 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
   const canDownload = computed(() => activeFile.value !== null)
   const canPack = computed(() => (currentEntry.value?.files.length ?? 0) > 1)
 
-  async function loadEntry(slug: string, fileId?: number, shareToken?: string): Promise<void> {
+  async function loadEntry(slug: string, fileId?: number, shareToken?: string, version?: number): Promise<void> {
     const seq = loadGuard.next()
     const isStale = () => !loadGuard.isCurrent(seq)
     loading.value = true
     error.value = null
     try {
       const [entry, prefetched] = await Promise.all([
-        api.getEntry(slug, shareToken),
-        (!shareToken && fileId != null && fileId > 0) ? api.getFileContent(slug, fileId).catch(() => null) : Promise.resolve(null),
+        api.getEntry(slug, version != null ? { shareToken, version } : shareToken),
+        (!shareToken && version == null && fileId != null && fileId > 0) ? api.getFileContent(slug, fileId).catch(() => null) : Promise.resolve(null),
       ])
       if (isStale()) return
       const { targetFile, content, needFetchTarget } = resolveLoadTarget(entry, fileId, prefetched)
@@ -51,6 +51,26 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     } finally {
       if (!isStale()) loading.value = false
     }
+  }
+
+  async function loadPinnedRevision(entryUid: string, version: number, fileId?: number, shareToken?: string): Promise<void> {
+    const seq = loadGuard.next()
+    const isStale = () => !loadGuard.isCurrent(seq)
+    loading.value = true; error.value = null
+    try {
+      const entry = await api.resolvePinnedRevision(entryUid, version, shareToken ? { shareToken } : undefined)
+      if (isStale()) return
+      const { targetFile, content, needFetchTarget } = resolveLoadTarget(entry, fileId, null)
+      currentEntry.value = entry; activeFile.value = targetFile; fileContent.value = content ?? ''
+      if (targetFile && needFetchTarget) {
+        const body = await api.getFileContent(entry.slug, targetFile.id)
+        if (!isStale()) fileContent.value = body
+      }
+    } catch (err: any) {
+      if (isStale()) return
+      error.value = err instanceof Error ? err.message : 'Failed to load pinned revision'
+      currentEntry.value = null
+    } finally { if (!isStale()) loading.value = false }
   }
 
   async function selectFile(file: File): Promise<void> {
@@ -121,6 +141,6 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
   return {
     currentEntry, activeFile, fileContent, wrapEnabled, loading, error,
     isMultiFile, canWrap, canCopy, canDownload, canPack,
-    loadEntry, selectFile, applyUpdatedEntry, toggleWrap, clearEntry, syncVisibility, syncStar, clearIfSlug,
+    loadEntry, loadPinnedRevision, selectFile, applyUpdatedEntry, toggleWrap, clearEntry, syncVisibility, syncStar, clearIfSlug,
   }
 })

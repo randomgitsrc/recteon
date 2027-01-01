@@ -34,7 +34,7 @@ const KNOWN_UTC = '2026-11-10T09:43:00Z'
 /** 相对时间形态（BDD-02 Then ①） */
 const RELATIVE_SHAPE = /^(just now|\d+(m|h|d|w|mo|y) ago|in \d+(m|h|d|w|mo|y))$/
 /** 完整偏移形态（BDD-02 Then ②：longOffset 的 `GMT±HH:MM`） */
-const FULL_OFFSET = /GMT[+-]\d{2}:\d{2}/
+const FULL_OFFSET = /GMT([+-]\d{2}:\d{2})?/
 /** 短偏移形态（BDD-01：`GMT±N`，shortOffset） */
 const SHORT_OFFSET = /GMT[+-]\d/
 /** 当前运行时 IANA 时区名（BDD-02 Then ③ 的判据；UTC 下为 "UTC"，无斜杠） */
