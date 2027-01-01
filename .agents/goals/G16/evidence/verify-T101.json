@@ -5,7 +5,7 @@
   "task_id": "T101",
   "verify_cmd": ".tmp/venv/bin/pytest backend/tests/test_g16_write_safety_and_revisions.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_service.py backend/tests/test_g16_write_safety_and_revisions.py",
   "exit_code": 0,
-  "head_sha": "9e1b2932bce31ba1124cd8fe9d5535b846a6a60a",
+  "head_sha": "e162aca9999931732ed8acdc178f2cdb2fc0b87c",
   "product_tree_digest": "7327e7e3d6542c6fdcec5d238e173849a9c8d2c32deada7ca395df89005617c6",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
   "executed_at": "2027-01-01T13:42:32Z",
@@ -22,5 +22,12 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "6ccf9aebf6bbbc180face31fb274e311d1e439c72f8500af28977388ac56e562"
+  "reused_at": "2027-01-01T13:45:13Z",
+  "reused_by": "reviewer-t101",
+  "reused_fencing_token": 238,
+  "reused_from_task": "T101",
+  "reused_same_task": true,
+  "reused_from_receipt": ".agents/goals/G16/evidence/verify-T101.json",
+  "reused_from_receipt_sha256": "6ccf9aebf6bbbc180face31fb274e311d1e439c72f8500af28977388ac56e562",
+  "receipt_sha256": "1b3bcb9dc7ed52219d0a08f9b6efd9d8ed41da69be4f34f340be325c4853aa89"
 }
