@@ -67,7 +67,7 @@
     </div>
 
     <div v-if="anchorType === 'image_rect'" class="composer-row">
-      <ImageRectAnnotator v-model="imageRect" :image-url="imageUrl" />
+      <ImageRectAnnotator v-model="imageRect" :image-url="effectiveImageUrl" />
     </div>
 
     <div class="composer-row">
@@ -107,10 +107,52 @@
         data-testid="non-redaction-notice"
         role="note"
       >
-        请勿上传含敏感信息或未脱敏的截图；附件不会自动脱敏
+        请勿上传含敏感信息或未脱敏的截图；圈选并非脱敏，附件不会自动脱敏
       </div>
-      <div v-if="pastedImageHint" class="paste-hint" data-testid="pasted-image-hint">
-        已检测到粘贴的截图文件；当前流程为仅引用模式，请先上传至私有存储后粘贴引用链接。
+      <div
+        class="screenshot-dropzone"
+        :class="{ dragging: isDraggingImage }"
+        data-testid="screenshot-dropzone"
+        @dragover.prevent="isDraggingImage = true"
+        @dragleave.prevent="isDraggingImage = false"
+        @drop.prevent="handleDrop"
+      >
+        <label class="screenshot-upload-label">
+          <span>粘贴、拖入或选择截图（私有发布后可圈选标注）</span>
+          <input
+            type="file"
+            accept="image/*"
+            class="sr-only"
+            data-testid="screenshot-file-input"
+            @change="handleFileSelect"
+          />
+        </label>
+        <div v-if="capturedImagePreviewUrl" class="captured-preview" data-testid="captured-screenshot-preview">
+          <img :src="capturedImagePreviewUrl" alt="待上传截图预览" class="captured-thumb" />
+          <div class="captured-actions">
+            <span class="captured-name">{{ capturedImageFile?.name || 'screenshot.png' }}</span>
+            <button
+              type="button"
+              class="composer-btn primary"
+              :disabled="uploadingScreenshot"
+              data-testid="publish-screenshot-private-btn"
+              @click="publishScreenshotPrivately"
+            >
+              {{ uploadingScreenshot ? '私有上传中…' : '私有发布并引用' }}
+            </button>
+            <button
+              type="button"
+              class="composer-btn secondary"
+              data-testid="clear-screenshot-btn"
+              @click="clearCapturedScreenshot"
+            >
+              清除
+            </button>
+          </div>
+        </div>
+        <div v-if="screenshotError" class="composer-error" data-testid="screenshot-error" role="alert">
+          {{ screenshotError }}
+        </div>
       </div>
     </div>
 
@@ -140,8 +182,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ImageRectAnnotator, { type NormalizedRect } from '@/components/ImageRectAnnotator.vue'
+import { useAuthStore } from '@/stores/auth'
 import type { CreateThreadRequest, ThreadAnchorType } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -188,25 +231,157 @@ const quote = ref('')
 const imageRect = ref<NormalizedRect>({ x: 0.1, y: 0.1, w: 0.3, h: 0.2 })
 const body = ref('')
 const attachmentRef = ref('')
-const pastedImageHint = ref(false)
+const capturedImageFile = ref<File | null>(null)
+const capturedImagePreviewUrl = ref<string | null>(null)
+const uploadingScreenshot = ref(false)
+const isDraggingImage = ref(false)
+const screenshotError = ref<string | null>(null)
 const validationError = ref<string | null>(null)
+const authStore = (() => {
+  try {
+    return useAuthStore()
+  } catch {
+    return null
+  }
+})()
 
 watch(() => props.defaultFilePath, (val) => {
   if (val && !filePath.value) filePath.value = val
 })
 
 const hasAttachmentRef = computed(() => attachmentRef.value.trim().length > 0)
+const effectiveImageUrl = computed(() => capturedImagePreviewUrl.value || props.imageUrl)
 const showNonRedactionNotice = computed(
-  () => hasAttachmentRef.value || pastedImageHint.value || anchorType.value === 'image_rect',
+  () => hasAttachmentRef.value || Boolean(capturedImageFile.value) || anchorType.value === 'image_rect',
 )
+
+function revokePreviewUrl(): void {
+  if (capturedImagePreviewUrl.value && capturedImagePreviewUrl.value.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(capturedImagePreviewUrl.value)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function stageScreenshotFile(file: File): void {
+  screenshotError.value = null
+  if (!file.type.startsWith('image/')) {
+    screenshotError.value = '仅支持图片文件（PNG/JPEG/WebP/GIF 等）'
+    return
+  }
+  revokePreviewUrl()
+  capturedImageFile.value = file
+  try {
+    capturedImagePreviewUrl.value = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(file) : null
+  } catch {
+    capturedImagePreviewUrl.value = null
+  }
+}
+
+function clearCapturedScreenshot(): void {
+  revokePreviewUrl()
+  capturedImageFile.value = null
+  capturedImagePreviewUrl.value = null
+  screenshotError.value = null
+}
+
+function handleFileSelect(ev: Event): void {
+  const input = ev.target as HTMLInputElement | null
+  const file = input?.files?.[0]
+  if (file) stageScreenshotFile(file)
+}
+
+function handleDrop(ev: DragEvent): void {
+  isDraggingImage.value = false
+  const file = ev.dataTransfer?.files?.[0]
+  if (file) stageScreenshotFile(file)
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result || '')
+      const commaIdx = result.indexOf(',')
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result)
+    }
+    reader.onerror = () => reject(reader.error || new Error('Failed to read image'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function publishScreenshotPrivately(): Promise<void> {
+  const file = capturedImageFile.value
+  if (!file) return
+  screenshotError.value = null
+  // R04: Explicitly block private screenshot capture when unauthenticated — never fall back to public.
+  if (authStore && authStore.authState !== 'authenticated') {
+    screenshotError.value = '未登录或无私有上传权限，已阻止私有截图采集（不会降级为公开）'
+    return
+  }
+  uploadingScreenshot.value = true
+  try {
+    const contentBase64 = await fileToBase64(file)
+    const safeName = (file.name || 'screenshot.png').replace(/[^a-zA-Z0-9._-]/g, '_')
+    const resp = await fetch('/api/v1/entries', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        summary: `Screenshot capture: ${safeName}`,
+        is_public: false,
+        files: [{ filename: safeName, content_base64: contentBase64, is_primary: true }],
+      }),
+    })
+    if (resp.status === 401 || resp.status === 403) {
+      screenshotError.value = '未登录或无私有上传权限，已阻止私有截图采集（不会降级为公开）'
+      return
+    }
+    if (!resp.ok) {
+      screenshotError.value = `私有截图上传失败（HTTP ${resp.status}），请稍后重试或改用仅引用链接`
+      return
+    }
+    const created = (await resp.json()) as {
+      slug?: string
+      is_public?: boolean
+      files?: Array<{ id?: number }>
+    }
+    if (created.is_public === true) {
+      screenshotError.value = '服务端返回了公开条目，已阻止作为私有截图引用'
+      return
+    }
+    const slug = created.slug
+    const firstFileId = created.files?.[0]?.id
+    if (!slug) {
+      screenshotError.value = '上传响应缺少条目标识'
+      return
+    }
+    attachmentRef.value = firstFileId
+      ? `/api/v1/entries/${slug}/files/${firstFileId}/content`
+      : `/${slug}`
+    anchorType.value = 'image_rect'
+    if (!filePath.value.trim() && props.defaultFilePath) {
+      filePath.value = props.defaultFilePath
+    }
+  } catch {
+    screenshotError.value = '私有截图上传失败，当前无可用字节通道；可改为粘贴仅引用链接'
+  } finally {
+    uploadingScreenshot.value = false
+  }
+}
 
 function handlePaste(ev: ClipboardEvent): void {
   const items = ev.clipboardData?.items
   if (!items) return
   for (let i = 0; i < items.length; i++) {
     if (items[i].type.startsWith('image/')) {
-      pastedImageHint.value = true
-      return
+      const file = items[i].getAsFile?.()
+      if (file) {
+        stageScreenshotFile(file)
+        return
+      }
     }
   }
   const text = ev.clipboardData?.getData('text/plain')?.trim() ?? ''
@@ -216,6 +391,8 @@ function handlePaste(ev: ClipboardEvent): void {
     }
   }
 }
+
+onBeforeUnmount(() => revokePreviewUrl())
 
 function submit(): void {
   validationError.value = null
@@ -347,6 +524,14 @@ function submit(): void {
   font-weight: 600;
 }
 
+.screenshot-dropzone { border: 1px dashed var(--c-border); border-radius: var(--radius-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--c-surface-lower); }
+.screenshot-dropzone.dragging { border-color: var(--c-accent); background: var(--c-accent-surface); }
+.screenshot-upload-label { font-size: 11px; color: var(--c-text-secondary); cursor: pointer; }
+.captured-preview { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.captured-thumb { width: 56px; height: 42px; object-fit: cover; border-radius: 4px; border: 1px solid var(--c-border); }
+.captured-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.captured-name { font-size: 11px; color: var(--c-text); font-family: var(--font-mono); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
 .non-redaction-notice {
   padding: 6px 8px;
   border-radius: 5px;

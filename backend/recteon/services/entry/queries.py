@@ -579,9 +579,6 @@ class EntryQueryMixin:
             if not entry:
                 return None
 
-            if entry.is_public:
-                return None
-
             now = datetime.now(timezone.utc)
             if entry.expires_at:
                 entry_exp = (
@@ -594,6 +591,12 @@ class EntryQueryMixin:
 
             entry_share = share_service.verify_share_token(entry.id, share_token)
             if not entry_share:
+                return None
+
+            if entry.is_public and (
+                entry_share.pinned_version is None
+                or entry_share.pinned_version >= int(entry.head_version or 0)
+            ):
                 return None
 
             username = self._resolve_username(session, entry.owner_id)

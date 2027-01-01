@@ -741,6 +741,13 @@ class AdminService:
                         dest_entry_dir = staging_path / "data" / "default" / entry_dir.name
                         shutil.copytree(entry_dir, dest_entry_dir)
 
+            data_blobs = self.config.data_dir / ".blobs"
+            if data_blobs.exists():
+                for blob_entry_dir in data_blobs.iterdir():
+                    if blob_entry_dir.is_dir():
+                        dest_blob_dir = staging_path / "data" / ".blobs" / blob_entry_dir.name
+                        shutil.copytree(blob_entry_dir, dest_blob_dir)
+
             config_data = _read_config_file_for_backup(self.config)
             if config_data is not None:
                 (staging_path / "config.yaml").write_bytes(config_data)
@@ -1029,6 +1036,21 @@ class AdminService:
                 if replace:
                     return self._restore_replace(staging_path, backup_conn, version_check)
                 else:
+                    has_history_data = False
+                    for tbl in ("entry_revisions", "entry_blobs", "entry_threads"):
+                        if _table_exists(backup_conn, tbl):
+                            cnt = backup_conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+                            if cnt > 0:
+                                has_history_data = True
+                                break
+                    blobs_staging = staging_path / "data" / ".blobs"
+                    if not has_history_data and blobs_staging.exists():
+                        has_history_data = any(p.is_file() for p in blobs_staging.rglob("*"))
+                    if has_history_data:
+                        raise ValueError(
+                            "Merge restore cannot safely preserve revision history, immutable blobs, "
+                            "or review threads. Use replace=True (--replace) before modifying target data."
+                        )
                     return self._restore_merge(staging_path, backup_conn, version_check, conflicts)
 
             finally:
@@ -1531,6 +1553,8 @@ class AdminService:
 
         staging_db = staging_path / "recteon.db"
         staging_data = staging_path / "data" / "default"
+        staging_blobs = staging_path / "data" / ".blobs"
+        data_blobs = self.config.data_dir / ".blobs"
 
         restore_staging = target_db.parent / f"{target_db.name}.restore-staging"
         if restore_staging.exists():
@@ -1545,6 +1569,12 @@ class AdminService:
             _check_no_symlinks(staging_data)
             staging_data_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(staging_data, staging_data_dest)
+
+        staging_blobs_dest = restore_staging / "data" / ".blobs"
+        if staging_blobs.exists():
+            _check_no_symlinks(staging_blobs)
+            staging_blobs_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(staging_blobs, staging_blobs_dest)
 
         if (staging_path / "config.yaml").exists():
             shutil.copy2(staging_path / "config.yaml", restore_staging / "config.yaml")
@@ -1574,6 +1604,17 @@ class AdminService:
         else:
             data_default.mkdir(parents=True, exist_ok=True)
 
+        old_blobs_backup = data_blobs.parent / ".blobs.old"
+        if old_blobs_backup.exists():
+            shutil.rmtree(old_blobs_backup, ignore_errors=True)
+        if data_blobs.exists():
+            data_blobs.rename(old_blobs_backup)
+
+        new_blobs = restore_staging / "data" / ".blobs"
+        if new_blobs.exists():
+            data_blobs.parent.mkdir(parents=True, exist_ok=True)
+            new_blobs.rename(data_blobs)
+
         for name in ["config.yaml", ".secret_key", ".captcha_secret"]:
             src = restore_staging / name
             if src.exists():
@@ -1587,6 +1628,8 @@ class AdminService:
             old_db_backup.unlink()
         if old_data_backup.exists():
             shutil.rmtree(old_data_backup, ignore_errors=True)
+        if old_blobs_backup.exists():
+            shutil.rmtree(old_blobs_backup, ignore_errors=True)
 
         engine = init_db(target_db, run_migrations=True)
         rebuild_fts_index(engine, self.storage)

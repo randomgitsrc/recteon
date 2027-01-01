@@ -48,7 +48,6 @@ from recteon.models import (
     EntryAuditEvent,
     EntryShareContext,
     EntryStatus,
-    EntryTeamShare,
     EntryUpdate,
     User,
 )
@@ -774,7 +773,17 @@ async def get_entry(
                         normal_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
                     )
 
-                if normal_decision.allow or global_key_auth:
+                pinned_public_share = None
+                if entry.is_public and share:
+                    cand_share = share_service.verify_share_token(entry.id, share)
+                    if (
+                        cand_share is not None
+                        and cand_share.pinned_version is not None
+                        and cand_share.pinned_version < int(entry.head_version or 0)
+                    ):
+                        pinned_public_share = cand_share
+
+                if (normal_decision.allow or global_key_auth) and pinned_public_share is None:
                     include_stats = (
                         True
                         if global_key_auth
@@ -1056,24 +1065,7 @@ async def update_entry(
         declared_context = None
 
     def _run_update():
-        prev_team_ids: set[int] | None = None
-        prev_is_public: bool | None = None
-        if team_id_set or team_ids_set or data.is_public is not None:
-            with Session(request.app.state.engine) as session:
-                prev_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-                if prev_entry is not None and prev_entry.id is not None:
-                    prev_is_public = bool(prev_entry.is_public)
-                    link_ids = {
-                        row.team_id
-                        for row in session.exec(
-                            select(EntryTeamShare).where(EntryTeamShare.entry_id == prev_entry.id)
-                        ).all()
-                    }
-                    if prev_entry.team_id is not None:
-                        link_ids.add(prev_entry.team_id)
-                    prev_team_ids = link_ids
-
-        result = service.update_entry(
+        return service.update_entry(
             slug=slug,
             summary=data.summary,
             status=data.status,
@@ -1095,40 +1087,6 @@ async def update_entry(
             mcp_tool_name=mcp_tool_name,
             request_id=request_id,
         )
-
-        if prev_is_public is not None and prev_team_ids is not None:
-            with Session(request.app.state.engine) as session:
-                updated_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
-                if updated_entry is not None and updated_entry.id is not None:
-                    new_is_public = bool(updated_entry.is_public)
-                    new_team_ids = {
-                        row.team_id
-                        for row in session.exec(
-                            select(EntryTeamShare).where(EntryTeamShare.entry_id == updated_entry.id)
-                        ).all()
-                    }
-                    if updated_entry.team_id is not None:
-                        new_team_ids.add(updated_entry.team_id)
-                    team_changed = new_team_ids != prev_team_ids
-                    vis_changed = new_is_public != prev_is_public
-                    if team_changed or vis_changed:
-                        updated_entry.audience_generation = int(
-                            updated_entry.audience_generation or 1
-                        ) + 1
-                        if team_changed and int(updated_entry.head_version or 0) > 0:
-                            updated_entry.team_history_start_version = int(
-                                updated_entry.head_version
-                            )
-                        session.add(updated_entry)
-                        session.commit()
-                        session.refresh(updated_entry)
-                        if hasattr(result, "audience_generation"):
-                            result.audience_generation = updated_entry.audience_generation
-                        if hasattr(result, "team_history_start_version"):
-                            result.team_history_start_version = (
-                                updated_entry.team_history_start_version
-                            )
-        return result
 
     return await anyio.to_thread.run_sync(_run_update)
 

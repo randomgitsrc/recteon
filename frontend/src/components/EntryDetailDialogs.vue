@@ -109,7 +109,7 @@ const props = withDefaults(defineProps<{
   showPublishRevision?: boolean
   showThreads?: boolean
   activeFilePath?: string | null
-  activeImageUrl?: string | null
+  activeFileId?: number | string | null
   isMobile?: boolean
   entryUid?: string | null
   headVersion?: number
@@ -126,7 +126,7 @@ const props = withDefaults(defineProps<{
   showPublishRevision: false,
   showThreads: false,
   activeFilePath: null,
-  activeImageUrl: null,
+  activeFileId: null,
   isMobile: false,
   entryUid: null,
   headVersion: 0,
@@ -188,6 +188,14 @@ const showRevisionHistoryModel = computed({
 const showPublishRevisionModel = computed({
   get: () => props.showPublishRevision,
   set: (v: boolean) => emit('update:show-publish-revision', v),
+})
+
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i
+const activeImageUrl = computed(() => {
+  if (!props.activeFileId || !props.activeFilePath || !IMAGE_EXT_RE.test(props.activeFilePath)) return null
+  const v = props.resolvedVersion ?? props.headVersion
+  const qs = v && v > 0 ? `?v=${v}` : ''
+  return `/api/v1/entries/${props.slug}/files/${props.activeFileId}/content${qs}`
 })
 
 const showThreadsModel = computed({

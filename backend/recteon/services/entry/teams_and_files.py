@@ -297,6 +297,9 @@ class EntryTeamsAndFilesMixin:
                 session.flush()
                 sync_entry_primary_team_id(session, entry.id)
 
+            entry.audience_generation = int(entry.audience_generation or 1) + 1
+            if int(entry.head_version or 0) > 0:
+                entry.team_history_start_version = int(entry.head_version)
             entry.updated_at = datetime.now(timezone.utc)
             session.add(entry)
             record_audit_event(
@@ -309,7 +312,12 @@ class EntryTeamsAndFilesMixin:
                 credential=resolved_cred,
                 mcp_tool_name=mcp_tool_name,
                 request_id=request_id,
-                diff_summary={"removed_team": team.slug, "remaining_team_id": entry.team_id},
+                diff_summary={
+                    "removed_team": team.slug,
+                    "remaining_team_id": entry.team_id,
+                    "audience_generation": entry.audience_generation,
+                    "team_history_start_version": entry.team_history_start_version,
+                },
             )
             session.commit()
             return {

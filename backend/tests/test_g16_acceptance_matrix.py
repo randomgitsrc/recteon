@@ -466,7 +466,16 @@ def test_scenario_04_05_06_restore_shares_and_download_sessions(tmp_path: Path):
         )
         assert s_legacy.status_code == 201, s_legacy.text
         legacy_token = _extract_share_token(s_legacy.json()["share_url"])
-        assert s_legacy.json()["pinned_version"] is None
+        # R03: new shares default to current head_version
+        assert s_legacy.json()["pinned_version"] == 1
+        # Convert to legacy dynamic share row (pinned_version=None) for backward-compat test
+        from recteon.models import EntryShare as _ES
+        with Session(app.state.engine) as _sess:
+            _sh = _sess.exec(select(_ES).where(_ES.id == s_legacy.json()["id"])).first()
+            assert _sh is not None
+            _sh.pinned_version = None
+            _sess.add(_sh)
+            _sess.commit()
 
         # Scenario 06 setup: create download session locked to v1
         ds = client.post(
@@ -1051,21 +1060,31 @@ def test_scenario_10_migration_backup_restore_quota_and_orphan_cleanup(tmp_path:
             members = s.exec(select(RevisionMember).where(RevisionMember.revision_id == rev.id)).all()
             for m in members:
                 expected_members.append((rev.version, m.path, m.sha256))
-    engine.dispose()
+    # R01: Use formal AdminService.backup() / restore(replace=True) instead of raw copytree
+    from recteon.services.admin_service import AdminService
 
-    # Snapshot SQLite DB + data_dir (including .blobs/) into backup dir, then restore to fresh dir
-    backup_dir = tmp_path / "backup"
+    backup_tar = tmp_path / "accept-s10-backup.tar.gz"
+    src_storage = StorageManager(cfg)
+    src_admin = AdminService(app.state.engine, src_storage, cfg)
+    src_admin.backup(output_path=backup_tar)
+    app.state.engine.dispose()
+
     restore_dir = tmp_path / "restored"
-    shutil.copytree(cfg.storage.data_dir, backup_dir / "data")
-    shutil.copy2(cfg.storage.db_path, backup_dir / "recteon.db")
-    shutil.copytree(backup_dir / "data", restore_dir / "data")
-    shutil.copy2(backup_dir / "recteon.db", restore_dir / "recteon.db")
-
+    restore_dir.mkdir(parents=True, exist_ok=True)
     restored_cfg = RecteonConfig()
     restored_cfg.storage.data_dir = restore_dir / "data"
     restored_cfg.storage.db_path = restore_dir / "recteon.db"
     restored_cfg.auth.secret_key = cfg.auth.secret_key
     restored_cfg.server.rate_limit_enabled = False
+    restored_bootstrap = create_app(config=restored_cfg)
+    restored_admin = AdminService(
+        restored_bootstrap.state.engine,
+        StorageManager(restored_cfg),
+        restored_cfg,
+    )
+    restored_admin.restore(backup_tar, dry_run=False, replace=True)
+    restored_bootstrap.state.engine.dispose()
+
     restored_app = create_app(config=restored_cfg)
 
     with TestClient(restored_app) as restored_client:

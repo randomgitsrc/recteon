@@ -55,27 +55,23 @@ G16 启动时自动执行数据库 schema 增量演进与可重入 `v1` 历史�
 - 其余工具定义目录：[`packages/mcp-server/src/tools/`](../../packages/mcp-server/src/tools/)
 - 后端对应路由：[`backend/recteon/api/revisions.py`](../../backend/recteon/api/revisions.py) 与 [`backend/recteon/api/threads.py`](../../backend/recteon/api/threads.py)
 
-## 5. 备份与恢复检查清单
+## 5. 正式备份与恢复检查清单
 
-升级前与变更窗口内建议完成以下核查：
+升级前与变更窗口内使用正式备份/恢复入口（`AdminService.backup` / `AdminService.restore(replace=True)` 及对应 CLI/API），不再手工混拷目录：
 
-1. **停写或静默窗口**：停止写入流量（或确认无并发 `POST /revisions` / 上传会话），避免备份跨事务边界。
-2. **成对备份**：同时备份 SQLite 数据库（含 `-wal` / `-shm`，建议使用 SQLite 在线 `.backup` 命令）与数据目录下的全部文件/blob 目录。
-3. **记录基线**：记录升级前的镜像 tag 或包版本（`VERSIONS.json` / `pipx list` / `npm list`）与关键条目 `head_version`、`file_count`、`sha256` 抽样值。
-4. **恢复演练核验**：在隔离目录恢复数据库与 blob 目录后，启动服务并校验：
+1. **同一一致性时间点**：正式备份通过 SQLite 在线备份 API 快照 `recteon.db`，随后复制 `data/default` 与不可变历史字节目录 `data/.blobs`（及 `config.yaml` / 密钥文件）并生成逐文件 SHA-256 `metadata.json`。
+2. **恢复模式约束**：包含历史版本（`entry_revisions`）、不可变对象（`entry_blobs`）、讨论线程（`entry_threads`）或 `data/.blobs` 的备份仅允许 `replace=True`（`--replace`）完整恢复；`merge` 模式会在修改目标数据前显式拒绝，禁止静默部分恢复。
+3. **删除与清理**：删除条目会同时清理 `data/default/<entry_id>` 与条目级 `data/.blobs/<entry_id>`（含 `.staging`），不会影响其他条目仍被引用的历史字节；孤儿 `.staging` 文件由既有清理流程回收。
+4. **恢复演练核验**：在干净隔离实例通过正式备份/恢复入口还原后，校验：
    - `/api/v1/health` 返回正常；
-   - 抽样旧条目 `GET /api/v1/entries/{slug}` 与 `GET /api/v1/entries/{slug}/revisions` 可读取 `v1` 及历史版本；
-   - 抽样文件下载字节与 `sha256` 一致；
-   - 权限边界（未授权/公开/团队）符合预期。
+   - 多版本条目 `GET /api/v1/entries/{slug}/revisions` 可读取全部历史版本；
+   - 逐版本文件清单与 `sha256` 一致；
+   - 权限边界（未授权 / 公开 / 团队 / 固定版分享 / 下载会话）与讨论线程完整一致。
 
-## 6. 回滚步骤
+## 6. 回滚与应急策略
 
-如升级后出现异常，优先按以下顺序回滚：
-
-1. **停止新版本服务**，保留当前现场数据目录与日志用于排查。
-2. **恢复升级前成对备份**（SQLite 数据库与文件/blob 存储目录必须来自同一备份时间点，切勿混用新库旧文件或旧库新文件）。
-3. **切回升级前版本**：
-   - 自托管：将后端包与 MCP 包切回上一版本（参见 `git` / `VERSIONS.json` 记录），重启服务；
-   - Docker Compose：将 `deploy/.env.cloud` 中的 `RECTEON_IMAGE_TAG` 与 `MCP_IMAGE_TAG` 改回上一版本并执行 `docker compose up -d`。
-4. **验证可用性**：检查健康探针、登录态、旧条目读取与文件下载完整性。
-5. **说明**：G16 升级后的新表与 `entry_blobs` 目录为增量结构；若在无新写入的前提下仅做应用层回滚，仍建议优先使用成对备份恢复以消除状态不一致风险。
+- **尚未发生新写入**：可停止新版本服务，使用正式 `--replace` 恢复升级前同时间点备份并切回上一版本。
+- **已发生新写入（严格禁止旧写回滚）**：一旦新版本产生新写入（新修订、新讨论或新权限代次），**不得直接使用旧版写程序回滚，也不得用升级前备份覆盖当前数据以掩盖新写丢失**。应按以下顺序处理：
+  1. **停写保读**：阻断写入口（或切为只读维护窗口），保留完整 `recteon.db`、`data/default`、`data/.blobs` 现场与日志；
+  2. **前向修复**：针对问题发布前向补丁，保持数据与历史版本不丢失；
+  3. **显式数据恢复**：仅在负责人明确批准可接受的 RPO 时，使用同时间点正式备份以 `--replace` 模式执行受控恢复，并在恢复后复核版本清单、SHA-256、权限与讨论。

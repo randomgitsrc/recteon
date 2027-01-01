@@ -7,7 +7,7 @@
       :is-file-tree-open="isFileTreeOpen" :is-toc-open="isTocOpen"
       :is-markdown="isMarkdown" :toc-headings="tocHeadings"
       :is-multi-file="entryDetailStore.isMultiFile" :can-copy="entryDetailStore.canCopy"
-      :can-add-files="canAddFiles"
+      :can-add-files="canAddFiles" :show-threads-button="showThreadsButton"
       :show-share-button="showShareButton" :share-dialog-open="shareDialogOpen"
       :active-share-count="activeShareCount" :overflow-items="overflowItems"
       :auth-state="authState" :current-entry="currentEntry" :slug="slug"
@@ -69,14 +69,14 @@
       :overflow-items="overflowItems" :current-entry="currentEntry"
       :source-view-mode="sourceViewMode" :is-rich-renderable="isRichRenderable"
       :auth-state="authState" :active-file="activeFile" :slug="slug"
-      :show-share-button="showShareButton" :share-dialog-open="shareDialogOpen"
+      :show-threads-button="showThreadsButton" :show-share-button="showShareButton" :share-dialog-open="shareDialogOpen"
       :active-share-count="activeShareCount"
       @toggle-file-drawer="showFileDrawer = !showFileDrawer"
       @toggle-toc-drawer="toggleTocDrawer" @toggle-source-view="sourceViewMode = !sourceViewMode"
       @toggle-wrap="entryDetailStore.toggleWrap()" @copy-content="copyContent"
       @open-add-files="showAddFilesDialog = true"
       @open-login="showLogin = true" @star-changed="handleStarChanged"
-      @fullscreen="handleFullscreen" @toggle-share-dialog="shareDialogOpen = $event"
+      @fullscreen="handleFullscreen" @toggle-threads="showThreads = !showThreads" @toggle-share-dialog="shareDialogOpen = $event"
     />
 
     <EntryDetailDialogs
@@ -90,7 +90,7 @@
       :show-origin-audit="showOriginAuditDialog" :origin="currentEntry?.origin"
       :initial-audit-events="currentEntry?.auditEvents"
       :show-revision-history="showRevisionHistory" :show-publish-revision="showPublishRevision" :show-threads="showThreads"
-      :active-file-path="activeFile?.path ?? activeFile?.filename ?? null" :is-mobile="isMobile"
+      :active-file-path="activeFile?.path ?? activeFile?.filename ?? null" :active-file-id="activeFile?.id ?? null" :is-mobile="isMobile"
       :entry-uid="currentEntry?.entry_uid ?? null" :head-version="currentEntry?.head_version ?? 0"
       :resolved-version="currentEntry?.resolved_version ?? null" :audience-generation="currentEntry?.audience_generation ?? 1"
       :can-publish-revision="canAddFiles" :is-public="isPublicEntry" :team-count="currentEntry?.teams?.length ?? 0"
@@ -189,6 +189,7 @@ const isShareAccess = computed(() => {
   return currentEntry.value.shareContext?.isShareAccess === true
 })
 const showShareButton = computed(() => Boolean(currentEntry.value && currentEntry.value.status !== 'archived'))
+const showThreadsButton = computed(() => Boolean(currentEntry.value && !isShareAccess.value && (currentEntry.value.head_version ?? 0) > 0))
 const canManageShareLinks = computed(() => Boolean(currentEntry.value && isOwner.value && currentEntry.value.status !== 'archived' && !currentEntry.value.isPublic))
 const activeShareCount = computed(() => canManageShareLinks.value ? shareStore.shares.filter(s => s.revokedAt === null && !isShareExpired(s)).length : 0)
 

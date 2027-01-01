@@ -93,10 +93,40 @@
                   class="rev-action-btn restore"
                   :disabled="restoringVersion !== null"
                   :data-testid="`revision-restore-btn-${rev.version}`"
-                  @click="restoreVersion(rev.version)"
+                  @click="requestRestore(rev.version)"
                 >
                   {{ restoringVersion === rev.version ? '恢复中…' : '恢复为新版' }}
                 </button>
+              </div>
+              <div
+                v-if="pendingRestoreVersion === rev.version"
+                class="rev-restore-confirm"
+                :data-testid="`revision-restore-confirm-${rev.version}`"
+                role="region"
+                aria-label="确认恢复版本与可见范围"
+              >
+                <p class="rev-restore-confirm-text">
+                  确认将 v{{ rev.version }} 恢复为新版本（基于 v{{ headVersion }}）？历史版本不会被覆盖，但该版本内容将向当前可见受众暴露。
+                </p>
+                <div class="rev-restore-confirm-actions">
+                  <button
+                    type="button"
+                    class="rev-action-btn"
+                    :data-testid="`revision-restore-cancel-${rev.version}`"
+                    @click="pendingRestoreVersion = null"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    class="rev-action-btn restore"
+                    :disabled="restoringVersion !== null"
+                    :data-testid="`revision-restore-confirm-btn-${rev.version}`"
+                    @click="restoreVersion(rev.version)"
+                  >
+                    {{ restoringVersion === rev.version ? '恢复中…' : '确认暴露并恢复' }}
+                  </button>
+                </div>
               </div>
             </li>
           </ul>
@@ -141,7 +171,13 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const restoreError = ref<string | null>(null)
 const restoringVersion = ref<number | null>(null)
+const pendingRestoreVersion = ref<number | null>(null)
 const copiedVersion = ref<number | null>(null)
+
+function requestRestore(targetVersion: number): void {
+  restoreError.value = null
+  pendingRestoreVersion.value = targetVersion
+}
 
 function close(): void {
   emit('update:open', false)
@@ -160,6 +196,7 @@ async function loadHistory(): Promise<void> {
   loading.value = true
   error.value = null
   restoreError.value = null
+  pendingRestoreVersion.value = null
   try {
     const res = await api.listRevisions(props.slug, { limit: 100, offset: 0 })
     items.value = res.items ?? []
@@ -212,6 +249,7 @@ async function restoreVersion(targetVersion: number): Promise<void> {
         ifMatch: props.headVersion > 0 ? `"v${props.headVersion}"` : undefined,
       },
     )
+    pendingRestoreVersion.value = null
     emit('restored', result)
     await loadHistory()
     close()
@@ -248,5 +286,8 @@ async function restoreVersion(targetVersion: number): Promise<void> {
 .rev-action-btn { font-size: 11px; padding: 3px 8px; border: 1px solid var(--c-border); border-radius: 4px; background: var(--c-surface); color: var(--c-text-secondary); cursor: pointer; }
 .rev-action-btn:hover:not(:disabled) { color: var(--c-text); border-color: var(--c-border-strong); }
 .rev-action-btn.restore { border-color: var(--c-warning); color: var(--c-warning); }
+.rev-restore-confirm { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-warning); border-radius: var(--radius-md); background: var(--c-warning-surface); display: flex; flex-direction: column; gap: 6px; }
+.rev-restore-confirm-text { margin: 0; font-size: 11px; color: var(--c-text); line-height: 1.45; }
+.rev-restore-confirm-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .rev-action-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 </style>

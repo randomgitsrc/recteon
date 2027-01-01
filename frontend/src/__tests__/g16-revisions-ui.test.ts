@@ -426,6 +426,11 @@ describe('G16 Revisions Web UI (T105)', () => {
       expect(wrapper.find('[data-testid="revision-restore-btn-3"]').exists()).toBe(false)
       await wrapper.get('[data-testid="revision-restore-btn-1"]').trigger('click')
       await flushPromises()
+      // T105 P2: restore requires explicit exposure confirmation before calling createRevision
+      expect(createSpy).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="revision-restore-confirm-1"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="revision-restore-confirm-btn-1"]').trigger('click')
+      await flushPromises()
 
       expect(createSpy).toHaveBeenCalledWith(
         'restore-demo',

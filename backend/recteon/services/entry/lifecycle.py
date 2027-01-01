@@ -299,6 +299,18 @@ class EntryLifecycleMixin:
                 share_service = self._get_share_service()
                 revoked_shares = share_service.revoke_all_for_entry(entry_id, session=session)
 
+            # R02: Keep audience_generation & team_history_start_version strictly in the same DB transaction.
+            if team_ids_set or team_id_set or is_public is not None:
+                session.flush()
+                curr_team_ids = entry_team_ids(session, entry.id, entry.team_id)
+                team_changed = curr_team_ids != prev_team_ids
+                vis_changed = bool(entry.is_public) != bool(prev_is_public)
+                if team_changed or vis_changed:
+                    entry.audience_generation = int(entry.audience_generation or 1) + 1
+                    if team_changed and int(entry.head_version or 0) > 0:
+                        entry.team_history_start_version = int(entry.head_version)
+                    session.add(entry)
+
             # Pre-collect files to add and validate per-entry + tenant limits before mutating disk/DB
             primary_count = sum(1 for fd in (add_files or []) if fd.get("is_primary"))
             if primary_count > 1:
@@ -639,9 +651,28 @@ class EntryLifecycleMixin:
         from recteon.models import (
             EntryBlob,
             EntryRevision,
+            EntryThread,
             RevisionIdempotencyReceipt,
             RevisionMember,
+            ThreadEvent,
         )
+
+        thread_ids = [
+            t_id
+            for t_id in session.exec(
+                select(EntryThread.id).where(EntryThread.entry_id == entry_id)
+            ).all()
+            if t_id is not None
+        ]
+        if thread_ids:
+            for te in session.exec(
+                select(ThreadEvent).where(ThreadEvent.thread_id.in_(thread_ids))
+            ).all():
+                session.delete(te)
+        for th in session.exec(
+            select(EntryThread).where(EntryThread.entry_id == entry_id)
+        ).all():
+            session.delete(th)
 
         rev_ids = [
             r_id

@@ -1692,7 +1692,11 @@ class ShareCreateRequest(SQLModel):
     pinned_version: int | None = Field(
         default=None,
         ge=1,
-        description="Optional revision version to pin this share link to. null = follow current head.",
+        description="Optional revision version to pin this share link to. Defaults to current head_version for new shares.",
+    )
+    confirm_exposure: bool = Field(
+        default=False,
+        description="Explicitly confirm exposure when sharing a historical revision containing unpublished files.",
     )
 
 

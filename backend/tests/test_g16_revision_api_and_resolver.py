@@ -406,14 +406,24 @@ def test_pinned_vs_legacy_shares_and_version_locked_download_sessions(tmp_path: 
         pin_token = parse_qs(urlparse(s_pin.json()["share_url"]).query)["share"][0]
         assert s_pin.json()["pinned_version"] == 1
 
-        s_dyn = client.post(
+        s_default = client.post(
             f"/api/v1/entries/{slug}/shares",
             headers=_auth(tokens["alice"]),
             json={},
         )
-        assert s_dyn.status_code == 201, s_dyn.text
-        dyn_token = parse_qs(urlparse(s_dyn.json()["share_url"]).query)["share"][0]
-        assert s_dyn.json()["pinned_version"] is None
+        assert s_default.status_code == 201, s_default.text
+        # R03: newly created shares default to pinning the current head_version
+        assert s_default.json()["pinned_version"] == 1
+        # Simulate a legacy dynamic share (pinned_version=None) directly in DB
+        dyn_token = parse_qs(urlparse(s_default.json()["share_url"]).query)["share"][0]
+        from sqlmodel import Session as _S, select as _sel
+        from recteon.models import EntryShare as _ES
+        with _S(app.state.engine) as _sess:
+            _sh = _sess.exec(_sel(_ES).where(_ES.id == s_default.json()["id"])).first()
+            assert _sh is not None
+            _sh.pinned_version = None
+            _sess.add(_sh)
+            _sess.commit()
 
         # Create a download session locked to v1
         ds_resp = client.post(

@@ -581,6 +581,26 @@ class DownloadSessionService:
                 session.commit()
                 raise GoneError("Download session issuer no longer has access to target entry")
 
+            # R02: Current entry readability does not imply historical version readability.
+            locked_v = ds.locked_version if ds.locked_version is not None and ds.locked_version > 0 else None
+            if locked_v is not None:
+                from recteon.services.revision_resolver import is_version_authorized
+
+                if issuer_user and issuer_user.is_admin:
+                    issuer_role = "admin"
+                elif is_team_member or is_team_owner:
+                    issuer_role = "team_member"
+                else:
+                    issuer_role = "public"
+                if not is_version_authorized(entry, locked_v, issuer_role):
+                    ds.status = DownloadSessionStatus.REVOKED.value
+                    ds.revoked_at = now
+                    session.add(ds)
+                    session.commit()
+                    raise GoneError(
+                        f"Download session issuer no longer has access to locked version v{locked_v}"
+                    )
+
         if ds.request_count >= ds.max_requests:
             ds.status = DownloadSessionStatus.EXHAUSTED.value
             session.add(ds)

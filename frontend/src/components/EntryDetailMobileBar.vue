@@ -48,6 +48,16 @@
       <UploadIcon :size="16" />
     </button>
     <button
+      v-if="showThreadsButton"
+      type="button"
+      class="icon-btn"
+      data-testid="mobile-bar-threads-btn"
+      aria-label="批注"
+      @click="$emit('toggle-threads')"
+    >
+      <MessageSquareIcon :size="16" />
+    </button>
+    <button
       v-if="showShareButton"
       class="icon-btn"
       @click="$emit('toggle-share-dialog', !shareDialogOpen)"
@@ -82,6 +92,7 @@ import {
   Copy as CopyIcon,
   Share2 as Share2Icon,
   Upload as UploadIcon,
+  MessageSquare as MessageSquareIcon,
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -102,6 +113,7 @@ const props = defineProps<{
   authState: AuthState
   activeFile?: File | null
   slug?: string
+  showThreadsButton?: boolean
   showShareButton?: boolean
   shareDialogOpen?: boolean
   activeShareCount?: number
@@ -117,6 +129,7 @@ const emit = defineEmits<{
   'open-login': []
   'star-changed': [data: { starCount: number; isStarred: boolean }]
   'fullscreen': []
+  'toggle-threads': []
   'toggle-share-dialog': [open: boolean]
 }>()
 

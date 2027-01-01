@@ -294,8 +294,20 @@ def store_local_file(
     return store_content(config, entry_id, file_path, filename, content)
 
 
+def _delete_entry_blob_dir(data_dir: Path, entry_id: int) -> None:
+    """Delete entry-scoped immutable blob directory (including .staging)."""
+    blob_dir = Path(data_dir) / ".blobs" / str(entry_id)
+    if blob_dir.exists():
+        try:
+            shutil.rmtree(blob_dir)
+            logger.info(f"Deleted entry blob directory: {blob_dir}")
+        except OSError as e:
+            logger.error(f"Failed to delete entry blob directory: {blob_dir} ({e})")
+            raise StorageError(f"Failed to delete entry blob files: {e}") from e
+
+
 def delete_entry_files(config: RecteonConfig, entry_id: int) -> None:
-    """Delete all files for an entry.
+    """Delete all files and immutable history blobs for an entry.
 
     Args:
         config: Recteon configuration
@@ -310,6 +322,7 @@ def delete_entry_files(config: RecteonConfig, entry_id: int) -> None:
         except OSError as e:
             logger.error(f"Failed to delete entry directory: {entry_dir} ({e})")
             raise StorageError(f"Failed to delete entry files: {e}") from e
+    _delete_entry_blob_dir(config.data_dir, entry_id)
 
 
 def read_entry_file(
@@ -505,6 +518,7 @@ class LocalStorageBackend:
             except OSError as e:
                 logger.error(f"Failed to delete entry directory: {entry_dir} ({e})")
                 raise StorageError(f"Failed to delete entry files: {e}") from e
+        _delete_entry_blob_dir(self.data_dir, entry_id)
 
     def file_exists(
         self,
@@ -604,8 +618,9 @@ class StorageManager:
         return self.backend.read_file(entry_id, filename, file_path=file_path)
 
     def delete_entry_files(self, entry_id: int) -> None:
-        """Delete all files for an entry."""
+        """Delete all files and immutable history blobs for an entry."""
         self.backend.delete_entry_files(entry_id)
+        _delete_entry_blob_dir(self.data_dir, entry_id)
 
     def file_exists(
         self,

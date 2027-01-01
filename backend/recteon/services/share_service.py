@@ -88,6 +88,7 @@ class ShareService:
         expires_in: str = "7d",
         max_views: int | None = None,
         pinned_version: int | None = None,
+        confirm_exposure: bool = False,
         is_admin: bool = False,
         credential: Credential | None = None,
     ) -> ShareCreateResponse:
@@ -107,7 +108,11 @@ class ShareService:
             decision = decide(cred, "share", Resource.for_entry(entry))
             raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
-            if entry.is_public:
+            head_version = int(entry.head_version or 0)
+            if pinned_version is None and head_version > 0:
+                pinned_version = head_version
+
+            if entry.is_public and (pinned_version is None or pinned_version == head_version):
                 raise ValidationError("Public entries don't need share links")
 
             if entry.status == "archived":
@@ -136,6 +141,24 @@ class ShareService:
                     raise NotFoundError(
                         f"Revision v{pinned_version} not found for entry: {slug}"
                     )
+                if entry.is_public and head_version > 0 and pinned_version < head_version:
+                    from recteon.services.revision_resolver import load_revision_members
+
+                    _, head_members = load_revision_members(session, entry, head_version)
+                    _, target_members = load_revision_members(session, entry, pinned_version)
+                    head_shas = {m.sha256 for m in head_members if m.sha256}
+                    unpublished = [
+                        m.path or m.filename
+                        for m in target_members
+                        if m.sha256 not in head_shas
+                    ]
+                    if unpublished and not confirm_exposure:
+                        preview = ", ".join(sorted(unpublished)[:10])
+                        raise ValidationError(
+                            f"Sharing public entry revision v{pinned_version} exposes files "
+                            f"not present in current head v{head_version}: {preview}. "
+                            f"Pass confirm_exposure=true to confirm."
+                        )
 
             active_count = session.exec(
                 select(func.count())
