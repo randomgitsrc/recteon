@@ -95,7 +95,7 @@ tasks:
   - id: T103
     milestone: G16
     title: "Phase C1: read+comment capability, anchored threads/events service, and REST API"
-    status: IN_REVIEW
+    status: TODO
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/database.py
@@ -114,7 +114,7 @@ tasks:
       - "Audience generation isolation, cursor pagination with resolve/reopen retention, idempotency, and untrusted-content escaping pass"
     depends_on: [T102]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_threads_and_anchors.py -q && .tmp/venv/bin/ruff check backend/recteon/services/thread_service.py backend/recteon/api/threads.py backend/tests/test_g16_threads_and_anchors.py
   - id: T104
     milestone: G16
