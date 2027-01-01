@@ -309,7 +309,7 @@ export const updateEntryTool = (client: RecteonClient, config: ServerConfig): To
         let revisionResult: CreateRevisionResponse | undefined;
         if (hasContentUpdate) {
           const inlineUpserts: RevisionUpsertFile[] = [];
-          const multipartFiles: Array<{ filename: string; path: string; content: Buffer }> = [];
+          const multipartFiles: Array<{ part: string; filename: string; path: string; content: Buffer }> = [];
 
           for (const item of upserts) {
             const targetPath = (item.path ?? item.filename)?.trim();
@@ -333,6 +333,7 @@ export const updateEntryTool = (client: RecteonClient, config: ServerConfig): To
               const filename = cleanPath.split('/').pop() || localFile.filename;
               const partName = `file_${multipartFiles.length}`;
               multipartFiles.push({
+                part: partName,
                 filename,
                 path: cleanPath,
                 content: localFile.buffer,

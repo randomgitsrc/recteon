@@ -28,7 +28,7 @@ function resolveEffectiveOAuthScopes(config: ServerConfig): string[] {
   if (process.env.MCP_OAUTH_SCOPES) {
     return process.env.MCP_OAUTH_SCOPES.split(/[\s,]+/).filter(Boolean);
   }
-  return ['read', 'write', 'delete'];
+  return ['read', 'write', 'delete', 'comment'];
 }
 
 export function createTools(client: RecteonClient, config: ServerConfig): ToolDefinition[] {

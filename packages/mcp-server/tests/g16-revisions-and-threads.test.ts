@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RecteonClient } from '../src/client.js';
 import type { ServerConfig } from '../src/config.js';
@@ -392,6 +395,70 @@ describe('G16 update_entry', () => {
     expect(res.structuredContent?.error).toBe('REMOTE_LOCAL_PATH_FORBIDDEN');
     expect(multipartSpy).not.toHaveBeenCalled();
     expect(jsonSpy).not.toHaveBeenCalled();
+  });
+
+  it('sends multipart named parts matching manifest.upsert_files[i].part in local mode', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'g16-multipart-'));
+    try {
+      const localFile = join(dir, 'note.md');
+      writeFileSync(localFile, '# Hello from local disk\n', 'utf-8');
+
+      let capturedForm: FormData | undefined;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        capturedForm = init?.body as FormData;
+        return new Response(
+          JSON.stringify({
+            entry_uid: 'ent_local',
+            slug: 'my-entry',
+            version: 2,
+            parent_version: 1,
+            head_version: 2,
+            manifest_sha256: 'msha2',
+            primary_path: 'docs/note.md',
+            status: 'committed',
+            is_replayed: false,
+            pinned_url: '/r/ent_local/2',
+            files: [],
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        );
+      });
+
+      const client = makeClient();
+      const tool = updateEntryTool(client, {
+        ...baseConfig,
+        mode: 'local',
+        allowedPaths: [dir],
+      });
+
+      const res = await tool.handler(
+        {
+          slug: 'my-entry',
+          base_version: 1,
+          upserts: [{ path: 'docs/note.md', local_path: localFile }],
+        },
+        ctx,
+      );
+
+      expect(res.isError).toBeUndefined();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(capturedForm).toBeInstanceOf(FormData);
+
+      const manifestRaw = capturedForm!.get('manifest');
+      expect(typeof manifestRaw).toBe('string');
+      const manifest = JSON.parse(manifestRaw as string);
+      expect(manifest.upsert_files).toHaveLength(1);
+      const partName = manifest.upsert_files[0].part;
+      expect(partName).toBe('file_0');
+
+      const uploadedPart = capturedForm!.get(partName);
+      expect(uploadedPart).toBeInstanceOf(Blob);
+      expect(await (uploadedPart as Blob).text()).toBe('# Hello from local disk\n');
+      expect(capturedForm!.get('files')).toBeNull();
+      fetchSpy.mockRestore();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

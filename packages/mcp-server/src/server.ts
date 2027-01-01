@@ -297,7 +297,7 @@ export function createExpressApp(
           ? config.oauthScopes
           : (process.env.MCP_OAUTH_SCOPES
             ? process.env.MCP_OAUTH_SCOPES.split(/[\s,]+/).filter(Boolean)
-            : ['read', 'write', 'delete']),
+            : ['read', 'write', 'delete', 'comment']),
       };
     };
     app.get('/.well-known/oauth-protected-resource', (_req, res) => {

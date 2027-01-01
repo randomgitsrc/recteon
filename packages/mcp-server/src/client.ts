@@ -1084,7 +1084,7 @@ export class RecteonClient {
   async createRevisionMultipart(
     slug: string,
     manifest: CreateRevisionRequest,
-    files: Array<{ filename: string; path: string; content: Buffer }>,
+    files: Array<{ part: string; filename: string; path: string; content: Buffer }>,
     opts: { if_match?: string; idempotency_key?: string } | undefined,
     userToken: string,
     mcpToolName = 'update_entry',
@@ -1097,8 +1097,7 @@ export class RecteonClient {
     form.append('manifest', JSON.stringify(manifest));
     for (const f of files) {
       const blob = new Blob([new Uint8Array(f.content)]);
-      form.append('files', blob, f.filename);
-      form.append('file_paths', f.path);
+      form.append(f.part, blob, f.filename);
     }
 
     const headers: Record<string, string> = {
