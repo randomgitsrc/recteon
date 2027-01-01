@@ -33,5 +33,48 @@
       "applicability": "REQUIRED",
       "environment": "TARGET"
     }
+  },
+  "kickoff_review": {
+    "reviewed_at": "2027-01-01T13:10:18Z",
+    "base_sha": "2ccf58a7a417e23934c0e1e59ba1748a714ec026",
+    "reviewer_session": "subagent-g16-t001-e234",
+    "verdict": "PASS_WITH_NOTES",
+    "findings": [
+      {
+        "severity": "info",
+        "area": "clause_mapping",
+        "message": "All 6 clauses G16-C1..G16-C6 map cleanly to TASKS.yaml tasks T101..T108 (C1->T101, C2->T102, C3->T103, C4->T104, C5->T105+T106, C6->T107+T108) with T998 convergence audit and T999 release validation."
+      },
+      {
+        "severity": "warning",
+        "area": "write_scope_mismatch",
+        "task_id": "T103",
+        "message": "backend/recteon/authz.py does not exist in the repository. Authorization/capability modules actually live in backend/recteon/auth.py and backend/recteon/security/ (access_decision.py, credential.py, credential_limit.py, grant_model.py, resource_policy.py, user_permission.py). Driver should revise T103 write_scope."
+      },
+      {
+        "severity": "warning",
+        "area": "write_scope_mismatch",
+        "task_id": "T103",
+        "message": "backend/recteon/services/oauth_service.py does not exist in the repository. OAuth implementation actually lives in backend/recteon/oauth/ (grants.py, server.py, store.py, starlette_adapter.py, wellknown.py, cimd.py, csrf.py). Driver should revise T103 write_scope."
+      },
+      {
+        "severity": "warning",
+        "area": "verify_cmd_mismatch",
+        "task_id": "T105",
+        "message": "frontend/package.json has no 'type-check' script (available: dev, build, check:bundle, preview, test, test:unit). 'build' runs 'vue-tsc && vite build && node scripts/check-bundle-budget.mjs'. Driver should update T105 verify_cmd to use 'run build' or add a 'type-check' script."
+      },
+      {
+        "severity": "note",
+        "area": "write_scope_coverage",
+        "task_id": "T101,T102",
+        "message": "Existing files likely needed during implementation are omitted from write_scope: backend/recteon/storage.py, backend/recteon/services/entry/idempotency.py, backend/recteon/services/entry/queries.py, backend/recteon/services/entry/search.py, backend/recteon/api/upload_sessions.py (T101), and backend/recteon/services/file_service.py, backend/recteon/services/html_render_service.py (T102). Add via plan revision if edits are required."
+      },
+      {
+        "severity": "note",
+        "area": "version_alignment",
+        "task_id": "T108",
+        "message": "VERSIONS.json is currently recteon 0.1.19-beta.1 / mcp_server 0.1.11-beta.1. T108 title targets 0.1.20-alpha.1 / mcp 0.1.12-alpha.1 while G16-C6 notes 0.1.20-rc.1 / mcp 0.1.12-rc.1 or target pre-release; align target pre-release version at T108/T999."
+      }
+    ]
   }
 }
