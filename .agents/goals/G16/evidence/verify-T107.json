@@ -5,12 +5,12 @@
   "task_id": "T107",
   "verify_cmd": ".tmp/venv/bin/pytest backend/tests/test_g16_acceptance_matrix.py -q && .tmp/venv/bin/ruff check backend/tests/test_g16_acceptance_matrix.py",
   "exit_code": 0,
-  "head_sha": "03f760094b53ef716b55d6da476ee318cd8d7b85",
-  "product_tree_digest": "9e5f4cb4e7a53f5a748d9ce9c5be64b2e32246449935ecc1f7c08d7abf72bf69",
+  "head_sha": "5a895984cc804e48bc24f9eb57b163e4c4fdbbe6",
+  "product_tree_digest": "095c9d0e299dadd5b061fc2fa6ba8b0dd14ebb225d0648ba2e9bebc14c27f447",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
-  "executed_at": "2027-01-01T15:08:17Z",
+  "executed_at": "2027-01-01T15:11:20Z",
   "owner": "worker-t107",
-  "fencing_token": 253,
+  "fencing_token": 255,
   "output_sha256": "22b0674cb2d89ac5e8e82009883eb8847a6cb5156d7ed155f4263c64f57a0023",
   "output_truncated": false,
   "stdout_tail": "........                                                                 [100%]\n=============================== warnings summary ===============================\n.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\nAll checks passed!\n",
@@ -24,5 +24,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "f00a835c104dbebf4e55d08cea82c27b77e1fbaee3b56844750f5f8710cc72b0"
+  "receipt_sha256": "88a90bc139625fe55508f365b65e366a20e4b0007b01a8fc3779a35a464da2cc"
 }

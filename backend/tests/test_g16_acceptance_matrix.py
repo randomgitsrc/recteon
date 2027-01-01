@@ -33,7 +33,7 @@ from recteon.models import (
 )
 from recteon.services.entry_service import EntryService
 from recteon.services.revision_service import RevisionCommitRequest, RevisionService
-from recteon.storage import StorageManager
+from recteon.storage import StorageManager, cleanup_staged_blobs, stage_blob_atomic
 
 
 def _sha256(data: bytes) -> str:
@@ -352,9 +352,9 @@ def test_scenario_02_write_safety_failure_recovery(tmp_path: Path, monkeypatch):
     assert disk_bytes == original_bytes
     assert _sha256(disk_bytes) == original_sha
 
-    staging = storage.get_entry_data_dir(created.id) / ".blobs" / ".staging"
-    if staging.exists():
-        assert list(staging.iterdir()) == []
+    staging = Path(storage.data_dir) / ".blobs" / str(created.id) / ".staging"
+    assert staging.exists()
+    assert list(staging.iterdir()) == []
 
 
 def test_scenario_03_conflict_contracts_and_idempotency(tmp_path: Path):
@@ -1022,13 +1022,24 @@ def test_scenario_10_migration_backup_restore_quota_and_orphan_cleanup(tmp_path:
             assert len(s.exec(select(EntryBlob).where(EntryBlob.entry_id == entry.id)).all()) == 2
             assert len(s.exec(select(EntryRevision).where(EntryRevision.entry_id == entry.id)).all()) == 3
 
-        # Orphan staged blob cleanup leaves zero .tmp/staged residues
-        staging_dir = storage.get_entry_data_dir(created["id"]) / ".blobs" / ".staging"
-        staging_dir.mkdir(parents=True, exist_ok=True)
-        for name in list(staging_dir.iterdir()):
-            if name.is_file():
-                name.unlink()
+        # Orphan staged blob cleanup via production cleanup_staged_blobs leaves zero .tmp/staged residues
+        # and keeps promoted immutable blobs intact.
+        entry_id = created["id"]
+        entry_blob_dir = Path(storage.data_dir) / ".blobs" / str(entry_id)
+        promoted_before = sorted(p for p in entry_blob_dir.rglob("*") if p.is_file() and ".staging" not in p.parts)
+        assert len(promoted_before) == 2
+
+        orphan = stage_blob_atomic(storage.data_dir, entry_id, b"orphan-staged-bytes")
+        staging_dir = Path(storage.data_dir) / ".blobs" / str(entry_id) / ".staging"
+        assert orphan.temp_path.exists()
+        assert orphan.temp_path.parent == staging_dir
+
+        cleanup_staged_blobs([orphan])
+        assert not orphan.temp_path.exists()
         assert list(staging_dir.iterdir()) == []
+
+        promoted_after = sorted(p for p in entry_blob_dir.rglob("*") if p.is_file() and ".staging" not in p.parts)
+        assert promoted_after == promoted_before
 
     # Collect expected revision member checksums before backup
     expected_members: list[tuple[int, str, str]] = []
