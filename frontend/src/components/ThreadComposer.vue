@@ -1,0 +1,399 @@
+<template>
+  <form class="thread-composer" data-testid="thread-composer" @submit.prevent="submit">
+    <div class="composer-row">
+      <label class="composer-label" for="thread-anchor-type">锚点类型</label>
+      <select
+        id="thread-anchor-type"
+        v-model="anchorType"
+        class="composer-select"
+        data-testid="anchor-type-select"
+      >
+        <option value="entry">条目 (entry)</option>
+        <option value="file">文件 (file)</option>
+        <option value="text_line_range">文本行范围 (text_line_range)</option>
+        <option value="image_rect">图片区域 (image_rect)</option>
+      </select>
+    </div>
+
+    <div v-if="anchorType !== 'entry'" class="composer-row">
+      <label class="composer-label" for="thread-file-path">目标文件</label>
+      <input
+        id="thread-file-path"
+        v-model="filePath"
+        type="text"
+        list="thread-file-options"
+        class="composer-input"
+        placeholder="例如 README.md 或 images/screen.png"
+        data-testid="anchor-file-path"
+      />
+      <datalist id="thread-file-options">
+        <option v-for="p in filePaths" :key="p" :value="p" />
+      </datalist>
+    </div>
+
+    <div v-if="anchorType === 'text_line_range'" class="composer-line-grid">
+      <label class="composer-field">
+        <span>起始行 (start_line)</span>
+        <input
+          v-model.number="startLine"
+          type="number"
+          min="1"
+          step="1"
+          class="composer-input"
+          data-testid="anchor-start-line"
+        />
+      </label>
+      <label class="composer-field">
+        <span>结束行 (end_line)</span>
+        <input
+          v-model.number="endLine"
+          type="number"
+          min="1"
+          step="1"
+          class="composer-input"
+          data-testid="anchor-end-line"
+        />
+      </label>
+      <label class="composer-field composer-field-full">
+        <span>引用片段（可选）</span>
+        <input
+          v-model="quote"
+          type="text"
+          class="composer-input"
+          placeholder="可选：用于校验对应行内容"
+          data-testid="anchor-quote"
+        />
+      </label>
+    </div>
+
+    <div v-if="anchorType === 'image_rect'" class="composer-row">
+      <ImageRectAnnotator v-model="imageRect" :image-url="imageUrl" />
+    </div>
+
+    <div class="composer-row">
+      <label class="composer-label" for="thread-body">批注 / 观察说明</label>
+      <textarea
+        id="thread-body"
+        v-model="body"
+        rows="3"
+        class="composer-textarea"
+        placeholder="输入批注或观察记录（纯文本安全渲染）..."
+        data-testid="thread-body-input"
+        @paste="handlePaste"
+      />
+    </div>
+
+    <div class="composer-row">
+      <div class="attachment-header">
+        <label class="composer-label" for="thread-attachment-ref">截图 / 外部观察引用链接（可选）</label>
+        <span
+          v-if="hasAttachmentRef"
+          class="link-only-badge"
+          data-testid="composer-link-only-badge"
+        >仅引用</span>
+      </div>
+      <input
+        id="thread-attachment-ref"
+        v-model="attachmentRef"
+        type="text"
+        class="composer-input"
+        placeholder="https://... 或 /..."
+        data-testid="thread-attachment-ref-input"
+        @paste="handlePaste"
+      />
+      <div
+        v-if="showNonRedactionNotice"
+        class="non-redaction-notice"
+        data-testid="non-redaction-notice"
+        role="note"
+      >
+        请勿上传含敏感信息或未脱敏的截图；附件不会自动脱敏
+      </div>
+      <div v-if="pastedImageHint" class="paste-hint" data-testid="pasted-image-hint">
+        已检测到粘贴的截图文件；当前流程为仅引用模式，请先上传至私有存储后粘贴引用链接。
+      </div>
+    </div>
+
+    <div v-if="validationError" class="composer-error" data-testid="composer-error" role="alert">
+      {{ validationError }}
+    </div>
+
+    <div class="composer-actions">
+      <button
+        type="button"
+        class="composer-btn secondary"
+        data-testid="composer-cancel-btn"
+        @click="$emit('cancel')"
+      >
+        取消
+      </button>
+      <button
+        type="submit"
+        class="composer-btn primary"
+        :disabled="submitting"
+        data-testid="composer-submit-btn"
+      >
+        {{ submitting ? '提交中…' : '发布批注' }}
+      </button>
+    </div>
+  </form>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import ImageRectAnnotator, { type NormalizedRect } from '@/components/ImageRectAnnotator.vue'
+import type { CreateThreadRequest, ThreadAnchorType } from '@/types'
+
+const props = withDefaults(defineProps<{
+  targetVersion: number
+  filePaths?: string[]
+  defaultFilePath?: string | null
+  imageUrl?: string | null
+  submitting?: boolean
+}>(), {
+  filePaths: () => [],
+  defaultFilePath: null,
+  imageUrl: null,
+  submitting: false,
+})
+
+const emit = defineEmits<{
+  submit: [payload: CreateThreadRequest]
+  cancel: []
+}>()
+
+const UNSAFE_SCHEME_RE = /^\s*(javascript|vbscript|data)\s*:/i
+const WHITESPACE_OR_CTRL_RE = /[\x00-\x20\x7f]/
+
+function isSafeAttachmentRef(raw: string): boolean {
+  if (!raw) return true
+  if (raw.length > 500) return false
+  if (WHITESPACE_OR_CTRL_RE.test(raw)) return false
+  if (UNSAFE_SCHEME_RE.test(raw)) return false
+  const lower = raw.toLowerCase()
+  if (lower.startsWith('https://') || lower.startsWith('http://')) return true
+  if (raw.startsWith('/') && !raw.startsWith('//')) {
+    const nextSlash = raw.indexOf('/', 1)
+    const prefix = nextSlash !== -1 ? raw.slice(0, nextSlash) : raw
+    return !prefix.includes(':')
+  }
+  return false
+}
+
+const anchorType = ref<ThreadAnchorType>('entry')
+const filePath = ref(props.defaultFilePath ?? '')
+const startLine = ref(1)
+const endLine = ref(1)
+const quote = ref('')
+const imageRect = ref<NormalizedRect>({ x: 0.1, y: 0.1, w: 0.3, h: 0.2 })
+const body = ref('')
+const attachmentRef = ref('')
+const pastedImageHint = ref(false)
+const validationError = ref<string | null>(null)
+
+watch(() => props.defaultFilePath, (val) => {
+  if (val && !filePath.value) filePath.value = val
+})
+
+const hasAttachmentRef = computed(() => attachmentRef.value.trim().length > 0)
+const showNonRedactionNotice = computed(
+  () => hasAttachmentRef.value || pastedImageHint.value || anchorType.value === 'image_rect',
+)
+
+function handlePaste(ev: ClipboardEvent): void {
+  const items = ev.clipboardData?.items
+  if (!items) return
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].type.startsWith('image/')) {
+      pastedImageHint.value = true
+      return
+    }
+  }
+  const text = ev.clipboardData?.getData('text/plain')?.trim() ?? ''
+  if (text && (text.startsWith('https://') || text.startsWith('http://') || text.startsWith('/'))) {
+    if (!attachmentRef.value.trim() && isSafeAttachmentRef(text)) {
+      attachmentRef.value = text
+    }
+  }
+}
+
+function submit(): void {
+  validationError.value = null
+  const trimmedBody = body.value.trim()
+  if (!trimmedBody) {
+    validationError.value = '请输入批注内容'
+    return
+  }
+
+  const trimmedAtt = attachmentRef.value.trim()
+  if (trimmedAtt && !isSafeAttachmentRef(trimmedAtt)) {
+    validationError.value = '引用链接仅支持 https://、http:// 或相对路径 /...'
+    return
+  }
+
+  const payload: CreateThreadRequest = {
+    target_version: props.targetVersion,
+    anchor_type: anchorType.value,
+    body: trimmedBody,
+    attachment_ref: trimmedAtt || null,
+  }
+
+  if (anchorType.value !== 'entry') {
+    const trimmedPath = filePath.value.trim()
+    if (!trimmedPath) {
+      validationError.value = '请指定目标文件路径'
+      return
+    }
+    payload.file_path = trimmedPath
+  }
+
+  if (anchorType.value === 'text_line_range') {
+    if (!Number.isInteger(startLine.value) || !Number.isInteger(endLine.value) || startLine.value < 1 || endLine.value < startLine.value) {
+      validationError.value = '请输入有效的 1-indexed 行号范围（start_line <= end_line）'
+      return
+    }
+    const anchor: Record<string, unknown> = {
+      start_line: startLine.value,
+      end_line: endLine.value,
+    }
+    if (quote.value.trim()) anchor.quote = quote.value.trim()
+    payload.anchor = anchor
+  } else if (anchorType.value === 'image_rect') {
+    const { x, y, w, h } = imageRect.value
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.000001 || y + h > 1.000001) {
+      validationError.value = '图片区域坐标须在归一化范围 [0, 1] 内'
+      return
+    }
+    payload.anchor = { x, y, w, h }
+  }
+
+  emit('submit', payload)
+}
+</script>
+
+<style scoped>
+.thread-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-surface-lower);
+}
+
+.composer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.composer-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-text-secondary);
+}
+
+.composer-select,
+.composer-input,
+.composer-textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 5px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.composer-textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.composer-line-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.composer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--c-text-secondary);
+}
+
+.composer-field-full {
+  grid-column: 1 / -1;
+}
+
+.attachment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.link-only-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--c-accent-surface);
+  color: var(--c-accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.non-redaction-notice {
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--c-warning, #d97706);
+  background: var(--c-warning-surface, rgba(217, 119, 6, 0.1));
+  color: var(--c-warning, #b45309);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.paste-hint {
+  font-size: 11px;
+  color: var(--c-text-secondary);
+}
+
+.composer-error {
+  font-size: 11px;
+  color: var(--c-error, #dc2626);
+}
+
+.composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.composer-btn {
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid var(--c-border);
+}
+
+.composer-btn.secondary {
+  background: var(--c-surface);
+  color: var(--c-text-secondary);
+}
+
+.composer-btn.primary {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--text-on-accent, #fff);
+}
+
+.composer-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+</style>

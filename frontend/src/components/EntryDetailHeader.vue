@@ -96,7 +96,7 @@
       </template>
       <template v-if="currentEntry && (currentEntry.head_version || currentEntry.entry_uid)">
         <span class="meta-dot"></span>
-        <VersionBar :slug="currentEntry.slug || slug" :entry-uid="currentEntry.entry_uid" :head-version="currentEntry.head_version" :resolved-version="currentEntry.resolved_version" :is-historical="currentEntry.is_historical" :can-publish="canAddFiles" @select-version="$emit('select-version', $event)" @open-history="$emit('open-revision-history')" @open-publish-revision="$emit('open-publish-revision')" @copied-pinned-link="$emit('copied-pinned-link', $event)" />
+        <VersionBar :slug="currentEntry.slug || slug" :entry-uid="currentEntry.entry_uid" :head-version="currentEntry.head_version" :resolved-version="currentEntry.resolved_version" :is-historical="currentEntry.is_historical" :can-publish="canAddFiles" @select-version="$emit('select-version', $event)" @open-history="$emit('open-revision-history')" @open-publish-revision="$emit('open-publish-revision')" @toggle-threads="$emit('toggle-threads')" @copied-pinned-link="$emit('copied-pinned-link', $event)" />
       </template>
       <template v-if="currentEntry?.status === 'archived'"><span class="meta-dot"></span><span class="status-tag">Archived</span></template>
       <template v-else-if="isExpiredButActive"><span class="meta-dot"></span><span class="status-tag" style="color:var(--c-warning)">Expired</span></template>
@@ -230,6 +230,7 @@ const emit = defineEmits<{
   'select-version': [version: number]
   'open-revision-history': []
   'open-publish-revision': []
+  'toggle-threads': []
   'copied-pinned-link': [url: string]
 }>()
 

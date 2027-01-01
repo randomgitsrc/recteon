@@ -25,7 +25,7 @@
       @remove-from-team="handleRemoveFromTeam"
       @fullscreen="handleFullscreen" @open-origin-audit="showOriginAuditDialog = true"
       @select-version="handleSelectVersion" @open-revision-history="showRevisionHistory = true"
-      @open-publish-revision="showPublishRevision = true" @copied-pinned-link="toast.show('已复制固定链接', 'success')"
+      @open-publish-revision="showPublishRevision = true" @toggle-threads="showThreads = !showThreads" @copied-pinned-link="toast.show('已复制固定链接', 'success')"
     />
 
     <EntryDetailBanners
@@ -89,7 +89,8 @@
       :shared-by="currentEntry?.shareContext?.sharedBy ?? null"
       :show-origin-audit="showOriginAuditDialog" :origin="currentEntry?.origin"
       :initial-audit-events="currentEntry?.auditEvents"
-      :show-revision-history="showRevisionHistory" :show-publish-revision="showPublishRevision"
+      :show-revision-history="showRevisionHistory" :show-publish-revision="showPublishRevision" :show-threads="showThreads"
+      :active-file-path="activeFile?.path ?? activeFile?.filename ?? null" :is-mobile="isMobile"
       :entry-uid="currentEntry?.entry_uid ?? null" :head-version="currentEntry?.head_version ?? 0"
       :resolved-version="currentEntry?.resolved_version ?? null" :audience-generation="currentEntry?.audience_generation ?? 1"
       :can-publish-revision="canAddFiles" :is-public="isPublicEntry" :team-count="currentEntry?.teams?.length ?? 0"
@@ -99,12 +100,9 @@
       @expires-in-updated="actions.handleExpiresInUpdated(slug)"
       @update:show-add-files-dialog="showAddFilesDialog = $event"
       @files-uploaded="handleFilesUploaded"
-      @update:show-login="showLogin = $event"
-      @update:show-origin-audit="showOriginAuditDialog = $event"
-      @update:show-revision-history="showRevisionHistory = $event"
-      @update:show-publish-revision="showPublishRevision = $event"
-      @select-version="handleSelectVersion"
-      @revision-published="handleRevisionPublished"
+      @update:show-login="showLogin = $event" @update:show-origin-audit="showOriginAuditDialog = $event"
+      @update:show-revision-history="showRevisionHistory = $event" @update:show-publish-revision="showPublishRevision = $event"
+      @update:show-threads="showThreads = $event" @select-version="handleSelectVersion" @revision-published="handleRevisionPublished"
     />
   </div>
 </template>
@@ -165,6 +163,7 @@ const showOriginAuditDialog = ref(false)
 const showAddFilesDialog = ref(false)
 const showRevisionHistory = ref(false)
 const showPublishRevision = ref(false)
+const showThreads = ref(false)
 const shareDialogOpen = ref(false)
 const shareErrorState = ref(false)
 const isFileTreeOpen = ref(false)
@@ -250,6 +249,7 @@ watch(
       showAddFilesDialog.value = false
       showRevisionHistory.value = false
       showPublishRevision.value = false
+      showThreads.value = false
       resetUserToggledToc()
     }
     await loadFromRoute(newSlug)

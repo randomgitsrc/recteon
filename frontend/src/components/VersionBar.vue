@@ -84,6 +84,16 @@
       <GitCommitIcon :size="12" />
       <span>发布新版</span>
     </button>
+
+    <button
+      type="button"
+      class="version-action-btn"
+      data-testid="toggle-threads-btn"
+      @click="$emit('toggle-threads')"
+    >
+      <MessageSquareIcon :size="12" />
+      <span>批注</span>
+    </button>
   </div>
 </template>
 
@@ -94,6 +104,7 @@ import {
   Link2 as LinkIcon,
   Check as CheckIcon,
   GitCommitHorizontal as GitCommitIcon,
+  MessageSquare as MessageSquareIcon,
 } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import type { RevisionSummary } from '@/types'
@@ -117,6 +128,7 @@ const emit = defineEmits<{
   'select-version': [version: number]
   'open-history': []
   'open-publish-revision': []
+  'toggle-threads': []
   'copied-pinned-link': [url: string]
 }>()
 

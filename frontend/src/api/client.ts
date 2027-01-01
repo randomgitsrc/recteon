@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { Entry, File, EntryListResponse, ListEntriesParams, OriginFilterOptions, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota, RevisionListResponse, RevisionDetail, CreateRevisionRequest, CreateRevisionResponse } from '@/types'
+import type { Entry, File, EntryListResponse, ListEntriesParams, OriginFilterOptions, AuthResponse, User, UserListResponse, ListUsersParams, ApiKey, ApiKeyCreateResult, CredentialGovernancePatch, ShareInfo, ShareCreateResult, StarItem, StarListParams, StarListResponse, CountdownInfo, Team, TeamDetail, TeamListResponse, TeamMemberRef, PublishResult, PublishLimits, UserQuota, RevisionListResponse, RevisionDetail, CreateRevisionRequest, CreateRevisionResponse, EntryThread, ThreadListResponse, CreateThreadRequest, CreateThreadEventRequest, ThreadMutationResponse } from '@/types'
 import type { EntryResponse, FileResponse, EntryListItemResponse, EntryListApiResponse, AuthApiResponse, UserApiResponse, UserListApiResponse, ApiKeyResponse, ApiKeyCreateResponse, ApiKeyListApiResponse, ShareResponse, ShareCreateResponse, ShareListApiResponse, StarApiResponse, StarListItemResponse, StarListApiResponse, TombstoneItemResponse, CountdownResponse, RemoveStarsResponse, TeamListApiResponse, TeamDetailResponse, CreateEntryRequestPayload, CreateEntryApiResponse, PublicLimitsApiResponse, UserQuotaApiResponse } from './types'
 
 const API_BASE = '/api/v1'
@@ -329,11 +329,10 @@ class RecteonAPI {
     if (options?.ifMatch) headers['If-Match'] = options.ifMatch
     if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
 
-    const isFormData = payload instanceof FormData
+    let useMultipart = payload instanceof FormData
     let body: FormData | Record<string, unknown>
 
     if (payload instanceof FormData) {
-      headers['Content-Type'] = 'multipart/form-data'
       body = payload
     } else {
       const hasBinaryFile = (payload.upsert_files ?? []).some(item => item.file instanceof Blob)
@@ -367,7 +366,7 @@ class RecteonAPI {
           upsert_files: manifestUpserts,
         }
         formData.append('manifest', JSON.stringify(manifest))
-        headers['Content-Type'] = 'multipart/form-data'
+        useMultipart = true
         body = formData
       } else {
         body = { ...payload }
@@ -379,7 +378,7 @@ class RecteonAPI {
       body,
       {
         headers,
-        timeout: isFormData || headers['Content-Type'] === 'multipart/form-data' ? 120_000 : 30_000,
+        timeout: useMultipart ? 120_000 : 30_000,
         onUploadProgress: (progressEvent) => {
           if (!options?.onUploadProgress) return
           const total = progressEvent.total ?? 0
@@ -388,6 +387,72 @@ class RecteonAPI {
           }
         },
       },
+    )
+    return response.data
+  }
+
+  // --- G16 Thread / Annotation API --- //
+
+  async listThreads(
+    slug: string,
+    params?: {
+      status?: 'open' | 'resolved' | 'all'
+      cursor?: string | null
+      version?: number | null
+      include_events?: boolean
+      limit?: number
+    },
+  ): Promise<ThreadListResponse> {
+    const query: Record<string, string | number | boolean> = {}
+    if (params?.status) query.status = params.status
+    if (params?.cursor) query.cursor = params.cursor
+    if (params?.version != null && params.version >= 1) query.version = params.version
+    if (params?.include_events !== undefined) query.include_events = params.include_events
+    if (params?.limit != null) query.limit = params.limit
+    const config = Object.keys(query).length > 0 ? { params: query } : undefined
+    const response = await this.client.get<ThreadListResponse>(
+      `/entries/${encodeURIComponent(slug)}/threads`,
+      config,
+    )
+    return response.data
+  }
+
+  async getThread(slug: string, threadId: number): Promise<EntryThread> {
+    const response = await this.client.get<EntryThread>(
+      `/entries/${encodeURIComponent(slug)}/threads/${threadId}`,
+    )
+    return response.data
+  }
+
+  async createThread(
+    slug: string,
+    payload: CreateThreadRequest,
+    options?: { idempotencyKey?: string },
+  ): Promise<ThreadMutationResponse> {
+    const headers: Record<string, string> = {}
+    if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
+    const config = Object.keys(headers).length > 0 ? { headers } : undefined
+    const response = await this.client.post<ThreadMutationResponse>(
+      `/entries/${encodeURIComponent(slug)}/threads`,
+      payload,
+      config,
+    )
+    return response.data
+  }
+
+  async createThreadEvent(
+    slug: string,
+    threadId: number,
+    payload: CreateThreadEventRequest,
+    options?: { idempotencyKey?: string },
+  ): Promise<ThreadMutationResponse> {
+    const headers: Record<string, string> = {}
+    if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
+    const config = Object.keys(headers).length > 0 ? { headers } : undefined
+    const response = await this.client.post<ThreadMutationResponse>(
+      `/entries/${encodeURIComponent(slug)}/threads/${threadId}/events`,
+      payload,
+      config,
     )
     return response.data
   }

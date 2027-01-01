@@ -60,6 +60,19 @@
     @baseline-refreshed="$emit('baseline-refreshed', $event)"
   />
 
+  <ThreadSidebar
+    v-if="showThreadsModel"
+    v-model:open="showThreadsModel"
+    :slug="slug"
+    :head-version="headVersion"
+    :resolved-version="resolvedVersion"
+    :file-paths="existingPaths"
+    :active-file-path="activeFilePath"
+    :active-image-url="activeImageUrl"
+    :is-mobile="isMobile"
+    @select-version="$emit('select-version', $event)"
+  />
+
   <div v-if="isShareAccess" class="share-watermark">
     Shared by @{{ sharedBy }}
   </div>
@@ -76,6 +89,7 @@ import type { CreateRevisionResponse, Entry, EntryAuditEvent, EntryOrigin, Origi
 
 const RevisionHistoryDrawer = defineAsyncComponent(() => import('@/components/RevisionHistoryDrawer.vue'))
 const PublishRevisionDialog = defineAsyncComponent(() => import('@/components/PublishRevisionDialog.vue'))
+const ThreadSidebar = defineAsyncComponent(() => import('@/components/ThreadSidebar.vue'))
 
 const props = withDefaults(defineProps<{
   showConfirmDelete: boolean
@@ -93,6 +107,10 @@ const props = withDefaults(defineProps<{
   initialAuditEvents?: EntryAuditEvent[]
   showRevisionHistory?: boolean
   showPublishRevision?: boolean
+  showThreads?: boolean
+  activeFilePath?: string | null
+  activeImageUrl?: string | null
+  isMobile?: boolean
   entryUid?: string | null
   headVersion?: number
   resolvedVersion?: number | null
@@ -106,6 +124,10 @@ const props = withDefaults(defineProps<{
   showOriginAudit: false,
   showRevisionHistory: false,
   showPublishRevision: false,
+  showThreads: false,
+  activeFilePath: null,
+  activeImageUrl: null,
+  isMobile: false,
   entryUid: null,
   headVersion: 0,
   resolvedVersion: null,
@@ -127,6 +149,7 @@ const emit = defineEmits<{
   'update:show-origin-audit': [value: boolean]
   'update:show-revision-history': [value: boolean]
   'update:show-publish-revision': [value: boolean]
+  'update:show-threads': [value: boolean]
   'select-version': [version: number]
   'revision-published': [result: CreateRevisionResponse]
   'baseline-refreshed': [newVersion: number]
@@ -165,6 +188,11 @@ const showRevisionHistoryModel = computed({
 const showPublishRevisionModel = computed({
   get: () => props.showPublishRevision,
   set: (v: boolean) => emit('update:show-publish-revision', v),
+})
+
+const showThreadsModel = computed({
+  get: () => props.showThreads,
+  set: (v: boolean) => emit('update:show-threads', v),
 })
 </script>
 
