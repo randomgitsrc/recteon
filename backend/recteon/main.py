@@ -249,6 +249,9 @@ def create_app(
         oauth_enabled=config.oauth.enabled,
         data_dir=config.data_dir,
     )
+    from recteon.services.revision_resolver import ensure_g16_b1_columns
+
+    ensure_g16_b1_columns(engine)
     app.state.engine = engine
 
     from recteon.services.admin_service import AdminService
@@ -540,6 +543,7 @@ def create_app(
     from recteon.api.download_sessions import router as download_sessions_router
     from recteon.api.entries import router as entries_router
     from recteon.api.files import router as files_router
+    from recteon.api.revisions import router as revisions_router
     from recteon.api.shares import router as shares_router
     from recteon.api.stars import router as stars_router
     from recteon.api.teams import router as teams_router
@@ -549,6 +553,7 @@ def create_app(
     app.include_router(apikeys_router)
     app.include_router(entries_router)
     app.include_router(files_router)
+    app.include_router(revisions_router)
     app.include_router(config_router)
     app.include_router(captcha_router)
     app.include_router(admin_router)
@@ -761,6 +766,46 @@ def create_app(
 
         register_oauth_token_resolver()
         mount_oauth(app)
+
+    @app.get("/r/{entry_uid}/{version}")
+    async def serve_pinned_revision_route(
+        entry_uid: str,
+        version: int,
+        request: Request,
+        share: str | None = None,
+    ):
+        """Serve pinned revision link ``/r/{entry_uid}/{version}`` without redirecting."""
+        from fastapi.responses import FileResponse
+
+        from recteon.api.revisions import resolve_pinned_revision
+        from recteon.auth import resolve_principal
+
+        if _prefers_json(request.headers.get("accept")):
+            principal = resolve_principal(request)
+            return await resolve_pinned_revision(
+                entry_uid=entry_uid,
+                version=version,
+                request=request,
+                share=share,
+                principal=principal,
+            )
+
+        # Serve SPA shell directly (no redirect) when built; fall back to JSON resolver.
+        for candidate in (
+            Path(__file__).parent.parent.parent / "frontend" / "dist" / "index.html",
+            Path(__file__).parent / "static" / "index.html",
+        ):
+            if candidate.exists() and candidate.is_file():
+                return FileResponse(candidate)
+
+        principal = resolve_principal(request)
+        return await resolve_pinned_revision(
+            entry_uid=entry_uid,
+            version=version,
+            request=request,
+            share=share,
+            principal=principal,
+        )
 
     # Static file serving for production SPA build
     _setup_static_files(app)

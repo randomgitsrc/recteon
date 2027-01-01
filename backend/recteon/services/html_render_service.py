@@ -720,6 +720,8 @@ def plan_referenced_sibling_ids(
     main_file_id: int,
     storage: Any,
     entry_id: int,
+    *,
+    read_bytes_fn: Any = None,
 ) -> list[int]:
     """Plan the ordered list of sibling file IDs actually referenced by `html`.
 
@@ -763,7 +765,10 @@ def plan_referenced_sibling_ids(
         if rec.is_binary or (rec.size or 0) > _MAX_INJECT_FILE_BYTES:
             return None
         try:
-            raw = storage.read_file(entry_id, rec.filename, rec.path)
+            if read_bytes_fn is not None:
+                raw = read_bytes_fn(rec)
+            else:
+                raw = storage.read_file(entry_id, rec.filename, rec.path)
             return raw.decode("utf-8", errors="replace")
         except Exception:
             return None

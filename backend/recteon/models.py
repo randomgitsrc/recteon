@@ -517,6 +517,10 @@ class EntryShare(SQLModel, table=True):
         default=None,
         sa_column=Column(DateTime(timezone=False), nullable=True),
     )
+    pinned_version: int | None = Field(
+        default=None,
+        sa_column_kwargs={"nullable": True},
+    )
 
     entry: Entry | None = Relationship(back_populates="shares")
     creator: User | None = Relationship()
@@ -1219,6 +1223,13 @@ class EntryResponse(UtcSerializeMixin):
     countdown: CountdownInfo | None = None
     added_file_count: int | None = None
     added_files: list[str] | None = None
+    entry_uid: str | None = None
+    head_version: int = 0
+    resolved_version: int | None = None
+    is_historical: bool = False
+    audience_generation: int = 1
+    team_history_start_version: int = 1
+    pinned_url: str | None = None
 
 
 class EntryListItem(UtcSerializeMixin):
@@ -1278,6 +1289,12 @@ class EntryRawResponse(UtcSerializeMixin):
     raw_url: str
     team: TeamRef | None = None
     teams: list[TeamRef] = Field(default_factory=list)
+    entry_uid: str | None = None
+    head_version: int = 0
+    resolved_version: int | None = None
+    is_historical: bool = False
+    audience_generation: int = 1
+    pinned_url: str | None = None
 
 
 class EntryListResponse(SQLModel):
@@ -1672,6 +1689,11 @@ class ShareCreateRequest(SQLModel):
         le=100000,
         description="Max view count. null = unlimited",
     )
+    pinned_version: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional revision version to pin this share link to. null = follow current head.",
+    )
 
 
 class ShareResponse(UtcSerializeMixin):
@@ -1683,6 +1705,7 @@ class ShareResponse(UtcSerializeMixin):
     created_by: int
     created_at: datetime
     revoked_at: datetime | None
+    pinned_version: int | None = None
 
 
 class ShareCreateResponse(ShareResponse):
@@ -1959,6 +1982,10 @@ class DownloadSession(SQLModel, table=True):
         default=None,
         sa_column=Column(DateTime(timezone=False), nullable=True),
     )
+    locked_version: int | None = Field(
+        default=None,
+        sa_column_kwargs={"nullable": True},
+    )
 
 
 class CreateDownloadSessionRequest(SQLModel):
@@ -1966,6 +1993,7 @@ class CreateDownloadSessionRequest(SQLModel):
 
     ttl_seconds: int = Field(default=900, ge=60, le=3600)
     max_requests: int = Field(default=20, ge=1, le=200)
+    version: int | None = Field(default=None, ge=1)
 
 
 class DownloadSessionCreatedResponse(UtcSerializeMixin):
@@ -1982,6 +2010,7 @@ class DownloadSessionCreatedResponse(UtcSerializeMixin):
     request_count: int
     created_at: datetime
     expires_at: datetime
+    locked_version: int | None = None
 
 
 class DownloadSessionMetadataResponse(UtcSerializeMixin):
@@ -1996,6 +2025,7 @@ class DownloadSessionMetadataResponse(UtcSerializeMixin):
     expires_at: datetime
     last_used_at: datetime | None = None
     revoked_at: datetime | None = None
+    locked_version: int | None = None
 
 
 class DownloadSessionListResponse(SQLModel):

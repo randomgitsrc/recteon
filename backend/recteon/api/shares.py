@@ -31,6 +31,7 @@ async def create_share(
         current_user_id=current_user.id,
         expires_in=expires_in,
         max_views=data.max_views,
+        pinned_version=data.pinned_version,
         is_admin=is_admin,
         credential=_user_or_master_credential(request, current_user),
     )

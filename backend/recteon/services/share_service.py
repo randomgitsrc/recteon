@@ -87,6 +87,7 @@ class ShareService:
         current_user_id: int,
         expires_in: str = "7d",
         max_views: int | None = None,
+        pinned_version: int | None = None,
         is_admin: bool = False,
         credential: Credential | None = None,
     ) -> ShareCreateResponse:
@@ -122,6 +123,20 @@ class ShareService:
                 if entry_exp <= now:
                     raise ValidationError("Cannot create share for expired entry")
 
+            if pinned_version is not None:
+                from recteon.models import EntryRevision
+
+                rev = session.exec(
+                    select(EntryRevision).where(
+                        EntryRevision.entry_id == entry.id,
+                        EntryRevision.version == pinned_version,
+                    )
+                ).first()
+                if rev is None:
+                    raise NotFoundError(
+                        f"Revision v{pinned_version} not found for entry: {slug}"
+                    )
+
             active_count = session.exec(
                 select(func.count())
                 .select_from(EntryShare)
@@ -154,6 +169,7 @@ class ShareService:
                 max_views=max_views,
                 view_count=0,
                 created_by=current_user_id,
+                pinned_version=pinned_version,
             )
             session.add(share)
             session.commit()
@@ -171,6 +187,7 @@ class ShareService:
                 created_by=share.created_by,
                 created_at=share.created_at,
                 revoked_at=share.revoked_at,
+                pinned_version=share.pinned_version,
             )
 
     def list_shares(
@@ -212,6 +229,7 @@ class ShareService:
                     created_by=s.created_by,
                     created_at=s.created_at,
                     revoked_at=s.revoked_at,
+                    pinned_version=s.pinned_version,
                 )
                 for s in shares
             ]

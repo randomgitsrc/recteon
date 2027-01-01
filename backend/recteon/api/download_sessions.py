@@ -109,6 +109,7 @@ async def create_download_session(
             public_base_url=public_base_url,
             ttl_seconds=req_body.ttl_seconds,
             max_requests=req_body.max_requests,
+            version=req_body.version,
             current_user_id=current_user_id,
             is_api_key_auth=global_key_auth,
             is_admin=is_admin,
@@ -195,10 +196,26 @@ async def download_session_file_content(file_id: int, request: Request):
 
     consumed = await anyio.to_thread.run_sync(service.consume_for_file, raw_token, file_id)
     file_record = consumed.file
-    arcname = file_record.path or file_record.filename
-    disk_path = storage.get_disk_path(consumed.entry_id, arcname)
-    exists = await anyio.to_thread.run_sync(disk_path.exists)
-    if not exists:
+    target_path = None
+    if (
+        file_record.storage_key
+        and not file_record.is_missing_blob
+        and not file_record.storage_key.startswith("missing:")
+    ):
+        try:
+            blob_path = storage.get_blob_path(consumed.entry_id, file_record.storage_key)
+            if await anyio.to_thread.run_sync(blob_path.exists):
+                target_path = blob_path
+        except Exception:
+            target_path = None
+
+    if target_path is None:
+        arcname = file_record.canonical_path or file_record.path or file_record.filename
+        disk_path = storage.get_disk_path(consumed.entry_id, arcname)
+        if await anyio.to_thread.run_sync(disk_path.exists):
+            target_path = disk_path
+
+    if target_path is None:
         raise NotFoundError(f"File content missing on disk: {file_id}")
 
     headers = {
@@ -208,12 +225,14 @@ async def download_session_file_content(file_id: int, request: Request):
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
     }
+    if consumed.locked_version is not None:
+        headers["X-Recteon-Version"] = str(consumed.locked_version)
     if file_record.sha256:
         headers["X-Content-SHA256"] = file_record.sha256
 
     content_type = _determine_content_type(file_record)
     return StreamingResponse(
-        _iter_file_chunks(disk_path),
+        _iter_file_chunks(target_path),
         media_type=content_type,
         headers=headers,
     )
@@ -234,10 +253,25 @@ async def download_session_archive(request: Request):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for file_record in consumed.files:
-                arcname = file_record.path or file_record.filename
-                disk_path = storage.get_disk_path(consumed.entry_id, arcname)
-                if disk_path.exists():
-                    zf.write(disk_path, arcname=arcname)
+                arcname = file_record.canonical_path or file_record.path or file_record.filename
+                target_path = None
+                if (
+                    file_record.storage_key
+                    and not file_record.is_missing_blob
+                    and not file_record.storage_key.startswith("missing:")
+                ):
+                    try:
+                        bp = storage.get_blob_path(consumed.entry_id, file_record.storage_key)
+                        if bp.exists():
+                            target_path = bp
+                    except Exception:
+                        target_path = None
+                if target_path is None:
+                    dp = storage.get_disk_path(consumed.entry_id, arcname)
+                    if dp.exists():
+                        target_path = dp
+                if target_path is not None:
+                    zf.write(target_path, arcname=arcname)
         buf.seek(0)
         return buf
 
@@ -249,6 +283,8 @@ async def download_session_archive(request: Request):
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
     }
+    if consumed.locked_version is not None:
+        headers["X-Recteon-Version"] = str(consumed.locked_version)
     return StreamingResponse(
         buf,
         media_type="application/zip",

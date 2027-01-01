@@ -65,12 +65,15 @@ class EntryQueryMixin:
         is_api_key_auth: bool = False,
         action: str = "read",
         tier: str | None = None,
+        version: int | None = None,
     ) -> EntryResponse:
         """Get entry details by slug.
 
         Private entries are only visible to authorized principals via decide().
         Returns 404 for L4 denials (anti-enumeration), 401/403 for L3/L2 denials.
         """
+        from recteon.services.revision_resolver import resolve_entry_version
+
         effective_user_id = credential.user_id if credential is not None else current_user_id
 
         with Session(self.engine) as session:
@@ -78,12 +81,12 @@ class EntryQueryMixin:
             if not entry:
                 raise NotFoundError(f"Entry not found: {slug}")
 
+            cred = (
+                credential
+                if credential is not None
+                else _fallback_credential(session, effective_user_id, is_admin=is_admin)
+            )
             if not is_api_key_auth:
-                cred = (
-                    credential
-                    if credential is not None
-                    else _fallback_credential(session, effective_user_id, is_admin=is_admin)
-                )
                 is_team_member = (
                     entry_has_team_member(session, effective_user_id, entry.id, entry.team_id)
                     if effective_user_id is not None
@@ -108,8 +111,6 @@ class EntryQueryMixin:
                 decision = decide(cred, action, resource, tier=tier)
                 raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
-            files = session.exec(_files_of_entry_query(entry.id)).all()
-
             # Resolve username for owner & caller-scoped teams (anti-enumeration)
             username = self._resolve_username(session, entry.owner_id)
             visible_teams = visible_entry_team_refs(
@@ -127,6 +128,15 @@ class EntryQueryMixin:
                     ).first()
                     visible_team_id = first_visible.id if first_visible else None
 
+            snap = resolve_entry_version(
+                session,
+                entry,
+                requested_version=version,
+                principal=cred,
+                is_global_api_key=is_api_key_auth,
+                visible_teams_override=visible_teams,
+            )
+
             is_starred = (
                 find_live_star(session, entry.id, effective_user_id) is not None
                 if effective_user_id is not None
@@ -134,7 +144,7 @@ class EntryQueryMixin:
             )
             return self._build_response(
                 entry,
-                list(files),
+                snap.to_file_responses(),
                 username,
                 include_read_stats=include_read_stats,
                 star_count=count_live_stars(session, entry.id),
@@ -142,6 +152,7 @@ class EntryQueryMixin:
                 team=primary_team_ref,
                 teams=visible_teams,
                 team_id_override=visible_team_id,
+                resolved_snapshot=snap,
             )
 
     def list_entries(
@@ -506,7 +517,7 @@ class EntryQueryMixin:
     def _build_response(
         self,
         entry: Entry,
-        files: list[File],
+        files: list[File] | list[FileResponse],
         username: str | None = None,
         include_read_stats: bool = False,
         star_count: int = 0,
@@ -514,23 +525,29 @@ class EntryQueryMixin:
         team: TeamRef | None = None,
         teams: list[TeamRef] | None = None,
         team_id_override: int | None = _UNSET,
+        resolved_snapshot: Any | None = None,
     ) -> EntryResponse:
-        """Build EntryResponse from Entry + File records."""
+        """Build EntryResponse from Entry + File records or resolved snapshot."""
+        from recteon.services.revision_resolver import build_pinned_url
+
         file_responses = []
         for f in files:
-            file_responses.append(
-                FileResponse(
-                    id=f.id,
-                    path=f.path,
-                    filename=f.filename,
-                    language=f.language,
-                    is_binary=f.is_binary,
-                    is_primary=f.is_primary,
-                    size=f.size,
-                    line_count=f.line_count,
-                    sha256=f.sha256,
+            if isinstance(f, FileResponse):
+                file_responses.append(f)
+            else:
+                file_responses.append(
+                    FileResponse(
+                        id=f.id,
+                        path=f.path,
+                        filename=f.filename,
+                        language=f.language,
+                        is_binary=f.is_binary,
+                        is_primary=f.is_primary,
+                        size=f.size,
+                        line_count=f.line_count,
+                        sha256=f.sha256,
+                    )
                 )
-            )
 
         read_stats = None
         if include_read_stats:
@@ -540,6 +557,22 @@ class EntryQueryMixin:
 
                 tracking_service = ReadTrackingService(self.engine)
             read_stats = tracking_service.get_read_stats(entry.id)
+
+        head_v = int(getattr(entry, "head_version", 0) or 0)
+        entry_uid = getattr(entry, "entry_uid", None)
+        aud_gen = int(getattr(entry, "audience_generation", 1) or 1)
+        team_hist_start = int(getattr(entry, "team_history_start_version", 1) or 1)
+        resolved_v = resolved_snapshot.resolved_version if resolved_snapshot is not None else head_v
+        is_hist = (
+            bool(resolved_snapshot.is_historical)
+            if resolved_snapshot is not None
+            else False
+        )
+        pinned_url = (
+            resolved_snapshot.pinned_url
+            if resolved_snapshot is not None
+            else build_pinned_url(entry_uid, resolved_v)
+        )
 
         return EntryResponse(
             id=entry.id,
@@ -562,6 +595,13 @@ class EntryQueryMixin:
             star_count=star_count,
             is_starred=is_starred,
             countdown=build_countdown(entry, is_starred=is_starred),
+            entry_uid=entry_uid,
+            head_version=head_v,
+            resolved_version=resolved_v,
+            is_historical=is_hist,
+            audience_generation=aud_gen,
+            team_history_start_version=team_hist_start,
+            pinned_url=pinned_url,
         )
 
     def _get_share_service(self):
@@ -572,13 +612,20 @@ class EntryQueryMixin:
         return ShareService(self.engine, self.config)
 
     def get_entry_with_share(
-        self, slug: str, share_token: str, share_service
+        self,
+        slug: str,
+        share_token: str,
+        share_service,
+        *,
+        version: int | None = None,
     ) -> tuple[EntryResponse, Any] | None:
         """Get entry with share token validation.
 
         Returns (EntryResponse, EntryShare) on success, None on failure.
         For share access, share_context is set in the response.
         """
+        from recteon.services.revision_resolver import resolve_entry_version
+
         with Session(self.engine) as session:
             entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
             if not entry:
@@ -601,12 +648,23 @@ class EntryQueryMixin:
             if not entry_share:
                 return None
 
-            files = session.exec(_files_of_entry_query(entry.id)).all()
-
             username = self._resolve_username(session, entry.owner_id)
             shared_by = self._resolve_username(session, entry_share.created_by)
 
-            response = self._build_response(entry, list(files), username)
+            snap = resolve_entry_version(
+                session,
+                entry,
+                requested_version=version,
+                share=entry_share,
+                shared_by=shared_by,
+            )
+
+            response = self._build_response(
+                entry,
+                snap.to_file_responses(),
+                username,
+                resolved_snapshot=snap,
+            )
             from recteon.models import EntryShareContext
 
             # Share access never discloses team membership (shared contract).

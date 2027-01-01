@@ -39,6 +39,12 @@ from recteon.services.html_render_service import (
     select_inject_ids,
 )
 from recteon.services.origin_service import build_entry_origin_payload
+from recteon.services.revision_resolver import (
+    ResolvedMember,
+    ResolvedRevisionSnapshot,
+    read_member_bytes,
+    resolve_entry_version,
+)
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import (
     entry_has_team_member,
@@ -166,25 +172,33 @@ def _share_resource_for_grant(entry: Entry) -> Resource:
     )
 
 
-def _resolve_entry_access(
+def _resolve_entry_snapshot(
     request: Request,
     slug: str,
     principal: Credential | None,
     *,
     share: str | None = None,
-) -> tuple[Entry, list[TeamRef]]:
-    """Resolve an Entry and caller-scoped TeamRef list using unified L3->L2->L4 decide()."""
+    version: int | None = None,
+) -> tuple[Entry, list[TeamRef], ResolvedRevisionSnapshot]:
+    """Resolve an Entry, visible teams, and authorized immutable revision snapshot."""
     service = request.app.state.entry_service
 
     if _is_global_api_key_auth(request, principal.user if principal else None):
-        entry_record = service.get_entry_by_slug(slug)
-        if not entry_record:
-            raise NotFoundError(f"Entry not found: {slug}")
         with Session(request.app.state.engine) as session:
+            entry_record = session.exec(select(Entry).where(Entry.slug == slug)).first()
+            if not entry_record:
+                raise NotFoundError(f"Entry not found: {slug}")
             visible_teams = visible_entry_team_refs(
                 session, entry_record, None, is_global_api_key=True
             )
-        return entry_record, visible_teams
+            snapshot = resolve_entry_version(
+                session,
+                entry_record,
+                requested_version=version,
+                is_global_api_key=True,
+                visible_teams_override=visible_teams,
+            )
+        return entry_record, visible_teams, snapshot
 
     pre_decision = decide(principal, "read", None)
     raise_for_decision(pre_decision, ResourceKind.ENTRY)
@@ -212,50 +226,41 @@ def _resolve_entry_access(
         )
         visible_teams = visible_entry_team_refs(session, entry, current_user_id)
 
-    resource = Resource.for_entry(
-        entry,
-        is_team_member=is_team_member,
-        is_team_owner=is_team_owner,
-        has_live_star=has_live_star,
-    )
-    decision = decide(principal, "read", resource)
-    if decision.allow:
-        return entry, visible_teams
-
-    if decision.failed_layer in ("L3", "L2"):
-        raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-
-    # Anti-enumeration (BDD-2 / R11): deny team entries to logged-in non-privileged
-    # users through both ?share= and __Host-recteon_share_{slug} cookie channels.
-    if entry.team_id is not None and current_user_id is not None:
-        raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-
-    share_service = request.app.state.share_service
-    if share:
-        result = service.get_entry_with_share(slug, share, share_service)
-        if result is None:
-            raise NotFoundError(f"Entry not found: {slug}")
-        _entry_resp, entry_share = result
-        adapter = EntryShareAdapter(entry_share)
-        share_cred = Credential(
-            kind=CredentialKind.SHARE_TOKEN,
-            material=share,
-            scopes=adapter.scopes,
-            resource_keys=frozenset({adapter.resource_key}),
+        resource = Resource.for_entry(
+            entry,
+            is_team_member=is_team_member,
+            is_team_owner=is_team_owner,
+            has_live_star=has_live_star,
         )
-        share_decision = decide(share_cred, "read", _share_resource_for_grant(entry))
-        raise_for_decision(share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
-        return entry, []
+        decision = decide(principal, "read", resource)
+        if decision.allow:
+            snapshot = resolve_entry_version(
+                session,
+                entry,
+                requested_version=version,
+                principal=principal,
+                visible_teams_override=visible_teams,
+            )
+            return entry, visible_teams, snapshot
 
-    cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
-    if cookie_value and not entry.is_public:
-        entry_share = share_service.verify_share_cookie(entry.id, cookie_value)
-        if entry_share is not None:
+        if decision.failed_layer in ("L3", "L2"):
+            raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+
+        # Anti-enumeration (BDD-2 / R11): deny team entries to logged-in non-privileged
+        # users through both ?share= and __Host-recteon_share_{slug} cookie channels.
+        if entry.team_id is not None and current_user_id is not None:
+            raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+
+        share_service = request.app.state.share_service
+        if share:
+            result = service.get_entry_with_share(slug, share, share_service, version=version)
+            if result is None:
+                raise NotFoundError(f"Entry not found: {slug}")
+            _entry_resp, entry_share = result
             adapter = EntryShareAdapter(entry_share)
             share_cred = Credential(
-                kind=CredentialKind.SHARE_COOKIE,
-                material=cookie_value,
-                share_slug=slug,
+                kind=CredentialKind.SHARE_TOKEN,
+                material=share,
                 scopes=adapter.scopes,
                 resource_keys=frozenset({adapter.resource_key}),
             )
@@ -263,9 +268,56 @@ def _resolve_entry_access(
             raise_for_decision(
                 share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
             )
-            return entry, []
+            snapshot = resolve_entry_version(
+                session,
+                entry,
+                requested_version=version,
+                share=entry_share,
+                visible_teams_override=[],
+            )
+            return entry, [], snapshot
 
-    raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+        cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
+        if cookie_value and not entry.is_public:
+            entry_share = share_service.verify_share_cookie(entry.id, cookie_value)
+            if entry_share is not None:
+                adapter = EntryShareAdapter(entry_share)
+                share_cred = Credential(
+                    kind=CredentialKind.SHARE_COOKIE,
+                    material=cookie_value,
+                    share_slug=slug,
+                    scopes=adapter.scopes,
+                    resource_keys=frozenset({adapter.resource_key}),
+                )
+                share_decision = decide(share_cred, "read", _share_resource_for_grant(entry))
+                raise_for_decision(
+                    share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
+                )
+                snapshot = resolve_entry_version(
+                    session,
+                    entry,
+                    requested_version=version,
+                    share=entry_share,
+                    visible_teams_override=[],
+                )
+                return entry, [], snapshot
+
+        raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
+
+
+def _resolve_entry_access(
+    request: Request,
+    slug: str,
+    principal: Credential | None,
+    *,
+    share: str | None = None,
+    version: int | None = None,
+) -> tuple[Entry, list[TeamRef]]:
+    """Resolve an Entry and caller-scoped TeamRef list using unified L3->L2->L4 decide()."""
+    entry, visible_teams, _snapshot = _resolve_entry_snapshot(
+        request, slug, principal, share=share, version=version
+    )
+    return entry, visible_teams
 
 
 def _resolve_entry(
@@ -274,9 +326,12 @@ def _resolve_entry(
     principal: Credential | None,
     *,
     share: str | None = None,
+    version: int | None = None,
 ) -> int:
     """Resolve entry ID with unified access decision, share-token, and share-cookie fallback."""
-    entry, _team_ref = _resolve_entry_access(request, slug, principal, share=share)
+    entry, _team_ref = _resolve_entry_access(
+        request, slug, principal, share=share, version=version
+    )
     return entry.id
 
 
@@ -286,21 +341,25 @@ async def download_file(
     file_id: int,
     request: Request,
     share: str | None = Query(default=None, max_length=64),
+    v: int | None = Query(default=None, ge=1),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Download a single file (with Content-Disposition: attachment)."""
     service = request.app.state.entry_service
 
     def _load_download():
-        entry_id = _resolve_entry(request, slug, principal, share=share)
-        file_record = service.get_file_record(entry_id, file_id)
-        if not file_record:
+        entry_record, _teams, snapshot = _resolve_entry_snapshot(
+            request, slug, principal, share=share, version=v
+        )
+        member = snapshot.find_member_by_file_id(file_id)
+        if member is None:
             raise NotFoundError(f"File not found: {file_id}")
-        content = service.read_file_content(entry_id, file_record.filename, file_record.path)
-        entry_record = service.get_entry_record(entry_id)
-        return entry_id, file_record, content, entry_record
+        content = read_member_bytes(service.storage, member)
+        return entry_record.id, member, content, entry_record, snapshot
 
-    entry_id, file_record, content, entry_record = await anyio.to_thread.run_sync(_load_download)
+    entry_id, member, content, entry_record, snapshot = await anyio.to_thread.run_sync(
+        _load_download
+    )
     channel = _detect_channel(request, slug=slug)
     current_user_id_dl = principal.user_id if principal and principal.user is not None else None
     asyncio.create_task(
@@ -316,7 +375,9 @@ async def download_file(
         )
     )
 
-    headers = {"Content-Disposition": _build_content_disposition(file_record.filename)}
+    headers = {"Content-Disposition": _build_content_disposition(member.filename)}
+    if snapshot.resolved_version > 0:
+        headers["X-Recteon-Version"] = str(snapshot.resolved_version)
     if share:
         headers["Referrer-Policy"] = "no-referrer"
     return Response(
@@ -332,6 +393,7 @@ async def get_file_content(
     file_id: int,
     request: Request,
     share: str | None = Query(default=None, max_length=64),
+    v: int | None = Query(default=None, ge=1),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Get file content inline (raw text, no Content-Disposition).
@@ -342,15 +404,18 @@ async def get_file_content(
     service = request.app.state.entry_service
 
     def _load_content():
-        entry_id = _resolve_entry(request, slug, principal, share=share)
-        file_record = service.get_file_record(entry_id, file_id)
-        if not file_record:
+        entry_record, _teams, snapshot = _resolve_entry_snapshot(
+            request, slug, principal, share=share, version=v
+        )
+        member = snapshot.find_member_by_file_id(file_id)
+        if member is None:
             raise NotFoundError(f"File not found: {file_id}")
-        content = service.read_file_content(entry_id, file_record.filename, file_record.path)
-        entry_record = service.get_entry_record(entry_id)
-        return entry_id, file_record, content, entry_record
+        content = read_member_bytes(service.storage, member)
+        return entry_record.id, member, content, entry_record, snapshot
 
-    entry_id, file_record, content, entry_record = await anyio.to_thread.run_sync(_load_content)
+    entry_id, member, content, entry_record, snapshot = await anyio.to_thread.run_sync(
+        _load_content
+    )
     channel = _detect_channel(request, slug=slug)
     current_user_id_fc = principal.user_id if principal and principal.user is not None else None
     asyncio.create_task(
@@ -366,21 +431,31 @@ async def get_file_content(
         )
     )
 
-    content_type = _determine_content_type(file_record)
-    headers = {"Referrer-Policy": "no-referrer"} if share else None
+    content_type = _determine_content_type(member)
+    headers: dict[str, str] = {}
+    if snapshot.resolved_version > 0:
+        headers["X-Recteon-Version"] = str(snapshot.resolved_version)
+    if share:
+        headers["Referrer-Policy"] = "no-referrer"
     return Response(
         content=content,
         media_type=content_type,
-        headers=headers,
+        headers=headers or None,
     )
 
 
-def _build_sibling_data(file_record: File, storage: StorageManager) -> SiblingFileData | None:
+def _build_sibling_data(
+    file_record: File | ResolvedMember,
+    storage: StorageManager,
+) -> SiblingFileData | None:
     """Read a sibling file and build SiblingFileData; None if skipped (oversized binary)."""
     if file_record.is_binary and file_record.size > _BINARY_SIZE_LIMIT:
         return None
     actual_path = file_record.path or file_record.filename
-    raw = storage.read_file(file_record.entry_id, actual_path, file_record.path)
+    if isinstance(file_record, ResolvedMember):
+        raw = read_member_bytes(storage, file_record)
+    else:
+        raw = storage.read_file(file_record.entry_id, actual_path, file_record.path)
     if file_record.is_binary:
         import base64
         import mimetypes
@@ -410,18 +485,28 @@ def _build_sibling_data(file_record: File, storage: StorageManager) -> SiblingFi
 
 def _build_render_result(
     entry_id: int,
-    file_record: File,
+    file_record: File | ResolvedMember,
     inject: str | None,
     service: Any,
     storage: StorageManager,
+    *,
+    snapshot: ResolvedRevisionSnapshot | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Render an HTML file with reference-driven or explicit sibling injection."""
-    html_bytes = storage.read_file(entry_id, file_record.filename, file_record.path)
+    if isinstance(file_record, ResolvedMember):
+        html_bytes = read_member_bytes(storage, file_record)
+    else:
+        html_bytes = storage.read_file(entry_id, file_record.filename, file_record.path)
     html = html_bytes.decode("utf-8", errors="replace")
     entry_path = file_record.path or file_record.filename
 
+    def _read_sibling_bytes(f: File | ResolvedMember) -> bytes:
+        if isinstance(f, ResolvedMember):
+            return read_member_bytes(storage, f)
+        return storage.read_file(entry_id, f.path or f.filename, f.path)
+
     if inject and inject.strip().lower() == "auto":
-        entry_files = service.get_entry_files(entry_id)
+        entry_files = snapshot.members if snapshot is not None else service.get_entry_files(entry_id)
         planned_ids = plan_referenced_sibling_ids(
             html,
             entry_path,
@@ -429,19 +514,25 @@ def _build_render_result(
             file_record.id,
             storage,
             entry_id,
+            read_bytes_fn=_read_sibling_bytes,
         )
         planned_param = ",".join(str(fid) for fid in planned_ids) if planned_ids else None
         inject_ids = select_inject_ids(planned_param, file_record.id)
     else:
         inject_ids = select_inject_ids(inject, file_record.id)
 
+    def _lookup_by_ids(ids: list[int]) -> dict[int, File | ResolvedMember]:
+        if snapshot is not None:
+            found: dict[int, File | ResolvedMember] = {}
+            for fid in ids:
+                m = snapshot.find_member_by_file_id(fid)
+                if m is not None:
+                    found[fid] = m
+            return found
+        return {f.id: f for f in service.get_files_by_ids(entry_id, ids)}
+
     skipped: list[dict] = []
-    if inject_ids.overflow:
-        overflow_records = {
-            f.id: f for f in service.get_files_by_ids(entry_id, inject_ids.overflow)
-        }
-    else:
-        overflow_records = {}
+    overflow_records = _lookup_by_ids(inject_ids.overflow) if inject_ids.overflow else {}
     for overflow_id in inject_ids.overflow:
         record = overflow_records.get(overflow_id)
         if record is None:
@@ -468,9 +559,7 @@ def _build_render_result(
     siblings: list[SiblingFileData] = []
     sibling_file_ids: dict[int, int] = {}
     if inject_ids.selected:
-        sibling_records = {
-            f.id: f for f in service.get_files_by_ids(entry_id, inject_ids.selected)
-        }
+        sibling_records = _lookup_by_ids(inject_ids.selected)
         total_bytes = 0
         for requested_id in inject_ids.selected:
             record = sibling_records.get(requested_id)
@@ -551,18 +640,20 @@ def _resolve_html_file_for_render(
     file_id: int,
     principal: Credential | None,
     share: str | None = None,
-) -> tuple[int, File]:
+    version: int | None = None,
+) -> tuple[int, ResolvedMember, ResolvedRevisionSnapshot]:
     """Resolve entry access and verify that `file_id` is an HTML file."""
-    service = request.app.state.entry_service
-    entry, _team_ref = _resolve_entry_access(request, slug, principal, share=share)
-    file_record = service.get_file_record(entry.id, file_id)
-    if not file_record:
+    entry, _team_ref, snapshot = _resolve_entry_snapshot(
+        request, slug, principal, share=share, version=version
+    )
+    member = snapshot.find_member_by_file_id(file_id)
+    if member is None:
         raise NotFoundError(f"File not found: {file_id}")
 
-    detected = file_record.language or detect_language(file_record.path or file_record.filename)
+    detected = member.language or detect_language(member.path or member.filename)
     if detected != "html":
         raise NotFoundError("Render endpoint only available for HTML files")
-    return entry.id, file_record
+    return entry.id, member, snapshot
 
 
 @router.get("/{slug}/files/{file_id}/render")
@@ -572,6 +663,7 @@ async def render_html_file(
     request: Request,
     inject: str | None = Query(None, max_length=4096),
     share: str | None = Query(None, max_length=64),
+    v: int | None = Query(None, ge=1),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Render an HTML file with optional sibling resource injection.
@@ -582,13 +674,17 @@ async def render_html_file(
     """
     service = request.app.state.entry_service
     storage = service.storage
-    def _load_render():
-        entry_id, file_record = _resolve_html_file_for_render(
-            request, slug, file_id, principal, share=share
-        )
-        return _build_render_result(entry_id, file_record, inject, service, storage)
 
-    html, report = await anyio.to_thread.run_sync(_load_render)
+    def _load_render():
+        entry_id, member, snapshot = _resolve_html_file_for_render(
+            request, slug, file_id, principal, share=share, version=v
+        )
+        html, report = _build_render_result(
+            entry_id, member, inject, service, storage, snapshot=snapshot
+        )
+        return html, report, snapshot
+
+    html, report, snapshot = await anyio.to_thread.run_sync(_load_render)
     html = _append_inject_report(
         html,
         build_skip_report_html(
@@ -598,15 +694,18 @@ async def render_html_file(
         ),
     )
 
+    headers = {
+        "Content-Security-Policy": RENDER_CSP,
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    if snapshot.resolved_version > 0:
+        headers["X-Recteon-Version"] = str(snapshot.resolved_version)
     return Response(
         content=html.encode("utf-8"),
         media_type="text/html; charset=utf-8",
-        headers={
-            "Content-Security-Policy": RENDER_CSP,
-            "Cache-Control": "no-store, no-cache, must-revalidate",
-            "Referrer-Policy": "no-referrer",
-            "X-Robots-Tag": "noindex, nofollow",
-        },
+        headers=headers,
     )
 
 
@@ -617,6 +716,7 @@ async def get_html_render_report(
     request: Request,
     inject: str | None = Query("auto", max_length=4096),
     share: str | None = Query(None, max_length=64),
+    v: int | None = Query(None, ge=1),
     principal: Credential | None = Depends(resolve_principal),
 ):
     """Return the server-authoritative sibling injection report for an HTML file."""
@@ -624,19 +724,25 @@ async def get_html_render_report(
     storage = service.storage
 
     def _load_report():
-        entry_id, file_record = _resolve_html_file_for_render(
-            request, slug, file_id, principal, share=share
+        entry_id, member, snapshot = _resolve_html_file_for_render(
+            request, slug, file_id, principal, share=share, version=v
         )
-        return _build_render_result(entry_id, file_record, inject, service, storage)
+        html, report = _build_render_result(
+            entry_id, member, inject, service, storage, snapshot=snapshot
+        )
+        return html, report, snapshot
 
-    _html, report = await anyio.to_thread.run_sync(_load_report)
+    _html, report, snapshot = await anyio.to_thread.run_sync(_load_report)
+    headers = {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    if snapshot.resolved_version > 0:
+        headers["X-Recteon-Version"] = str(snapshot.resolved_version)
     return JSONResponse(
         content=report,
-        headers={
-            "Cache-Control": "no-store, no-cache, must-revalidate",
-            "Referrer-Policy": "no-referrer",
-            "X-Robots-Tag": "noindex, nofollow",
-        },
+        headers=headers,
     )
 
 
@@ -723,6 +829,7 @@ async def resolve_entry_raw(
     file: str | None = None,
     metadata_only: bool = False,
     principal: Any = _UNSET,
+    version: int | None = None,
 ) -> Response:
     import json as _json
 
@@ -735,8 +842,8 @@ async def resolve_entry_raw(
             resolve_principal(request) if principal is _UNSET else principal
         )
 
-        entry_record, entry_team_refs = _resolve_entry_access(
-            request, slug, resolved_principal, share=share
+        entry_record, entry_team_refs, snapshot = _resolve_entry_snapshot(
+            request, slug, resolved_principal, share=share, version=version
         )
         entry_id = entry_record.id
         entry_slug = entry_record.slug
@@ -747,11 +854,13 @@ async def resolve_entry_raw(
         entry_is_public = entry_record.is_public
 
         raw_url = f"{base}/api/v1/entries/{entry_slug}/raw"
-        db_files = service.get_entry_files(entry_id)
+        if snapshot.is_historical:
+            raw_url = f"{raw_url}?v={snapshot.resolved_version}"
+        members = snapshot.members
 
-        file_count = len(db_files)
-        total_size_bytes = sum(int(f.size or 0) for f in db_files)
-        primary_record = next((f for f in db_files if f.is_primary), None)
+        file_count = len(members)
+        total_size_bytes = sum(int(m.size or 0) for m in members)
+        primary_record = next((m for m in members if m.is_primary), None)
         primary_file = (
             (primary_record.path or primary_record.filename)
             if primary_record is not None
@@ -763,47 +872,48 @@ async def resolve_entry_raw(
             else None
         )
 
-        selected_files = db_files
+        selected_files = members
         if not metadata_only and file is not None:
-            selected_files = [_select_raw_file(db_files, file)]
+            selected_files = [_select_raw_file(members, file)]
 
+        version_qs = f"?v={snapshot.resolved_version}" if snapshot.is_historical else ""
         raw_files: list[RawFileItem] = []
-        for f in selected_files:
-            content_url = f"{base}/api/v1/entries/{entry_slug}/files/{f.id}/content"
-            if metadata_only or f.is_binary:
+        for m in selected_files:
+            content_url = f"{base}/api/v1/entries/{entry_slug}/files/{m.id}/content{version_qs}"
+            if metadata_only or m.is_binary:
                 raw_files.append(
                     RawFileItem(
-                        id=f.id,
-                        filename=f.filename,
-                        path=f.path,
-                        language=f.language,
-                        is_binary=f.is_binary,
-                        is_primary=bool(f.is_primary),
-                        size=f.size,
-                        line_count=f.line_count,
+                        id=m.id,
+                        filename=m.filename,
+                        path=m.path,
+                        language=m.language,
+                        is_binary=m.is_binary,
+                        is_primary=bool(m.is_primary),
+                        size=m.size,
+                        line_count=m.line_count,
                         content=None,
                         content_encoding=None,
                         file_url=content_url,
-                        sha256=f.sha256,
+                        sha256=m.sha256,
                     )
                 )
             else:
-                raw_bytes = storage.read_file(entry_id, f.filename, f.path)
+                raw_bytes = read_member_bytes(storage, m)
                 content_str = raw_bytes.decode("utf-8", errors="replace")
                 raw_files.append(
                     RawFileItem(
-                        id=f.id,
-                        filename=f.filename,
-                        path=f.path,
-                        language=f.language,
+                        id=m.id,
+                        filename=m.filename,
+                        path=m.path,
+                        language=m.language,
                         is_binary=False,
-                        is_primary=bool(f.is_primary),
-                        size=f.size,
-                        line_count=f.line_count,
+                        is_primary=bool(m.is_primary),
+                        size=m.size,
+                        line_count=m.line_count,
                         content=content_str,
                         content_encoding="utf-8",
                         file_url=None,
-                        sha256=f.sha256,
+                        sha256=m.sha256,
                     )
                 )
 
@@ -828,6 +938,12 @@ async def resolve_entry_raw(
             raw_url=raw_url,
             team=entry_team_refs[0] if entry_team_refs else None,
             teams=entry_team_refs,
+            entry_uid=snapshot.entry_uid,
+            head_version=snapshot.head_version,
+            resolved_version=snapshot.resolved_version,
+            is_historical=snapshot.is_historical,
+            audience_generation=snapshot.audience_generation,
+            pinned_url=snapshot.pinned_url,
         )
 
         serialized = _json.dumps(
@@ -841,9 +957,16 @@ async def resolve_entry_raw(
             if resolved_principal and resolved_principal.user is not None
             else None
         )
-        return serialized, entry_id, entry_owner_id, entry_slug, current_user_id_raw
+        return (
+            serialized,
+            entry_id,
+            entry_owner_id,
+            entry_slug,
+            current_user_id_raw,
+            snapshot.resolved_version,
+        )
 
-    serialized, entry_id, entry_owner_id, entry_slug, current_user_id_raw = (
+    serialized, entry_id, entry_owner_id, entry_slug, current_user_id_raw, resolved_version = (
         await anyio.to_thread.run_sync(_build_raw_payload)
     )
 
@@ -862,9 +985,11 @@ async def resolve_entry_raw(
         )
     )
 
+    headers = {"X-Recteon-Version": str(resolved_version)} if resolved_version > 0 else None
     return Response(
         content=serialized,
         media_type="application/json; charset=utf-8",
+        headers=headers,
     )
 
 
@@ -873,6 +998,7 @@ async def get_entry_raw(
     slug: str,
     request: Request,
     share: str | None = Query(None, max_length=64),
+    v: int | None = Query(None, ge=1),
     purify: bool | None = Query(None),
     file: str | None = Query(None),
     metadata_only: bool = Query(False),
@@ -886,6 +1012,7 @@ async def get_entry_raw(
         file=file,
         metadata_only=metadata_only,
         principal=principal,
+        version=v,
     )
 
 
@@ -895,7 +1022,7 @@ _MD_DIRECT_HEADERS = {
 }
 
 
-def select_markdown_file(db_files: list[File]) -> File | None:
+def select_markdown_file(db_files: list[File] | list[ResolvedMember]) -> File | ResolvedMember | None:
     """Pick the markdown file exposed by `GET /{slug}.md`.
 
     Preference order: root `README.md`, then root `index.md`, then the first
@@ -918,6 +1045,7 @@ async def resolve_entry_markdown(
     slug: str,
     share: str | None = None,
     principal: Any = _UNSET,
+    version: int | None = None,
 ) -> Response:
     """Serve the entry's markdown file as `text/markdown` for `/{slug}.md`."""
     service = request.app.state.entry_service
@@ -926,16 +1054,19 @@ async def resolve_entry_markdown(
         resolved_principal: Credential | None = (
             resolve_principal(request) if principal is _UNSET else principal
         )
-        entry_record, _team_ref = _resolve_entry_access(
-            request, slug, resolved_principal, share=share
+        entry_record, _team_ref, snapshot = _resolve_entry_snapshot(
+            request, slug, resolved_principal, share=share, version=version
         )
         entry_id = entry_record.id
 
-        md_file = select_markdown_file(service.get_entry_files(entry_id))
-        if md_file is None:
+        md_member = select_markdown_file(snapshot.members)
+        if md_member is None:
             raise NotFoundError(f"Entry has no markdown file: {slug}")
 
-        raw_bytes = service.storage.read_file(entry_id, md_file.filename, md_file.path)
+        if isinstance(md_member, ResolvedMember):
+            raw_bytes = read_member_bytes(service.storage, md_member)
+        else:
+            raw_bytes = service.storage.read_file(entry_id, md_member.filename, md_member.path)
         current_user_id_md = (
             resolved_principal.user_id
             if resolved_principal and resolved_principal.user is not None

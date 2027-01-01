@@ -498,7 +498,8 @@ class RevisionService:
         if req.expected_version is not None and req.expected_version != entry.head_version:
             raise ConflictError(
                 f"Stale expected_version: expected v{req.expected_version}, "
-                f"current head is v{entry.head_version}"
+                f"current head is v{entry.head_version}",
+                details={"current_version": int(entry.head_version or 0)},
             )
         if req.if_match is not None:
             parsed_etag = _parse_if_match_version(req.if_match)
@@ -757,8 +758,8 @@ class RevisionService:
                     declared_session_ref=declared_session_ref,
                     diff_summary=meta_diff or None,
                 )
-            elif not req.skip_fts_update and meta_diff:
-                self._update_fts_in_session(session, entry, target_map)
+                if not req.skip_fts_update:
+                    self._update_fts_in_session(session, entry, target_map)
 
             receipt = {
                 "entry_id": entry.id,
@@ -808,7 +809,12 @@ class RevisionService:
         new_unique_bytes = 0
         seen_new_shas: set[str] = set()
         for m in target_map.values():
-            if m.staged is not None and m.sha256 not in existing_blobs_by_sha and m.sha256 not in seen_new_shas:
+            if m.staged is None:
+                continue
+            existing_b = existing_blobs_by_sha.get(m.sha256)
+            if (
+                existing_b is None or existing_b.is_missing
+            ) and m.sha256 not in seen_new_shas:
                 seen_new_shas.add(m.sha256)
                 new_unique_bytes += m.size
 
@@ -859,7 +865,8 @@ class RevisionService:
         for m in target_map.values():
             if m.staged is None:
                 continue
-            if m.sha256 not in blob_id_by_sha:
+            existing_b = existing_blobs_by_sha.get(m.sha256)
+            if existing_b is None and m.sha256 not in blob_id_by_sha:
                 self.storage.promote_blob(entry.id, m.staged)
                 blob_row = EntryBlob(
                     entry_id=entry.id,
@@ -873,6 +880,18 @@ class RevisionService:
                 session.flush()
                 if blob_row.id is not None:
                     blob_id_by_sha[m.sha256] = blob_row.id
+                blob_key_by_sha[m.sha256] = m.staged.storage_key
+                existing_blobs_by_sha[m.sha256] = blob_row
+            elif existing_b is not None and existing_b.is_missing:
+                # Heal missing blob placeholder by promoting real verified bytes
+                self.storage.promote_blob(entry.id, m.staged)
+                existing_b.storage_key = m.staged.storage_key
+                existing_b.size = m.size
+                existing_b.is_missing = False
+                session.add(existing_b)
+                session.flush()
+                if existing_b.id is not None:
+                    blob_id_by_sha[m.sha256] = existing_b.id
                 blob_key_by_sha[m.sha256] = m.staged.storage_key
             else:
                 # Intra-entry dedup: blob already exists; remove temp file without overwriting

@@ -48,6 +48,7 @@ from recteon.models import (
     EntryAuditEvent,
     EntryShareContext,
     EntryStatus,
+    EntryTeamShare,
     EntryUpdate,
     User,
 )
@@ -69,6 +70,10 @@ from recteon.services.origin_service import (
     hydrate_credential,
     sanitize_declared_context,
     serialize_audit_event,
+)
+from recteon.services.revision_resolver import (
+    read_member_bytes,
+    resolve_entry_version,
 )
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import (
@@ -113,8 +118,9 @@ def _check_share_cookie(
     slug: str,
     service: EntryService,
     current_user: User | None = None,
+    *,
+    version: int | None = None,
 ):
-    from recteon.models import File
     from recteon.services.share_service import ShareService
 
     share_service: ShareService = request.app.state.share_service
@@ -177,16 +183,28 @@ def _check_share_cookie(
         if not decide(share_cred, "read", grant_resource).allow:
             return None
 
-        files = session.exec(select(File).where(File.entry_id == entry.id)).all()
+        snapshot = resolve_entry_version(
+            session,
+            entry,
+            requested_version=version,
+            share=share,
+            shared_by=service._resolve_username(session, share.created_by),
+            visible_teams_override=[],
+        )
         username = service._resolve_username(session, entry.owner_id)
-        response = service._build_response(entry, list(files), username)
+        response = service._build_response(
+            entry,
+            snapshot.to_file_responses(),
+            username,
+            resolved_snapshot=snapshot,
+        )
         # Share access never discloses team membership (shared contract).
         response.team_id = None
         response.team = None
         response.teams = []
         response.share_context = EntryShareContext(
             is_share_access=True,
-            shared_by=service._resolve_username(session, share.created_by),
+            shared_by=snapshot.shared_by,
         )
         return response
 
@@ -700,6 +718,7 @@ async def list_audit_events(
 async def get_entry(
     slug: str,
     share: str | None = Query(default=None, max_length=64),
+    v: int | None = Query(default=None, ge=1),
     include_audit: bool = Query(default=False),
     request: Request = None,  # injected by FastAPI
     current_user: User | None = Depends(get_current_user),
@@ -772,6 +791,7 @@ async def get_entry(
                         include_read_stats=include_stats,
                         credential=user_cred,
                         is_api_key_auth=global_key_auth,
+                        version=v,
                     )
                     return ("normal", resp, entry.id, entry.owner_id, None)
 
@@ -789,7 +809,7 @@ async def get_entry(
                     is_public=entry.is_public,
                 )
 
-            result = service.get_entry_with_share(slug, share, share_service)
+            result = service.get_entry_with_share(slug, share, share_service, version=v)
             if result is None:
                 raise NotFoundError(f"Entry not found: {slug}")
 
@@ -840,7 +860,7 @@ async def get_entry(
         return response
 
     def _load_cookie_or_regular():
-        cookie_result = _check_share_cookie(request, slug, service, current_user)
+        cookie_result = _check_share_cookie(request, slug, service, current_user, version=v)
         if cookie_result is not None:
             with Session(request.app.state.engine) as session:
                 cookie_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
@@ -867,6 +887,7 @@ async def get_entry(
             include_read_stats=include_stats,
             credential=user_cred,
             is_api_key_auth=global_key_auth,
+            version=v,
         )
 
         can_view_origin = False
@@ -1034,8 +1055,25 @@ async def update_entry(
     except (ValueError, TypeError):
         declared_context = None
 
-    return await anyio.to_thread.run_sync(
-        lambda: service.update_entry(
+    def _run_update():
+        prev_team_ids: set[int] | None = None
+        prev_is_public: bool | None = None
+        if team_id_set or team_ids_set or data.is_public is not None:
+            with Session(request.app.state.engine) as session:
+                prev_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if prev_entry is not None and prev_entry.id is not None:
+                    prev_is_public = bool(prev_entry.is_public)
+                    link_ids = {
+                        row.team_id
+                        for row in session.exec(
+                            select(EntryTeamShare).where(EntryTeamShare.entry_id == prev_entry.id)
+                        ).all()
+                    }
+                    if prev_entry.team_id is not None:
+                        link_ids.add(prev_entry.team_id)
+                    prev_team_ids = link_ids
+
+        result = service.update_entry(
             slug=slug,
             summary=data.summary,
             status=data.status,
@@ -1057,7 +1095,42 @@ async def update_entry(
             mcp_tool_name=mcp_tool_name,
             request_id=request_id,
         )
-    )
+
+        if prev_is_public is not None and prev_team_ids is not None:
+            with Session(request.app.state.engine) as session:
+                updated_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if updated_entry is not None and updated_entry.id is not None:
+                    new_is_public = bool(updated_entry.is_public)
+                    new_team_ids = {
+                        row.team_id
+                        for row in session.exec(
+                            select(EntryTeamShare).where(EntryTeamShare.entry_id == updated_entry.id)
+                        ).all()
+                    }
+                    if updated_entry.team_id is not None:
+                        new_team_ids.add(updated_entry.team_id)
+                    team_changed = new_team_ids != prev_team_ids
+                    vis_changed = new_is_public != prev_is_public
+                    if team_changed or vis_changed:
+                        updated_entry.audience_generation = int(
+                            updated_entry.audience_generation or 1
+                        ) + 1
+                        if team_changed and int(updated_entry.head_version or 0) > 0:
+                            updated_entry.team_history_start_version = int(
+                                updated_entry.head_version
+                            )
+                        session.add(updated_entry)
+                        session.commit()
+                        session.refresh(updated_entry)
+                        if hasattr(result, "audience_generation"):
+                            result.audience_generation = updated_entry.audience_generation
+                        if hasattr(result, "team_history_start_version"):
+                            result.team_history_start_version = (
+                                updated_entry.team_history_start_version
+                            )
+        return result
+
+    return await anyio.to_thread.run_sync(_run_update)
 
 
 _APPEND_IDEMPOTENCY_LOCK = threading.Lock()
@@ -1516,27 +1589,49 @@ async def download_entry_files(
     slug: str,
     request: Request,
     share: str | None = Query(default=None, max_length=64),
+    v: int | None = Query(default=None, ge=1),
     current_user: User | None = Depends(get_current_user),
 ):
     """Download all entry files as a zip archive."""
     service = request.app.state.entry_service
     global_key_auth = _is_global_api_key_auth(request, current_user)
 
-    def _resolve_download_entry():
-        if global_key_auth:
-            return service.get_entry_by_api_key(slug)
+    def _resolve_download_snapshot():
         current_user_id = current_user.id if current_user else None
         is_admin = current_user.is_admin if current_user else False
         cred = _user_or_master_credential(request, current_user)
 
+        if global_key_auth:
+            with Session(request.app.state.engine) as session:
+                entry_record = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if not entry_record:
+                    raise NotFoundError(f"Entry not found: {slug}")
+                return resolve_entry_version(
+                    session,
+                    entry_record,
+                    requested_version=v,
+                    is_global_api_key=True,
+                )
+
         try:
-            return service.get_entry(
+            service.get_entry(
                 slug,
                 current_user_id=current_user_id,
                 is_admin=is_admin,
                 credential=cred,
                 action="download",
+                version=v,
             )
+            with Session(request.app.state.engine) as session:
+                entry_record = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if not entry_record:
+                    raise NotFoundError(f"Entry not found: {slug}")
+                return resolve_entry_version(
+                    session,
+                    entry_record,
+                    requested_version=v,
+                    principal=cred,
+                )
         except NotFoundError:
             if share:
                 entry_record = service.get_entry_by_slug(slug)
@@ -1547,10 +1642,10 @@ async def download_entry_files(
                 if entry_record.team_id is not None and current_user_id is not None:
                     raise
                 share_service = request.app.state.share_service
-                share_result = service.get_entry_with_share(slug, share, share_service)
+                share_result = service.get_entry_with_share(slug, share, share_service, version=v)
                 if share_result is None:
                     raise
-                entry_response, entry_share = share_result
+                _entry_response, entry_share = share_result
                 adapter = EntryShareAdapter(entry_share)
                 share_cred = Credential(
                     kind=CredentialKind.SHARE_TOKEN,
@@ -1569,26 +1664,56 @@ async def download_entry_files(
                 raise_for_decision(
                     share_decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}"
                 )
-                return entry_response
-            cookie_result = _check_share_cookie(request, slug, service, current_user)
+                with Session(request.app.state.engine) as session:
+                    fresh_entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                    if not fresh_entry:
+                        raise NotFoundError(f"Entry not found: {slug}") from None
+                    return resolve_entry_version(
+                        session,
+                        fresh_entry,
+                        requested_version=v,
+                        share=entry_share,
+                        visible_teams_override=[],
+                    )
+            cookie_result = _check_share_cookie(request, slug, service, current_user, version=v)
             if cookie_result is None:
                 raise
-            return cookie_result
+            with Session(request.app.state.engine) as session:
+                entry_record = session.exec(select(Entry).where(Entry.slug == slug)).first()
+                if not entry_record:
+                    raise NotFoundError(f"Entry not found: {slug}") from None
+                share_service = request.app.state.share_service
+                cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
+                entry_share = (
+                    share_service.verify_share_cookie(entry_record.id, cookie_value)
+                    if cookie_value
+                    else None
+                )
+                if entry_share is None:
+                    raise NotFoundError(f"Entry not found: {slug}") from None
+                return resolve_entry_version(
+                    session,
+                    entry_record,
+                    requested_version=v,
+                    share=entry_share,
+                    visible_teams_override=[],
+                )
 
-    entry = await anyio.to_thread.run_sync(_resolve_download_entry)
+    snapshot = await anyio.to_thread.run_sync(_resolve_download_snapshot)
 
     # Create zip in a worker thread via asyncio.to_thread() to avoid blocking the event loop.
     def _build_entry_zip() -> io.BytesIO:
         buf = io.BytesIO()
         missing: list[str] = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for file_record in entry.files:
-                arcname = file_record.path or file_record.filename
-                disk_path = service.storage.get_disk_path(entry.id, arcname)
-                if not disk_path.exists():
+            for member in snapshot.members:
+                arcname = member.canonical_path or member.path or member.filename
+                try:
+                    data = read_member_bytes(service.storage, member)
+                except NotFoundError:
                     missing.append(arcname)
                     continue
-                zf.write(disk_path, arcname=arcname)
+                zf.writestr(arcname, data)
         if missing:
             raise HTTPException(
                 status_code=500,
@@ -1599,15 +1724,15 @@ async def download_entry_files(
 
     zip_buffer = await asyncio.to_thread(_build_entry_zip)
 
-    filename = _sanitize_filename(f"{entry.slug}.zip")
+    filename = _sanitize_filename(f"{snapshot.slug}.zip")
 
     channel = _detect_channel(request, slug=slug)
     current_user_id_dl = current_user.id if current_user else None
     asyncio.create_task(
         _record_read_async(
             request.app.state,
-            entry_id=entry.id,
-            entry_owner_id=entry.owner_id,
+            entry_id=snapshot.entry_id,
+            entry_owner_id=snapshot.owner_id,
             action="download",
             channel=channel,
             reader_id=current_user_id_dl,
@@ -1617,6 +1742,8 @@ async def download_entry_files(
     )
 
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if snapshot.resolved_version > 0:
+        headers["X-Recteon-Version"] = str(snapshot.resolved_version)
     if share:
         headers["Referrer-Policy"] = "no-referrer"
     return StreamingResponse(

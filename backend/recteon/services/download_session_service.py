@@ -69,7 +69,7 @@ def _is_expired(ds: DownloadSession, now: datetime) -> bool:
 
 @dataclass(frozen=True)
 class ConsumedFileSnapshot:
-    """Detached, immutable snapshot of a File row safe to use after DB session closes."""
+    """Detached, immutable snapshot of a file member safe to use after DB session closes."""
 
     id: int
     path: str | None
@@ -78,6 +78,9 @@ class ConsumedFileSnapshot:
     is_binary: bool
     size: int
     sha256: str | None
+    storage_key: str | None = None
+    is_missing_blob: bool = False
+    canonical_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,7 @@ class ConsumedFileDownload:
     file: ConsumedFileSnapshot
     remaining_requests: int
     status: str
+    locked_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +106,7 @@ class ConsumedArchiveDownload:
     files: list[ConsumedFileSnapshot]
     remaining_requests: int
     status: str
+    locked_version: int | None = None
 
 
 def _ensure_issuer_and_credential_active(
@@ -237,6 +242,7 @@ class DownloadSessionService:
         public_base_url: str,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
         max_requests: int = DEFAULT_MAX_REQUESTS,
+        version: int | None = None,
         current_user_id: int | None = None,
         is_api_key_auth: bool = False,
         is_admin: bool = False,
@@ -269,6 +275,17 @@ class DownloadSessionService:
                 request_id=request_id,
             )
 
+            from recteon.services.revision_resolver import resolve_entry_version
+
+            snap = resolve_entry_version(
+                session,
+                entry,
+                requested_version=version,
+                principal=resolved_cred,
+                is_global_api_key=is_api_key_auth,
+            )
+            locked_version = snap.resolved_version if snap.resolved_version > 0 else None
+
             now = datetime.now(timezone.utc)
             random_part = secrets.token_urlsafe(32)
             raw_token = f"{TOKEN_PREFIX_TAG}{random_part}"
@@ -292,6 +309,7 @@ class DownloadSessionService:
                 request_count=0,
                 created_at=now,
                 expires_at=expires_at,
+                locked_version=locked_version,
             )
             session.add(ds)
             session.flush()
@@ -313,6 +331,7 @@ class DownloadSessionService:
                     "download_session_prefix": ds.token_prefix,
                     "max_requests": ds.max_requests,
                     "ttl_seconds": ttl_seconds,
+                    "locked_version": locked_version,
                 },
             )
             session.commit()
@@ -329,6 +348,7 @@ class DownloadSessionService:
                 request_count=ds.request_count,
                 created_at=ds.created_at,
                 expires_at=ds.expires_at,
+                locked_version=ds.locked_version,
             )
 
     def list_sessions(
@@ -379,6 +399,7 @@ class DownloadSessionService:
                         expires_at=ds.expires_at,
                         last_used_at=ds.last_used_at,
                         revoked_at=ds.revoked_at,
+                        locked_version=ds.locked_version,
                     )
                 )
             if dirty:
@@ -471,6 +492,7 @@ class DownloadSessionService:
                 expires_at=ds.expires_at,
                 last_used_at=ds.last_used_at,
                 revoked_at=ds.revoked_at,
+                locked_version=ds.locked_version,
             )
 
     def _validate_active_session_locked(
@@ -569,27 +591,57 @@ class DownloadSessionService:
 
     def consume_for_file(self, raw_token: str, file_id: int) -> ConsumedFileDownload:
         """Atomically validate token & file ownership and consume one download request."""
+        from recteon.services.revision_resolver import load_revision_members
+
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
             begin_immediate_write(session)
             now = datetime.now(timezone.utc)
             ds, entry = self._validate_active_session_locked(session, raw_token, now)
 
-            file_record = session.get(File, file_id)
-            if file_record is None or file_record.entry_id != ds.entry_id:
-                raise NotFoundError(f"File not found: {file_id}")
-
-            file_snapshot = ConsumedFileSnapshot(
-                id=file_record.id,
-                path=file_record.path,
-                filename=file_record.filename,
-                language=file_record.language,
-                is_binary=bool(file_record.is_binary),
-                size=file_record.size,
-                sha256=file_record.sha256,
+            target_version = (
+                ds.locked_version
+                if ds.locked_version is not None and ds.locked_version > 0
+                else int(entry.head_version or 0)
             )
+            if target_version > 0:
+                _rev, members = load_revision_members(session, entry, target_version)
+                member = next(
+                    (m for m in members if m.id == file_id or (m.file_id is not None and m.file_id == file_id)),
+                    None,
+                )
+                if member is None:
+                    raise NotFoundError(f"File not found: {file_id}")
+                file_snapshot = ConsumedFileSnapshot(
+                    id=member.id,
+                    path=member.path,
+                    filename=member.filename,
+                    language=member.language,
+                    is_binary=bool(member.is_binary),
+                    size=member.size,
+                    sha256=member.sha256,
+                    storage_key=member.storage_key,
+                    is_missing_blob=member.is_missing_blob,
+                    canonical_path=member.canonical_path,
+                )
+            else:
+                file_record = session.get(File, file_id)
+                if file_record is None or file_record.entry_id != ds.entry_id:
+                    raise NotFoundError(f"File not found: {file_id}")
+                file_snapshot = ConsumedFileSnapshot(
+                    id=file_record.id,
+                    path=file_record.path,
+                    filename=file_record.filename,
+                    language=file_record.language,
+                    is_binary=bool(file_record.is_binary),
+                    size=file_record.size,
+                    sha256=file_record.sha256,
+                    canonical_path=file_record.path or file_record.filename,
+                )
+
             session_id = ds.id
             entry_id = entry.id
             entry_slug = entry.slug
+            locked_version = target_version if target_version > 0 else None
 
             ds.request_count += 1
             ds.last_used_at = now
@@ -607,35 +659,63 @@ class DownloadSessionService:
                 file=file_snapshot,
                 remaining_requests=remaining,
                 status=status,
+                locked_version=locked_version,
             )
 
     def consume_for_archive(self, raw_token: str) -> ConsumedArchiveDownload:
         """Atomically validate token and consume one download request for entry archive.zip."""
+        from recteon.services.revision_resolver import load_revision_members
+
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
             begin_immediate_write(session)
             now = datetime.now(timezone.utc)
             ds, entry = self._validate_active_session_locked(session, raw_token, now)
 
-            files = list(
-                session.exec(
-                    select(File).where(File.entry_id == entry.id).order_by(File.id)
-                ).all()
+            target_version = (
+                ds.locked_version
+                if ds.locked_version is not None and ds.locked_version > 0
+                else int(entry.head_version or 0)
             )
-            file_snapshots = [
-                ConsumedFileSnapshot(
-                    id=f.id,
-                    path=f.path,
-                    filename=f.filename,
-                    language=f.language,
-                    is_binary=bool(f.is_binary),
-                    size=f.size,
-                    sha256=f.sha256,
+            if target_version > 0:
+                _rev, members = load_revision_members(session, entry, target_version)
+                file_snapshots = [
+                    ConsumedFileSnapshot(
+                        id=m.id,
+                        path=m.path,
+                        filename=m.filename,
+                        language=m.language,
+                        is_binary=bool(m.is_binary),
+                        size=m.size,
+                        sha256=m.sha256,
+                        storage_key=m.storage_key,
+                        is_missing_blob=m.is_missing_blob,
+                        canonical_path=m.canonical_path,
+                    )
+                    for m in members
+                ]
+            else:
+                files = list(
+                    session.exec(
+                        select(File).where(File.entry_id == entry.id).order_by(File.id)
+                    ).all()
                 )
-                for f in files
-            ]
+                file_snapshots = [
+                    ConsumedFileSnapshot(
+                        id=f.id,
+                        path=f.path,
+                        filename=f.filename,
+                        language=f.language,
+                        is_binary=bool(f.is_binary),
+                        size=f.size,
+                        sha256=f.sha256,
+                        canonical_path=f.path or f.filename,
+                    )
+                    for f in files
+                ]
             session_id = ds.id
             entry_id = entry.id
             entry_slug = entry.slug
+            locked_version = target_version if target_version > 0 else None
 
             ds.request_count += 1
             ds.last_used_at = now
@@ -653,4 +733,5 @@ class DownloadSessionService:
                 files=file_snapshots,
                 remaining_requests=remaining,
                 status=status,
+                locked_version=locked_version,
             )
