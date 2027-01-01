@@ -37,7 +37,6 @@ from recteon.services.origin_service import (
     hydrate_credential,
     record_audit_event,
     sanitize_declared_context,
-    touch_credential_usage,
 )
 from recteon.services.star_service import find_live_star
 from recteon.services.team_membership import (
@@ -51,7 +50,6 @@ from recteon.services.team_membership import (
 
 from .append_core import (
     _ENTRY_APPEND_LOCK,
-    append_files_in_session,
     begin_immediate_write,
     ensure_entry_appendable,
     ensure_no_append_path_conflicts,
@@ -61,7 +59,6 @@ from .helpers import (
     _fallback_credential,
     _files_of_entry_query,
     normalize_entry_file_identity,
-    rollback_written_files,
     validate_unique_entry_file_paths,
 )
 
@@ -528,7 +525,6 @@ class EntryTeamsAndFilesMixin:
     ) -> EntryResponse:
         """Atomically append uploaded/inline files and/or server-side copied files (G15-T103)."""
         effective_user_id = credential.user_id if credential is not None else current_user_id
-        from pathlib import Path
 
         with _ENTRY_APPEND_LOCK, Session(self.engine) as session:
             begin_immediate_write(session)
@@ -595,70 +591,53 @@ class EntryTeamsAndFilesMixin:
             existing_files = list(session.exec(select(File).where(File.entry_id == entry.id)).all())
             ensure_no_append_path_conflicts(new_files=all_new_files, existing_files=existing_files)
 
-            written_disk_paths: list[Path] = []
-            entry_dir = self.storage.get_entry_data_dir(entry.id)
+            diff_extra: dict[str, Any] = {}
+            if copied_from_slug is not None:
+                diff_extra["copied_from_slug"] = copied_from_slug
+                diff_extra["copied_file_count"] = len(copied_infos)
+
+            from recteon.services.revision_service import (
+                RevisionCommitRequest,
+                mirror_blobs_post_commit,
+                stage_and_commit_in_session,
+            )
+
             try:
-                added_descriptors, written_disk_paths = append_files_in_session(
-                    session=session,
-                    entry=entry,
-                    processed_add_files=all_new_files,
+                rev_res, post_commit_mirrors = stage_and_commit_in_session(
+                    engine=self.engine,
                     storage=self.storage,
-                    limits=self.config.limits,
-                    validate_user_quota_fn=self._validate_user_quota,
-                    is_api_key_auth=is_api_key_auth,
-                    allow_primary_override=True,
-                    auto_primary_if_empty=True,
-                    written_disk_paths=written_disk_paths,
-                )
-
-                entry.updated_at = datetime.now(timezone.utc)
-                if resolved_cred is not None:
-                    entry.updated_by_auth_type = resolved_cred.effective_auth_type
-                    entry.updated_by_credential_id = resolved_cred.effective_credential_id
-                    entry.updated_by_snapshot = resolved_cred.build_origin_snapshot()
-                safe_declared = sanitize_declared_context(declared_context)
-                declared_session_ref = (
-                    safe_declared.get("client_ref")
-                    if isinstance(safe_declared, dict)
-                    and isinstance(safe_declared.get("client_ref"), str)
-                    else None
-                )
-                if safe_declared is not None:
-                    entry.declared_context = safe_declared
-                session.add(entry)
-
-                touch_credential_usage(
-                    session,
-                    resolved_cred,
-                    mcp_tool_name=mcp_tool_name,
-                )
-                diff_summary: dict[str, Any] = {
-                    "files_added": len(added_descriptors),
-                    "added_files": [d["path"] for d in added_descriptors],
-                    "added_file_count": len(added_descriptors),
-                }
-                if copied_from_slug is not None:
-                    diff_summary["copied_from_slug"] = copied_from_slug
-                    diff_summary["copied_file_count"] = len(copied_infos)
-
-                record_audit_event(
-                    session,
+                    config=self.config,
+                    session=session,
                     entry_id=entry.id,
-                    entry_slug=entry.slug,
-                    team_id=entry.team_id,
-                    owner_user_id=entry.owner_id,
-                    action="update",
-                    credential=resolved_cred,
-                    mcp_tool_name=mcp_tool_name,
-                    request_id=request_id,
-                    declared_session_ref=declared_session_ref,
-                    diff_summary=diff_summary,
+                    req=RevisionCommitRequest(
+                        entry_id=entry.id,
+                        operation="append",
+                        upsert_files=all_new_files,
+                        pure_append=True,
+                        allow_primary_override=True,
+                        auto_primary_if_empty=True,
+                        credential=resolved_cred,
+                        current_user_id=effective_user_id,
+                        is_admin=is_admin,
+                        is_api_key_auth=is_api_key_auth,
+                        declared_context=sanitize_declared_context(declared_context),
+                        mcp_tool_name=mcp_tool_name,
+                        request_id=request_id,
+                        audit_action="update",
+                        audit_diff_extra=diff_extra or None,
+                        skip_auth_check=True,
+                        skip_appendable_check=True,
+                        validate_user_quota_fn=self._validate_user_quota,
+                        session=session,
+                    ),
                 )
                 session.commit()
             except Exception:
-                rollback_written_files(written_disk_paths, entry_dir)
                 session.rollback()
                 raise
+
+            if post_commit_mirrors:
+                mirror_blobs_post_commit(self.storage, post_commit_mirrors)
 
             entry_id = entry.id
             files = list(session.exec(_files_of_entry_query(entry_id)).all())
@@ -666,7 +645,7 @@ class EntryTeamsAndFilesMixin:
             team_refs = visible_entry_team_refs(
                 session, entry, effective_user_id, is_global_api_key=is_api_key_auth
             )
-            response = EntryResponse(
+            return EntryResponse(
                 id=entry.id,
                 slug=entry.slug,
                 summary=entry.summary,
@@ -690,9 +669,6 @@ class EntryTeamsAndFilesMixin:
                 archived_at=entry.archived_at,
                 created_at=entry.created_at,
                 updated_at=entry.updated_at,
-                added_file_count=len(all_new_files),
-                added_files=[str(f.get("path") or f.get("filename") or "") for f in all_new_files],
+                added_file_count=len(rev_res.added_descriptors),
+                added_files=[d["path"] for d in rev_res.added_descriptors],
             )
-
-        self._update_fts_content(entry_id)
-        return response

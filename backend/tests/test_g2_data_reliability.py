@@ -104,6 +104,18 @@ class TestG2C4DataReliability:
                 "Short-lived single-entry read-only download sessions are ephemeral and "
                 "instance-scoped (mirrors upload_sessions)."
             ),
+            "entry_blobs": (
+                "G16 entry-scoped immutable blob registry; covered by G16 backup/restore drill (T107)."
+            ),
+            "entry_revisions": (
+                "G16 linear revision manifest table; covered by G16 backup/restore drill (T107)."
+            ),
+            "revision_members": (
+                "G16 revision file member table; covered by G16 backup/restore drill (T107)."
+            ),
+            "revision_idempotency_receipts": (
+                "G16 short-lived revision idempotency receipts (mirrors upload_session_idempotency)."
+            ),
         }
         covered = set(RESTORE_MERGE_COVERED_TABLES)
         excluded_map = {**RESTORE_MERGE_EXCLUDED_TABLES, **ephemeral_pending_registry}

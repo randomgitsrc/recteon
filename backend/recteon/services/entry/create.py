@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import secrets
 from datetime import datetime, timezone
 from typing import Any
@@ -419,80 +418,80 @@ class EntryCreateMixin:
                     else None
                 )
 
-                # Write files to disk + create File records
-                file_records = []
-                written_paths: list[Any] = []
+                # Write files via RevisionService (empty pending-upload shells stay at head_version=0)
+                file_records: list[File] = []
+                file_responses: list[FileResponse] = []
+                post_commit_mirrors: list[tuple[int, str, str, str]] = []
                 try:
-                    for fi in files_info:
-                        content = fi.get("content_bytes", b"")
-                        file_path = fi.get("path")
-                        filename = fi["filename"]
-                        is_binary = fi.get("is_binary", False)
-                        lang = fi.get("language")
-
-                        disk_path = self.storage.write_file(
-                            entry_id=entry_id,
-                            filename=filename,
-                            content=content,
-                            file_path=file_path,
-                        )
-                        written_paths.append(disk_path)
-
-                        # Compute line count for text files
-                        line_count = None
-                        if content and not is_binary:
-                            try:
-                                line_count = content.decode("utf-8").count("\n") + 1
-                            except (UnicodeDecodeError, AttributeError):
-                                line_count = None
-
-                        file_record = File(
-                            entry_id=entry_id,
-                            path=file_path,
-                            filename=filename,
-                            language=lang,
-                            is_binary=is_binary,
-                            is_primary=bool(fi.get("is_primary", False)),
-                            size=len(content),
-                            sha256=self.storage.compute_sha256(content),
-                            line_count=line_count,
-                        )
-                        session.add(file_record)
-                        file_records.append(file_record)
-
-                    touch_credential_usage(
-                        session,
-                        resolved_cred,
-                        mcp_tool_name=mcp_tool_name,
-                    )
                     audit_diff: dict[str, Any] = {
                         "is_public": entry_is_public,
                         "team_id": entry_team_id,
-                        "file_count": len(file_records),
+                        "file_count": len(files_info),
                     }
                     if copied_from_slug is not None:
                         audit_diff["copied_from_slug"] = copied_from_slug
                         audit_diff["copied_file_count"] = copied_file_count
-                    record_audit_event(
-                        session,
-                        entry_id=entry_id,
-                        entry_slug=entry_slug,
-                        team_id=entry_team_id,
-                        owner_user_id=entry_owner_id,
-                        action="create",
-                        credential=resolved_cred,
-                        mcp_tool_name=mcp_tool_name,
-                        request_id=request_id,
-                        declared_session_ref=declared_session_ref,
-                        diff_summary=audit_diff,
-                    )
-                    session.commit()
 
-                    # Refresh to get file IDs
+                    if files_info:
+                        from recteon.services.revision_service import (
+                            RevisionCommitRequest,
+                            mirror_blobs_post_commit,
+                            stage_and_commit_in_session,
+                        )
+
+                        rev_res, post_commit_mirrors = stage_and_commit_in_session(
+                            engine=self.engine,
+                            storage=self.storage,
+                            config=self.config,
+                            session=session,
+                            entry_id=entry_id,
+                            req=RevisionCommitRequest(
+                                entry_id=entry_id,
+                                operation="create",
+                                upsert_files=files_info,
+                                primary_path=None,
+                                change_summary="initial version",
+                                credential=resolved_cred,
+                                current_user_id=effective_user_id,
+                                is_admin=is_admin,
+                                is_api_key_auth=is_api_key_auth,
+                                declared_context=safe_declared,
+                                mcp_tool_name=mcp_tool_name,
+                                request_id=request_id,
+                                audit_action="create",
+                                audit_diff_extra=audit_diff,
+                                auto_primary_if_empty=False,
+                                skip_auth_check=True,
+                                skip_appendable_check=True,
+                                session=session,
+                            ),
+                        )
+                        file_records = rev_res.files
+                        session.commit()
+                    else:
+                        touch_credential_usage(
+                            session,
+                            resolved_cred,
+                            mcp_tool_name=mcp_tool_name,
+                        )
+                        record_audit_event(
+                            session,
+                            entry_id=entry_id,
+                            entry_slug=entry_slug,
+                            team_id=entry_team_id,
+                            owner_user_id=entry_owner_id,
+                            action="create",
+                            credential=resolved_cred,
+                            mcp_tool_name=mcp_tool_name,
+                            request_id=request_id,
+                            declared_session_ref=declared_session_ref,
+                            diff_summary=audit_diff,
+                        )
+                        session.commit()
+
                     for fr in file_records:
                         session.refresh(fr)
 
-                    # Build file responses
                     file_responses = [
                         FileResponse(
                             id=f.id,
@@ -508,12 +507,11 @@ class EntryCreateMixin:
                         for f in file_records
                     ]
                 except Exception:
-                    # Rollback: delete any written files
-                    for wp in written_paths:
-                        with contextlib.suppress(OSError):
-                            wp.unlink()
                     session.rollback()
                     raise
+
+            if post_commit_mirrors:
+                mirror_blobs_post_commit(self.storage, post_commit_mirrors)
 
         except IntegrityError:
             if idempotency_key:

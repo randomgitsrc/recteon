@@ -8,7 +8,6 @@ import hashlib
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func
@@ -23,7 +22,6 @@ from recteon.exceptions import (
 )
 from recteon.models import (
     Entry,
-    EntryAuditEvent,
     File,
     UploadSession,
     UploadSessionAddedFile,
@@ -41,13 +39,11 @@ from recteon.security.credential import Credential
 from recteon.security.resource_policy import Resource, ResourceKind
 from recteon.services.entry.append_core import (
     _ENTRY_APPEND_LOCK,
-    append_files_in_session,
     begin_immediate_write,
     ensure_entry_appendable,
 )
 from recteon.services.entry.helpers import (
     _fallback_credential,
-    rollback_written_files,
 )
 from recteon.services.origin_service import (
     hydrate_credential,
@@ -511,37 +507,58 @@ class UploadSessionService:
             if not processed_add_files:
                 raise ParameterValidationError("At least one valid file is required")
 
-            written_disk_paths: list[Path] = []
-            entry_dir = self.entry_service.storage.get_entry_data_dir(entry.id)
+            from recteon.services.revision_service import (
+                RevisionCommitRequest,
+                mirror_blobs_post_commit,
+                stage_and_commit_in_session,
+            )
 
+            post_commit_mirrors: list[tuple[int, str, str, str]] = []
             try:
                 us.request_count += 1
-                try:
-                    added_descriptors, written_disk_paths = append_files_in_session(
-                        session=session,
-                        entry=entry,
-                        processed_add_files=processed_add_files,
-                        storage=self.entry_service.storage,
-                        limits=self.entry_service.config.limits,
-                        validate_user_quota_fn=self.entry_service._validate_user_quota,
-                        is_api_key_auth=(us.created_by is None),
-                        allow_primary_override=False,
-                        auto_primary_if_empty=True,
-                        written_disk_paths=written_disk_paths,
-                    )
-                except ParameterValidationError as exc:
-                    msg = str(exc.message)
-                    if "Duplicate file path" in msg or "Conflicting file and directory path" in msg:
-                        raise ConflictError(msg) from exc
-                    raise
-
-                entry.updated_at = now
-                session.add(entry)
-
                 if finalize:
                     us.status = UploadSessionStatus.COMPLETED.value
                     us.completed_at = now
                 session.add(us)
+
+                rev_res, post_commit_mirrors = stage_and_commit_in_session(
+                    engine=self.engine,
+                    storage=self.entry_service.storage,
+                    config=self.entry_service.config,
+                    session=session,
+                    entry_id=entry.id,
+                    req=RevisionCommitRequest(
+                        entry_id=entry.id,
+                        operation="upload_session",
+                        upsert_files=processed_add_files,
+                        pure_append=True,
+                        allow_primary_override=False,
+                        auto_primary_if_empty=True,
+                        is_api_key_auth=(us.created_by is None),
+                        audit_action="update",
+                        audit_actor_user_id=us.created_by,
+                        audit_actor_auth_type="upload_session",
+                        audit_actor_credential_id=us.credential_id,
+                        audit_actor_snapshot={
+                            "auth_method": "upload_session",
+                            "issued_by": us.created_by,
+                            "issued_credential_id": us.credential_id,
+                            "upload_session_prefix": us.token_prefix,
+                        },
+                        audit_diff_extra={
+                            "auth_method": "upload_session",
+                            "issued_by": us.created_by,
+                            "issued_credential_id": us.credential_id,
+                            "upload_session_prefix": us.token_prefix,
+                            "finalized": bool(finalize),
+                        },
+                        request_id=request_id,
+                        skip_auth_check=True,
+                        skip_appendable_check=True,
+                        validate_user_quota_fn=self.entry_service._validate_user_quota,
+                        session=session,
+                    ),
+                )
 
                 remaining = 0 if finalize else max(0, us.max_requests - us.request_count)
                 receipt = UploadSessionUploadReceipt(
@@ -556,7 +573,7 @@ class UploadSessionService:
                             size=d["size"],
                             sha256=d["sha256"],
                         )
-                        for d in added_descriptors
+                        for d in rev_res.added_descriptors
                     ],
                 )
 
@@ -571,45 +588,14 @@ class UploadSessionService:
                         )
                     )
 
-                audit_event = EntryAuditEvent(
-                    entry_id=entry.id,
-                    entry_slug=entry.slug,
-                    team_id=entry.team_id,
-                    owner_user_id=entry.owner_id,
-                    action="update",
-                    actor_user_id=us.created_by,
-                    actor_auth_type="upload_session",
-                    actor_credential_id=us.credential_id,
-                    actor_snapshot={
-                        "auth_method": "upload_session",
-                        "issued_by": us.created_by,
-                        "issued_credential_id": us.credential_id,
-                        "upload_session_prefix": us.token_prefix,
-                    },
-                    mcp_tool_name=None,
-                    request_id=request_id,
-                    declared_session_ref=None,
-                    diff_summary={
-                        "auth_method": "upload_session",
-                        "issued_by": us.created_by,
-                        "issued_credential_id": us.credential_id,
-                        "upload_session_prefix": us.token_prefix,
-                        "files_added": len(added_descriptors),
-                        "added_paths": [d["path"] for d in added_descriptors[:50]],
-                        "finalized": bool(finalize),
-                    },
-                )
-                session.add(audit_event)
-
                 session.commit()
             except Exception:
-                rollback_written_files(written_disk_paths, entry_dir)
                 session.rollback()
                 raise
 
-            entry_id = entry.id
+        if post_commit_mirrors:
+            mirror_blobs_post_commit(self.entry_service.storage, post_commit_mirrors)
 
-        self.entry_service._update_fts_content(entry_id)
         return receipt
 
     def complete_session(self, raw_token: str) -> UploadSessionCompleteResponse:

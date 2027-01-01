@@ -247,6 +247,7 @@ def create_app(
         config.db_path,
         run_migrations=True,
         oauth_enabled=config.oauth.enabled,
+        data_dir=config.data_dir,
     )
     app.state.engine = engine
 
@@ -254,11 +255,13 @@ def create_app(
     from recteon.services.apikey_service import ApiKeyService
     from recteon.services.entry_service import EntryService
     from recteon.services.read_tracking_service import ReadTrackingService
+    from recteon.services.revision_service import RevisionService
     from recteon.services.share_service import ShareService
     from recteon.services.team_service import TeamService
     from recteon.storage import StorageManager
 
     storage = StorageManager(config=config)
+    revision_service = RevisionService(engine=engine, storage=storage, config=config)
 
     from recteon.text_utils import preload_jieba
 
@@ -288,6 +291,7 @@ def create_app(
         star_service=star_service,
     )
     app.state.entry_service = entry_service
+    app.state.revision_service = revision_service
     from recteon.services.upload_session_service import UploadSessionService
 
     app.state.upload_session_service = UploadSessionService(engine, entry_service)

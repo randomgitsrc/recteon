@@ -11,8 +11,10 @@ Handles file operations with:
 import contextlib
 import hashlib
 import logging
+import os
 import shutil
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -625,3 +627,143 @@ class StorageManager:
     def compute_sha256(self, content: bytes) -> str:
         """Compute SHA256 hash of content."""
         return compute_sha256(content)
+
+    def get_blob_path(self, entry_id: int, storage_key: str) -> Path:
+        """Resolve disk path for an immutable blob or legacy storage_key."""
+        return get_blob_disk_path_for_base(self.data_dir, entry_id, storage_key)
+
+    def stage_blob(self, entry_id: int, content: bytes) -> "StagedBlob":
+        """Stage bytes to a temp file with streaming sha256 and fsync."""
+        return stage_blob_atomic(self.data_dir, entry_id, content)
+
+    def promote_blob(self, entry_id: int, staged: "StagedBlob") -> tuple[Path, bool]:
+        """Atomically promote a staged blob into its immutable path without overwriting."""
+        return promote_staged_blob(self.data_dir, entry_id, staged)
+
+    def read_blob(self, entry_id: int, storage_key: str) -> bytes:
+        """Read bytes for an immutable blob or legacy file reference."""
+        disk_path = self.get_blob_path(entry_id, storage_key)
+        if not disk_path.is_file():
+            raise FileNotFoundError(f"Blob not found: {storage_key}")
+        return read_file_content(disk_path)
+
+
+@dataclass
+class StagedBlob:
+    """Handle for a durably staged, unpromoted blob temp file."""
+
+    temp_path: Path
+    sha256: str
+    size: int
+    storage_key: str
+    promoted: bool = False
+
+
+def make_blob_storage_key(sha256: str) -> str:
+    """Build a server-generated entry-scoped blob storage key decoupled from user paths."""
+    digest = sha256.strip().lower()
+    if len(digest) != 64 or not all(c in "0123456789abcdef" for c in digest):
+        raise StorageError(f"Invalid blob sha256 digest: {sha256!r}")
+    return f".blobs/{digest[:2]}/{digest}.blob"
+
+
+def get_blob_disk_path_for_base(data_dir: Path, entry_id: int, storage_key: str) -> Path:
+    """Resolve an entry-scoped blob storage_key or legacy:rel_path to an absolute path."""
+    if not storage_key or storage_key.startswith("missing:"):
+        raise FileNotFoundError(f"Blob is marked missing: {storage_key}")
+    if storage_key.startswith("legacy:"):
+        rel_path = storage_key[7:]
+        return _disk_path_for_base(data_dir, entry_id, rel_path, Path(rel_path).name)
+    base = (Path(data_dir) / ".blobs" / str(entry_id)).resolve()
+    rel_key = storage_key[7:] if storage_key.startswith(".blobs/") else storage_key
+    target = (base / rel_key).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        raise ForbiddenPathError(f"Blob storage key escapes entry blob directory: {storage_key}") from None
+    return target
+
+
+def stage_blob_atomic(
+    data_dir: Path,
+    entry_id: int,
+    content: bytes,
+    *,
+    chunk_size: int = 65536,
+) -> StagedBlob:
+    """Stage bytes to an entry-scoped temp file with streaming sha256 and fsync."""
+    staging_dir = Path(data_dir) / ".blobs" / str(entry_id) / ".staging"
+    try:
+        staging_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise StorageError(f"Cannot create blob staging directory: {staging_dir} ({e})") from e
+
+    temp_fd: int | None = None
+    temp_path: Path | None = None
+    hasher = hashlib.sha256()
+    view = memoryview(content)
+    try:
+        temp_fd, temp_path_str = tempfile.mkstemp(
+            dir=staging_dir,
+            prefix=".stage_",
+            suffix=".tmp",
+        )
+        temp_path = Path(temp_path_str)
+        offset = 0
+        total = len(view)
+        while offset < total:
+            chunk = view[offset : offset + chunk_size]
+            hasher.update(chunk)
+            written = os.write(temp_fd, chunk)
+            if written <= 0:
+                raise OSError("Short write (0 bytes) while staging blob")
+            offset += written
+        os.fsync(temp_fd)
+        os.close(temp_fd)
+        temp_fd = None
+    except OSError as e:
+        if temp_fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(temp_fd)
+        if temp_path is not None and temp_path.exists():
+            with contextlib.suppress(OSError):
+                temp_path.unlink()
+        raise StorageError(f"Failed to stage blob for entry {entry_id}: {e}") from e
+
+    sha256_hex = hasher.hexdigest()
+    return StagedBlob(
+        temp_path=temp_path,
+        sha256=sha256_hex,
+        size=len(content),
+        storage_key=make_blob_storage_key(sha256_hex),
+        promoted=False,
+    )
+
+
+def promote_staged_blob(data_dir: Path, entry_id: int, staged: StagedBlob) -> tuple[Path, bool]:
+    """Promote a staged blob into its immutable target path via os.replace.
+
+    Never overwrites an existing immutable blob: if the target already exists,
+    the staged temp file is removed and (target, False) is returned.
+    """
+    target = get_blob_disk_path_for_base(data_dir, entry_id, staged.storage_key)
+    if target.exists():
+        with contextlib.suppress(OSError):
+            staged.temp_path.unlink(missing_ok=True)
+        staged.promoted = True
+        return target, False
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(staged.temp_path, target)
+    except OSError as e:
+        raise StorageError(f"Failed to promote blob {staged.storage_key}: {e}") from e
+    staged.promoted = True
+    return target, True
+
+
+def cleanup_staged_blobs(staged_list: list[StagedBlob]) -> None:
+    """Best-effort cleanup of unpromoted staged temp files (never touches committed blobs/files)."""
+    for staged in staged_list:
+        if not staged.promoted:
+            with contextlib.suppress(OSError):
+                staged.temp_path.unlink(missing_ok=True)

@@ -48,7 +48,6 @@ from recteon.services.team_membership import (
 
 from .append_core import (
     _ENTRY_APPEND_LOCK,
-    append_files_in_session,
     begin_immediate_write,
     cleanup_entry_upload_sessions,
     ensure_entry_appendable,
@@ -57,8 +56,6 @@ from .append_core import (
 from .helpers import (
     _fallback_credential,
     _files_of_entry_query,
-    logger,
-    rollback_written_files,
 )
 
 
@@ -326,59 +323,11 @@ class EntryLifecycleMixin:
                         })
 
             all_new_files = processed_add_files + processed_add_dirs_files
-            removed_records: list[File] = []
-            removed_ids_set: set[int] = set()
-            removed_count = 0
-            removed_bytes = 0
-            if remove_file_ids:
-                for fid in remove_file_ids:
-                    fr = session.exec(
-                        select(File).where(File.id == fid, File.entry_id == entry_id)
-                    ).first()
-                    if fr and fr.id not in removed_ids_set:
-                        removed_ids_set.add(fr.id)
-                        removed_records.append(fr)
-                        removed_count += 1
-                        removed_bytes += fr.size or 0
-
-            # Remove files (DB records + disk)
-            if removed_records:
-                for file_record in removed_records:
-                    try:
-                        disk_path = self.storage.get_disk_path(
-                            entry_id, file_record.filename, file_record.path
-                        )
-                        if disk_path.exists():
-                            disk_path.unlink()
-                            logger.info("Deleted disk file: %s", disk_path)
-                    except Exception as e:
-                        logger.warning("Failed to delete disk file: %s", e)
-                    session.delete(file_record)
-
-            written_disk_paths: list[Path] = []
-            added_file_paths: list[str] = []
-            entry_dir = self.storage.get_entry_data_dir(entry_id) if all_new_files else None
+            removed_ids_list = list(dict.fromkeys(remove_file_ids or []))
+            has_file_mutations = bool(all_new_files) or bool(removed_ids_list)
+            post_commit_mirrors: list[tuple[int, str, str, str]] = []
 
             try:
-                if all_new_files:
-                    added_descriptors, written_disk_paths = append_files_in_session(
-                        session=session,
-                        entry=entry,
-                        processed_add_files=processed_add_files,
-                        processed_add_dirs_files=processed_add_dirs_files,
-                        removed_ids_set=removed_ids_set,
-                        removed_count=removed_count,
-                        removed_bytes=removed_bytes,
-                        storage=self.storage,
-                        limits=self.config.limits,
-                        validate_user_quota_fn=self._validate_user_quota,
-                        is_api_key_auth=is_api_key_auth,
-                        allow_primary_override=True,
-                        auto_primary_if_empty=True,
-                        written_disk_paths=written_disk_paths,
-                    )
-                    added_file_paths = [d["path"] for d in added_descriptors]
-
                 # Stamp server-side updated_by origin (never modifies created_by_*)
                 if resolved_cred is not None:
                     entry.updated_by_auth_type = resolved_cred.effective_auth_type
@@ -431,40 +380,95 @@ class EntryLifecycleMixin:
                 if visibility_changed:
                     diff_summary["is_public"] = {"from": prev_is_public, "to": entry.is_public}
                     diff_summary["team_id"] = {"from": prev_team_id, "to": entry.team_id}
-                if added_file_paths:
-                    diff_summary["files_added"] = len(added_file_paths)
-                    diff_summary["added_paths"] = added_file_paths[:50]
-                if removed_count:
-                    diff_summary["files_removed"] = removed_count
 
-                touch_credential_usage(
-                    session,
-                    resolved_cred,
-                    mcp_tool_name=mcp_tool_name,
-                )
-                record_audit_event(
-                    session,
-                    entry_id=entry.id,
-                    entry_slug=entry.slug,
-                    team_id=entry.team_id,
-                    owner_user_id=entry.owner_id,
-                    action=audit_action,
-                    credential=resolved_cred,
-                    mcp_tool_name=mcp_tool_name,
-                    request_id=request_id,
-                    declared_session_ref=declared_session_ref,
-                    diff_summary=diff_summary or None,
-                )
+                rev_res = None
+                if has_file_mutations:
+                    if all_new_files:
+                        from recteon.services.entry.helpers import validate_entry_append_limits
+
+                        cur_files = list(session.exec(select(File).where(File.entry_id == entry_id)).all())
+                        validate_entry_append_limits(
+                            all_new_files=all_new_files,
+                            existing_files=cur_files,
+                            removed_ids_set=set(removed_ids_list),
+                            limits=self.config.limits,
+                        )
+                    from recteon.services.revision_service import (
+                        RevisionCommitRequest,
+                        mirror_blobs_post_commit,
+                        stage_and_commit_in_session,
+                    )
+
+                    rev_res, post_commit_mirrors = stage_and_commit_in_session(
+                        engine=self.engine,
+                        storage=self.storage,
+                        config=self.config,
+                        session=session,
+                        entry_id=entry_id,
+                        req=RevisionCommitRequest(
+                            entry_id=entry_id,
+                            operation="patch",
+                            upsert_files=all_new_files,
+                            remove_file_ids=removed_ids_list,
+                            credential=resolved_cred,
+                            current_user_id=effective_user_id,
+                            is_admin=is_admin,
+                            is_api_key_auth=is_api_key_auth,
+                            declared_context=safe_declared,
+                            mcp_tool_name=mcp_tool_name,
+                            request_id=request_id,
+                            audit_action=audit_action,
+                            audit_diff_extra=diff_summary or None,
+                            skip_auth_check=True,
+                            skip_appendable_check=not has_file_appends,
+                            validate_user_quota_fn=self._validate_user_quota,
+                            session=session,
+                        ),
+                    )
+                else:
+                    touch_credential_usage(
+                        session,
+                        resolved_cred,
+                        mcp_tool_name=mcp_tool_name,
+                    )
+                    record_audit_event(
+                        session,
+                        entry_id=entry.id,
+                        entry_slug=entry.slug,
+                        team_id=entry.team_id,
+                        owner_user_id=entry.owner_id,
+                        action=audit_action,
+                        credential=resolved_cred,
+                        mcp_tool_name=mcp_tool_name,
+                        request_id=request_id,
+                        declared_session_ref=declared_session_ref,
+                        diff_summary=diff_summary or None,
+                    )
 
                 session.commit()
             except Exception:
-                rollback_written_files(written_disk_paths, entry_dir)
                 session.rollback()
                 raise
 
+            if post_commit_mirrors:
+                mirror_blobs_post_commit(self.storage, post_commit_mirrors)
+            if rev_res is not None and rev_res.removed_paths:
+                head_paths = {(f.path or f.filename) for f in rev_res.files}
+                for rm_path in rev_res.removed_paths:
+                    if rm_path in head_paths:
+                        continue
+                    try:
+                        rm_disk = self.storage.get_disk_path(
+                            entry_id, Path(rm_path).name, rm_path
+                        )
+                        rm_disk.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+
             session.refresh(entry)
 
-            self._update_fts_content(entry_id)
+            if not has_file_mutations:
+                self._update_fts_content(entry_id)
 
             # Get all remaining files
             files = session.exec(_files_of_entry_query(entry.id)).all()
@@ -632,7 +636,42 @@ class EntryLifecycleMixin:
                 star.tombstone_id = tombstone.id
                 session.add(star)
 
+        from recteon.models import (
+            EntryBlob,
+            EntryRevision,
+            RevisionIdempotencyReceipt,
+            RevisionMember,
+        )
+
+        rev_ids = [
+            r_id
+            for r_id in session.exec(
+                select(EntryRevision.id).where(EntryRevision.entry_id == entry_id)
+            ).all()
+            if r_id is not None
+        ]
+        if rev_ids:
+            for rm in session.exec(
+                select(RevisionMember).where(RevisionMember.revision_id.in_(rev_ids))
+            ).all():
+                session.delete(rm)
+        for rec in session.exec(
+            select(RevisionIdempotencyReceipt).where(
+                RevisionIdempotencyReceipt.entry_uid == entry.entry_uid
+            )
+        ).all():
+            session.delete(rec)
+        for rev in session.exec(
+            select(EntryRevision).where(EntryRevision.entry_id == entry_id)
+        ).all():
+            session.delete(rev)
+        for blob in session.exec(
+            select(EntryBlob).where(EntryBlob.entry_id == entry_id)
+        ).all():
+            session.delete(blob)
+
         cleanup_entry_upload_sessions(session, entry_id)
+        session.flush()
         session.delete(entry)
         session.commit()
 

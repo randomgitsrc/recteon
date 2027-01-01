@@ -64,7 +64,11 @@ def _default_pragmas() -> dict:
     return pragmas
 
 
-def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
+def _run_migrations(
+    engine: Engine,
+    oauth_enabled: bool = False,
+    data_dir: Path | None = None,
+) -> None:
     """Run database migrations for schema evolution.
 
     Adds new columns to existing tables without breaking existing data.
@@ -376,8 +380,300 @@ def _run_migrations(engine: Engine, oauth_enabled: bool = False) -> None:
         # G15-T102: scoped short-lived read-only download sessions
         _ensure_download_sessions_table(conn)
 
+        # G16: revision/blob schema and re-entrant v1 backfill
+        _ensure_g16_revision_schema(conn, data_dir=data_dir)
+
         if oauth_enabled:
             _ensure_oauth_tables(conn)
+
+
+def _compute_file_sha256_streaming(path: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _ensure_g16_revision_schema(conn, data_dir: Path | None = None) -> None:
+    """Idempotently ensure G16 revision/blob schema, backfill entry_uid, and map legacy entries to v1."""
+    import hashlib
+    import json
+    import secrets
+
+    entry_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+    for col, ddl in (
+        ("entry_uid", "VARCHAR(16) DEFAULT NULL"),
+        ("head_version", "INTEGER NOT NULL DEFAULT 0"),
+        ("audience_generation", "INTEGER NOT NULL DEFAULT 1"),
+        ("team_history_start_version", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        if col not in entry_columns:
+            conn.execute(text(f"ALTER TABLE entries ADD COLUMN {col} {ddl}"))
+            logger.info("Migration: added %s column to entries", col)
+
+    # Backfill missing entry_uid values before creating unique index
+    rows_needing_uid = conn.execute(
+        text("SELECT id FROM entries WHERE entry_uid IS NULL OR entry_uid = ''")
+    ).fetchall()
+    if rows_needing_uid:
+        existing_uids = {
+            r[0]
+            for r in conn.execute(
+                text("SELECT entry_uid FROM entries WHERE entry_uid IS NOT NULL AND entry_uid != ''")
+            ).fetchall()
+        }
+        for (eid,) in rows_needing_uid:
+            uid = secrets.token_hex(8)
+            while uid in existing_uids:
+                uid = secrets.token_hex(8)
+            existing_uids.add(uid)
+            conn.execute(
+                text("UPDATE entries SET entry_uid = :uid WHERE id = :id"),
+                {"uid": uid, "id": eid},
+            )
+        logger.info("Migration: backfilled entry_uid for %d entries", len(rows_needing_uid))
+
+    conn.execute(
+        text("CREATE UNIQUE INDEX IF NOT EXISTS ix_entries_entry_uid ON entries(entry_uid)")
+    )
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS entry_blobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_id INTEGER NOT NULL REFERENCES entries(id),
+            sha256 VARCHAR(64) NOT NULL,
+            storage_key VARCHAR(255) NOT NULL,
+            size INTEGER NOT NULL,
+            is_missing BOOLEAN NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(entry_id, sha256)
+        )
+    """))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_entry_blobs_entry_id ON entry_blobs(entry_id)"))
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS entry_revisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_id INTEGER NOT NULL REFERENCES entries(id),
+            version INTEGER NOT NULL,
+            parent_version INTEGER DEFAULT NULL,
+            primary_path VARCHAR(500) DEFAULT NULL,
+            manifest_sha256 VARCHAR(64) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_by INTEGER DEFAULT NULL,
+            credential_id INTEGER DEFAULT NULL,
+            credential_auth_type VARCHAR(32) DEFAULT NULL,
+            change_summary VARCHAR(500) DEFAULT NULL,
+            restored_from_version INTEGER DEFAULT NULL,
+            UNIQUE(entry_id, version)
+        )
+    """))
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_entry_revisions_entry_id ON entry_revisions(entry_id)")
+    )
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS revision_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            revision_id INTEGER NOT NULL REFERENCES entry_revisions(id),
+            path VARCHAR(500) NOT NULL,
+            blob_id INTEGER DEFAULT NULL REFERENCES entry_blobs(id),
+            file_id INTEGER DEFAULT NULL,
+            filename VARCHAR(255) NOT NULL,
+            mime_type VARCHAR(128) DEFAULT NULL,
+            language VARCHAR(50) DEFAULT NULL,
+            size INTEGER NOT NULL,
+            sha256 VARCHAR(64) NOT NULL,
+            line_count INTEGER DEFAULT NULL,
+            is_binary BOOLEAN NOT NULL DEFAULT 0,
+            is_primary BOOLEAN NOT NULL DEFAULT 0,
+            UNIQUE(revision_id, path)
+        )
+    """))
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_revision_members_revision_id ON revision_members(revision_id)")
+    )
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_revision_members_blob_id ON revision_members(blob_id)")
+    )
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_revision_members_file_id ON revision_members(file_id)")
+    )
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS revision_idempotency_receipts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_key VARCHAR(128) NOT NULL,
+            entry_uid VARCHAR(64) NOT NULL,
+            operation VARCHAR(64) NOT NULL,
+            idempotency_key VARCHAR(128) NOT NULL,
+            request_fingerprint VARCHAR(64) NOT NULL,
+            response_json TEXT NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(actor_key, entry_uid, operation, idempotency_key)
+        )
+    """))
+
+    # Map existing non-empty entries (head_version == 0 with files rows) to logical v1
+    legacy_entries = conn.execute(text("""
+        SELECT e.id, e.owner_id, e.created_by_credential_id, e.created_by_auth_type, e.created_at
+        FROM entries e
+        WHERE COALESCE(e.head_version, 0) = 0
+          AND EXISTS (SELECT 1 FROM files f WHERE f.entry_id = e.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM entry_revisions r WHERE r.entry_id = e.id AND r.version = 1
+          )
+    """)).fetchall()
+
+    resolved_data_dir = Path(data_dir).resolve() if data_dir is not None else None
+    for eid, owner_id, cred_id, cred_auth_type, created_at in legacy_entries:
+        file_rows = conn.execute(text("""
+            SELECT id, path, filename, language, is_binary, is_primary, size, sha256, line_count
+            FROM files
+            WHERE entry_id = :eid
+            ORDER BY COALESCE(path, filename), id
+        """), {"eid": eid}).fetchall()
+        if not file_rows:
+            continue
+
+        members_payload: list[dict] = []
+        manifest_items: list[list] = []
+        primary_path: str | None = None
+        seen_paths: set[str] = set()
+
+        for fid, fpath, fname, lang, is_bin, is_prim, fsize, fsha, flines in file_rows:
+            rel_path = (fpath or fname or "").strip().replace("\\", "/").lstrip("/")
+            if not rel_path or rel_path in seen_paths:
+                continue
+            seen_paths.add(rel_path)
+
+            disk_path: Path | None = None
+            if resolved_data_dir is not None:
+                entry_base = (resolved_data_dir / "default" / str(eid)).resolve()
+                candidate = (entry_base / rel_path).resolve()
+                try:
+                    candidate.relative_to(entry_base)
+                    if candidate.is_file():
+                        disk_path = candidate
+                except ValueError:
+                    disk_path = None
+
+            is_missing = 0
+            sha_hex = fsha.strip().lower() if isinstance(fsha, str) and len(fsha.strip()) == 64 else ""
+            if disk_path is not None:
+                if not sha_hex:
+                    sha_hex = _compute_file_sha256_streaming(disk_path)
+                    conn.execute(
+                        text("UPDATE files SET sha256 = :sha WHERE id = :fid"),
+                        {"sha": sha_hex, "fid": fid},
+                    )
+                storage_key = f"legacy:{rel_path}"
+            elif resolved_data_dir is not None:
+                # Explicitly isolate missing file on disk without fabricating bytes
+                is_missing = 1
+                if not sha_hex:
+                    sha_hex = hashlib.sha256(
+                        f"missing:{eid}:{fid}:{rel_path}".encode()
+                    ).hexdigest()
+                storage_key = f"missing:{fid}"
+            else:
+                # data_dir not provided during schema init — preserve legacy reference
+                if not sha_hex:
+                    sha_hex = hashlib.sha256(
+                        f"unverified:{eid}:{fid}:{rel_path}".encode()
+                    ).hexdigest()
+                storage_key = f"legacy:{rel_path}"
+
+            conn.execute(text("""
+                INSERT OR IGNORE INTO entry_blobs (entry_id, sha256, storage_key, size, is_missing)
+                VALUES (:eid, :sha, :skey, :size, :is_missing)
+            """), {
+                "eid": eid,
+                "sha": sha_hex,
+                "skey": storage_key,
+                "size": int(fsize or 0),
+                "is_missing": is_missing,
+            })
+            blob_id = conn.execute(
+                text("SELECT id FROM entry_blobs WHERE entry_id = :eid AND sha256 = :sha"),
+                {"eid": eid, "sha": sha_hex},
+            ).scalar()
+
+            if is_prim and primary_path is None:
+                primary_path = rel_path
+
+            members_payload.append({
+                "path": rel_path,
+                "blob_id": blob_id,
+                "file_id": fid,
+                "filename": fname or Path(rel_path).name,
+                "language": lang,
+                "size": int(fsize or 0),
+                "sha256": sha_hex,
+                "line_count": flines,
+                "is_binary": int(bool(is_bin)),
+                "is_primary": int(bool(is_prim)),
+            })
+            manifest_items.append([rel_path, sha_hex, bool(is_prim)])
+
+        if not members_payload:
+            continue
+
+        manifest_items.sort(key=lambda item: item[0])
+        manifest_sha = hashlib.sha256(
+            json.dumps(manifest_items, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        ).hexdigest()
+
+        conn.execute(text("""
+            INSERT INTO entry_revisions (
+                entry_id, version, parent_version, primary_path, manifest_sha256,
+                created_at, created_by, credential_id, credential_auth_type, change_summary
+            ) VALUES (
+                :eid, 1, NULL, :primary_path, :manifest_sha,
+                COALESCE(:created_at, CURRENT_TIMESTAMP), :created_by, :cred_id, :cred_auth_type,
+                'initial migration'
+            )
+        """), {
+            "eid": eid,
+            "primary_path": primary_path,
+            "manifest_sha": manifest_sha,
+            "created_at": created_at,
+            "created_by": owner_id,
+            "cred_id": cred_id,
+            "cred_auth_type": cred_auth_type,
+        })
+        rev_id = conn.execute(
+            text("SELECT id FROM entry_revisions WHERE entry_id = :eid AND version = 1"),
+            {"eid": eid},
+        ).scalar()
+
+        for m in members_payload:
+            conn.execute(text("""
+                INSERT OR IGNORE INTO revision_members (
+                    revision_id, path, blob_id, file_id, filename, language,
+                    size, sha256, line_count, is_binary, is_primary
+                ) VALUES (
+                    :rev_id, :path, :blob_id, :file_id, :filename, :language,
+                    :size, :sha256, :line_count, :is_binary, :is_primary
+                )
+            """), {"rev_id": rev_id, **m})
+
+        conn.execute(
+            text("UPDATE entries SET head_version = 1 WHERE id = :eid"),
+            {"eid": eid},
+        )
+
+    conn.commit()
+    logger.info("Migration: ensured G16 revision/blob schema (migrated %d entries)", len(legacy_entries))
+
+
+def migrate_g16_revisions(engine: Engine, data_dir: Path | None = None) -> None:
+    """Public re-entrant entrypoint for G16 schema and v1 legacy migration."""
+    with engine.connect() as conn:
+        _ensure_g16_revision_schema(conn, data_dir=data_dir)
 
 
 def _ensure_download_sessions_table(conn) -> None:
@@ -753,6 +1049,7 @@ def init_db(
     db_path: Path | str,
     run_migrations: bool = False,
     oauth_enabled: bool = False,
+    data_dir: Path | None = None,
 ) -> Engine:
     """Initialize the database with proper settings.
 
@@ -763,6 +1060,7 @@ def init_db(
         db_path: Path to SQLite database file
         run_migrations: If True, run schema migrations (Server startup only)
         oauth_enabled: If True, include OAuth AS tables during initialization
+        data_dir: Optional data directory for legacy file sha256 backfill
 
     Returns:
         Configured SQLAlchemy Engine
@@ -809,7 +1107,7 @@ def init_db(
 
     # Run migrations (must be after create_all so users table exists)
     if run_migrations:
-        _run_migrations(engine, oauth_enabled=oauth_enabled)
+        _run_migrations(engine, oauth_enabled=oauth_enabled, data_dir=data_dir)
 
     # Setup indexes (always run, idempotent)
     _setup_indexes(engine)
@@ -915,6 +1213,43 @@ def _setup_indexes(engine: Engine) -> None:
             ):
                 conn.execute(text(idx_sql))
             conn.commit()
+
+        # G16: ensure entry_uid unique index and revision table indexes exist
+        entry_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(entries)"))}
+        if "entry_uid" in entry_cols and "ix_entries_entry_uid" not in indexes:
+            conn.execute(
+                text("CREATE UNIQUE INDEX IF NOT EXISTS ix_entries_entry_uid ON entries(entry_uid)")
+            )
+            conn.commit()
+        for tbl, idx_sqls in (
+            (
+                "entry_blobs",
+                ("CREATE INDEX IF NOT EXISTS ix_entry_blobs_entry_id ON entry_blobs(entry_id)",),
+            ),
+            (
+                "entry_revisions",
+                ("CREATE INDEX IF NOT EXISTS ix_entry_revisions_entry_id ON entry_revisions(entry_id)",),
+            ),
+            (
+                "revision_members",
+                (
+                    "CREATE INDEX IF NOT EXISTS ix_revision_members_revision_id ON revision_members(revision_id)",
+                    "CREATE INDEX IF NOT EXISTS ix_revision_members_blob_id ON revision_members(blob_id)",
+                    "CREATE INDEX IF NOT EXISTS ix_revision_members_file_id ON revision_members(file_id)",
+                ),
+            ),
+        ):
+            has_tbl = (
+                conn.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='table' AND name=:t"),
+                    {"t": tbl},
+                ).scalar()
+                is not None
+            )
+            if has_tbl:
+                for sql in idx_sqls:
+                    conn.execute(text(sql))
+                conn.commit()
 
 
 _MONOTONIC_TABLES = frozenset({"entries", "api_keys", "users", "teams"})

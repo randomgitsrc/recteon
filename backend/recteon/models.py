@@ -417,6 +417,26 @@ class Entry(EntryBase, table=True):
         sa_column_kwargs={"nullable": True, "default": None},
     )
 
+    # G16 revision & collaboration metadata
+    entry_uid: str = Field(
+        default_factory=lambda: secrets.token_hex(8),
+        max_length=16,
+        unique=True,
+        index=True,
+    )
+    head_version: int = Field(
+        default=0,
+        sa_column_kwargs={"nullable": False, "server_default": "0"},
+    )
+    audience_generation: int = Field(
+        default=1,
+        sa_column_kwargs={"nullable": False, "server_default": "1"},
+    )
+    team_history_start_version: int = Field(
+        default=1,
+        sa_column_kwargs={"nullable": False, "server_default": "1"},
+    )
+
     # G4 unforgeable server-side origin provenance & isolated declared context
     created_by_auth_type: str | None = Field(default=None, max_length=32)
     created_by_credential_id: int | None = Field(default=None)
@@ -1983,6 +2003,126 @@ class DownloadSessionListResponse(SQLModel):
 
     items: list[DownloadSessionMetadataResponse]
     total: int
+
+
+class EntryBlob(SQLModel, table=True):
+    """Entry-scoped immutable byte object keyed by (entry_id, sha256) (G16)."""
+
+    __tablename__ = "entry_blobs"
+    __table_args__ = (
+        UniqueConstraint("entry_id", "sha256", name="uq_entry_blobs_entry_sha256"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    sha256: str = Field(max_length=64)
+    storage_key: str = Field(max_length=255)
+    size: int = Field(ge=0)
+    is_missing: bool = Field(
+        default=False,
+        sa_column_kwargs={"nullable": False, "server_default": "0"},
+    )
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+
+
+class EntryRevision(SQLModel, table=True):
+    """Immutable revision metadata row for an entry (G16)."""
+
+    __tablename__ = "entry_revisions"
+    __table_args__ = (
+        UniqueConstraint("entry_id", "version", name="uq_entry_revisions_entry_version"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    entry_id: int = Field(foreign_key="entries.id", index=True)
+    version: int = Field(ge=1)
+    parent_version: int | None = Field(default=None)
+    primary_path: str | None = Field(default=None, max_length=500)
+    manifest_sha256: str = Field(max_length=64)
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
+    created_by: int | None = Field(default=None)
+    credential_id: int | None = Field(default=None)
+    credential_auth_type: str | None = Field(default=None, max_length=32)
+    change_summary: str | None = Field(default=None, max_length=500)
+    restored_from_version: int | None = Field(default=None)
+
+
+class RevisionMember(SQLModel, table=True):
+    """File membership snapshot belonging to an EntryRevision (G16)."""
+
+    __tablename__ = "revision_members"
+    __table_args__ = (
+        UniqueConstraint("revision_id", "path", name="uq_revision_members_rev_path"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    revision_id: int = Field(foreign_key="entry_revisions.id", index=True)
+    path: str = Field(max_length=500)
+    blob_id: int | None = Field(default=None, foreign_key="entry_blobs.id", index=True)
+    file_id: int | None = Field(default=None, index=True)
+    filename: str = Field(max_length=255)
+    mime_type: str | None = Field(default=None, max_length=128)
+    language: str | None = Field(default=None, max_length=50)
+    size: int = Field(ge=0)
+    sha256: str = Field(max_length=64)
+    line_count: int | None = Field(default=None, ge=0)
+    is_binary: bool = Field(
+        default=False,
+        sa_column_kwargs={"nullable": False, "server_default": "0"},
+    )
+    is_primary: bool = Field(
+        default=False,
+        sa_column_kwargs={"nullable": False, "server_default": "0"},
+    )
+
+
+class RevisionIdempotencyReceipt(SQLModel, table=True):
+    """Idempotency receipt scoped to (actor_key, entry_uid, operation, idempotency_key) (G16)."""
+
+    __tablename__ = "revision_idempotency_receipts"
+    __table_args__ = (
+        UniqueConstraint(
+            "actor_key",
+            "entry_uid",
+            "operation",
+            "idempotency_key",
+            name="uq_revision_idem_receipt",
+        ),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    actor_key: str = Field(max_length=128)
+    entry_uid: str = Field(max_length=64)
+    operation: str = Field(max_length=64)
+    idempotency_key: str = Field(max_length=128)
+    request_fingerprint: str = Field(max_length=64)
+    response_json: str = Field(sa_column=Column(Text, nullable=False))
+    created_at: datetime = Field(
+        default_factory=now_utc,
+        sa_column=Column(
+            DateTime(timezone=False),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )
 
 
 CreateEntryResponse.model_rebuild()
