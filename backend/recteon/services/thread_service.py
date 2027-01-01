@@ -64,6 +64,33 @@ def _conflict(code: str, message: str, details: dict[str, Any] | None = None) ->
     return err
 
 
+_WHITESPACE_OR_CTRL_RE = re.compile(r"[\x00-\x20\x7f]")
+_CURSOR_RE = re.compile(r"^g(\d+):e(\d+)$")
+
+
+def _encode_cursor(audience_generation: int, event_id: int) -> str:
+    return f"g{audience_generation}:e{event_id}"
+
+
+def _decode_cursor(raw: str, current_generation: int) -> int:
+    match = _CURSOR_RE.match(raw.strip())
+    if not match:
+        raise ParameterValidationError("Invalid cursor format; expected 'g<gen>:e<event_id>'")
+    cursor_gen = int(match.group(1))
+    cursor_event_id = int(match.group(2))
+    if cursor_gen != current_generation:
+        raise _conflict(
+            "CURSOR_EXPIRED",
+            "Cursor is invalidated by an audience generation change; resync required",
+            {
+                "requires_resync": True,
+                "cursor_generation": cursor_gen,
+                "audience_generation": current_generation,
+            },
+        )
+    return cursor_event_id
+
+
 def sanitize_untrusted_text(raw: str, *, allow_empty: bool = False) -> tuple[str, str]:
     """Validate and sanitize untrusted comment text.
 
@@ -84,21 +111,38 @@ def sanitize_untrusted_text(raw: str, *, allow_empty: bool = False) -> tuple[str
 
 
 def validate_attachment_ref(raw: str | None) -> str | None:
-    """Validate optional link-only attachment reference (never inline untrusted URI schemes)."""
+    """Validate optional link-only attachment reference against a strict allowlist.
+
+    Only ``https://...``, ``http://...``, or single-slash relative ``/...`` paths
+    (not ``//...`` and with no ``:`` before the first ``/``) are allowed.
+    """
     if raw is None:
         return None
     if not isinstance(raw, str):
         raise ParameterValidationError("attachment_ref must be a string")
-    cleaned = _CONTROL_CHAR_RE.sub("", raw).strip()
-    if not cleaned:
+    if raw == "":
         return None
-    if len(cleaned) > MAX_ATTACHMENT_REF_LEN:
+    # Reject any embedded ASCII control characters or whitespace (e.g. java\tscript:, java\nscript:)
+    if _WHITESPACE_OR_CTRL_RE.search(raw):
+        raise ParameterValidationError("attachment_ref must not contain whitespace or control characters")
+    if len(raw) > MAX_ATTACHMENT_REF_LEN:
         raise ParameterValidationError(
             f"attachment_ref exceeds maximum length of {MAX_ATTACHMENT_REF_LEN}"
         )
-    if _UNSAFE_URI_SCHEME_RE.match(cleaned):
+    collapsed = _WHITESPACE_OR_CTRL_RE.sub("", raw)
+    if _UNSAFE_URI_SCHEME_RE.match(collapsed):
         raise ParameterValidationError("Unsafe URI scheme in attachment_ref")
-    return cleaned
+    lower = collapsed.lower()
+    if lower.startswith(("https://", "http://")):
+        return raw
+    if raw.startswith("/") and not raw.startswith("//"):
+        first_slash_after = raw.find("/", 1)
+        prefix = raw[:first_slash_after] if first_slash_after != -1 else raw
+        if ":" not in prefix:
+            return raw
+    raise ParameterValidationError(
+        "attachment_ref must be an http(s):// URL or a relative path starting with '/'"
+    )
 
 
 def validate_idempotency_key(raw: str | None) -> str | None:
@@ -571,10 +615,18 @@ class ThreadService:
             }
         )
 
+        gen = int(entry.audience_generation or 1)
         if idem_key is not None:
+            actor_filter = (
+                ThreadEvent.created_by.is_(None)
+                if current_user_id is None
+                else ThreadEvent.created_by == current_user_id
+            )
             existing_ev = session.exec(
                 select(ThreadEvent).where(
                     ThreadEvent.entry_id == entry_id,
+                    ThreadEvent.audience_generation == gen,
+                    actor_filter,
                     ThreadEvent.idempotency_key == idem_key,
                 )
             ).first()
@@ -585,7 +637,7 @@ class ThreadService:
                         "Idempotency-Key was already used with a different request payload",
                     )
                 existing_thread = session.get(EntryThread, existing_ev.thread_id)
-                if existing_thread is not None:
+                if existing_thread is not None and existing_thread.audience_generation == gen:
                     head_map = self._head_members_map(session, entry)
                     uids = {
                         uid
@@ -605,7 +657,6 @@ class ThreadService:
                     )
 
         now = _now_naive_utc()
-        gen = int(entry.audience_generation or 1)
         auth_type = credential.effective_auth_type if credential is not None else None
         cred_id = credential.effective_credential_id if credential is not None else None
 
@@ -716,14 +767,21 @@ class ThreadService:
         )
 
         if idem_key is not None:
+            actor_filter = (
+                ThreadEvent.created_by.is_(None)
+                if current_user_id is None
+                else ThreadEvent.created_by == current_user_id
+            )
             existing_ev = session.exec(
                 select(ThreadEvent).where(
                     ThreadEvent.entry_id == entry_id,
+                    ThreadEvent.audience_generation == gen,
+                    actor_filter,
                     ThreadEvent.idempotency_key == idem_key,
                 )
             ).first()
             if existing_ev is not None:
-                if existing_ev.request_hash != req_hash:
+                if existing_ev.thread_id != thread_id or existing_ev.request_hash != req_hash:
                     raise _conflict(
                         "IDEMPOTENCY_CONFLICT",
                         "Idempotency-Key was already used with a different request payload",
@@ -881,12 +939,7 @@ class ThreadService:
         head_map = self._head_members_map(session, entry)
 
         if cursor is not None and cursor.strip() != "":
-            try:
-                cursor_id = int(cursor.strip())
-            except ValueError as exc:
-                raise ParameterValidationError("Invalid cursor value") from exc
-            if cursor_id < 0:
-                raise ParameterValidationError("Invalid cursor value")
+            cursor_id = _decode_cursor(cursor, gen)
 
             delta_events = list(
                 session.exec(
@@ -951,16 +1004,16 @@ class ThreadService:
                 if tid in threads_by_id
             ]
             next_cursor = (
-                str(unique_events[-1].id)
+                _encode_cursor(gen, unique_events[-1].id)
                 if unique_events and unique_events[-1].id is not None
-                else str(cursor_id)
+                else _encode_cursor(gen, cursor_id)
             )
             return {
                 "entry_uid": entry.entry_uid,
                 "slug": entry.slug,
                 "head_version": int(entry.head_version or 0),
                 "audience_generation": gen,
-                "cursor": str(cursor_id),
+                "cursor": _encode_cursor(gen, cursor_id),
                 "next_cursor": next_cursor,
                 "has_more": has_more,
                 "items": items,
@@ -1033,7 +1086,7 @@ class ThreadService:
             "head_version": int(entry.head_version or 0),
             "audience_generation": gen,
             "cursor": None,
-            "next_cursor": str(max_ev_id) if max_ev_id is not None else "0",
+            "next_cursor": _encode_cursor(gen, int(max_ev_id or 0)),
             "has_more": False,
             "items": items,
             "events": [_serialize_event(ev, usernames) for ev in all_events]

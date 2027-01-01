@@ -154,7 +154,15 @@ async def list_entry_threads(
                 limit=limit,
             )
 
-    return await anyio.to_thread.run_sync(_run)
+    try:
+        return await anyio.to_thread.run_sync(_run)
+    except ConflictError as exc:
+        body: dict[str, Any] = {"error": exc.error_code, "message": exc.message}
+        if exc.details:
+            body["details"] = exc.details
+        return JSONResponse(status_code=exc.status_code, content=body)
+    except RecteonError:
+        raise
 
 
 @router.post("/entries/{slug}/threads")

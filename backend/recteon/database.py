@@ -740,10 +740,12 @@ def _ensure_g16_thread_schema(conn) -> None:
             "ON thread_events(entry_id, audience_generation, id)"
         )
     )
+    conn.execute(text("DROP INDEX IF EXISTS uq_thread_events_entry_idem"))
     conn.execute(
         text(
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_thread_events_entry_idem "
-            "ON thread_events(entry_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_thread_events_entry_gen_actor_idem "
+            "ON thread_events(entry_id, audience_generation, COALESCE(created_by, -1), idempotency_key) "
+            "WHERE idempotency_key IS NOT NULL"
         )
     )
 

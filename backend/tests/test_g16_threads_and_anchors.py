@@ -685,3 +685,183 @@ def test_audience_generation_isolation_and_xss_safety(env):
 
     # Re-running migration is idempotent
     migrate_g16_revisions(app.state.engine, data_dir=env["data_dir"])
+
+
+def test_idempotency_scoped_by_generation_and_actor(env):
+    """P1-1: Idempotency keys are scoped by (entry, audience_generation, actor) and thread_id."""
+    app = env["app"]
+    client: TestClient = env["client"]
+    slug = env["slug"]
+    owner_headers = env["owner_headers"]
+    reviewer_headers = env["reviewer_headers"]
+
+    # Put owner and reviewer on the same team assigned to the entry so both can comment
+    team_resp = client.post(
+        "/api/v1/teams",
+        headers=owner_headers,
+        json={"name": "Review Team"},
+    )
+    assert team_resp.status_code in (200, 201), team_resp.text
+    team_slug = team_resp.json()["slug"]
+    add_member = client.post(
+        f"/api/v1/teams/{team_slug}/members",
+        headers=owner_headers,
+        json={"username": "reviewer"},
+    )
+    assert add_member.status_code in (200, 201), add_member.text
+
+    from recteon.models import Team
+
+    with Session(app.state.engine) as session:
+        team = session.exec(select(Team).where(Team.slug == team_slug)).first()
+        entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+        assert team is not None and entry is not None
+        entry.team_id = team.id
+        entry.is_public = False
+        session.add(entry)
+        session.commit()
+
+    shared_key = "shared-idem-key-001"
+    payload = {"anchor_type": "entry", "body": "Same payload text"}
+
+    # 1. Owner creates thread in generation 1
+    r_owner_g1 = client.post(
+        f"/api/v1/entries/{slug}/threads",
+        headers={**owner_headers, "Idempotency-Key": shared_key},
+        json=payload,
+    )
+    assert r_owner_g1.status_code == 201, r_owner_g1.text
+    tid_owner_g1 = r_owner_g1.json()["thread"]["id"]
+    assert r_owner_g1.json()["thread"]["audience_generation"] == 1
+
+    # 2. Reviewer reusing the SAME Idempotency-Key and payload MUST NOT replay owner's receipt
+    r_reviewer_g1 = client.post(
+        f"/api/v1/entries/{slug}/threads",
+        headers={**reviewer_headers, "Idempotency-Key": shared_key},
+        json=payload,
+    )
+    assert r_reviewer_g1.status_code == 201, r_reviewer_g1.text
+    assert r_reviewer_g1.headers.get("X-Idempotent-Replay") is None
+    tid_reviewer_g1 = r_reviewer_g1.json()["thread"]["id"]
+    assert tid_reviewer_g1 != tid_owner_g1
+
+    # 3. append_event with an existing key on a DIFFERENT thread_id MUST return 409 IDEMPOTENCY_CONFLICT
+    ev_key = "reply-cross-thread-key"
+    ev_ok = client.post(
+        f"/api/v1/entries/{slug}/threads/{tid_owner_g1}/events",
+        headers={**owner_headers, "Idempotency-Key": ev_key},
+        json={"event_type": "reply", "body": "Reply on thread 1"},
+    )
+    assert ev_ok.status_code == 201, ev_ok.text
+    ev_mismatch = client.post(
+        f"/api/v1/entries/{slug}/threads/{tid_reviewer_g1}/events",
+        headers={**owner_headers, "Idempotency-Key": ev_key},
+        json={"event_type": "reply", "body": "Reply on thread 1"},
+    )
+    assert ev_mismatch.status_code == 409, ev_mismatch.text
+    assert ev_mismatch.json()["error"] == "IDEMPOTENCY_CONFLICT"
+
+    # 4. Bump audience_generation -> reusing same key + payload creates a FRESH thread in gen 2
+    with Session(app.state.engine) as session:
+        entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+        assert entry is not None
+        entry.audience_generation = 2
+        session.add(entry)
+        session.commit()
+
+    r_owner_g2 = client.post(
+        f"/api/v1/entries/{slug}/threads",
+        headers={**owner_headers, "Idempotency-Key": shared_key},
+        json=payload,
+    )
+    assert r_owner_g2.status_code == 201, r_owner_g2.text
+    assert r_owner_g2.headers.get("X-Idempotent-Replay") is None
+    assert r_owner_g2.json()["thread"]["id"] != tid_owner_g1
+    assert r_owner_g2.json()["thread"]["audience_generation"] == 2
+
+
+def test_attachment_ref_rejects_obfuscated_schemes_and_allows_safe_links(env):
+    """P1-2: Reject control/whitespace-obfuscated dangerous schemes and enforce strict URI allowlist."""
+    client: TestClient = env["client"]
+    slug = env["slug"]
+    headers = env["owner_headers"]
+
+    bad_refs = [
+        "java\tscript:alert(1)",
+        "java\nscript:alert(1)",
+        "java\rscript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "//evil.example/x",
+        "vbscript:msgbox(1)",
+        "/foo:bar/baz",
+        "https://example.com/a b.png",
+    ]
+    for bad in bad_refs:
+        resp = client.post(
+            f"/api/v1/entries/{slug}/threads",
+            headers=headers,
+            json={
+                "anchor_type": "entry",
+                "body": "Testing bad ref",
+                "attachment_ref": bad,
+            },
+        )
+        assert resp.status_code == 422, f"Expected 422 for {bad!r}, got {resp.status_code}: {resp.text}"
+
+    good_refs = [
+        "https://example.com/shot.png",
+        "http://example.com/shot.png",
+        "/r/abc/1",
+    ]
+    for good in good_refs:
+        resp = client.post(
+            f"/api/v1/entries/{slug}/threads",
+            headers=headers,
+            json={
+                "anchor_type": "entry",
+                "body": "Testing valid ref",
+                "attachment_ref": good,
+            },
+        )
+        assert resp.status_code == 201, f"Expected 201 for {good!r}, got {resp.status_code}: {resp.text}"
+        assert resp.json()["event"]["attachment_ref"] == good
+
+
+def test_cursor_bound_to_audience_generation_rejects_stale_cursor(env):
+    """P2: Cursor encodes audience_generation and rejects polls from a prior generation with 409."""
+    app = env["app"]
+    client: TestClient = env["client"]
+    slug = env["slug"]
+    headers = env["owner_headers"]
+
+    r = client.post(
+        f"/api/v1/entries/{slug}/threads",
+        headers=headers,
+        json={"anchor_type": "entry", "body": "Gen 1 thread"},
+    )
+    assert r.status_code == 201, r.text
+
+    snap = client.get(f"/api/v1/entries/{slug}/threads?status=all", headers=headers)
+    assert snap.status_code == 200, snap.text
+    old_cursor = snap.json()["next_cursor"]
+    assert old_cursor.startswith("g1:e"), old_cursor
+
+    # Bump audience_generation to 2
+    with Session(app.state.engine) as session:
+        entry = session.exec(select(Entry).where(Entry.slug == slug)).first()
+        assert entry is not None
+        entry.audience_generation = 2
+        session.add(entry)
+        session.commit()
+
+    stale = client.get(
+        f"/api/v1/entries/{slug}/threads?status=all&cursor={old_cursor}",
+        headers=headers,
+    )
+    assert stale.status_code == 409, stale.text
+    body = stale.json()
+    assert body["error"] == "CURSOR_EXPIRED"
+    assert body["details"]["requires_resync"] is True
+    assert body["details"]["cursor_generation"] == 1
+    assert body["details"]["audience_generation"] == 2
+

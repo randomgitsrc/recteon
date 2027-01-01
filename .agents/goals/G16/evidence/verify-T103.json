@@ -5,15 +5,15 @@
   "task_id": "T103",
   "verify_cmd": ".tmp/venv/bin/pytest backend/tests/test_g16_threads_and_anchors.py -q && .tmp/venv/bin/ruff check backend/recteon/services/thread_service.py backend/recteon/api/threads.py backend/tests/test_g16_threads_and_anchors.py",
   "exit_code": 0,
-  "head_sha": "3539ff65860d23571c961bbf34137b8e38de8389",
-  "product_tree_digest": "02186f29463751f5e63f0e8c1339ce0b48061dacff4c9f18d0b3f6f10a9615fc",
+  "head_sha": "c9ba1ff4369f1ee6d7f6dc3854b0d8784861e2be",
+  "product_tree_digest": "b30b6b49bf04dfa83decc29b21f760878e71a0e37feb7ae5105e069322996f00",
   "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
-  "executed_at": "2027-01-01T14:06:13Z",
+  "executed_at": "2027-01-01T14:11:31Z",
   "owner": "worker-t103",
-  "fencing_token": 241,
-  "output_sha256": "563358d2942fd7dbb18e7d06fd3d15450d3133eec2b95cc1cc0b891c4387f714",
+  "fencing_token": 243,
+  "output_sha256": "0e14280076f388d4db721c35ef83a06dd7f4c843a3aae1fa2fa3b17f50698e2a",
   "output_truncated": false,
-  "stdout_tail": ".......                                                                  [100%]\n=============================== warnings summary ===============================\n.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\nAll checks passed!\n",
+  "stdout_tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\n.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\nAll checks passed!\n",
   "stderr_tail": "",
   "warnings_detected": [
     "/working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `h"
@@ -24,5 +24,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "1a7cfa2be6ceef4dc7732d468297504c25fef75574a6f60443a42dd038935c4e"
+  "receipt_sha256": "9b51cf06b1560b9d39c5d6f4373f5ab096e65fa03d8f15f451c007093b1fcdc0"
 }
