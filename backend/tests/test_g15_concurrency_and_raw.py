@@ -120,12 +120,19 @@ async def test_raw_file_selector_reads_only_requested_file(app, client, monkeypa
     storage = app.state.entry_service.storage
     read_calls: list[tuple] = []
     orig_read = storage.read_file
+    orig_read_blob = storage.read_blob
+    target_sha = next(f["sha256"] for f in entry["files"] if f["path"] == "src/app.py")
 
     def _spy_read(entry_id, filename, path=None):
-        read_calls.append((filename, path))
+        read_calls.append(("file", filename, path))
         return orig_read(entry_id, filename, path)
 
+    def _spy_read_blob(entry_id, storage_key):
+        read_calls.append(("blob", storage_key))
+        return orig_read_blob(entry_id, storage_key)
+
     monkeypatch.setattr(storage, "read_file", _spy_read)
+    monkeypatch.setattr(storage, "read_blob", _spy_read_blob)
 
     # 1. Exact nested relative path
     resp = await client.get(
@@ -134,7 +141,8 @@ async def test_raw_file_selector_reads_only_requested_file(app, client, monkeypa
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
-    assert read_calls == [("app.py", "src/app.py")]
+    assert len(read_calls) == 1
+    assert read_calls[0][0] == "blob" and target_sha in read_calls[0][1]
     body = resp.json()
     assert body["file_count"] == len(entry["files"])
     assert body["total_size_bytes"] == expected_total_size
@@ -152,7 +160,8 @@ async def test_raw_file_selector_reads_only_requested_file(app, client, monkeypa
         headers=headers,
     )
     assert resp_base.status_code == 200, resp_base.text
-    assert read_calls == [("app.py", "src/app.py")]
+    assert len(read_calls) == 1
+    assert read_calls[0][0] == "blob" and target_sha in read_calls[0][1]
     assert len(resp_base.json()["files"]) == 1
 
     # 3. Ambiguous basename -> 400
@@ -166,13 +175,15 @@ async def test_raw_file_selector_reads_only_requested_file(app, client, monkeypa
     assert read_calls == []
 
     # 4. Full relative path resolves duplicate basename cleanly
+    dup_b_sha = next(f["sha256"] for f in entry["files"] if f["path"] == "b/dup.txt")
     resp_exact_dup = await client.get(
         f"/api/v1/entries/{slug}/raw",
         params={"file": "b/dup.txt"},
         headers=headers,
     )
     assert resp_exact_dup.status_code == 200, resp_exact_dup.text
-    assert read_calls == [("dup.txt", "b/dup.txt")]
+    assert len(read_calls) == 1
+    assert read_calls[0][0] == "blob" and dup_b_sha in read_calls[0][1]
     assert resp_exact_dup.json()["files"][0]["content"] == "second dup\n"
 
     # 5. Missing file -> 404

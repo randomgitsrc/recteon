@@ -116,6 +116,12 @@ class TestG2C4DataReliability:
             "revision_idempotency_receipts": (
                 "G16 short-lived revision idempotency receipts (mirrors upload_session_idempotency)."
             ),
+            "entry_threads": (
+                "G16 threaded review comments; covered by G16 backup/restore drill."
+            ),
+            "thread_events": (
+                "G16 threaded review comment events; covered by G16 backup/restore drill."
+            ),
         }
         covered = set(RESTORE_MERGE_COVERED_TABLES)
         excluded_map = {**RESTORE_MERGE_EXCLUDED_TABLES, **ephemeral_pending_registry}

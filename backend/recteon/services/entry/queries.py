@@ -528,26 +528,7 @@ class EntryQueryMixin:
         resolved_snapshot: Any | None = None,
     ) -> EntryResponse:
         """Build EntryResponse from Entry + File records or resolved snapshot."""
-        from recteon.services.revision_resolver import build_pinned_url
-
-        file_responses = []
-        for f in files:
-            if isinstance(f, FileResponse):
-                file_responses.append(f)
-            else:
-                file_responses.append(
-                    FileResponse(
-                        id=f.id,
-                        path=f.path,
-                        filename=f.filename,
-                        language=f.language,
-                        is_binary=f.is_binary,
-                        is_primary=f.is_primary,
-                        size=f.size,
-                        line_count=f.line_count,
-                        sha256=f.sha256,
-                    )
-                )
+        from recteon.services.revision_resolver import build_entry_response
 
         read_stats = None
         if include_read_stats:
@@ -558,50 +539,17 @@ class EntryQueryMixin:
                 tracking_service = ReadTrackingService(self.engine)
             read_stats = tracking_service.get_read_stats(entry.id)
 
-        head_v = int(getattr(entry, "head_version", 0) or 0)
-        entry_uid = getattr(entry, "entry_uid", None)
-        aud_gen = int(getattr(entry, "audience_generation", 1) or 1)
-        team_hist_start = int(getattr(entry, "team_history_start_version", 1) or 1)
-        resolved_v = resolved_snapshot.resolved_version if resolved_snapshot is not None else head_v
-        is_hist = (
-            bool(resolved_snapshot.is_historical)
-            if resolved_snapshot is not None
-            else False
-        )
-        pinned_url = (
-            resolved_snapshot.pinned_url
-            if resolved_snapshot is not None
-            else build_pinned_url(entry_uid, resolved_v)
-        )
-
-        return EntryResponse(
-            id=entry.id,
-            slug=entry.slug,
-            summary=entry.summary,
-            status=entry.status,
-            tags=entry.tags,
-            files=file_responses,
-            is_public=entry.is_public,
-            owner_id=entry.owner_id,
-            username=username,
-            team_id=entry.team_id if team_id_override is _UNSET else team_id_override,
-            team=team,
-            teams=list(teams) if teams is not None else ([team] if team is not None else []),
-            expires_at=entry.expires_at,
-            archived_at=entry.archived_at,
-            created_at=entry.created_at,
-            updated_at=entry.updated_at,
+        return build_entry_response(
+            entry,
+            files,
+            username,
             read_stats=read_stats,
             star_count=star_count,
             is_starred=is_starred,
-            countdown=build_countdown(entry, is_starred=is_starred),
-            entry_uid=entry_uid,
-            head_version=head_v,
-            resolved_version=resolved_v,
-            is_historical=is_hist,
-            audience_generation=aud_gen,
-            team_history_start_version=team_hist_start,
-            pinned_url=pinned_url,
+            team=team,
+            teams=teams,
+            team_id=entry.team_id if team_id_override is _UNSET else team_id_override,
+            resolved_snapshot=resolved_snapshot,
         )
 
     def _get_share_service(self):

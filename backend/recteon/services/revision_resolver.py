@@ -332,11 +332,26 @@ def load_revision_members(
             if b.id is not None:
                 blobs_by_id[b.id] = b
 
+    is_head = version == int(entry.head_version or 0)
+    file_ids = [rm.file_id for rm in rev_members if rm.file_id is not None] if is_head else []
+    file_paths_by_id: dict[int, str | None] = {}
+    if file_ids:
+        for fid, fpath in session.exec(select(File.id, File.path).where(File.id.in_(file_ids))).all():
+            if fid is not None:
+                file_paths_by_id[fid] = fpath
+
     resolved: list[ResolvedMember] = []
     for rm in rev_members:
         blob = blobs_by_id.get(rm.blob_id) if rm.blob_id is not None else None
         effective_id = int(rm.file_id) if rm.file_id is not None else int(rm.id or 0)
-        db_path = rm.path if "/" in rm.path else None
+        if rm.file_id is not None and rm.file_id in file_paths_by_id:
+            compat_path = file_paths_by_id[rm.file_id]
+            if compat_path == rm.path or (compat_path is None and "/" not in rm.path):
+                db_path = compat_path
+            else:
+                db_path = rm.path if "/" in rm.path else None
+        else:
+            db_path = rm.path if "/" in rm.path else None
         resolved.append(
             ResolvedMember(
                 id=effective_id,
@@ -485,3 +500,79 @@ def resolve_entry_version(
         is_share_access=(share is not None),
         shared_by=shared_by,
     )
+
+
+def build_entry_response(
+    entry: Entry,
+    files: list[File] | list[FileResponse],
+    username: str | None = None,
+    *,
+    read_stats: Any | None = None,
+    star_count: int = 0,
+    is_starred: bool = False,
+    team: TeamRef | None = None,
+    teams: list[TeamRef] | None = None,
+    team_id: int | None = None,
+    resolved_snapshot: Any | None = None,
+) -> Any:
+    """Build EntryResponse from Entry + File/FileResponse list and optional snapshot."""
+    from recteon.models import EntryResponse
+    from recteon.services.star_service import build_countdown
+
+    file_responses = [
+        f
+        if isinstance(f, FileResponse)
+        else FileResponse(
+            id=f.id,
+            path=f.path,
+            filename=f.filename,
+            language=f.language,
+            is_binary=f.is_binary,
+            is_primary=f.is_primary,
+            size=f.size,
+            line_count=f.line_count,
+            sha256=f.sha256,
+        )
+        for f in files
+    ]
+    head_v = int(getattr(entry, "head_version", 0) or 0)
+    entry_uid = getattr(entry, "entry_uid", None)
+    aud_gen = int(getattr(entry, "audience_generation", 1) or 1)
+    team_hist_start = int(getattr(entry, "team_history_start_version", 1) or 1)
+    resolved_v = resolved_snapshot.resolved_version if resolved_snapshot is not None else head_v
+    is_hist = bool(resolved_snapshot.is_historical) if resolved_snapshot is not None else False
+    pinned_url = (
+        resolved_snapshot.pinned_url
+        if resolved_snapshot is not None
+        else build_pinned_url(entry_uid, resolved_v)
+    )
+    return EntryResponse(
+        id=entry.id,
+        slug=entry.slug,
+        summary=entry.summary,
+        status=entry.status,
+        tags=entry.tags,
+        files=file_responses,
+        is_public=entry.is_public,
+        owner_id=entry.owner_id,
+        username=username,
+        team_id=team_id,
+        team=team,
+        teams=list(teams) if teams is not None else ([team] if team is not None else []),
+        expires_at=entry.expires_at,
+        archived_at=entry.archived_at,
+        created_at=entry.created_at,
+        updated_at=entry.updated_at,
+        read_stats=read_stats,
+        star_count=star_count,
+        is_starred=is_starred,
+        countdown=build_countdown(entry, is_starred=is_starred),
+        entry_uid=entry_uid,
+        head_version=head_v,
+        resolved_version=resolved_v,
+        is_historical=is_hist,
+        audience_generation=aud_gen,
+        team_history_start_version=team_hist_start,
+        pinned_url=pinned_url,
+    )
+

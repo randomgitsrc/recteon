@@ -145,7 +145,11 @@ class TestG7C1ByteExactFidelity:
             for name, (raw, _is_bin) in artifacts.items():
                 assert _sha256(zf.read(name)) == _sha256(raw), f"ZIP SHA-256 mismatch for {name}"
 
-        # 3. Missing disk file must fail loudly (HTTP 500) instead of silent skip
+        # 3. Missing disk file (both immutable blob and legacy path) must fail loudly (HTTP 500)
+        pixel_sha = _sha256(PNG_1X1_BYTES)
+        blob_matches = [p for p in test_config.data_dir.rglob(f"*{pixel_sha}*") if p.is_file()]
+        for blob_path in blob_matches:
+            blob_path.unlink()
         matches = list(test_config.data_dir.rglob("pixel.png"))
         assert len(matches) == 1
         matches[0].unlink()
