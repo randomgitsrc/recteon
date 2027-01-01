@@ -67,7 +67,7 @@ tasks:
   - id: T102
     milestone: G16
     title: "Phase B1: Unified version resolver, POST/GET revisions REST API, conflict contracts (428/409/412), pinned links & shares"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/services/revision_resolver.py
