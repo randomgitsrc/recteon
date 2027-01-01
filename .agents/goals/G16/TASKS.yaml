@@ -175,7 +175,7 @@ tasks:
   - id: T107
     milestone: G16
     title: "Phase D1: Candidate Acceptance Matrix (Scenarios 01-10) & backup/restore/migration drills"
-    status: IN_REVIEW
+    status: TODO
     write_scope:
       - backend/tests/test_g16_acceptance_matrix.py
     bdd_criteria:
@@ -183,7 +183,7 @@ tasks:
       - "Re-entrant migration, backup/restore checksum parity, quota enforcement, and orphan cleanup drills pass"
     depends_on: [T104, T106]
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: .tmp/venv/bin/pytest backend/tests/test_g16_acceptance_matrix.py -q && .tmp/venv/bin/ruff check backend/tests/test_g16_acceptance_matrix.py
   - id: T108
     milestone: G16
