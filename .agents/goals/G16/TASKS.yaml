@@ -35,7 +35,7 @@ tasks:
   - id: T101
     milestone: G16
     title: "Phase A (Alpha): Write-safety failure regressions, revision/blob schema & migration, and single atomic revision commit service"
-    status: TODO
+    status: IN_REVIEW
     write_scope:
       - backend/recteon/models.py
       - backend/recteon/database.py
