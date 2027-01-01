@@ -155,7 +155,7 @@ tasks:
   - id: T106
     milestone: G16
     title: "Phase C3: Web UI thread sidebar/mobile sheet, text line & image rect annotation, and private screenshot observation flow"
-    status: IN_REVIEW
+    status: DONE
     write_scope:
       - frontend/src/api
       - frontend/src/types
