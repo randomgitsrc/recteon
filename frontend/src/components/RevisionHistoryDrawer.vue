@@ -211,7 +211,7 @@ async function loadHistory(): Promise<void> {
 
 watch(() => props.open, (isOpen) => {
   if (isOpen) loadHistory()
-})
+}, { immediate: true })
 
 async function copyPinnedLink(rev: RevisionSummary): Promise<void> {
   const uid = rev.entry_uid ?? props.entryUid

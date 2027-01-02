@@ -243,6 +243,16 @@ def _resolve_entry_snapshot(
                 and cand_share.pinned_version < int(entry.head_version or 0)
             ):
                 pinned_public_share = cand_share
+        elif entry.is_public and current_user_id is None and version is None:
+            cookie_val = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
+            if cookie_val:
+                cand_share = share_service.verify_share_cookie(entry.id, cookie_val)
+                if (
+                    cand_share is not None
+                    and cand_share.pinned_version is not None
+                    and cand_share.pinned_version < int(entry.head_version or 0)
+                ):
+                    pinned_public_share = cand_share
 
         if decision.allow and pinned_public_share is None:
             try:

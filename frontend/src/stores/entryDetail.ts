@@ -11,7 +11,14 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
   const wrapEnabled = ref(false)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  const activeShareToken = ref<string | null>(null)
   const loadGuard = createLoadGuard()
+
+  function fetchContent(slug: string, fileId: number, entry: Entry | null, explicitVersion?: number, explicitShare?: string) {
+    const v = explicitVersion ?? (entry?.is_historical ? entry.resolved_version : undefined)
+    const s = explicitShare ?? activeShareToken.value ?? undefined
+    return (v != null || s) ? api.getFileContent(slug, fileId, { version: v ?? undefined, shareToken: s }) : api.getFileContent(slug, fileId)
+  }
 
   const isMultiFile = computed(() => (currentEntry.value?.files.length ?? 0) > 1)
   const canWrap = computed(() => {
@@ -25,6 +32,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
   async function loadEntry(slug: string, fileId?: number, shareToken?: string, version?: number): Promise<void> {
     const seq = loadGuard.next()
     const isStale = () => !loadGuard.isCurrent(seq)
+    activeShareToken.value = shareToken ?? null
     loading.value = true
     error.value = null
     try {
@@ -38,9 +46,8 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
       activeFile.value = targetFile
       fileContent.value = content ?? ''
       if (targetFile && needFetchTarget) {
-        const body = await api.getFileContent(slug, targetFile.id)
-        if (isStale()) return
-        fileContent.value = body
+        const body = await fetchContent(slug, targetFile.id, entry, version, shareToken)
+        if (!isStale()) fileContent.value = body
       }
     } catch (err: any) {
       if (isStale()) return
@@ -56,6 +63,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
   async function loadPinnedRevision(entryUid: string, version: number, fileId?: number, shareToken?: string): Promise<void> {
     const seq = loadGuard.next()
     const isStale = () => !loadGuard.isCurrent(seq)
+    activeShareToken.value = shareToken ?? null
     loading.value = true; error.value = null
     try {
       const entry = await api.resolvePinnedRevision(entryUid, version, shareToken ? { shareToken } : undefined)
@@ -63,7 +71,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
       const { targetFile, content, needFetchTarget } = resolveLoadTarget(entry, fileId, null)
       currentEntry.value = entry; activeFile.value = targetFile; fileContent.value = content ?? ''
       if (targetFile && needFetchTarget) {
-        const body = await api.getFileContent(entry.slug, targetFile.id)
+        const body = await fetchContent(entry.slug, targetFile.id, entry, version, shareToken)
         if (!isStale()) fileContent.value = body
       }
     } catch (err: any) {
@@ -80,7 +88,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     fileContent.value = ''
     if (file.isBinary || !currentEntry.value) return
     try {
-      const content = await api.getFileContent(currentEntry.value.slug, file.id)
+      const content = await fetchContent(currentEntry.value.slug, file.id, currentEntry.value)
       if (loadGuard.isCurrent(seq)) fileContent.value = content
     } catch (err) {
       if (loadGuard.isCurrent(seq)) error.value = err instanceof Error ? err.message : 'Failed to load file content'
@@ -102,7 +110,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     if (!changed && fileContent.value) return
     fileContent.value = ''
     try {
-      const content = await api.getFileContent(updatedEntry.slug, targetFile.id)
+      const content = await fetchContent(updatedEntry.slug, targetFile.id, updatedEntry)
       if (loadGuard.isCurrent(seq)) fileContent.value = content
     } catch (err) {
       if (loadGuard.isCurrent(seq)) error.value = err instanceof Error ? err.message : 'Failed to load file content'
@@ -111,11 +119,8 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
 
   const toggleWrap = (): void => { wrapEnabled.value = !wrapEnabled.value }
   function clearEntry(): void {
-    currentEntry.value = null
-    activeFile.value = null
-    fileContent.value = ''
-    wrapEnabled.value = false
-    error.value = null
+    currentEntry.value = null; activeFile.value = null; fileContent.value = ''
+    wrapEnabled.value = false; activeShareToken.value = null; error.value = null
   }
   function syncVisibility(
     slug: string,
@@ -124,9 +129,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     if (currentEntry.value?.slug !== slug) return
     currentEntry.value = {
       ...currentEntry.value,
-      isPublic: patch.isPublic,
-      teamId: patch.teamId,
-      team: patch.team,
+      isPublic: patch.isPublic, teamId: patch.teamId, team: patch.team,
       teams: patch.teams ?? (patch.team ? [patch.team] : []),
     }
   }
@@ -134,9 +137,7 @@ export const useEntryDetailStore = defineStore('entryDetail', () => {
     if (!currentEntry.value) return
     currentEntry.value = { ...currentEntry.value, starCount: data.starCount, isStarred: data.isStarred }
   }
-  const clearIfSlug = (slug: string): void => {
-    if (currentEntry.value?.slug === slug) clearEntry()
-  }
+  const clearIfSlug = (slug: string): void => { if (currentEntry.value?.slug === slug) clearEntry() }
 
   return {
     currentEntry, activeFile, fileContent, wrapEnabled, loading, error,

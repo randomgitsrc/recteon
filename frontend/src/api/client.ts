@@ -582,18 +582,32 @@ class RecteonAPI {
     }
   }
 
-  async getFileContent(slug: string, fileId: number): Promise<string> {
+  async getFileContent(
+    slug: string,
+    fileId: number,
+    options?: { version?: number | null; shareToken?: string | null },
+  ): Promise<string> {
+    const params: Record<string, string | number> = {}
+    if (options?.version != null) params.v = options.version
+    if (options?.shareToken) params.share = options.shareToken
     const response = await this.client.get<string>(
       `/entries/${slug}/files/${fileId}/content`,
-      { responseType: 'text' }
+      { responseType: 'text', ...(Object.keys(params).length ? { params } : {}) }
     )
     return response.data
   }
 
-  async getFileAsBase64(slug: string, fileId: number): Promise<string> {
+  async getFileAsBase64(
+    slug: string,
+    fileId: number,
+    options?: { version?: number | null; shareToken?: string | null },
+  ): Promise<string> {
+    const params: Record<string, string | number> = {}
+    if (options?.version != null) params.v = options.version
+    if (options?.shareToken) params.share = options.shareToken
     const response = await this.client.get(
       `/entries/${slug}/files/${fileId}/content`,
-      { responseType: 'arraybuffer' }
+      { responseType: 'arraybuffer', ...(Object.keys(params).length ? { params } : {}) }
     )
     const bytes = new Uint8Array(response.data)
     let binary = ''
