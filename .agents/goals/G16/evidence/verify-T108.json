@@ -5,15 +5,15 @@
   "task_id": "T108",
   "verify_cmd": "python3 scripts/sync_versions.py --check && python3 .agents/scripts/hygiene_check.py && .tmp/venv/bin/ruff check backend && .tmp/venv/bin/pytest backend/tests -q",
   "exit_code": 0,
-  "head_sha": "2b720cd8a7aac663178420033d4c0e332d477ca9",
-  "product_tree_digest": "6d8c417c1ba80f4abd84fbbd834ef346f2fdbf1149b359b6df0ad5f0ab68719a",
-  "env_fingerprint": "d10e1b7898a5f8f997e26146c881ab39d5036f66344e99c9a21735e068530e3a",
-  "executed_at": "2027-01-02T06:17:11Z",
+  "head_sha": "18d32344292dc17869544bb121ca13ebf286f00b",
+  "product_tree_digest": "c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4",
+  "env_fingerprint": "543c177bc48f0e5f94fb4d5d8621698b27481e8f52a8783450f3ed2dbe658de2",
+  "executed_at": "2027-01-02T07:56:45Z",
   "owner": "",
   "fencing_token": 260,
-  "output_sha256": "c2dbbe70673633014515d4afd2d0fb2ecb1ad6cce26af17cf19493052f526298",
+  "output_sha256": "bc079f8a6f363d9b6a393ec16fc5a8e58c69b5214e8f1fc74a8c754034beee24",
   "output_truncated": true,
-  "stdout_tail": "............................... [ 65%]\n........................................................................ [ 70%]\n........................................................................ [ 74%]\n.....................s.................................................. [ 79%]\n........................................................................ [ 83%]\n........................................................................ [ 87%]\n..............s......................................................... [ 92%]\n........................................................................ [ 96%]\n.....................................................                    [100%]\n=============================== warnings summary ===============================\n.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\ntests/test_auth.py: 7 warnings\ntests/test_tpv0107_credential.py: 1 warning\ntests/test_tpv0107_csrf.py: 8 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/httpx/_client.py:1768: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\ntests/test_tpv0107_csrf.py: 13 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/httpx/_client.py:1859: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
+  "stdout_tail": "............................... [ 65%]\n........................................................................ [ 70%]\n........................................................................ [ 74%]\n.....................s.................................................. [ 79%]\n........................................................................ [ 83%]\n........................................................................ [ 87%]\n..............s................s........................................ [ 92%]\n........................................................................ [ 96%]\n.....................................................                    [100%]\n=============================== warnings summary ===============================\n.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\ntests/test_auth.py: 7 warnings\ntests/test_tpv0107_credential.py: 1 warning\ntests/test_tpv0107_csrf.py: 8 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/httpx/_client.py:1768: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\ntests/test_tpv0107_csrf.py: 13 warnings\n  /working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/httpx/_client.py:1859: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n    return await self.request(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n",
   "stderr_tail": "",
   "warnings_detected": [
     "/working_dir/c_83e260a443a57f97/recteon/.tmp/venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `h",
@@ -26,5 +26,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "f0c8fc5308c71e2a1c5a104f13e380698ae4b826e32a0c95c92eb09b7723987c"
+  "receipt_sha256": "9067b0990d887a2c91c87086471851168bd3710efa4084c6caf6815f6609bbc8"
 }
