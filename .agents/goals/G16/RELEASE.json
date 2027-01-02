@@ -2,7 +2,7 @@
   "schema_version": 1,
   "goal_id": "G16",
   "verdict": "PASS",
-  "candidate": "18d32344292dc17869544bb121ca13ebf286f00b",
+  "candidate": "6ce52b257413685ebe9d4a1a1de12ebbd8ae1317",
   "verified_by": "acceptor-t999",
   "results": {
     "G16-C1": {
@@ -11,11 +11,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": ".tmp/venv/bin/pytest backend/tests/test_g16_write_safety_and_revisions.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_service.py backend/tests/test_g16_write_safety_and_revisions.py",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): RevisionService atomic commit kernel routes all write paths with entry-scoped immutable blobs under data_dir/.blobs/<entry_id>, durable pre-commit staging, short BEGIN IMMEDIATE transactions, retained unique-blob quota, idempotent receipts, re-entrant v1 migration, and zero data loss on fault-injected disk/DB/oversize failures. 11/11 tests and ruff check passed.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): RevisionService atomic commit kernel routes all write paths with entry-scoped immutable blobs under data_dir/.blobs/<entry_id>, durable pre-commit staging, short BEGIN IMMEDIATE transactions, retained unique-blob quota, idempotent receipts, re-entrant v1 migration, and zero data loss on fault-injected disk/DB/oversize failures. 11/11 tests and ruff check passed.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T101.json",
-      "sha256": "00c782056c6290a227f7320a0b202a1b51c92ccc796df0f4e6afab840294b239"
+      "sha256": "9d563a2540cb5650b816114b0c77e41b93dc05d435b5745c02974470ac41f525"
     },
     "G16-C2": {
       "execution": "OBSERVED",
@@ -23,11 +23,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": ".tmp/venv/bin/pytest backend/tests/test_g16_revision_api_and_resolver.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_resolver.py backend/recteon/api/revisions.py backend/tests/test_g16_revision_api_and_resolver.py",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): unified revision_resolver serves GET entry, /raw, file content/download/render/report, ZIP, version-locked download sessions, pinned vs legacy shares, and /r/{entry_uid}/{n}; POST/GET /api/v1/entries/{slug}/revisions enforce 428/409/412 conflict contracts, metadata-only PATCH separation, audience_generation tracking, and head File.path compatibility. 5/5 tests and ruff check passed.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): unified revision_resolver serves GET entry, /raw, file content/download/render/report, ZIP, version-locked download sessions, pinned vs legacy shares, and /r/{entry_uid}/{n}; POST/GET /api/v1/entries/{slug}/revisions enforce 428/409/412 conflict contracts, metadata-only PATCH separation, audience_generation tracking, and head File.path compatibility. 5/5 tests and ruff check passed.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T102.json",
-      "sha256": "844b1c504cf0527dd27d305154b999d9d98d1f9030618f9a96794d5a6e24f76d"
+      "sha256": "1f215e75987923ed9192bc0043cad4c358a97ba964ac0108d9550a81e5f170e2"
     },
     "G16-C3": {
       "execution": "OBSERVED",
@@ -35,11 +35,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": ".tmp/venv/bin/pytest backend/tests/test_g16_threads_and_anchors.py -q && .tmp/venv/bin/ruff check backend/recteon/services/thread_service.py backend/recteon/api/threads.py backend/tests/test_g16_threads_and_anchors.py",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): explicit read+comment scope in API keys/OAuth without granting write; entry/file/1-indexed UTF-8 line-range/EXIF-corrected normalized image_rect anchors; audience_generation isolation; cursor pagination bound to g<gen>:e<id> returning 409 CURSOR_EXPIRED while retaining resolve/reopen transitions; generation+actor-scoped idempotency; hardened validate_attachment_ref allowlist and HTML-escaped body_safe. 10/10 tests and ruff check passed.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): explicit read+comment scope in API keys/OAuth without granting write; entry/file/1-indexed UTF-8 line-range/EXIF-corrected normalized image_rect anchors; audience_generation isolation; cursor pagination bound to g<gen>:e<id> returning 409 CURSOR_EXPIRED while retaining resolve/reopen transitions; generation+actor-scoped idempotency; hardened validate_attachment_ref allowlist and HTML-escaped body_safe. 10/10 tests and ruff check passed.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T103.json",
-      "sha256": "30f40f79ef8cc43f8ae0cf6f124b7518f7fd70d584c27b01f629e63027064eca"
+      "sha256": "23d4d44bfdbba689a2593c7cb036ba21b9362c33c06f127b561af6ed1b202011"
     },
     "G16-C4": {
       "execution": "OBSERVED",
@@ -47,11 +47,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix packages/mcp-server test",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): MCP server build (tsc) and vitest (39/40 files passed, 1 skipped; 436/442 tests passed, 6 skipped) passed covering versioned get_entry, update_entry (named-part multipart file_N, restore_from_version, 428/409/412 conflict errors, remote safety boundary), list_threads, post_feedback, and default OAuth PRM scopes including 'comment'.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): MCP server build (tsc) and vitest (39/40 files passed, 1 skipped; 436/442 tests passed, 6 skipped) passed covering versioned get_entry, update_entry (named-part multipart file_N, restore_from_version, 428/409/412 conflict errors, remote safety boundary), list_threads, post_feedback, and default OAuth PRM scopes including 'comment'.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T104.json",
-      "sha256": "dfd93899b32332ff83f5e9fee600215cd5e5fa84886ef7f8af0ba6195aae7498"
+      "sha256": "8056e13686c635c654cbaa4262cfb6d4a7455be71ba0d123b29a7b287763ec15"
     },
     "G16-C5": {
       "execution": "OBSERVED",
@@ -59,11 +59,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend run build && PATH=/home/spark/.local/node22/bin:$PATH npm --prefix frontend test -- --run",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): frontend vue-tsc, vite build, bundle budget ([bundle-budget] OK), and full vitest suite (146/146 test files passed, 1662 passed, 4 skipped) passed covering non-redirecting /r/:entryUid/:version route, historical banner, VersionBar, RevisionHistoryDrawer, PublishRevisionDialog, ThreadSidebar, ThreadComposer, and ImageRectAnnotator.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): frontend vue-tsc, vite build, bundle budget ([bundle-budget] OK), and full vitest suite (146/146 test files passed, 1662 passed, 4 skipped) passed covering non-redirecting /r/:entryUid/:version route, historical banner, VersionBar, RevisionHistoryDrawer, PublishRevisionDialog, ThreadSidebar, ThreadComposer, and ImageRectAnnotator; plus 5/5 real Chromium Playwright E2E tests in frontend/e2e/g16-revisions-and-threads.spec.ts (pinned v1 share isolation, owner /r/:uid/1 + first-open RevisionHistoryDrawer + ImageRectAnnotator, bidirectional Viewer <-> Threads code line-range & image_rect focus loop, historical ShareDialog pinned v1 creation, and ApiKeySettingsTab read_comment backend enforcement) passed.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T106.json",
-      "sha256": "d4ddf8d476fd766d435c19ba66f6f57e80e32bddd0e6b4adf9fbe71288d28d4e"
+      "sha256": "cf918fac0f36913eb9ad9a6f41ca9a5ca94d17125b613181745e041342b8bab7"
     },
     "G16-C6": {
       "execution": "OBSERVED",
@@ -71,11 +71,11 @@
       "verdict": "PASS",
       "environment": "TARGET",
       "entrypoint": "python3 scripts/sync_versions.py --check && python3 .agents/scripts/hygiene_check.py && .tmp/venv/bin/ruff check backend && .tmp/venv/bin/pytest backend/tests -q",
-      "observation": "Verified on candidate 18d32344292dc17869544bb121ca13ebf286f00b (product_tree_digest c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4): sync_versions.py --check (recteon 0.1.20-alpha.1 / mcp_server 0.1.12-alpha.1), hygiene_check.py (130 md files, 0 broken links), ruff check backend, and full backend pytest suite (including test_g16_acceptance_matrix.py covering Scenarios 01-10, real staging checks, cleanup_staged_blobs orphan drill, re-entrant v1 migration, unique-blob quota, and backup/restore checksum parity) all exited 0.",
+      "observation": "Verified on candidate 6ce52b257413685ebe9d4a1a1de12ebbd8ae1317 (product_tree_digest a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9): sync_versions.py --check (recteon 0.1.20-alpha.1 / mcp_server 0.1.12-alpha.1), hygiene_check.py (130 md files, 0 broken links), ruff check backend, and full backend pytest suite (including test_g16_acceptance_matrix.py covering Scenarios 01-10, real staging checks, cleanup_staged_blobs orphan drill, re-entrant v1 migration, unique-blob quota, and backup/restore checksum parity) all exited 0.",
       "producer": "acceptor-t999",
       "verifier": "acceptor-t999",
       "artifact": ".agents/goals/G16/evidence/verify-T108.json",
-      "sha256": "0bcbb5fcf2055c45a097cf38fba44abd7ec8b36a55662741dc2ff6ee75fbc491"
+      "sha256": "fccd4e06f19efe820c1247c797ec7c420427ddb2514ad720ec166733fff49767"
     }
   }
 }

@@ -5,10 +5,10 @@
   "task_id": "T108",
   "verify_cmd": "python3 scripts/sync_versions.py --check && python3 .agents/scripts/hygiene_check.py && .tmp/venv/bin/ruff check backend && .tmp/venv/bin/pytest backend/tests -q",
   "exit_code": 0,
-  "head_sha": "18d32344292dc17869544bb121ca13ebf286f00b",
-  "product_tree_digest": "c9f7eff9e4c9275334c71fb5195c6a7003e479696f8c1491e37e0e1bd3af6ba4",
+  "head_sha": "6ce52b257413685ebe9d4a1a1de12ebbd8ae1317",
+  "product_tree_digest": "a4c24b405e471be30399d439913f5d9f5b415e1133df911cda2ff4644c96e5a9",
   "env_fingerprint": "543c177bc48f0e5f94fb4d5d8621698b27481e8f52a8783450f3ed2dbe658de2",
-  "executed_at": "2027-01-02T07:56:45Z",
+  "executed_at": "2027-01-02T10:27:13Z",
   "owner": "",
   "fencing_token": 260,
   "output_sha256": "bc079f8a6f363d9b6a393ec16fc5a8e58c69b5214e8f1fc74a8c754034beee24",
@@ -26,5 +26,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "9067b0990d887a2c91c87086471851168bd3710efa4084c6caf6815f6609bbc8"
+  "receipt_sha256": "a056ca2f9109b55da5b8509fdf98c48350157a3868de27ed57cdac0f6806bd6e"
 }
