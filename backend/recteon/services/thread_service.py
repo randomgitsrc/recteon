@@ -31,6 +31,7 @@ from recteon.models import Entry, EntryThread, ThreadEvent, User
 from recteon.security.credential import Credential
 from recteon.services.revision_resolver import (
     ResolvedMember,
+    is_version_authorized,
     load_revision_members,
     read_member_bytes,
 )
@@ -569,6 +570,7 @@ class ThreadService:
         *,
         credential: Credential | None,
         current_user_id: int | None,
+        access_role: str | None = None,
         target_version: int | None,
         anchor_type: str,
         file_path: str | None,
@@ -587,6 +589,19 @@ class ThreadService:
         eff_version = int(target_version) if target_version is not None else max(head_v, 1)
         if eff_version < 1 or (head_v > 0 and eff_version > head_v):
             raise NotFoundError(f"Revision v{eff_version} not found for entry: {entry.slug}")
+        if access_role is not None and not is_version_authorized(entry, eff_version, access_role):
+            raise NotFoundError(f"Revision v{eff_version} not found for entry: {entry.slug}")
+        if referenced_version is not None:
+            if referenced_version < 1 or (head_v > 0 and referenced_version > head_v):
+                raise NotFoundError(
+                    f"Revision v{referenced_version} not found for entry: {entry.slug}"
+                )
+            if access_role is not None and not is_version_authorized(
+                entry, referenced_version, access_role
+            ):
+                raise NotFoundError(
+                    f"Revision v{referenced_version} not found for entry: {entry.slug}"
+                )
 
         clean_body, safe_body = sanitize_untrusted_text(body, allow_empty=False)
         clean_att = validate_attachment_ref(attachment_ref)
@@ -726,6 +741,7 @@ class ThreadService:
         *,
         credential: Credential | None,
         current_user_id: int | None,
+        access_role: str | None = None,
         event_type: str,
         body: str = "",
         referenced_version: int | None = None,
@@ -749,6 +765,18 @@ class ThreadService:
         ).first()
         if thread is None:
             raise NotFoundError(f"Thread not found: {thread_id}")
+        head_v = int(entry.head_version or 0)
+        if referenced_version is not None:
+            if referenced_version < 1 or (head_v > 0 and referenced_version > head_v):
+                raise NotFoundError(
+                    f"Revision v{referenced_version} not found for entry: {entry.slug}"
+                )
+            if access_role is not None and not is_version_authorized(
+                entry, referenced_version, access_role
+            ):
+                raise NotFoundError(
+                    f"Revision v{referenced_version} not found for entry: {entry.slug}"
+                )
 
         allow_empty = event_type in ("resolve", "reopen")
         clean_body, safe_body = sanitize_untrusted_text(body or "", allow_empty=allow_empty)

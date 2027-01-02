@@ -90,7 +90,7 @@
           v-if="hasAttachmentRef"
           class="link-only-badge"
           data-testid="composer-link-only-badge"
-        >仅引用</span>
+        >{{ isUploadedPrivateScreenshot ? '私有截图引用' : '仅引用' }}</span>
       </div>
       <input
         id="thread-attachment-ref"
@@ -118,7 +118,7 @@
         @drop.prevent="handleDrop"
       >
         <label class="screenshot-upload-label">
-          <span>粘贴、拖入或选择截图（私有发布后可圈选标注）</span>
+          <span>粘贴、拖入或选择截图（私有发布为独立批注附图引用）</span>
           <input
             type="file"
             accept="image/*"
@@ -192,11 +192,13 @@ const props = withDefaults(defineProps<{
   filePaths?: string[]
   defaultFilePath?: string | null
   imageUrl?: string | null
+  fileImageUrls?: Record<string, string>
   submitting?: boolean
 }>(), {
   filePaths: () => [],
   defaultFilePath: null,
   imageUrl: null,
+  fileImageUrls: () => ({}),
   submitting: false,
 })
 
@@ -249,8 +251,22 @@ watch(() => props.defaultFilePath, (val) => {
   if (val && !filePath.value) filePath.value = val
 })
 
+const IMAGE_RECT_EXT_RE = /\.(png|jpe?g)$/i
+const uploadedPrivateScreenshotRef = ref<string | null>(null)
 const hasAttachmentRef = computed(() => attachmentRef.value.trim().length > 0)
-const effectiveImageUrl = computed(() => capturedImagePreviewUrl.value || props.imageUrl)
+const isUploadedPrivateScreenshot = computed(
+  () => Boolean(uploadedPrivateScreenshotRef.value && attachmentRef.value.trim() === uploadedPrivateScreenshotRef.value),
+)
+const effectiveImageUrl = computed(() => {
+  const target = filePath.value.trim()
+  if (target && props.fileImageUrls && props.fileImageUrls[target]) {
+    return props.fileImageUrls[target]
+  }
+  if (!target || target === (props.defaultFilePath ?? '').trim()) {
+    return props.imageUrl
+  }
+  return null
+})
 const showNonRedactionNotice = computed(
   () => hasAttachmentRef.value || Boolean(capturedImageFile.value) || anchorType.value === 'image_rect',
 )
@@ -358,13 +374,11 @@ async function publishScreenshotPrivately(): Promise<void> {
       screenshotError.value = '上传响应缺少条目标识'
       return
     }
-    attachmentRef.value = firstFileId
+    const privateUrl = firstFileId
       ? `/api/v1/entries/${slug}/files/${firstFileId}/content`
       : `/${slug}`
-    anchorType.value = 'image_rect'
-    if (!filePath.value.trim() && props.defaultFilePath) {
-      filePath.value = props.defaultFilePath
-    }
+    attachmentRef.value = privateUrl
+    uploadedPrivateScreenshotRef.value = privateUrl
   } catch {
     screenshotError.value = '私有截图上传失败，当前无可用字节通道；可改为粘贴仅引用链接'
   } finally {
@@ -436,6 +450,11 @@ function submit(): void {
     if (quote.value.trim()) anchor.quote = quote.value.trim()
     payload.anchor = anchor
   } else if (anchorType.value === 'image_rect') {
+    const targetPath = filePath.value.trim()
+    if (!IMAGE_RECT_EXT_RE.test(targetPath)) {
+      validationError.value = '图片区域批注 (image_rect) 必须指向当前条目中的 PNG 或 JPEG 图片文件'
+      return
+    }
     const { x, y, w, h } = imageRect.value
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.000001 || y + h > 1.000001) {
       validationError.value = '图片区域坐标须在归一化范围 [0, 1] 内'

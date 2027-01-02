@@ -452,10 +452,16 @@ async def test_append_preserves_existing_share_link(tmp_path: Path):
         )
         assert append_resp.status_code == 200
 
+        # G16: newly created share links pin to head_version (v1) by default and remain valid after append
         shared_view = await client.get(f"/api/v1/entries/{slug}", params={"share": token})
         assert shared_view.status_code == 200
         names = {f["filename"] for f in shared_view.json()["files"]}
-        assert names == {"orig.txt", "extra.png"}
+        assert names == {"orig.txt"}
+        assert shared_view.json()["resolved_version"] == 1
+        client.cookies.clear()
+        owner_view = await client.get(f"/api/v1/entries/{slug}", headers=owner_headers)
+        assert owner_view.status_code == 200
+        assert {f["filename"] for f in owner_view.json()["files"]} == {"orig.txt", "extra.png"}
 
 
 @pytest.mark.asyncio

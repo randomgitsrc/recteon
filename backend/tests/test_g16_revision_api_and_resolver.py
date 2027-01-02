@@ -416,10 +416,12 @@ def test_pinned_vs_legacy_shares_and_version_locked_download_sessions(tmp_path: 
         assert s_default.json()["pinned_version"] == 1
         # Simulate a legacy dynamic share (pinned_version=None) directly in DB
         dyn_token = parse_qs(urlparse(s_default.json()["share_url"]).query)["share"][0]
-        from sqlmodel import Session as _S, select as _sel
-        from recteon.models import EntryShare as _ES
-        with _S(app.state.engine) as _sess:
-            _sh = _sess.exec(_sel(_ES).where(_ES.id == s_default.json()["id"])).first()
+        from sqlmodel import Session, select
+
+        from recteon.models import EntryShare
+
+        with Session(app.state.engine) as _sess:
+            _sh = _sess.exec(select(EntryShare).where(EntryShare.id == s_default.json()["id"])).first()
             assert _sh is not None
             _sh.pinned_version = None
             _sess.add(_sh)

@@ -129,7 +129,9 @@ def _check_share_cookie(
         if not entry:
             return None
 
-        if entry.is_public:
+        if entry.is_public and (
+            version is None or version >= int(entry.head_version or 0)
+        ):
             return None
 
         cookie_name = f"{SHARE_COOKIE_PREFIX}{slug}"
@@ -155,6 +157,12 @@ def _check_share_cookie(
 
         share = share_service.verify_share_cookie(entry.id, cookie_value)
         if not share:
+            return None
+        if entry.is_public and (
+            share.pinned_version is None
+            or share.pinned_version >= int(entry.head_version or 0)
+            or (version is not None and share.pinned_version != version)
+        ):
             return None
 
         adapter = EntryShareAdapter(share)
@@ -775,7 +783,7 @@ async def get_entry(
 
                 pinned_public_share = None
                 if entry.is_public and share:
-                    cand_share = share_service.verify_share_token(entry.id, share)
+                    cand_share = share_service.peek_share_token(entry.id, share)
                     if (
                         cand_share is not None
                         and cand_share.pinned_version is not None
@@ -1572,6 +1580,16 @@ async def download_entry_files(
                 )
 
         try:
+            if share:
+                _dl_entry = service.get_entry_by_slug(slug)
+                if _dl_entry is not None and _dl_entry.is_public:
+                    _cand = request.app.state.share_service.peek_share_token(_dl_entry.id, share)
+                    if (
+                        _cand is not None
+                        and _cand.pinned_version is not None
+                        and _cand.pinned_version < int(_dl_entry.head_version or 0)
+                    ):
+                        raise NotFoundError(f"Entry not found: {slug}")
             service.get_entry(
                 slug,
                 current_user_id=current_user_id,

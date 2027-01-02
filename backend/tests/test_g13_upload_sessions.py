@@ -232,10 +232,11 @@ async def test_upload_session_roundtrip_binaries_unicode_subdirs_and_preserves_p
                 assert dl.content == raw_bytes
                 assert _sha256(dl.content) == _sha256(raw_bytes)
 
-            # Share link still valid and exposes appended files
+            # G16: pre-existing share link pins to v1 by default and remains valid after upload session
             shared = await client.get(f"/api/v1/entries/{slug}", params={"share": share_token})
             assert shared.status_code == 200
-            assert len(shared.json()["files"]) == 8
+            assert len(shared.json()["files"]) == 1
+            assert shared.json()["resolved_version"] == 1
 
             # Audit provenance recorded properly and zero plaintext token in DB or logs
             with Session(app.state.engine) as session:

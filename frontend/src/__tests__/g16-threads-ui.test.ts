@@ -369,4 +369,49 @@ describe('G16 Threads & Collaboration UI (T106)', () => {
     expect(wrapper.get('[data-testid="cursor-expired-banner"]').text()).toContain('重新同步')
     expect(wrapper.find('[data-testid="thread-card-31"]').exists()).toBe(true)
   })
+
+  it('decouples private screenshot attachment from entry image_rect anchor and validates image file target', async () => {
+    vi.spyOn(api, 'listThreads').mockResolvedValue(makeListResponse([]))
+    const createSpy = vi
+      .spyOn(api, 'createThread')
+      .mockResolvedValue(makeMutationResponse(makeThread(), makeEvent()))
+
+    const wrapper = mount(ThreadSidebar, {
+      props: {
+        open: true,
+        slug: 'demo-entry',
+        headVersion: 2,
+        resolvedVersion: 2,
+        filePaths: ['README.md', 'screen.png'],
+        activeFilePath: 'README.md',
+        fileImageUrls: { 'screen.png': '/api/v1/entries/demo-entry/files/99/content?v=2' },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="new-thread-btn"]').trigger('click')
+    await wrapper.get('[data-testid="anchor-type-select"]').setValue('image_rect')
+    await wrapper.get('[data-testid="anchor-file-path"]').setValue('README.md')
+    await wrapper.get('[data-testid="thread-body-input"]').setValue('Invalid rect on markdown')
+    await wrapper.get('[data-testid="thread-composer"]').trigger('submit')
+    await flushPromises()
+
+    expect(createSpy).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="composer-error"]').text()).toContain('PNG')
+
+    // Selecting actual PNG file resolves its image URL and succeeds
+    await wrapper.get('[data-testid="anchor-file-path"]').setValue('screen.png')
+    await flushPromises()
+    expect(wrapper.find('img').attributes('src')).toBe('/api/v1/entries/demo-entry/files/99/content?v=2')
+
+    await wrapper.get('[data-testid="thread-body-input"]').setValue('Valid rect on screen.png')
+    await wrapper.get('[data-testid="thread-composer"]').trigger('submit')
+    await flushPromises()
+
+    expect(createSpy).toHaveBeenCalledTimes(1)
+    expect(createSpy.mock.calls[0][1]).toMatchObject({
+      anchor_type: 'image_rect',
+      file_path: 'screen.png',
+    })
+  })
 })

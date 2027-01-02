@@ -302,6 +302,30 @@ class ShareService:
             session.commit()
             return len(shares_to_revoke)
 
+    def peek_share_token(
+        self,
+        entry_id: int,
+        token: str,
+    ) -> EntryShare | None:
+        """Validate a share token without incrementing view_count."""
+        computed_hash = hashlib.sha256(token.encode()).hexdigest()
+
+        with Session(self.engine) as session:
+            share = session.exec(
+                select(EntryShare).where(
+                    EntryShare.token_hash == computed_hash,
+                    EntryShare.revoked_at.is_(None),
+                )
+            ).first()
+
+            if not share or share.entry_id != entry_id:
+                return None
+
+            if GrantLifecycle.check(EntryShareAdapter(share)) != GrantState.ACTIVE:
+                return None
+
+            return share
+
     def verify_share_token(
         self,
         entry_id: int,

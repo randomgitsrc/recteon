@@ -7,7 +7,6 @@ import base64
 import hashlib
 import io
 import json
-import shutil
 import sqlite3
 import struct
 import zipfile
@@ -469,9 +468,9 @@ def test_scenario_04_05_06_restore_shares_and_download_sessions(tmp_path: Path):
         # R03: new shares default to current head_version
         assert s_legacy.json()["pinned_version"] == 1
         # Convert to legacy dynamic share row (pinned_version=None) for backward-compat test
-        from recteon.models import EntryShare as _ES
+        from recteon.models import EntryShare
         with Session(app.state.engine) as _sess:
-            _sh = _sess.exec(select(_ES).where(_ES.id == s_legacy.json()["id"])).first()
+            _sh = _sess.exec(select(EntryShare).where(EntryShare.id == s_legacy.json()["id"])).first()
             assert _sh is not None
             _sh.pinned_version = None
             _sess.add(_sh)

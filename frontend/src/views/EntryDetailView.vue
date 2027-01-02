@@ -83,7 +83,7 @@
       :show-confirm-delete="actions.showConfirmDelete.value" :delete-message="deleteMessage"
       :show-expires-in-dialog="actions.showExpiresInDialog.value" :show-login="showLogin"
       :show-add-files-dialog="showAddFilesDialog"
-      :existing-paths="currentEntry?.files.map(f => f.path ?? f.filename) ?? []"
+      :existing-paths="currentEntry?.files.map(f => f.path ?? f.filename) ?? []" :entry-files="currentEntry?.files ?? []"
       :is-share-access="isShareAccess" :slug="slug"
       :is-archived="currentEntry?.status === 'archived'"
       :shared-by="currentEntry?.shareContext?.sharedBy ?? null"

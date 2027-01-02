@@ -233,15 +233,34 @@ def _resolve_entry_snapshot(
             has_live_star=has_live_star,
         )
         decision = decide(principal, "read", resource)
-        if decision.allow:
-            snapshot = resolve_entry_version(
-                session,
-                entry,
-                requested_version=version,
-                principal=principal,
-                visible_teams_override=visible_teams,
-            )
-            return entry, visible_teams, snapshot
+        share_service = request.app.state.share_service
+        pinned_public_share = None
+        if entry.is_public and share:
+            cand_share = share_service.peek_share_token(entry.id, share)
+            if (
+                cand_share is not None
+                and cand_share.pinned_version is not None
+                and cand_share.pinned_version < int(entry.head_version or 0)
+            ):
+                pinned_public_share = cand_share
+
+        if decision.allow and pinned_public_share is None:
+            try:
+                snapshot = resolve_entry_version(
+                    session,
+                    entry,
+                    requested_version=version,
+                    principal=principal,
+                    visible_teams_override=visible_teams,
+                )
+                return entry, visible_teams, snapshot
+            except NotFoundError:
+                if not (
+                    entry.is_public
+                    and version is not None
+                    and version < int(entry.head_version or 0)
+                ):
+                    raise
 
         if decision.failed_layer in ("L3", "L2"):
             raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
@@ -251,7 +270,6 @@ def _resolve_entry_snapshot(
         if entry.team_id is not None and current_user_id is not None:
             raise_for_decision(decision, ResourceKind.ENTRY, message=f"Entry not found: {slug}")
 
-        share_service = request.app.state.share_service
         if share:
             result = service.get_entry_with_share(slug, share, share_service, version=version)
             if result is None:
@@ -278,9 +296,19 @@ def _resolve_entry_snapshot(
             return entry, [], snapshot
 
         cookie_value = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{slug}")
-        if cookie_value and not entry.is_public:
+        allow_cookie = (not entry.is_public) or (
+            version is not None and version < int(entry.head_version or 0)
+        )
+        if cookie_value and allow_cookie:
             entry_share = share_service.verify_share_cookie(entry.id, cookie_value)
-            if entry_share is not None:
+            if entry_share is not None and (
+                not entry.is_public
+                or (
+                    entry_share.pinned_version is not None
+                    and entry_share.pinned_version < int(entry.head_version or 0)
+                    and (version is None or entry_share.pinned_version == version)
+                )
+            ):
                 adapter = EntryShareAdapter(entry_share)
                 share_cred = Credential(
                     kind=CredentialKind.SHARE_COOKIE,

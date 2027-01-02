@@ -657,49 +657,21 @@ class EntryLifecycleMixin:
             ThreadEvent,
         )
 
-        thread_ids = [
-            t_id
-            for t_id in session.exec(
-                select(EntryThread.id).where(EntryThread.entry_id == entry_id)
-            ).all()
-            if t_id is not None
-        ]
+        thread_ids = [t for t in session.exec(select(EntryThread.id).where(EntryThread.entry_id == entry_id)).all() if t is not None]
         if thread_ids:
-            for te in session.exec(
-                select(ThreadEvent).where(ThreadEvent.thread_id.in_(thread_ids))
-            ).all():
+            for te in session.exec(select(ThreadEvent).where(ThreadEvent.thread_id.in_(thread_ids))).all():
                 session.delete(te)
-        for th in session.exec(
-            select(EntryThread).where(EntryThread.entry_id == entry_id)
-        ).all():
+        for th in session.exec(select(EntryThread).where(EntryThread.entry_id == entry_id)).all():
             session.delete(th)
-
-        rev_ids = [
-            r_id
-            for r_id in session.exec(
-                select(EntryRevision.id).where(EntryRevision.entry_id == entry_id)
-            ).all()
-            if r_id is not None
-        ]
+        rev_ids = [r for r in session.exec(select(EntryRevision.id).where(EntryRevision.entry_id == entry_id)).all() if r is not None]
         if rev_ids:
-            for rm in session.exec(
-                select(RevisionMember).where(RevisionMember.revision_id.in_(rev_ids))
-            ).all():
+            for rm in session.exec(select(RevisionMember).where(RevisionMember.revision_id.in_(rev_ids))).all():
                 session.delete(rm)
-        for rec in session.exec(
-            select(RevisionIdempotencyReceipt).where(
-                RevisionIdempotencyReceipt.entry_uid == entry.entry_uid
-            )
-        ).all():
+        for rec in session.exec(select(RevisionIdempotencyReceipt).where(RevisionIdempotencyReceipt.entry_uid == entry.entry_uid)).all():
             session.delete(rec)
-        for rev in session.exec(
-            select(EntryRevision).where(EntryRevision.entry_id == entry_id)
-        ).all():
-            session.delete(rev)
-        for blob in session.exec(
-            select(EntryBlob).where(EntryBlob.entry_id == entry_id)
-        ).all():
-            session.delete(blob)
+        for model in (EntryRevision, EntryBlob):
+            for row in session.exec(select(model).where(model.entry_id == entry_id)).all():
+                session.delete(row)
 
         cleanup_entry_upload_sessions(session, entry_id)
         session.flush()

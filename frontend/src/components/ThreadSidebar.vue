@@ -112,6 +112,7 @@
       :file-paths="filePaths"
       :default-file-path="activeFilePath"
       :image-url="activeImageUrl"
+      :file-image-urls="fileImageUrls"
       :submitting="creating"
       @submit="handleCreateThread"
       @cancel="composerOpen = false"
@@ -181,7 +182,7 @@
                 v-if="ev.attachment_ref"
                 class="link-only-badge"
                 :data-testid="`link-only-badge-${ev.id}`"
-              >仅引用</span>
+              >{{ isPrivateEntryAttachment(ev.attachment_ref) ? '私有截图引用' : '仅引用' }}</span>
             </div>
             <!-- Security: strictly render untrusted content as plain text, NEVER v-html -->
             <p
@@ -270,6 +271,7 @@ const props = withDefaults(defineProps<{
   filePaths?: string[]
   activeFilePath?: string | null
   activeImageUrl?: string | null
+  fileImageUrls?: Record<string, string>
   isMobile?: boolean
 }>(), {
   headVersion: 1,
@@ -277,6 +279,7 @@ const props = withDefaults(defineProps<{
   filePaths: () => [],
   activeFilePath: null,
   activeImageUrl: null,
+  fileImageUrls: () => ({}),
   isMobile: false,
 })
 
@@ -303,6 +306,12 @@ const effectiveVersion = computed(() => {
 
 const UNSAFE_SCHEME_RE = /^\s*(javascript|vbscript|data)\s*:/i
 const WHITESPACE_OR_CTRL_RE = /[\x00-\x20\x7f]/
+
+const PRIVATE_ENTRY_FILE_RE = /^\/api\/v1\/entries\/[^/]+\/files\/\d+\/content$/
+
+function isPrivateEntryAttachment(raw: string): boolean {
+  return PRIVATE_ENTRY_FILE_RE.test(raw.trim())
+}
 
 function isSafeHref(raw: string): boolean {
   if (!raw || WHITESPACE_OR_CTRL_RE.test(raw) || UNSAFE_SCHEME_RE.test(raw)) return false

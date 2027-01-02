@@ -729,15 +729,22 @@ async def resolve_pinned_revision(
                     has_live_star=has_live_star,
                 )
                 decision = decide(principal, "read", resource)
+                snapshot = None
                 if decision.allow:
-                    snapshot = resolve_entry_version(
-                        session,
-                        entry,
-                        requested_version=version,
-                        principal=principal,
-                    )
-                else:
-                    if decision.failed_layer in ("L3", "L2"):
+                    try:
+                        snapshot = resolve_entry_version(
+                            session,
+                            entry,
+                            requested_version=version,
+                            principal=principal,
+                        )
+                    except NotFoundError:
+                        if not (
+                            entry.is_public and version < int(entry.head_version or 0)
+                        ):
+                            raise
+                if snapshot is None:
+                    if not decision.allow and decision.failed_layer in ("L3", "L2"):
                         raise_for_decision(
                             decision, ResourceKind.ENTRY, message="Pinned revision not found"
                         )
@@ -775,10 +782,18 @@ async def resolve_pinned_revision(
                         )
                     else:
                         cookie_val = request.cookies.get(f"{SHARE_COOKIE_PREFIX}{entry.slug}")
-                        if cookie_val and not entry.is_public:
-                            entry_share = share_service.verify_share_cookie(
+                        allow_cookie = (not entry.is_public) or (
+                            version < int(entry.head_version or 0)
+                        )
+                        if cookie_val and allow_cookie:
+                            cand_cookie = share_service.verify_share_cookie(
                                 entry.id, cookie_val
                             )
+                            if cand_cookie is not None and (
+                                not entry.is_public
+                                or cand_cookie.pinned_version == version
+                            ):
+                                entry_share = cand_cookie
                     if entry_share is None:
                         raise NotFoundError("Pinned revision not found")
                     snapshot = resolve_entry_version(

@@ -69,6 +69,7 @@
     :file-paths="existingPaths"
     :active-file-path="activeFilePath"
     :active-image-url="activeImageUrl"
+    :file-image-urls="fileImageUrls"
     :is-mobile="isMobile"
     @select-version="$emit('select-version', $event)"
   />
@@ -97,6 +98,7 @@ const props = withDefaults(defineProps<{
   showExpiresInDialog: boolean
   showAddFilesDialog?: boolean
   existingPaths?: string[]
+  entryFiles?: Entry['files']
   showLogin: boolean
   isShareAccess: boolean
   slug: string
@@ -121,6 +123,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   showAddFilesDialog: false,
   existingPaths: () => [],
+  entryFiles: () => [],
   showOriginAudit: false,
   showRevisionHistory: false,
   showPublishRevision: false,
@@ -191,6 +194,19 @@ const showPublishRevisionModel = computed({
 })
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i
+const fileImageUrls = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  const v = props.resolvedVersion ?? props.headVersion
+  const qs = v && v > 0 ? `?v=${v}` : ''
+  for (const f of props.entryFiles ?? []) {
+    const key = f.path ?? f.filename
+    if (key && f.id && IMAGE_EXT_RE.test(key)) {
+      map[key] = `/api/v1/entries/${props.slug}/files/${f.id}/content${qs}`
+    }
+  }
+  return map
+})
+
 const activeImageUrl = computed(() => {
   if (!props.activeFileId || !props.activeFilePath || !IMAGE_EXT_RE.test(props.activeFilePath)) return null
   const v = props.resolvedVersion ?? props.headVersion

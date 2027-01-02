@@ -62,7 +62,7 @@ def _authorize_thread_access(
     current_user: User | None,
     *,
     action: str,
-) -> tuple[Entry, Credential | None]:
+) -> tuple[Entry, Credential | None, str]:
     """Authorize read or comment access to an entry's threads.
 
     - Public / anonymous / share-link-only callers get uniform 404 (no history/threads).
@@ -77,7 +77,7 @@ def _authorize_thread_access(
 
     cred = _user_or_master_credential(request, current_user)
     if global_key_auth:
-        return entry, cred
+        return entry, cred, "global_api_key"
 
     pre_decision = decide(cred, action, None)
     raise_for_decision(pre_decision, ResourceKind.ENTRY)
@@ -117,7 +117,7 @@ def _authorize_thread_access(
     if not can_read_history(access_role):
         raise NotFoundError(f"Entry not found: {slug}")
 
-    return entry, cred
+    return entry, cred, access_role
 
 
 def _thread_service(request: Request) -> ThreadService:
@@ -140,7 +140,7 @@ async def list_entry_threads(
 
     def _run():
         with Session(request.app.state.engine) as session:
-            entry, _cred = _authorize_thread_access(
+            entry, _cred, _role = _authorize_thread_access(
                 request, session, slug, current_user, action="read"
             )
             svc = _thread_service(request)
@@ -185,7 +185,7 @@ async def create_entry_thread(
 
     def _run():
         with Session(request.app.state.engine) as session:
-            entry, cred = _authorize_thread_access(
+            entry, cred, access_role = _authorize_thread_access(
                 request, session, slug, current_user, action="comment"
             )
             svc = _thread_service(request)
@@ -194,6 +194,7 @@ async def create_entry_thread(
                 entry,
                 credential=cred,
                 current_user_id=current_user_id,
+                access_role=access_role,
                 target_version=payload.target_version,
                 anchor_type=payload.anchor_type,
                 file_path=payload.file_path,
@@ -233,7 +234,7 @@ async def get_entry_thread(
 
     def _run():
         with Session(request.app.state.engine) as session:
-            entry, _cred = _authorize_thread_access(
+            entry, _cred, _role = _authorize_thread_access(
                 request, session, slug, current_user, action="read"
             )
             svc = _thread_service(request)
@@ -263,7 +264,7 @@ async def create_thread_event(
 
     def _run():
         with Session(request.app.state.engine) as session:
-            entry, cred = _authorize_thread_access(
+            entry, cred, access_role = _authorize_thread_access(
                 request, session, slug, current_user, action="comment"
             )
             svc = _thread_service(request)
@@ -273,6 +274,7 @@ async def create_thread_event(
                 thread_id,
                 credential=cred,
                 current_user_id=current_user_id,
+                access_role=access_role,
                 event_type=payload.event_type,
                 body=payload.body,
                 referenced_version=payload.referenced_version,

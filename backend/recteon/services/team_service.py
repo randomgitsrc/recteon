@@ -72,6 +72,22 @@ def _fallback_credential(
     )
 
 
+def _bump_audience_on_team_detach(session: Session, entry_ids: set[int] | list[int]) -> None:
+    """Atomically advance audience_generation and team_history_start_version for detached entries."""
+    from recteon.models import Entry
+
+    for eid in entry_ids:
+        if eid is None:
+            continue
+        entry = session.get(Entry, eid)
+        if entry is None:
+            continue
+        entry.audience_generation = int(entry.audience_generation or 1) + 1
+        if int(entry.head_version or 0) > 0:
+            entry.team_history_start_version = int(entry.head_version)
+        session.add(entry)
+
+
 class TeamService:
     """Business logic for team CRUD and membership."""
 
@@ -261,6 +277,7 @@ class TeamService:
                 for eid in affected_ids:
                     if eid is not None:
                         sync_entry_primary_team_id(session, eid)
+                _bump_audience_on_team_detach(session, affected_ids)
             session.delete(team)
             session.commit()
 
@@ -351,6 +368,21 @@ class TeamService:
                     if eid is not None
                 ]
                 if member_entry_ids:
+                    detached_ids = set(
+                        session.exec(
+                            select(EntryTeamShare.entry_id).where(
+                                EntryTeamShare.team_id == team.id,
+                                EntryTeamShare.entry_id.in_(member_entry_ids),
+                            )
+                        ).all()
+                    ) | set(
+                        session.exec(
+                            select(Entry.id).where(
+                                Entry.id.in_(member_entry_ids),
+                                Entry.team_id == team.id,
+                            )
+                        ).all()
+                    )
                     session.exec(
                         sa_delete(EntryTeamShare).where(
                             EntryTeamShare.team_id == team.id,
@@ -360,6 +392,7 @@ class TeamService:
                     session.flush()
                     for eid in member_entry_ids:
                         sync_entry_primary_team_id(session, eid)
+                    _bump_audience_on_team_detach(session, detached_ids)
             session.delete(membership)
             session.commit()
             session.refresh(team)
@@ -426,6 +459,21 @@ class TeamService:
                     if eid is not None
                 ]
                 if my_entry_ids:
+                    detached_ids = set(
+                        session.exec(
+                            select(EntryTeamShare.entry_id).where(
+                                EntryTeamShare.team_id == team.id,
+                                EntryTeamShare.entry_id.in_(my_entry_ids),
+                            )
+                        ).all()
+                    ) | set(
+                        session.exec(
+                            select(Entry.id).where(
+                                Entry.id.in_(my_entry_ids),
+                                Entry.team_id == team.id,
+                            )
+                        ).all()
+                    )
                     session.exec(
                         sa_delete(EntryTeamShare).where(
                             EntryTeamShare.team_id == team.id,
@@ -435,6 +483,7 @@ class TeamService:
                     session.flush()
                     for eid in my_entry_ids:
                         sync_entry_primary_team_id(session, eid)
+                    _bump_audience_on_team_detach(session, detached_ids)
             session.delete(membership)
             session.commit()
 

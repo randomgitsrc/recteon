@@ -396,3 +396,215 @@ def test_r03_public_entry_pinned_historical_share_and_exposure_confirm(tmp_path:
         assert after_rev.json()["resolved_version"] == 3
         assert not any(f["filename"] == "old-only.txt" for f in after_rev.json()["files"])
         assert client.get(f"/api/v1/entries/r03-pub?v=1&share={share_tok}").status_code in (404, 410)
+
+
+def test_pinned_public_share_consistency_across_all_read_and_download_paths(tmp_path: Path):
+    """Pinned historical shares on public entries behave consistently across entry, file, zip, /r/, and cookie without double view consumption."""
+    import io
+    import zipfile
+
+    app, _cfg = _make_app(tmp_path, "pinned_share_consist")
+    with TestClient(app) as client:
+        alice = _register(client, "alice_consist")
+
+        # 1. Create public entry v1
+        created = client.post(
+            "/api/v1/entries",
+            headers=_auth(alice),
+            json={
+                "slug": "pub-pin-consist",
+                "summary": "Public pinned consistency",
+                "is_public": True,
+                "files": [{"filename": "doc.md", "content": "v1-secret-line\n"}],
+            },
+        )
+        assert created.status_code == 201, created.text
+        slug = created.json()["slug"]
+        det = client.get(f"/api/v1/entries/{slug}", headers=_auth(alice)).json()
+        entry_uid = det["entry_uid"]
+        v1_file_id = det["files"][0]["id"]
+
+        # 2. Publish v2 replacing doc.md
+        r2 = client.post(
+            f"/api/v1/entries/{slug}/revisions",
+            headers=_auth(alice),
+            json={
+                "base_version": 1,
+                "message": "update doc to v2",
+                "upsert_files": [{"path": "doc.md", "content": "v2-public-head\n"}],
+            },
+        )
+        assert r2.status_code == 201, r2.text
+
+        # 3. Create pinned v1 share with max_views=1 (must succeed once, NOT double-consume!)
+        s1 = client.post(
+            f"/api/v1/entries/{slug}/shares",
+            headers=_auth(alice),
+            json={"pinned_version": 1, "confirm_exposure": True, "max_views": 1},
+        )
+        assert s1.status_code == 201, s1.text
+        token_once = _share_token(s1.json()["share_url"])
+
+        anon_once = TestClient(app)
+        resp_once = anon_once.get(f"/api/v1/entries/{slug}?share={token_once}")
+        assert resp_once.status_code == 200, resp_once.text
+        assert resp_once.json()["resolved_version"] == 1
+
+        # Second call with exhausted max_views=1 token falls back to public HEAD (v2), not v1
+        anon_once2 = TestClient(app)
+        resp_exhausted = anon_once2.get(f"/api/v1/entries/{slug}?share={token_once}")
+        assert resp_exhausted.status_code == 200
+        assert resp_exhausted.json()["resolved_version"] == 2
+
+        # 4. Create unlimited pinned v1 share for full multi-endpoint consistency check
+        s_multi = client.post(
+            f"/api/v1/entries/{slug}/shares",
+            headers=_auth(alice),
+            json={"pinned_version": 1, "confirm_exposure": True},
+        )
+        assert s_multi.status_code == 201, s_multi.text
+        token = _share_token(s_multi.json()["share_url"])
+
+        anon = TestClient(app)
+        # a) Entry endpoint with ?share= returns v1 and sets cookie
+        g_entry = anon.get(f"/api/v1/entries/{slug}?share={token}")
+        assert g_entry.status_code == 200, g_entry.text
+        assert g_entry.json()["resolved_version"] == 1
+
+        # b) Entry endpoint with ?v=1 using share cookie returns v1
+        g_cookie = anon.get(f"/api/v1/entries/{slug}?v=1")
+        assert g_cookie.status_code == 200, g_cookie.text
+        assert g_cookie.json()["resolved_version"] == 1
+
+        # c) File content with ?share= returns v1 bytes (not v2 HEAD)
+        anon_direct = TestClient(app)
+        g_file_tok = anon_direct.get(
+            f"/api/v1/entries/{slug}/files/{v1_file_id}/content?share={token}"
+        )
+        assert g_file_tok.status_code == 200, g_file_tok.text
+        assert g_file_tok.text == "v1-secret-line\n"
+
+        # d) File content with ?v=1 using share cookie returns v1 bytes
+        g_file_ck = anon.get(f"/api/v1/entries/{slug}/files/{v1_file_id}/content?v=1")
+        assert g_file_ck.status_code == 200, g_file_ck.text
+        assert g_file_ck.text == "v1-secret-line\n"
+
+        # e) ZIP download with ?share= returns v1 bytes (not v2 HEAD)
+        g_zip = anon_direct.get(f"/api/v1/entries/{slug}/download?share={token}")
+        assert g_zip.status_code == 200, g_zip.text
+        with zipfile.ZipFile(io.BytesIO(g_zip.content)) as zf:
+            assert zf.read("doc.md").decode("utf-8") == "v1-secret-line\n"
+
+        # f) /r/{uid}/1 with ?share= and with share cookie both return v1
+        g_r_tok = anon_direct.get(f"/api/v1/r/{entry_uid}/1?share={token}")
+        assert g_r_tok.status_code == 200, g_r_tok.text
+        assert g_r_tok.json()["resolved_version"] == 1
+
+        g_r_ck = anon.get(f"/api/v1/r/{entry_uid}/1")
+        assert g_r_ck.status_code == 200, g_r_ck.text
+        assert g_r_ck.json()["resolved_version"] == 1
+
+
+def test_remaining_permissions_thread_history_isolation_and_team_delete_audience_bump(tmp_path: Path):
+    """Team member cannot anchor threads to unauthorized pre-boundary versions, and deleting a team bumps audience_generation."""
+    app, _cfg = _make_app(tmp_path, "perm_thread_iso")
+    with TestClient(app) as client:
+        alice = _register(client, "alice_perm")
+        carol = _register(client, "carol_perm")
+
+        t_alpha = client.post(
+            "/api/v1/teams",
+            headers=_auth(alice),
+            json={"name": "Perm Alpha"},
+        )
+        assert t_alpha.status_code == 201, t_alpha.text
+        alpha_slug = t_alpha.json()["slug"]
+        t_beta = client.post(
+            "/api/v1/teams",
+            headers=_auth(alice),
+            json={"name": "Perm Beta"},
+        )
+        assert t_beta.status_code == 201, t_beta.text
+        beta_slug = t_beta.json()["slug"]
+        assert client.post(
+            f"/api/v1/teams/{beta_slug}/members",
+            headers=_auth(alice),
+            json={"username": "carol_perm", "role": "member"},
+        ).status_code == 201
+
+        # 1. Create private entry on perm-alpha (v1 with secret line)
+        created = client.post(
+            "/api/v1/entries",
+            headers=_auth(alice),
+            json={
+                "slug": "perm-thread-iso",
+                "summary": "History isolation test",
+                "is_public": False,
+                "team_ids": [alpha_slug],
+                "files": [{"filename": "notes.md", "content": "TOP-SECRET-V1-LINE\n"}],
+            },
+        )
+        assert created.status_code == 201, created.text
+        slug = created.json()["slug"]
+
+        # 2. Publish v2 replacing secret line, then switch team to perm-beta (carol joins at v2)
+        r2 = client.post(
+            f"/api/v1/entries/{slug}/revisions",
+            headers=_auth(alice),
+            json={
+                "base_version": 1,
+                "message": "clean v2",
+                "upsert_files": [{"path": "notes.md", "content": "CLEAN-V2-LINE\n"}],
+            },
+        )
+        assert r2.status_code == 201, r2.text
+
+        patch = client.patch(
+            f"/api/v1/entries/{slug}",
+            headers=_auth(alice),
+            json={"team_ids": [beta_slug]},
+        )
+        assert patch.status_code == 200, patch.text
+        gen_before_del = client.get(f"/api/v1/entries/{slug}", headers=_auth(alice)).json()[
+            "audience_generation"
+        ]
+
+        # 3. Carol (perm-beta member, team_history_start_version == 2) MUST NOT create a thread on v1
+        th_v1 = client.post(
+            f"/api/v1/entries/{slug}/threads",
+            headers=_auth(carol),
+            json={
+                "target_version": 1,
+                "anchor_type": "text_line_range",
+                "file_path": "notes.md",
+                "anchor": {"start_line": 1, "end_line": 1},
+                "body": "Attempting to leak v1 quote_preview",
+            },
+        )
+        assert th_v1.status_code == 404, th_v1.text
+        assert "TOP-SECRET-V1-LINE" not in th_v1.text
+
+        # Carol CAN create a thread on v2
+        th_v2 = client.post(
+            f"/api/v1/entries/{slug}/threads",
+            headers=_auth(carol),
+            json={
+                "target_version": 2,
+                "anchor_type": "text_line_range",
+                "file_path": "notes.md",
+                "anchor": {"start_line": 1, "end_line": 1},
+                "body": "Valid v2 comment",
+            },
+        )
+        assert th_v2.status_code == 201, th_v2.text
+
+        # 4. Deleting perm-beta MUST atomically bump audience_generation on affected entry
+        del_t = client.delete(
+            f"/api/v1/teams/{beta_slug}",
+            headers=_auth(alice),
+        )
+        assert del_t.status_code in (200, 204), del_t.text
+        gen_after_del = client.get(f"/api/v1/entries/{slug}", headers=_auth(alice)).json()[
+            "audience_generation"
+        ]
+        assert gen_after_del > gen_before_del

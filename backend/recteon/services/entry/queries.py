@@ -671,14 +671,8 @@ class EntryQueryMixin:
     def get_files_by_ids(self, entry_id: int, file_ids: list[int]) -> list[File]:
         """Query files by IDs within an entry."""
         with Session(self.engine) as session:
-            return list(
-                session.exec(
-                    select(File).where(
-                        File.id.in_(file_ids),
-                        File.entry_id == entry_id,
-                    )
-                ).all()
-            )
+            stmt = select(File).where(File.id.in_(file_ids), File.entry_id == entry_id)
+            return list(session.exec(stmt).all())
 
     def get_origin_filter_options(self, **kwargs: Any) -> dict[str, Any]:
         """Return dynamic origin filter options strictly within caller's authorized scope."""
