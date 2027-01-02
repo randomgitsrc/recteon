@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide, toRef } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useEntryDetailStore } from '@/stores/entryDetail'
@@ -137,10 +137,10 @@ import EntryDetailDialogs from '@/components/EntryDetailDialogs.vue'
 import type { Entry, ShareInfo } from '@/types'
 
 const props = defineProps<{ slug: string }>()
-const slug = toRef(props, 'slug')
 const router = useRouter()
 const route = useRoute()
 const entryDetailStore = useEntryDetailStore()
+const slug = computed(() => entryDetailStore.currentEntry?.slug || props.slug)
 const authStore = useAuthStore()
 const shareStore = useShareStore()
 const teamStore = useTeamStore()
@@ -262,7 +262,7 @@ watch(
   },
   { immediate: true },
 )
-watch(() => canManageShareLinks.value, (canManage) => { if (canManage && props.slug) shareStore.fetchShares(props.slug) }, { immediate: true })
+watch(() => [canManageShareLinks.value, slug.value] as const, ([canManage, s]) => { if (canManage && s) shareStore.fetchShares(s) }, { immediate: true })
 watch(() => entryDetailStore.currentEntry, (entry) => {
   document.querySelectorAll('link[data-recteon-raw]').forEach(el => el.remove())
   if (entry) {
