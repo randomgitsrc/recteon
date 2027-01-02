@@ -5,10 +5,10 @@
   "task_id": "T998",
   "verify_cmd": "python3 .agents/scripts/hygiene_check.py --strict-contracts",
   "exit_code": 0,
-  "head_sha": "653291b763c4ea97dedc282eefe15dea7af6ad9a",
-  "product_tree_digest": "65359e7bd7b0f12b617ae372a63cf96052f83c519ff65e0e8472aeda8787888b",
-  "env_fingerprint": "b2f0bda20b3a616d005c0671e1a2336484fa4d0ae52d4b37d69e4cefff6f235d",
-  "executed_at": "2027-01-02T00:43:34Z",
+  "head_sha": "a4768f6e11f7e5dd611995f54f90a6060a0fc780",
+  "product_tree_digest": "df46fc888904216af685fef205209f804ff495fc9a498380d58e81b4a5eb083f",
+  "env_fingerprint": "d10e1b7898a5f8f997e26146c881ab39d5036f66344e99c9a21735e068530e3a",
+  "executed_at": "2027-01-02T01:44:05Z",
   "owner": "",
   "fencing_token": 260,
   "output_sha256": "a357ea8019fde5b70418e025fe7f375d825780f8ef7515e943f2fa9d0946d8ab",
@@ -22,5 +22,12 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "6a77a180dd764a401d4c15d2c686b4dcdc655318f4c5aaf0deca0569cce07533"
+  "reused_at": "2027-01-02T01:47:27Z",
+  "reused_by": "",
+  "reused_fencing_token": 260,
+  "reused_from_task": "T998",
+  "reused_same_task": true,
+  "reused_from_receipt": ".agents/goals/G16/evidence/verify-T998.json",
+  "reused_from_receipt_sha256": "b58cbe20b77e8b66c256b99214ab919ef89af5ff497a2ed5581b7f9ba4e48ab8",
+  "receipt_sha256": "d2db93b66f987898f3229a974ed3bec3cda939d2488a57580658e76d1f44f56f"
 }
