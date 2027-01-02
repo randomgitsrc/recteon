@@ -608,3 +608,12 @@ def test_remaining_permissions_thread_history_isolation_and_team_delete_audience
             "audience_generation"
         ]
         assert gen_after_del > gen_before_del
+
+
+def test_ci_wires_g16_playwright_e2e_spec() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    e2e_spec = repo_root / "frontend" / "e2e" / "g16-revisions-and-threads.spec.ts"
+    ci_yml = repo_root / ".github" / "workflows" / "ci.yml"
+    assert e2e_spec.exists(), "Missing G16 Playwright E2E spec"
+    ci_text = ci_yml.read_text(encoding="utf-8")
+    assert "e2e/g16-revisions-and-threads.spec.ts" in ci_text

@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref, nextTick } from 'vue'
 import router from '@/router'
+import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api/client'
+import { useEntryDetailStore } from '@/stores/entryDetail'
 import { useRouteDrivenLoad } from '@/composables/useEntryDetailUrlSync'
 import EntryDetailBanners from '@/components/EntryDetailBanners.vue'
 import VersionBar from '@/components/VersionBar.vue'
@@ -444,6 +446,87 @@ describe('G16 Revisions Web UI (T105)', () => {
         { ifMatch: '"v3"' },
       )
       expect(wrapper.emitted('restored')?.[0]).toEqual([restoredResp])
+    })
+
+    it('loads revisions immediately when mounted lazily with open=true (E2E regression)', async () => {
+      const listSpy = vi.spyOn(api, 'listRevisions').mockResolvedValue({
+        entry_uid: 'ent_lazy',
+        slug: 'lazy-demo',
+        head_version: 2,
+        audience_generation: 1,
+        team_history_start_version: 1,
+        visible_from_version: 1,
+        access_role: 'owner',
+        total: 2,
+        limit: 100,
+        offset: 0,
+        items: [
+          {
+            entry_uid: 'ent_lazy',
+            slug: 'lazy-demo',
+            version: 2,
+            parent_version: 1,
+            message: 'Lazy v2',
+            change_summary: 'Lazy v2',
+            author: 'alice',
+            author_id: 1,
+            created_at: '2027-01-02T00:00:00Z',
+            file_count: 1,
+            total_size: 12,
+            primary_file: 'a.md',
+            primary_path: 'a.md',
+            manifest_sha256: 'm2',
+            restored_from_version: null,
+            pinned_url: '/r/ent_lazy/2',
+          },
+        ],
+      })
+
+      const wrapper = mount(RevisionHistoryDrawer, {
+        props: {
+          open: true,
+          slug: 'lazy-demo',
+          entryUid: 'ent_lazy',
+          headVersion: 2,
+          currentVersion: 2,
+          audienceGeneration: 1,
+          canRestore: true,
+        },
+        global: { stubs: { teleport: true } },
+      })
+      await flushPromises()
+
+      expect(listSpy).toHaveBeenCalledWith('lazy-demo', { limit: 100, offset: 0 })
+      expect(wrapper.text()).toContain('Lazy v2')
+    })
+  })
+
+  describe('entryDetail store historical/pinned content forwarding (E2E regression)', () => {
+    it('forwards resolved_version and shareToken to api.getFileContent on historical share load', async () => {
+      setActivePinia(createPinia())
+      const store = useEntryDetailStore()
+      vi.spyOn(api, 'getEntry').mockResolvedValue({
+        id: 1,
+        slug: 'pinned-demo',
+        summary: 'Pinned',
+        isPublic: true,
+        author: 'alice',
+        createdAt: '2027-01-01T00:00:00Z',
+        updatedAt: '2027-01-02T00:00:00Z',
+        head_version: 2,
+        resolved_version: 1,
+        is_historical: true,
+        files: [{ id: 10, filename: 'design.md', path: 'design.md', size: 20, language: 'markdown', isBinary: false }],
+      } as any)
+      const contentSpy = vi.spyOn(api, 'getFileContent').mockResolvedValue('# V1 BODY')
+
+      await store.loadEntry('pinned-demo', undefined, 'tok_v1_share')
+
+      expect(contentSpy).toHaveBeenCalledWith('pinned-demo', 10, {
+        version: 1,
+        shareToken: 'tok_v1_share',
+      })
+      expect(store.fileContent).toBe('# V1 BODY')
     })
   })
 })

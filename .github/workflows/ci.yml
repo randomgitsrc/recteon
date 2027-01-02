@@ -246,16 +246,6 @@ jobs:
     name: Backend Tests (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - name: Skip job when not needed
@@ -322,16 +312,6 @@ jobs:
     name: Frontend Build & Type Check
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - name: Skip job when not needed
@@ -393,16 +373,6 @@ jobs:
     name: MCP Server Tests (vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - name: Skip job when not needed
@@ -450,16 +420,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - uses: actions/checkout@v4
@@ -518,16 +478,6 @@ jobs:
     name: Cloud Stack & Docker Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - name: Skip job when not needed
@@ -581,16 +531,6 @@ jobs:
     # Playwright 1.60.x requires ubuntu-24.04; ubuntu-latest migrated to 26.04
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !(
-        startsWith(github.head_ref, 'feat/') ||
-        startsWith(github.head_ref, 'fix/') ||
-        startsWith(github.head_ref, 'chore/') ||
-        startsWith(github.head_ref, 'refactor/') ||
-        startsWith(github.head_ref, 'docs/')
-      )
 
     steps:
       - name: Skip job when not needed
@@ -677,7 +617,8 @@ jobs:
             e2e/tpv0100-publish.spec.ts \
             e2e/team-visibility.spec.ts \
             e2e/tpv0107-auth-oauth.spec.ts \
-            e2e/g12-add-files.spec.ts
+            e2e/g12-add-files.spec.ts \
+            e2e/g16-revisions-and-threads.spec.ts
 
       # contract: G11-C3
       - name: Run Playwright E2E suite (Mobile Chrome, seeded)
