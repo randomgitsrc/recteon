@@ -226,6 +226,7 @@ const INVALID_CLIENT_CODES = new Set([
 
 const SCOPE_DESCRIPTIONS: Record<string, string> = {
   read: 'Read your entries and shared content',
+  comment: 'Post, reply to, and resolve review comments on accessible entries (no edit/write access)',
   write: 'Create and update entries on your behalf',
   share: 'Create and revoke share links for your entries',
   delete: 'Delete your entries',

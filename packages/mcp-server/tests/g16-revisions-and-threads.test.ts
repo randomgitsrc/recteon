@@ -720,3 +720,236 @@ describe('G16 post_feedback', () => {
     }
   });
 });
+
+describe('G16 Agent Ergonomics Redesign (pinned URLs, shorthands, files alias)', () => {
+  it('update_entry accepts files alias identically to upserts', async () => {
+    const client = makeClient();
+    const createRevSpy = vi.spyOn(client, 'createRevision').mockResolvedValue({
+      entry_uid: 'ent_alias',
+      slug: 'my-entry',
+      version: 2,
+      parent_version: 1,
+      head_version: 2,
+      manifest_sha256: 'msha_alias',
+      primary_path: 'notes.md',
+      status: 'committed',
+      is_replayed: false,
+      pinned_url: '/r/ent_alias/2',
+      files: [],
+    });
+
+    const tool = updateEntryTool(client, baseConfig);
+    const res = await tool.handler(
+      {
+        slug: 'my-entry',
+        base_version: 1,
+        message: 'Use files alias',
+        files: [{ path: 'notes.md', content: '# Updated via files' }],
+      },
+      ctx,
+    );
+
+    expect(res.isError).toBeUndefined();
+    expect(createRevSpy).toHaveBeenCalledWith(
+      'my-entry',
+      expect.objectContaining({
+        base_version: 1,
+        change_summary: 'Use files alias',
+        upsert_files: [{ path: 'notes.md', content: '# Updated via files' }],
+      }),
+      {},
+      ctx.userToken,
+      'update_entry',
+    );
+  });
+
+  it('list_threads resolves pinned /r/{entry_uid}/{n} URLs and defaults version to n', async () => {
+    const client = makeClient();
+    const resolveSpy = vi.spyOn(client, 'resolvePinnedRevision').mockResolvedValue({
+      id: 1,
+      slug: 'pinned-entry',
+      summary: 'Pinned',
+      tags: [],
+      files: [],
+      created_at: '2027-01-01T00:00:00Z',
+      expires_at: null,
+      is_public: false,
+      entry_uid: 'ent_pin1',
+      head_version: 4,
+      resolved_version: 2,
+      is_historical: true,
+      audience_generation: 1,
+      team_history_start_version: 1,
+      pinned_url: '/r/ent_pin1/2',
+    });
+    const listSpy = vi.spyOn(client, 'listThreads').mockResolvedValue({
+      entry_uid: 'ent_pin1',
+      slug: 'pinned-entry',
+      head_version: 4,
+      audience_generation: 1,
+      cursor: null,
+      next_cursor: 'g1:e0',
+      has_more: false,
+      items: [],
+      events: [],
+    });
+
+    const tool = listThreadsTool(client, baseConfig);
+    const res = await tool.handler(
+      { ref: 'https://share.example.com/r/ent_pin1/2' },
+      ctx,
+    );
+
+    expect(res.isError).toBeUndefined();
+    expect(resolveSpy).toHaveBeenCalledWith('ent_pin1', 2, {
+      userToken: ctx.userToken,
+      mcpToolName: 'list_threads',
+    });
+    expect(listSpy).toHaveBeenCalledWith(
+      'pinned-entry',
+      ctx.userToken,
+      expect.objectContaining({ version: 2, include_events: true }),
+      'list_threads',
+    );
+  });
+
+  it('post_feedback resolves pinned /r/{entry_uid}/{n} URLs and supports start_line / image_rect shorthands with auto anchor_type', async () => {
+    const client = makeClient();
+    const resolveSpy = vi.spyOn(client, 'resolvePinnedRevision').mockResolvedValue({
+      id: 1,
+      slug: 'pinned-entry',
+      summary: 'Pinned',
+      tags: [],
+      files: [],
+      created_at: '2027-01-01T00:00:00Z',
+      expires_at: null,
+      is_public: false,
+      entry_uid: 'ent_pin2',
+      head_version: 5,
+      resolved_version: 3,
+      is_historical: true,
+      audience_generation: 1,
+      team_history_start_version: 1,
+      pinned_url: '/r/ent_pin2/3',
+    });
+    const createSpy = vi.spyOn(client, 'createThread').mockResolvedValue({
+      thread: {
+        id: 11,
+        entry_id: 1,
+        audience_generation: 1,
+        target_version: 3,
+        anchor_type: 'text_line_range',
+        file_path: 'app.ts',
+        file_sha256: 'sha',
+        anchor: { start_line: 10, end_line: 14, quote: 'foo()' },
+        anchor_state: 'unchanged',
+        status: 'open',
+        created_by: 42,
+        author: 'alice',
+        created_by_auth_type: 'api_key',
+        created_at: '2027-01-01T00:00:00Z',
+        updated_at: '2027-01-01T00:00:00Z',
+        resolved_at: null,
+        resolved_by: null,
+        resolved_by_author: null,
+        latest_event_id: 1,
+        event_count: 1,
+      },
+      event: {
+        id: 1,
+        thread_id: 11,
+        event_type: 'comment',
+        body: 'Check line 10-14',
+        body_safe: 'Check line 10-14',
+        content_trust: 'untrusted_user_content',
+        created_by: 42,
+        author: 'alice',
+        created_by_auth_type: 'api_key',
+        created_at: '2027-01-01T00:00:00Z',
+        referenced_version: null,
+        attachment_ref: null,
+        attachment_mode: null,
+      },
+      is_replayed: false,
+    });
+
+    const tool = postFeedbackTool(client, baseConfig);
+
+    // 1. Pinned URL + start_line/end_line/quote shorthand -> infers text_line_range & target_version=3
+    const rLine = await tool.handler(
+      {
+        ref: 'https://share.example.com/r/ent_pin2/3',
+        file_path: 'app.ts',
+        start_line: 10,
+        end_line: 14,
+        quote: 'foo()',
+        body: 'Check line 10-14',
+      },
+      ctx,
+    );
+    expect(rLine.isError).toBeUndefined();
+    expect(resolveSpy).toHaveBeenCalledWith('ent_pin2', 3, {
+      userToken: ctx.userToken,
+      mcpToolName: 'post_feedback',
+    });
+    expect(createSpy).toHaveBeenNthCalledWith(
+      1,
+      'pinned-entry',
+      expect.objectContaining({
+        target_version: 3,
+        anchor_type: 'text_line_range',
+        file_path: 'app.ts',
+        anchor: { start_line: 10, end_line: 14, quote: 'foo()' },
+      }),
+      undefined,
+      ctx.userToken,
+      'post_feedback',
+    );
+
+    // 2. image_rect shorthand -> infers image_rect
+    const rRect = await tool.handler(
+      {
+        slug: 'pinned-entry',
+        file_path: 'ui.png',
+        image_rect: { x: 0.1, y: 0.2, w: 0.4, h: 0.3 },
+        body: 'Button misaligned',
+      },
+      ctx,
+    );
+    expect(rRect.isError).toBeUndefined();
+    expect(createSpy).toHaveBeenNthCalledWith(
+      2,
+      'pinned-entry',
+      expect.objectContaining({
+        anchor_type: 'image_rect',
+        file_path: 'ui.png',
+        anchor: { x: 0.1, y: 0.2, w: 0.4, h: 0.3 },
+      }),
+      undefined,
+      ctx.userToken,
+      'post_feedback',
+    );
+
+    // 3. file_path only -> infers file
+    const rFile = await tool.handler(
+      {
+        slug: 'pinned-entry',
+        file_path: 'README.md',
+        body: 'General file note',
+      },
+      ctx,
+    );
+    expect(rFile.isError).toBeUndefined();
+    expect(createSpy).toHaveBeenNthCalledWith(
+      3,
+      'pinned-entry',
+      expect.objectContaining({
+        anchor_type: 'file',
+        file_path: 'README.md',
+      }),
+      undefined,
+      ctx.userToken,
+      'post_feedback',
+    );
+  });
+});

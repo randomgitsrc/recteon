@@ -1,17 +1,17 @@
 <template>
   <form class="thread-composer" data-testid="thread-composer" @submit.prevent="submit">
     <div class="composer-row">
-      <label class="composer-label" for="thread-anchor-type">锚点类型</label>
+      <label class="composer-label" for="thread-anchor-type">批注范围</label>
       <select
         id="thread-anchor-type"
         v-model="anchorType"
         class="composer-select"
         data-testid="anchor-type-select"
       >
-        <option value="entry">条目 (entry)</option>
-        <option value="file">文件 (file)</option>
-        <option value="text_line_range">文本行范围 (text_line_range)</option>
-        <option value="image_rect">图片区域 (image_rect)</option>
+        <option value="entry">整篇条目</option>
+        <option value="file">当前文件</option>
+        <option value="text_line_range">代码行范围</option>
+        <option value="image_rect">图片框选区域</option>
       </select>
     </div>
 
@@ -33,7 +33,7 @@
 
     <div v-if="anchorType === 'text_line_range'" class="composer-line-grid">
       <label class="composer-field">
-        <span>起始行 (start_line)</span>
+        <span>起始行</span>
         <input
           v-model.number="startLine"
           type="number"
@@ -44,7 +44,7 @@
         />
       </label>
       <label class="composer-field">
-        <span>结束行 (end_line)</span>
+        <span>结束行</span>
         <input
           v-model.number="endLine"
           type="number"
@@ -77,13 +77,14 @@
         v-model="body"
         rows="3"
         class="composer-textarea"
-        placeholder="输入批注或观察记录（纯文本安全渲染）..."
+        placeholder="写下批注或修改建议…（支持直接粘贴截图）"
         data-testid="thread-body-input"
         @paste="handlePaste"
       />
     </div>
 
-    <div class="composer-row">
+    <details class="composer-row composer-attachment-drawer" :open="attachmentDrawerOpen" @toggle="attachmentDrawerOpen = ($event.target as HTMLDetailsElement).open">
+      <summary class="composer-attachment-summary">+ 附图或外部观察链接（可选）</summary>
       <div class="attachment-header">
         <label class="composer-label" for="thread-attachment-ref">截图 / 外部观察引用链接（可选）</label>
         <span
@@ -154,7 +155,7 @@
           {{ screenshotError }}
         </div>
       </div>
-    </div>
+    </details>
 
     <div v-if="validationError" class="composer-error" data-testid="composer-error" role="alert">
       {{ validationError }}
@@ -193,12 +194,20 @@ const props = withDefaults(defineProps<{
   defaultFilePath?: string | null
   imageUrl?: string | null
   fileImageUrls?: Record<string, string>
+  presetAnchor?: {
+    nonce: number
+    anchorType: ThreadAnchorType
+    filePath?: string
+    startLine?: number
+    endLine?: number
+  } | null
   submitting?: boolean
 }>(), {
   filePaths: () => [],
   defaultFilePath: null,
   imageUrl: null,
   fileImageUrls: () => ({}),
+  presetAnchor: null,
   submitting: false,
 })
 
@@ -233,6 +242,23 @@ const quote = ref('')
 const imageRect = ref<NormalizedRect>({ x: 0.1, y: 0.1, w: 0.3, h: 0.2 })
 const body = ref('')
 const attachmentRef = ref('')
+const attachmentDrawerOpen = ref(false)
+
+watch(
+  () => props.presetAnchor,
+  (preset) => {
+    if (!preset) return
+    anchorType.value = preset.anchorType
+    if (preset.filePath) filePath.value = preset.filePath
+    if (typeof preset.startLine === 'number' && preset.startLine >= 1) {
+      startLine.value = preset.startLine
+    }
+    if (typeof preset.endLine === 'number' && preset.endLine >= 1) {
+      endLine.value = preset.endLine
+    }
+  },
+  { immediate: true },
+)
 const capturedImageFile = ref<File | null>(null)
 const capturedImagePreviewUrl = ref<string | null>(null)
 const uploadingScreenshot = ref(false)
@@ -600,4 +626,7 @@ function submit(): void {
   opacity: 0.6;
   cursor: not-allowed;
 }
+.composer-attachment-drawer { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: 8px 10px; background: var(--c-bg-subtle, rgba(0,0,0,0.02)); }
+.composer-attachment-summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--c-text-secondary); user-select: none; }
+.composer-attachment-drawer[open] .composer-attachment-summary { margin-bottom: 8px; }
 </style>

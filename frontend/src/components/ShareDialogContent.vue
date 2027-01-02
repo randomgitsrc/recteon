@@ -52,7 +52,10 @@
                   </button>
                 </div>
                 <div class="link-meta">
-                  <span class="share-status">{{ statusText(share) }}</span>
+                  <span class="share-status">
+                    <span v-if="share.pinned_version != null" class="share-pin-badge" :data-testid="`share-pinned-badge-${share.id}`">Pinned v{{ share.pinned_version }}</span>
+                    {{ statusText(share) }}
+                  </span>
                   <button class="revoke-btn" @click="revokeShare(share.id)">Revoke</button>
                 </div>
               </div>
@@ -179,6 +182,34 @@
           </div>
         </div>
 
+        <div v-if="canPinVersion" class="form-label" data-testid="share-version-scope">
+          <span>Version</span>
+          <div class="pill-group version-scope-select" role="radiogroup" aria-label="Version scope">
+            <button
+              type="button"
+              role="radio"
+              class="pill-option"
+              :class="{ active: pinMode === 'latest' }"
+              :aria-checked="pinMode === 'latest'"
+              data-testid="share-version-latest"
+              @click="pinMode = 'latest'"
+            >
+              Always latest
+            </button>
+            <button
+              type="button"
+              role="radio"
+              class="pill-option"
+              :class="{ active: pinMode === 'pinned' }"
+              :aria-checked="pinMode === 'pinned'"
+              data-testid="share-version-pinned"
+              @click="pinMode = 'pinned'"
+            >
+              Pin to v{{ currentVersion }}
+            </button>
+          </div>
+        </div>
+
         <p v-if="isExpired" class="share-expired-hint" data-testid="share-expired-hint">
           This entry has expired — extend expiry to create new share links.
         </p>
@@ -217,10 +248,14 @@ const props = withDefaults(defineProps<{
   canManageLinks?: boolean
   isPublic?: boolean
   isExpired?: boolean
+  currentVersion?: number | null
+  isHistorical?: boolean
 }>(), {
   canManageLinks: true,
   isPublic: false,
   isExpired: false,
+  currentVersion: null,
+  isHistorical: false,
 })
 
 const emit = defineEmits<{
@@ -250,6 +285,8 @@ const maxViewsOptions = [
 type ViewMode = 'list' | 'create'
 const currentView = ref<ViewMode>('list')
 const expiresIn = ref('7d')
+const canPinVersion = computed(() => typeof props.currentVersion === 'number' && props.currentVersion >= 1)
+const pinMode = ref<'latest' | 'pinned'>(props.isHistorical ? 'pinned' : 'latest')
 const maxViewsOption = ref('unlimited')
 const creating = ref(false)
 const createError = ref('')
@@ -368,7 +405,8 @@ async function createLink() {
   try {
     const maxViews = maxViewsOption.value === 'unlimited' ? undefined : parseInt(maxViewsOption.value, 10)
     const expiresInPayload = expiresIn.value === 'never' ? '0' : expiresIn.value
-    const result = await shareStore.createShare(props.entrySlug, expiresInPayload, maxViews)
+    const pinnedVersion = canPinVersion.value && pinMode.value === 'pinned' ? props.currentVersion! : null
+    const result = await shareStore.createShare(props.entrySlug, expiresInPayload, maxViews, pinnedVersion)
     newlyCreatedId.value = result.id
     currentView.value = 'list'
     emit('created')
@@ -779,4 +817,5 @@ onBeforeUnmount(() => {
   color: var(--text-on-accent);
   font-weight: 600;
 }
+.share-pin-badge { display: inline-flex; align-items: center; padding: 1px 6px; margin-right: 6px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--c-accent-subtle, rgba(59,130,246,0.12)); color: var(--c-accent, #2563eb); }
 </style>

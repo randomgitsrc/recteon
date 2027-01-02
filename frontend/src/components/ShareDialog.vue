@@ -15,6 +15,8 @@
             :can-manage-links="resolvedCanManageLinks"
             :is-public="resolvedIsPublic"
             :is-expired="resolvedIsExpired"
+            :current-version="resolvedCurrentVersion"
+            :is-historical="resolvedIsHistorical"
             @created="onCreated"
             @revoked="onRevoked"
             @close="closeDialog"
@@ -44,6 +46,8 @@
             :can-manage-links="resolvedCanManageLinks"
             :is-public="resolvedIsPublic"
             :is-expired="resolvedIsExpired"
+            :current-version="resolvedCurrentVersion"
+            :is-historical="resolvedIsHistorical"
             @created="onCreated"
             @revoked="onRevoked"
             @close="closeDialog"
@@ -63,6 +67,8 @@ interface InjectedShareContext {
   canManageLinks?: Ref<boolean> | ComputedRef<boolean>
   isPublic?: Ref<boolean> | ComputedRef<boolean>
   isExpired?: Ref<boolean> | ComputedRef<boolean>
+  currentVersion?: Ref<number | null> | ComputedRef<number | null>
+  isHistorical?: Ref<boolean> | ComputedRef<boolean>
 }
 
 const props = withDefaults(defineProps<{
@@ -72,11 +78,15 @@ const props = withDefaults(defineProps<{
   canManageLinks?: boolean
   isPublic?: boolean
   isExpired?: boolean
+  currentVersion?: number | null
+  isHistorical?: boolean
 }>(), {
   variant: 'popover',
   canManageLinks: undefined,
   isPublic: undefined,
   isExpired: undefined,
+  currentVersion: undefined,
+  isHistorical: undefined,
 })
 
 const shareContext = inject<InjectedShareContext | null>('recteon:share-context', null)
@@ -89,6 +99,12 @@ const resolvedIsPublic = computed(() =>
 )
 const resolvedIsExpired = computed(() =>
   props.isExpired ?? shareContext?.isExpired?.value ?? false
+)
+const resolvedCurrentVersion = computed(() =>
+  props.currentVersion ?? shareContext?.currentVersion?.value ?? null
+)
+const resolvedIsHistorical = computed(() =>
+  props.isHistorical ?? shareContext?.isHistorical?.value ?? false
 )
 
 const isOpen = defineModel<boolean>('open', { default: false })

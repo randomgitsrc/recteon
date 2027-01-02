@@ -48,16 +48,25 @@
 
     <!-- 图片 -->
     <div v-if="dataUri" class="image-container" :class="{ 'image-zoomed': isZoomed }">
-      <img
-        :src="dataUri"
-        :alt="filename"
-        data-testid="image-content"
-        class="image-content"
-        :class="{ 'image-content-zoomed': isZoomed }"
-        @load="onLoad"
-        @error="onError"
-        @click="toggleZoom"
-      />
+      <div class="image-stage">
+        <img
+          :src="dataUri"
+          :alt="filename"
+          data-testid="image-content"
+          class="image-content"
+          :class="{ 'image-content-zoomed': isZoomed }"
+          @load="onLoad"
+          @error="onError"
+          @click="toggleZoom"
+        />
+        <div
+          v-if="highlightedRect"
+          class="image-rect-highlight"
+          data-testid="image-rect-highlight"
+          :style="highlightRectStyle"
+          aria-label="批注高亮区域"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -72,7 +81,21 @@ const props = defineProps<{
   slug: string
   fileId: number
   size?: number
+  version?: number | null
+  shareToken?: string | null
+  highlightedRect?: { x: number; y: number; w: number; h: number } | null
 }>()
+
+const highlightRectStyle = computed(() => {
+  const r = props.highlightedRect
+  if (!r) return {}
+  return {
+    left: `${Math.max(0, Math.min(1, r.x)) * 100}%`,
+    top: `${Math.max(0, Math.min(1, r.y)) * 100}%`,
+    width: `${Math.max(0, Math.min(1, r.w)) * 100}%`,
+    height: `${Math.max(0, Math.min(1, r.h)) * 100}%`,
+  }
+})
 
 // ── 大文件阈值 ──────────────────────────────────────────────────
 const SIZE_WARN = 5 * 1024 * 1024   // 5MB
@@ -129,7 +152,7 @@ async function loadImage() {
   hasError.value = false
 
   try {
-    const base64 = await api.getFileAsBase64(props.slug, props.fileId)
+    const base64 = await ((props.version != null || props.shareToken) ? api.getFileAsBase64(props.slug, props.fileId, { version: props.version ?? undefined, shareToken: props.shareToken ?? undefined }) : api.getFileAsBase64(props.slug, props.fileId))
     dataUri.value = `data:${mimeType};base64,${base64}`
     // Estimate file size from base64 length when metadata size is unavailable
     fetchedSize.value = Math.round(base64.length * 3 / 4)
@@ -294,4 +317,6 @@ function onError() {
   object-fit: none;
   cursor: zoom-out;
 }
+.image-stage { position: relative; display: inline-block; max-width: 100%; }
+.image-rect-highlight { position: absolute; pointer-events: none; border: 2px solid var(--c-accent, #2563eb); background: rgba(59, 130, 246, 0.18); border-radius: 4px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75); }
 </style>

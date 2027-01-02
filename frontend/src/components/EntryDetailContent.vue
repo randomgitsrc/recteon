@@ -64,29 +64,20 @@
             :download-pack="downloadPack"
             @navigate-file="$emit('navigate-file', $event)"
           />
-          <CodeViewer
-            v-else
-            :content="fileContent"
-            :filename="activeFile.filename"
-            :language="activeFile.language"
-            :wrap="wrapEnabled"
-            :can-wrap="canWrap"
-            :loading="fileLoading"
-            @toggle-wrap="$emit('toggle-wrap')"
-          />
+          <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" :annotatable="annotatable" :highlighted-lines="highlightedLines" @toggle-wrap="$emit('toggle-wrap')" @select-line-range="(s: number, e: number) => $emit('select-line-range', s, e)" />
         </template>
         <template v-else-if="isMarkdown">
           <MarkdownViewer v-if="!sourceViewMode" :content="fileContent" :path-map="pathMap" :slug="slug" @headings="$emit('toc-headings', $event)" @navigate-file="$emit('navigate-file', $event)" />
-          <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" @toggle-wrap="$emit('toggle-wrap')" />
+          <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" :annotatable="annotatable" :highlighted-lines="highlightedLines" @toggle-wrap="$emit('toggle-wrap')" @select-line-range="(s: number, e: number) => $emit('select-line-range', s, e)" />
         </template>
         <template v-else-if="isCsv || isTsv || isJson || isYaml || (isXml && !isSvg)">
-          <CodeViewer v-if="showSourceView" :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" @toggle-wrap="$emit('toggle-wrap')" />
+          <CodeViewer v-if="showSourceView" :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" :annotatable="annotatable" :highlighted-lines="highlightedLines" @toggle-wrap="$emit('toggle-wrap')" @select-line-range="(s: number, e: number) => $emit('select-line-range', s, e)" />
           <TableView v-else-if="isCsv || isTsv" :content="fileContent" :delimiter="isTsv ? '\t' : ','" :filename="activeFile.filename" :download-fn="downloadFile" @parse-error="onParseError" />
           <TreeView v-else :content="fileContent" :format="treeFormat" :filename="activeFile.filename" :size="activeFile.size" :download-fn="downloadFile" @parse-error="onParseError" />
         </template>
-        <ImageViewer v-else-if="isImage" :filename="activeFile.filename" :slug="slug" :file-id="activeFile.id" :size="activeFile.size" />
+        <ImageViewer v-else-if="isImage" :filename="activeFile.filename" :slug="slug" :file-id="activeFile.id" :size="activeFile.size" :version="currentVersion" :share-token="shareToken" :highlighted-rect="highlightedRect" />
         <BinaryFileCard v-else-if="isBinary" :file="activeFile" :download-file="downloadFile" />
-        <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" @toggle-wrap="$emit('toggle-wrap')" />
+        <CodeViewer v-else :content="fileContent" :filename="activeFile.filename" :language="activeFile.language" :wrap="wrapEnabled" :can-wrap="canWrap" :loading="fileLoading" :annotatable="annotatable" :highlighted-lines="highlightedLines" @toggle-wrap="$emit('toggle-wrap')" @select-line-range="(s: number, e: number) => $emit('select-line-range', s, e)" />
       </template>
 
       <div v-else-if="currentEntry && currentEntry.files.length === 0" class="empty-state" data-testid="empty-no-files">
@@ -206,6 +197,11 @@ const props = defineProps<{
   visibilityDisabled: boolean
   downloadFile: () => void
   downloadPack?: () => void
+  annotatable?: boolean
+  highlightedLines?: { start: number; end: number } | null
+  highlightedRect?: { x: number; y: number; w: number; h: number } | null
+  currentVersion?: number | null
+  shareToken?: string | null
 }>()
 
 const isMobile = inject(IsMobileKey)!
@@ -221,6 +217,7 @@ defineEmits<{
   'close-toc-drawer': []
   'select-visibility': [target: VisibilityTarget]
   'remove-from-team': [teamSlug: string]
+  'select-line-range': [startLine: number, endLine: number]
 }>()
 
 const contentAreaRef = ref<HTMLElement | null>(null)

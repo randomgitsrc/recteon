@@ -18,8 +18,12 @@ export const useShareStore = defineStore('share', () => {
     }
   }
 
-  async function createShare(slug: string, expiresIn: string, maxViews?: number) {
-    const result = await api.createShare(slug, { expires_in: expiresIn, max_views: maxViews ?? null })
+  async function createShare(slug: string, expiresIn: string, maxViews?: number, pinnedVersion?: number | null) {
+    const result = await api.createShare(slug, {
+      expires_in: expiresIn,
+      max_views: maxViews ?? null,
+      ...(pinnedVersion != null ? { pinned_version: pinnedVersion } : {}),
+    })
     shareUrlCache.value.set(result.id, result.shareUrl)
     await fetchShares(slug)
     return result

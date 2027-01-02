@@ -13,7 +13,8 @@
       v-else
       ref="codeBodyRef"
       class="code-body"
-      :class="{ 'wrap-enabled': wrap }"
+      :class="{ 'wrap-enabled': wrap, 'annotatable-lines': annotatable }"
+      @click="handleCodeClick"
       v-html="highlightedCode"
     />
   </div>
@@ -44,11 +45,52 @@ const props = defineProps<{
   wrap: boolean
   canWrap: boolean
   loading?: boolean
+  annotatable?: boolean
+  highlightedLines?: { start: number; end: number } | null
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'toggle-wrap': []
+  'select-line-range': [startLine: number, endLine: number]
 }>()
+
+const lastClickedLine = ref<number | null>(null)
+
+function applyLineHighlights() {
+  if (!codeBodyRef.value) return
+  const lineNumbers = codeBodyRef.value.querySelectorAll('.line-number')
+  const lines = codeBodyRef.value.querySelectorAll('.line')
+  const range = props.highlightedLines
+  let firstMatch: Element | null = null
+  lines.forEach((line, idx) => {
+    const ln = idx + 1
+    const active = Boolean(range && ln >= range.start && ln <= range.end)
+    line.classList.toggle('line-highlighted', active)
+    if (lineNumbers[idx]) {
+      lineNumbers[idx].classList.toggle('line-number-highlighted', active)
+    }
+    if (active && !firstMatch) firstMatch = line
+  })
+  if (firstMatch && typeof (firstMatch as HTMLElement).scrollIntoView === 'function') {
+    ;(firstMatch as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+}
+
+function handleCodeClick(ev: MouseEvent) {
+  if (!props.annotatable || !codeBodyRef.value) return
+  const target = (ev.target as HTMLElement | null)?.closest('.line-number')
+  if (!target) return
+  const lineNum = Number.parseInt((target.textContent || '').trim(), 10)
+  if (!Number.isInteger(lineNum) || lineNum < 1) return
+  if (ev.shiftKey && lastClickedLine.value !== null) {
+    const start = Math.min(lastClickedLine.value, lineNum)
+    const end = Math.max(lastClickedLine.value, lineNum)
+    emit('select-line-range', start, end)
+  } else {
+    lastClickedLine.value = lineNum
+    emit('select-line-range', lineNum, lineNum)
+  }
+}
 
 const themeStore = useThemeStore()
 const { theme } = storeToRefs(themeStore)
@@ -91,9 +133,15 @@ watch(() => props.wrap, () => {
 })
 
 // Also sync after highlighting completes
-watch(() => highlightedCode.value, () => {
-  syncLineHeights()
+watch(() => highlightedCode.value, async () => {
+  await syncLineHeights()
+  applyLineHighlights()
 })
+
+watch(() => props.highlightedLines, async () => {
+  await nextTick()
+  applyLineHighlights()
+}, { deep: true })
 
 let highlightToken = 0
 
@@ -141,4 +189,8 @@ watch(
 
 <style scoped>
 @import '@/styles/code.css';
+.annotatable-lines :deep(.line-number) { cursor: pointer; user-select: none; }
+.annotatable-lines :deep(.line-number:hover) { color: var(--c-accent, #2563eb); font-weight: 600; }
+:deep(.line-highlighted) { background: rgba(59, 130, 246, 0.14); border-radius: 3px; }
+:deep(.line-number-highlighted) { color: var(--c-accent, #2563eb); font-weight: 700; }
 </style>

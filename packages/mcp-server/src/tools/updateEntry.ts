@@ -51,6 +51,7 @@ const baseSchema = z.object({
   message: z.string().optional(),
   change_summary: z.string().optional(),
   upserts: z.array(upsertSchema).optional(),
+  files: z.array(upsertSchema).optional(),
   renames: z.array(renameSchema).optional(),
   remove_paths: z.array(z.string().min(1)).optional(),
   primary_file: z.string().min(1).optional(),
@@ -174,6 +175,11 @@ export const updateEntryTool = (client: RecteonClient, config: ServerConfig): To
           type: 'string',
           description: 'Human-readable revision change summary (alias: change_summary).',
         },
+        files: {
+          type: 'array',
+          description: 'Alias for upserts (matches create_entry). Files to add or replace in this revision.',
+          items: { type: 'object', properties: upsertProperties },
+        },
         upserts: {
           type: 'array',
           description: isLocal
@@ -229,7 +235,7 @@ export const updateEntryTool = (client: RecteonClient, config: ServerConfig): To
         const slug = resolveTargetSlug(parsed, refConfig);
         const baseVersion = parsed.base_version ?? parsed.expected_version;
 
-        const upserts = parsed.upserts ?? [];
+        const upserts = [...(parsed.upserts ?? []), ...(parsed.files ?? [])];
         const renames = parsed.renames ?? [];
         const removePaths = parsed.remove_paths ?? [];
         const message = parsed.message ?? parsed.change_summary;

@@ -12,9 +12,13 @@ const schema = z.object({
   url: z.string().min(1).optional(),
   thread_id: z.number().int().min(1).optional(),
   event_type: z.enum(['comment', 'reply', 'resolve', 'reopen']).optional(),
-  anchor_type: z.enum(['entry', 'file', 'text_line_range', 'image_rect']).optional().default('entry'),
+  anchor_type: z.enum(['entry', 'file', 'text_line_range', 'image_rect']).optional(),
   file_path: z.string().min(1).optional(),
   anchor: z.record(z.unknown()).optional(),
+  start_line: z.number().int().min(1).optional(),
+  end_line: z.number().int().min(1).optional(),
+  quote: z.string().optional(),
+  image_rect: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
   target_version: z.number().int().min(1).optional(),
   body: z.string().optional().default(''),
   referenced_version: z.number().int().min(1).optional(),
@@ -132,6 +136,15 @@ export const postFeedbackTool = (
           type: 'object',
           description: 'Anchor payload: { start_line, end_line, quote? } for text_line_range, or { x, y, w, h } normalized [0,1] for image_rect.',
         },
+        start_line: { type: 'number', description: 'Shorthand 1-indexed start line for text_line_range (auto-infers anchor_type="text_line_range").' },
+        end_line: { type: 'number', description: 'Shorthand 1-indexed end line for text_line_range (defaults to start_line).' },
+        quote: { type: 'string', description: 'Optional line excerpt for text_line_range validation.' },
+        image_rect: {
+          type: 'object',
+          description: 'Shorthand normalized [0,1] rect { x, y, w, h } for image_rect (auto-infers anchor_type="image_rect").',
+          properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
+          required: ['x', 'y', 'w', 'h'],
+        },
         target_version: {
           type: 'number',
           description: 'Revision version to anchor the new thread to (defaults to current head_version).',
@@ -162,8 +175,16 @@ export const postFeedbackTool = (
           throw new EntryRefError('One of slug, ref, or url is required.');
         }
         const entryRef = parseEntryRef(rawRef, refConfig);
-        if (!entryRef.slug) {
-          throw new EntryRefError('Pass the entry slug or page URL rather than a pinned /r/{entry_uid}/{n} URL.');
+        let resolvedSlug = entryRef.slug;
+        if (!resolvedSlug && entryRef.entryUid && entryRef.version !== undefined) {
+          const pinned = await client.resolvePinnedRevision(entryRef.entryUid, entryRef.version, {
+            userToken: ctx.userToken,
+            mcpToolName: 'post_feedback',
+          });
+          resolvedSlug = pinned.slug;
+        }
+        if (!resolvedSlug) {
+          throw new EntryRefError('Unable to resolve target entry slug from ref/url.');
         }
 
         const isFollowup =
@@ -185,7 +206,7 @@ export const postFeedbackTool = (
           }
           const evType = parsed.event_type && parsed.event_type !== 'comment' ? parsed.event_type : 'reply';
           const res = await client.createThreadEvent(
-            entryRef.slug,
+            resolvedSlug,
             parsed.thread_id,
             {
               event_type: evType,
@@ -209,14 +230,36 @@ export const postFeedbackTool = (
           };
         }
 
-        // Creating a new anchored thread
+        // Creating a new anchored thread (auto-infer anchor_type & normalize shorthand fields)
+        const inferredAnchorType =
+          parsed.anchor_type ??
+          (parsed.image_rect !== undefined
+            ? 'image_rect'
+            : parsed.start_line !== undefined
+              ? 'text_line_range'
+              : parsed.file_path !== undefined
+                ? 'file'
+                : 'entry');
+        const normalizedAnchor: Record<string, unknown> | undefined =
+          parsed.anchor !== undefined
+            ? parsed.anchor
+            : inferredAnchorType === 'text_line_range' && parsed.start_line !== undefined
+              ? {
+                  start_line: parsed.start_line,
+                  end_line: parsed.end_line ?? parsed.start_line,
+                  ...(parsed.quote !== undefined ? { quote: parsed.quote } : {}),
+                }
+              : inferredAnchorType === 'image_rect' && parsed.image_rect !== undefined
+                ? { ...parsed.image_rect }
+                : undefined;
+
         const res = await client.createThread(
-          entryRef.slug,
+          resolvedSlug,
           {
             target_version: parsed.target_version ?? entryRef.version,
-            anchor_type: parsed.anchor_type,
+            anchor_type: inferredAnchorType,
             ...(parsed.file_path !== undefined ? { file_path: parsed.file_path } : {}),
-            ...(parsed.anchor !== undefined ? { anchor: parsed.anchor } : {}),
+            ...(normalizedAnchor !== undefined ? { anchor: normalizedAnchor } : {}),
             body: parsed.body,
             ...(parsed.referenced_version !== undefined ? { referenced_version: parsed.referenced_version } : {}),
             ...(parsed.attachment_ref !== undefined ? { attachment_ref: parsed.attachment_ref } : {}),

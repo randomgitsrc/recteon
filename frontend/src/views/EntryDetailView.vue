@@ -53,11 +53,14 @@
       :owned-team-slugs="ownedTeamSlugs"
       :variant="isMobile ? 'sheet' : 'inline'" :visibility-disabled="visibilityDisabled"
       :download-file="downloadFile" :download-pack="downloadPack"
+      :annotatable="showThreadsButton" :highlighted-lines="activeHighlightedLines" :highlighted-rect="activeHighlightedRect"
+      :current-version="currentVersionNumber" :share-token="activeShareToken"
       @select-file="entryDetailStore.selectFile" @navigate-file="handleNavigateFile"
       @toc-headings="setTocHeadings" @scroll-to-heading="scrollToHeading"
       @toggle-wrap="entryDetailStore.toggleWrap()"
       @close-file-drawer="showFileDrawer = false" @close-toc-drawer="showTocDrawer = false"
       @select-visibility="handleVisibilitySelect" @remove-from-team="handleRemoveFromTeam"
+      @select-line-range="handleSelectLineRange"
     />
 
     <EntryDetailMobileBar
@@ -94,6 +97,7 @@
       :entry-uid="currentEntry?.entry_uid ?? null" :head-version="currentEntry?.head_version ?? 0"
       :resolved-version="currentEntry?.resolved_version ?? null" :audience-generation="currentEntry?.audience_generation ?? 1"
       :can-publish-revision="canAddFiles" :is-public="isPublicEntry" :team-count="currentEntry?.teams?.length ?? 0"
+      :composer-preset="composerPreset"
       @update:show-confirm-delete="actions.showConfirmDelete.value = $event"
       @confirm-delete="actions.handleDelete(router)" @cancel-delete="actions.cancelDelete()"
       @update:show-expires-in-dialog="actions.showExpiresInDialog.value = $event"
@@ -103,6 +107,7 @@
       @update:show-login="showLogin = $event" @update:show-origin-audit="showOriginAuditDialog = $event"
       @update:show-revision-history="showRevisionHistory = $event" @update:show-publish-revision="showPublishRevision = $event"
       @update:show-threads="showThreads = $event" @select-version="handleSelectVersion" @revision-published="handleRevisionPublished"
+      @focus-thread="handleFocusThread"
     />
   </div>
 </template>
@@ -121,6 +126,7 @@ import { useZenMode } from '@/composables/useZenMode'
 import { useResponsiveLayout } from '@/composables/useResponsiveLayout'
 import { useEntryDetailComputed } from '@/composables/useEntryDetailComputed'
 import { useEntryDetailActions } from '@/composables/useEntryDetailActions'
+import { useEntryThreadFocus } from '@/composables/useEntryThreadFocus'
 import { useToast } from '@/composables/useToast'
 import { ZenModeKey, IsMobileKey, ZenAriaTextKey } from '@/composables/entryDetailKeys'
 import EntryDetailHeader from '@/components/EntryDetailHeader.vue'
@@ -145,9 +151,7 @@ const { teamsLoaded: rawTeamsLoaded, owned: rawTeamOwned, joined: rawTeamJoined,
 
 const { zenMode, zenAriaText, handleZenKeydown } = useZenMode(() => route.meta?.zen === 'locked')
 const { isMobile, isDesktop, handleResize } = useResponsiveLayout()
-provide(ZenModeKey, zenMode)
-provide(IsMobileKey, isMobile)
-provide(ZenAriaTextKey, zenAriaText)
+provide(ZenModeKey, zenMode); provide(IsMobileKey, isMobile); provide(ZenAriaTextKey, zenAriaText)
 
 const {
   isMarkdown, isHtml, isCsv, isTsv, isJson, isYaml, isXml, isSvg, isRichRenderable,
@@ -156,24 +160,15 @@ const {
   scrollToHeading, handleNavigateFile,
 } = useEntryDetailComputed(slug, currentEntry, activeFile)
 
-const showLogin = ref(false)
-const showFileDrawer = ref(false)
-const showTocDrawer = ref(false)
-const showOriginAuditDialog = ref(false)
-const showAddFilesDialog = ref(false)
-const showRevisionHistory = ref(false)
-const showPublishRevision = ref(false)
-const showThreads = ref(false)
-const shareDialogOpen = ref(false)
-const shareErrorState = ref(false)
-const isFileTreeOpen = ref(false)
-const isTocOpen = ref(false)
-const sourceViewMode = ref(false)
+const showLogin = ref(false), showFileDrawer = ref(false), showTocDrawer = ref(false)
+const showOriginAuditDialog = ref(false), showAddFilesDialog = ref(false)
+const showRevisionHistory = ref(false), showPublishRevision = ref(false), showThreads = ref(false)
+const shareDialogOpen = ref(false), shareErrorState = ref(false)
+const isFileTreeOpen = ref(false), isTocOpen = ref(false), sourceViewMode = ref(false)
 
 const showOriginAudit = computed(() => Boolean(currentEntry.value && currentEntry.value.origin !== undefined))
 const actions = useEntryDetailActions(currentEntry, activeFile, downloadFile, downloadPack, {
-  showOriginAudit,
-  onOpenOriginAudit: () => { showOriginAuditDialog.value = true },
+  showOriginAudit, onOpenOriginAudit: () => { showOriginAuditDialog.value = true },
 })
 const { deleteMessage, overflowItems, visibilityDisabled, handleVisibilitySelect, handleRemoveFromTeam } = actions
 
@@ -184,38 +179,47 @@ const isPublicEntry = computed(() => Boolean(currentEntry.value?.isPublic))
 const isExpiredButActive = computed(() => currentEntry.value ? isExpired(currentEntry.value) : false)
 // contract: G12-C2
 const canAddFiles = computed(() => Boolean(isOwner.value && currentEntry.value && currentEntry.value.status === 'active' && !isExpiredButActive.value))
-const isShareAccess = computed(() => {
-  if (!currentEntry.value || authStore.isOwner(currentEntry.value.ownerId)) return false
-  return currentEntry.value.shareContext?.isShareAccess === true
-})
+const isShareAccess = computed(() => Boolean(currentEntry.value && !authStore.isOwner(currentEntry.value.ownerId) && currentEntry.value.shareContext?.isShareAccess === true))
 const showShareButton = computed(() => Boolean(currentEntry.value && currentEntry.value.status !== 'archived'))
 const showThreadsButton = computed(() => Boolean(currentEntry.value && !isShareAccess.value && (currentEntry.value.head_version ?? 0) > 0))
 const canManageShareLinks = computed(() => Boolean(currentEntry.value && isOwner.value && currentEntry.value.status !== 'archived' && !currentEntry.value.isPublic))
 const activeShareCount = computed(() => canManageShareLinks.value ? shareStore.shares.filter(s => s.revokedAt === null && !isShareExpired(s)).length : 0)
 
-provide('recteon:share-context', { canManageLinks: canManageShareLinks, isPublic: isPublicEntry, isExpired: isExpiredButActive })
+const currentVersionNumber = computed(() => currentEntry.value?.resolved_version ?? currentEntry.value?.head_version ?? null)
+const isHistoricalEntry = computed(() => Boolean(currentEntry.value?.is_historical))
+const activeShareToken = computed(() => typeof route.query.share === 'string' && route.query.share ? route.query.share : null)
+provide('recteon:share-context', {
+  canManageLinks: canManageShareLinks, isPublic: isPublicEntry, isExpired: isExpiredButActive,
+  currentVersion: currentVersionNumber, isHistorical: isHistoricalEntry,
+})
+
+function handleSelectVersion(v: number): void {
+  const s = currentEntry.value?.slug || props.slug
+  if (s) router.push(currentEntry.value?.head_version === v ? { path: `/${s}` } : { path: `/${s}`, query: { v: String(v) } })
+}
+
+const {
+  composerPreset, activeHighlightedLines, activeHighlightedRect,
+  handleSelectLineRange, handleFocusThread, clearFocus,
+} = useEntryThreadFocus({
+  currentEntry, activeFile, currentVersion: currentVersionNumber, isRichRenderable,
+  sourceViewMode, showThreads, selectFile: entryDetailStore.selectFile, selectVersion: handleSelectVersion,
+})
 
 const allTeams = computed(() => [...(rawTeamOwned?.value ?? []), ...(rawTeamJoined?.value ?? [])])
 const ownedTeamSlugs = computed(() => (rawTeamOwned?.value ?? []).map(t => t.slug))
 const teamsFailed = computed(() => (rawTeamError?.value ?? null) !== null)
 const teamsLoaded = computed(() => rawTeamsLoaded?.value ?? false)
-
 function ensureMyTeamsLoaded(): void {
   if (authState?.value === 'authenticated' && !teamsLoaded.value) teamStore.loadMyTeams()
 }
 if (authState) watch(authState, (state) => { if (state === 'authenticated') ensureMyTeamsLoaded() })
 
-function handleStarChanged(data: { starCount: number; isStarred: boolean }): void {
-  entryDetailStore.syncStar(data)
-}
+function handleStarChanged(data: { starCount: number; isStarred: boolean }): void { entryDetailStore.syncStar(data) }
 async function handleFilesUploaded(payload: { entry: Entry; addedPaths: string[] }): Promise<void> {
   await entryDetailStore.applyUpdatedEntry(payload.entry, payload.addedPaths[0])
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
   toast.show(payload.addedPaths.length > 0 ? `已添加 ${payload.addedPaths.length} 个文件` : '文件已更新', 'success')
-}
-function handleSelectVersion(v: number): void {
-  const s = currentEntry.value?.slug || props.slug
-  if (s) router.push(currentEntry.value?.head_version === v ? { path: `/${s}` } : { path: `/${s}`, query: { v: String(v) } })
 }
 const handleViewLatestVersion = (): void => { const s = currentEntry.value?.slug || props.slug; if (s) router.push({ path: `/${s}` }) }
 async function handleRevisionPublished(): Promise<void> {
@@ -230,28 +234,20 @@ const { loadFromRoute } = useRouteDrivenLoad(route, entryDetailStore, currentEnt
 
 onMounted(async () => {
   await loadFromRoute(props.slug)
-  document.addEventListener('keydown', handleZenKeydown)
-  window.addEventListener('resize', handleResize)
+  document.addEventListener('keydown', handleZenKeydown); window.addEventListener('resize', handleResize)
   ensureMyTeamsLoaded()
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
 })
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleZenKeydown)
-  window.removeEventListener('resize', handleResize)
-})
+onUnmounted(() => { document.removeEventListener('keydown', handleZenKeydown); window.removeEventListener('resize', handleResize) })
 
 watch(
   () => [props.slug, route.query.file, route.query.share, route.query.v, route.params.entryUid, route.params.version] as const,
   async ([newSlug], old) => {
     if (!old || old[0] !== newSlug) {
-      isFileTreeOpen.value = false
-      isTocOpen.value = false
-      showOriginAuditDialog.value = false
-      showAddFilesDialog.value = false
-      showRevisionHistory.value = false
-      showPublishRevision.value = false
-      showThreads.value = false
-      resetUserToggledToc()
+      isFileTreeOpen.value = false; isTocOpen.value = false
+      showOriginAuditDialog.value = false; showAddFilesDialog.value = false
+      showRevisionHistory.value = false; showPublishRevision.value = false; showThreads.value = false
+      clearFocus(); resetUserToggledToc()
     }
     await loadFromRoute(newSlug)
   },
@@ -259,28 +255,20 @@ watch(
 watch(
   () => [route.query?.action, currentEntry.value?.slug, authState?.value, canAddFiles.value] as const,
   async ([action, entrySlug, state, allowed]) => {
-    if (action !== 'upload' || !entrySlug || entrySlug !== props.slug || state === 'loading') return
-    if (allowed) {
-      showAddFilesDialog.value = true
-      const nextQuery = { ...route.query }
-      delete nextQuery.action
-      await router.replace({ query: nextQuery })
-    }
+    if (action !== 'upload' || !entrySlug || entrySlug !== props.slug || state === 'loading' || !allowed) return
+    showAddFilesDialog.value = true
+    const nextQuery = { ...route.query }; delete nextQuery.action
+    await router.replace({ query: nextQuery })
   },
   { immediate: true },
 )
-watch(() => canManageShareLinks.value, (canManage) => {
-  if (canManage && props.slug) shareStore.fetchShares(props.slug)
-}, { immediate: true })
+watch(() => canManageShareLinks.value, (canManage) => { if (canManage && props.slug) shareStore.fetchShares(props.slug) }, { immediate: true })
 watch(() => entryDetailStore.currentEntry, (entry) => {
   document.querySelectorAll('link[data-recteon-raw]').forEach(el => el.remove())
   if (entry) {
     const link = document.createElement('link')
-    link.rel = 'alternate'
-    link.type = 'application/json'
-    link.href = `/api/v1/entries/${entry.slug}/raw`
-    link.setAttribute('data-recteon-raw', '1')
-    document.head.appendChild(link)
+    link.rel = 'alternate'; link.type = 'application/json'; link.href = `/api/v1/entries/${entry.slug}/raw`
+    link.setAttribute('data-recteon-raw', '1'); document.head.appendChild(link)
   }
   if (isDesktop.value && entryDetailStore.isMultiFile) isFileTreeOpen.value = true
 }, { immediate: true })
@@ -288,10 +276,8 @@ watch(() => entryDetailStore.currentEntry, (entry) => {
 
 <style scoped>
 .entry-detail { display: flex; flex-direction: column; min-height: 100vh; background: var(--c-bg); }
-.entry-detail.zen-mode :deep(.detail-header),
-.entry-detail.zen-mode :deep(.mobile-sticky-header),
-.entry-detail.zen-mode :deep(.mobile-bottom-bar),
-.entry-detail.zen-mode :deep(.meta-tags-bar) { display: none; }
+.entry-detail.zen-mode :deep(.detail-header), .entry-detail.zen-mode :deep(.mobile-sticky-header),
+.entry-detail.zen-mode :deep(.mobile-bottom-bar), .entry-detail.zen-mode :deep(.meta-tags-bar) { display: none; }
 @media (max-width: 640px) { .entry-detail.zen-mode :deep(.content-area) { padding-bottom: var(--space-3); } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
 </style>

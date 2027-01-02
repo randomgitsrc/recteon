@@ -27,6 +27,7 @@
               <span class="meta-pill meta-pill--mono">{{ key.keyPrefix }}...</span>
               <span v-if="key.agentKey" class="meta-pill meta-pill--mono">{{ key.agentKey }}</span>
               <span v-if="key.clientType" class="meta-pill">{{ key.clientType }}</span>
+              <span v-if="key.scopes && key.scopes.length" class="meta-pill meta-pill--scope" :data-testid="`api-key-scopes-${key.id}`">{{ formatKeyScopes(key.scopes) }}</span>
               <span class="meta-pill">delete: {{ key.deletePolicy || 'any' }}</span>
               <span v-if="key.defaultVisibility" class="meta-pill">vis: {{ key.defaultVisibility }}</span>
               <span v-if="key.defaultTeamId != null" class="meta-pill">team #{{ key.defaultTeamId }}</span>
@@ -160,6 +161,14 @@
                   <option value="90d">90 days</option>
                 </select>
               </div>
+              <div class="form-field">
+                <label for="key-permission-preset">Access Level</label>
+                <select id="key-permission-preset" v-model="newKeyScopePreset" :disabled="creating" data-testid="apikey-scope-preset">
+                  <option value="full">Full access (Read, Comment &amp; Write)</option>
+                  <option value="read_comment">Read + Comment (Recommended for review agents)</option>
+                  <option value="read_only">Read only</option>
+                </select>
+              </div>
               <details class="create-governance">
                 <summary>Origin &amp; Policy Defaults (Optional)</summary>
                 <div class="create-governance-grid">
@@ -272,6 +281,7 @@ const error = ref<string | null>(null)
 const showCreate = ref(false)
 const newKeyName = ref('')
 const newKeyExpiry = ref('')
+const newKeyScopePreset = ref<'full' | 'read_comment' | 'read_only'>('full')
 const newKeyGov = reactive({
   display_label: '',
   agent_key: '',
@@ -311,6 +321,7 @@ watch(showCreate, async (v) => {
   if (v && !createdKey.value) {
     newKeyName.value = ''
     newKeyExpiry.value = ''
+    newKeyScopePreset.value = 'full'
     newKeyGov.display_label = ''
     newKeyGov.agent_key = ''
     newKeyGov.client_type = ''
@@ -366,6 +377,12 @@ async function handleCreate() {
   creating.value = true
   createError.value = null
   try {
+    const scopes =
+      newKeyScopePreset.value === 'read_comment'
+        ? ['read', 'comment']
+        : newKeyScopePreset.value === 'read_only'
+          ? ['read']
+          : undefined
     const result = await api.createApiKey(
       newKeyName.value.trim(),
       newKeyExpiry.value || undefined,
@@ -376,6 +393,7 @@ async function handleCreate() {
         default_team_id: newKeyGov.default_visibility === 'team' && newKeyGov.default_team_id.trim() ? newKeyGov.default_team_id.trim() : undefined,
         default_visibility: newKeyGov.default_visibility || undefined,
         delete_policy: newKeyGov.delete_policy,
+        ...(scopes ? { scopes } : {}),
       },
     )
     createdKey.value = result
@@ -495,6 +513,12 @@ async function handleCleanup() {
 function isExpired(dateStr: string | null): boolean {
   if (!dateStr) return false
   return new Date(dateStr) < new Date()
+}
+
+function formatKeyScopes(scopes: string[]): string {
+  if (scopes.includes('write')) return 'full access'
+  if (scopes.includes('comment')) return 'read + comment'
+  return scopes.join(' + ')
 }
 
 function formatDate(dateStr: string): string {

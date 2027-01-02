@@ -71,7 +71,9 @@
     :active-image-url="activeImageUrl"
     :file-image-urls="fileImageUrls"
     :is-mobile="isMobile"
+    :composer-preset="composerPreset"
     @select-version="$emit('select-version', $event)"
+    @focus-thread="$emit('focus-thread', $event)"
   />
 
   <div v-if="isShareAccess" class="share-watermark">
@@ -86,7 +88,7 @@ import ExpiresInDialog from '@/components/ExpiresInDialog.vue'
 import AddFilesDialog from '@/components/AddFilesDialog.vue'
 import LoginDialog from '@/components/LoginDialog.vue'
 import EntryOriginAuditPanel from '@/components/EntryOriginAuditPanel.vue'
-import type { CreateRevisionResponse, Entry, EntryAuditEvent, EntryOrigin, OriginSummary } from '@/types'
+import type { CreateRevisionResponse, Entry, EntryAuditEvent, EntryOrigin, EntryThread, OriginSummary, ThreadAnchorType } from '@/types'
 
 const RevisionHistoryDrawer = defineAsyncComponent(() => import('@/components/RevisionHistoryDrawer.vue'))
 const PublishRevisionDialog = defineAsyncComponent(() => import('@/components/PublishRevisionDialog.vue'))
@@ -120,6 +122,13 @@ const props = withDefaults(defineProps<{
   canPublishRevision?: boolean
   isPublic?: boolean
   teamCount?: number
+  composerPreset?: {
+    nonce: number
+    anchorType: ThreadAnchorType
+    filePath?: string
+    startLine?: number
+    endLine?: number
+  } | null
 }>(), {
   showAddFilesDialog: false,
   existingPaths: () => [],
@@ -138,6 +147,7 @@ const props = withDefaults(defineProps<{
   canPublishRevision: false,
   isPublic: false,
   teamCount: 0,
+  composerPreset: null,
 })
 
 const emit = defineEmits<{
@@ -156,6 +166,7 @@ const emit = defineEmits<{
   'select-version': [version: number]
   'revision-published': [result: CreateRevisionResponse]
   'baseline-refreshed': [newVersion: number]
+  'focus-thread': [thread: EntryThread]
 }>()
 
 const showConfirmDeleteModel = computed({

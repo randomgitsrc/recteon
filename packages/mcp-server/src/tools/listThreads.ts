@@ -59,17 +59,27 @@ export const listThreadsTool = (
           throw new EntryRefError('One of slug, ref, or url is required.');
         }
         const entryRef = parseEntryRef(rawRef, refConfig);
-        if (!entryRef.slug) {
-          throw new EntryRefError('Pass the entry slug or page URL rather than a pinned /r/{entry_uid}/{n} URL.');
+        let resolvedSlug = entryRef.slug;
+        let resolvedVersion = parsed.version ?? entryRef.version;
+        if (!resolvedSlug && entryRef.entryUid && entryRef.version !== undefined) {
+          const pinned = await client.resolvePinnedRevision(entryRef.entryUid, entryRef.version, {
+            userToken: ctx.userToken,
+            mcpToolName: 'list_threads',
+          });
+          resolvedSlug = pinned.slug;
+          if (resolvedVersion === undefined) resolvedVersion = entryRef.version;
+        }
+        if (!resolvedSlug) {
+          throw new EntryRefError('Unable to resolve target entry slug from ref/url.');
         }
 
         const res = await client.listThreads(
-          entryRef.slug,
+          resolvedSlug,
           ctx.userToken,
           {
             status: parsed.status,
             cursor: parsed.cursor,
-            version: parsed.version ?? entryRef.version,
+            version: resolvedVersion,
             include_events: parsed.include_events,
             limit: parsed.limit,
           },

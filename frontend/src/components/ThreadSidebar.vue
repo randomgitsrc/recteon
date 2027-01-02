@@ -113,6 +113,7 @@
       :default-file-path="activeFilePath"
       :image-url="activeImageUrl"
       :file-image-urls="fileImageUrls"
+      :preset-anchor="composerPreset"
       :submitting="creating"
       @submit="handleCreateThread"
       @cancel="composerOpen = false"
@@ -139,7 +140,7 @@
         <header class="thread-card-header">
           <div class="thread-badges">
             <span class="badge anchor-badge" :data-testid="`anchor-type-${thread.id}`">
-              {{ thread.anchor_type }}
+              {{ anchorTypeLabel(thread.anchor_type) }}
             </span>
             <span class="badge version-badge" :data-testid="`target-version-${thread.id}`">
               v{{ thread.target_version }}
@@ -152,15 +153,26 @@
               {{ stalenessLabel(thread.anchor_state) }}
             </span>
           </div>
-          <button
-            v-if="thread.anchor_state !== 'unchanged'"
-            type="button"
-            class="view-original-btn"
-            :data-testid="`view-original-${thread.id}`"
-            @click="$emit('select-version', thread.target_version)"
-          >
-            查看原版
-          </button>
+          <div class="thread-header-actions">
+            <button
+              v-if="thread.file_path"
+              type="button"
+              class="view-original-btn focus-thread-btn"
+              :data-testid="`focus-thread-${thread.id}`"
+              @click="$emit('focus-thread', thread)"
+            >
+              定位
+            </button>
+            <button
+              v-if="thread.anchor_state !== 'unchanged'"
+              type="button"
+              class="view-original-btn"
+              :data-testid="`view-original-${thread.id}`"
+              @click="$emit('select-version', thread.target_version)"
+            >
+              查看原版
+            </button>
+          </div>
         </header>
 
         <div v-if="thread.file_path || anchorRangeSummary(thread)" class="thread-anchor-meta">
@@ -273,6 +285,13 @@ const props = withDefaults(defineProps<{
   activeImageUrl?: string | null
   fileImageUrls?: Record<string, string>
   isMobile?: boolean
+  composerPreset?: {
+    nonce: number
+    anchorType: 'text_line_range' | 'image_rect' | 'file' | 'entry'
+    filePath?: string
+    startLine?: number
+    endLine?: number
+  } | null
 }>(), {
   headVersion: 1,
   resolvedVersion: null,
@@ -281,11 +300,13 @@ const props = withDefaults(defineProps<{
   activeImageUrl: null,
   fileImageUrls: () => ({}),
   isMobile: false,
+  composerPreset: null,
 })
 
 defineEmits<{
   'update:open': [value: boolean]
   'select-version': [version: number]
+  'focus-thread': [thread: EntryThread]
 }>()
 
 const activeFilter = ref<FilterMode>('open')
@@ -323,6 +344,23 @@ function isSafeHref(raw: string): boolean {
     return !prefix.includes(':')
   }
   return false
+}
+
+watch(
+  () => props.composerPreset,
+  (preset) => {
+    if (preset) {
+      composerOpen.value = true
+    }
+  },
+  { immediate: true },
+)
+
+function anchorTypeLabel(type: EntryThread['anchor_type']): string {
+  if (type === 'text_line_range') return '代码行'
+  if (type === 'image_rect') return '图片框选'
+  if (type === 'file') return '文件'
+  return '整篇'
 }
 
 function stalenessLabel(state: ThreadAnchorState): string {
@@ -701,6 +739,12 @@ watch(
 
 .staleness-badge.state-deleted {
   color: var(--c-error, #dc2626);
+}
+
+.thread-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .view-original-btn {
