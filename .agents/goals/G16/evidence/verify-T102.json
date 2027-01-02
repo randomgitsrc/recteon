@@ -5,10 +5,10 @@
   "task_id": "T102",
   "verify_cmd": ".tmp/venv/bin/pytest backend/tests/test_g16_revision_api_and_resolver.py -q && .tmp/venv/bin/ruff check backend/recteon/services/revision_resolver.py backend/recteon/api/revisions.py backend/tests/test_g16_revision_api_and_resolver.py",
   "exit_code": 0,
-  "head_sha": "a4768f6e11f7e5dd611995f54f90a6060a0fc780",
-  "product_tree_digest": "df46fc888904216af685fef205209f804ff495fc9a498380d58e81b4a5eb083f",
+  "head_sha": "2b720cd8a7aac663178420033d4c0e332d477ca9",
+  "product_tree_digest": "6d8c417c1ba80f4abd84fbbd834ef346f2fdbf1149b359b6df0ad5f0ab68719a",
   "env_fingerprint": "d10e1b7898a5f8f997e26146c881ab39d5036f66344e99c9a21735e068530e3a",
-  "executed_at": "2027-01-02T01:32:44Z",
+  "executed_at": "2027-01-02T06:05:13Z",
   "owner": "",
   "fencing_token": 260,
   "output_sha256": "6d099c1f370f085788d4e48853ae0894950509b32ec896b93008ab86fa0490a0",
@@ -24,5 +24,5 @@
   "invariant_results": [],
   "invariant_config_sha256": "1042b0469c1b2f80142b643efff834f233a14860194ee44590d4090d2bb991cb",
   "blast_radius_hits": [],
-  "receipt_sha256": "22ce915b9ccb2aa87acfd4fa6131fcdbefe5790c325e332536addbc212c3cc4a"
+  "receipt_sha256": "ff06d6893c7019762adc1c635996c69e06f3978c73ec30fde5af278da9d707e6"
 }
